@@ -35,6 +35,8 @@ Do not open a browser.
 
 ## Docs
 
+The docs are also a website: https://heliacon.github.io/web-data-toolkit/. It has a page for each SQL report.
+
 - [Quick start](docs/quick-start.md): try it on demo data in 2 minutes, then connect your own property.
 - [Tutorial](docs/tutorial.md): diagnose a drop step by step, on data you can check.
 - [Prompt library](docs/prompts.md): prompts for set-up, questions and routines.
@@ -327,6 +329,7 @@ skills/         portable skills: search-console-data, gsc-analysis, seo-diagnosi
 kb/             knowledge base for agents: glossary, worked example, mistakes
 GSC-setup/      the pull scripts, the import log and the check script
 tests/          regression tests on synthetic data
+site/           builds the documentation website from the files above
 queries/site/   site-level reports (trends/ and comparisons/ inside)
 queries/url/    page-level reports (trends/ and comparisons/ inside)
 setup.sh        installer for macOS and Linux

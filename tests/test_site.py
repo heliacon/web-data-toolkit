@@ -1,0 +1,113 @@
+"""The documentation site (site/build.py). Needs the packages in site/requirements.txt, so it is skipped without them."""
+import html
+import importlib.util
+import json
+import pathlib
+import re
+import sys
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+READY = all(importlib.util.find_spec(m) for m in ("markdown", "pygments"))
+
+
+@unittest.skipUnless(READY, "needs site/requirements.txt")
+class TheSite(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("site_build", ROOT / "site" / "build.py")
+        cls.build = importlib.util.module_from_spec(spec); spec.loader.exec_module(cls.build)
+        cls.tmp = tempfile.TemporaryDirectory(); cls.out = pathlib.Path(cls.tmp.name).resolve() / "out"
+        cls.build.main(str(cls.out))
+        cls.pages = {str(p.parent.relative_to(cls.out)): p.read_text() for p in cls.out.rglob("index.html")}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_every_page_has_its_own_title_description_and_address(self):
+        for tag in (r"<title>(.*?)</title>", r'<meta name="description" content="(.*?)"', r'<link rel="canonical" href="(.*?)"', r"<h1>(.*?)</h1>"):
+            found = [re.findall(tag, t) for t in self.pages.values()]
+            self.assertEqual({len(f) for f in found}, {1}, tag)
+            self.assertEqual(len({f[0] for f in found}), len(self.pages), tag)
+
+    def test_the_sitemap_lists_every_page_at_its_canonical_address(self):
+        listed = {e.text for e in ET.parse(self.out / "sitemap.xml").iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")}
+        self.assertEqual(listed, {re.search(r'canonical" href="(.*?)"', t)[1] for t in self.pages.values()})
+        self.assertTrue(all(u.startswith("https://heliacon.github.io/web-data-toolkit/") and u.endswith("/") for u in listed))
+
+    def test_every_sql_report_has_a_page_with_the_sql_it_ships(self):
+        for path in (ROOT / "queries").rglob("*.sql"):
+            page = self.pages["reports/" + path.stem.replace("_", "-")]
+            blocks = [html.unescape(re.sub(r"<[^>]+>", "", b)) for b in re.findall(r'<div class="code">(.*?)</div>', page, re.S)]
+            sql = "\n".join(l for l in path.read_text().splitlines() if not l.startswith("--")).strip()
+            with self.subTest(report=path.stem):
+                if path.stem == "url_appearance_breakdown":                 # BigQuery only
+                    self.assertEqual(len(blocks), 1)
+                else:
+                    self.assertEqual(blocks[0].strip(), sql)
+                    self.assertEqual(len(blocks), 1 if path.parent.name == "bing" else 2)
+                if path.parent.name != "bing":
+                    self.assertIn("`your-project.searchconsole.searchdata_", blocks[-1])
+                    self.assertNotIn("strftime", blocks[-1])
+
+    def test_the_example_is_the_reports_real_output(self):
+        # by hand: September 2026 has 30 days of 4 + 11 clicks and 20 + 120 + 10 impressions, at position 4
+        page = self.pages["reports/site-overview"]
+        row = re.findall(r"<td>(.*?)</td>", page[page.index('id="example"'):])
+        for value in ("450", "4500", "0.1", "4.0"):
+            self.assertIn(value, row)
+
+    def test_the_findings_are_word_for_word_what_the_toolkit_prints(self):
+        import contextlib, io
+        from toolkit import demo, run
+        words = lambda t: re.findall(r"[\w.%+-]+", t)
+        with tempfile.TemporaryDirectory() as t:
+            demo.make_history(t + "/demo.db"); cfg = demo.demo_config(t + "/demo.db")
+            pathlib.Path(t, "config.json").write_text(json.dumps(cfg))
+            for name in self.build.PLAYBOOKS:
+                start, end = self.build.PLAYBOOK_DATES.get(name, ("2026-11-03", "2026-11-30")); printed = io.StringIO()
+                with contextlib.redirect_stdout(printed):
+                    run.main(["ask", name, "--start", start, "--end", end, "--config", t + "/config.json", "--out", t + "/runs"])
+                page = self.pages["playbooks/" + name.replace("_", "-")]
+                found = re.search(r'<div class="findings">(.*?)</div>\n', page, re.S)[1].replace("Report: ", "")
+                shown = words(html.unescape(re.sub(r"<[^>]+>", " ", found)))
+                lines = [l for l in printed.getvalue().split("## Runs")[0].splitlines()[1:]]
+                want = words(re.sub(r"_source: (.*?)_ *(?=\n|$)", r"\1", re.sub(r"(?m)^(\d+\.|-) |^## |[`*]", "", "\n".join(lines))))
+                with self.subTest(playbook=name):
+                    self.assertEqual(shown, want)
+
+    def test_the_structured_data_is_valid_and_names_the_page(self):
+        for slug, text in self.pages.items():
+            data = json.loads(re.search(r'application/ld\+json">(.*?)</script>', text, re.S)[1])
+            self.assertEqual(data["@graph"][0]["url"], re.search(r'canonical" href="(.*?)"', text)[1], slug)
+
+    def test_no_local_path_or_raw_markdown_reaches_a_page(self):
+        for slug, text in self.pages.items():
+            self.assertNotRegex(text, r"/Users/|/private/|/var/folders|_source:|\\\|", slug)
+
+    def test_a_link_that_goes_nowhere_stops_the_build(self):
+        site = self.build.Site(self.out)
+        with self.assertRaises(SystemExit):
+            site.resolve("no-such-file.md", "docs/quick-start.md")
+        page = self.out / "glossary" / "index.html"; good = page.read_text()
+        try:
+            page.write_text(good + '<a href="/web-data-toolkit/quick-start/#no-such-heading">x</a>')
+            with self.assertRaises(SystemExit):
+                site.check()
+        finally:
+            page.write_text(good)
+        site.check()
+
+    def test_it_will_not_delete_a_folder_it_did_not_make(self):
+        with tempfile.TemporaryDirectory() as t:
+            (pathlib.Path(t) / "keep.txt").write_text("x")
+            with self.assertRaises(SystemExit):
+                self.build.main(t)
+            self.assertTrue((pathlib.Path(t) / "keep.txt").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

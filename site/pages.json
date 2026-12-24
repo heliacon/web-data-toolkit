@@ -1,0 +1,22 @@
+[
+["Start", [
+ ["docs/quick-start.md", "quick-start", "Quick start", "Quick start: Search Console data in SQLite", "Try the toolkit on demo data in 2 minutes, then pull your own Google Search Console data into a local SQLite database."],
+ ["docs/tutorial.md", "diagnose-a-traffic-drop", "Tutorial: diagnose a drop", "How to diagnose a drop in Google Search traffic", "A step by step tutorial on demo data: check the data, find the outliers, split the change and find where and when it started."],
+ ["docs/credentials.md", "credentials", "Credentials", "Search Console API and BigQuery credentials", "Set up OAuth or a service account for the Search Console API and the BigQuery bulk export, step by step."],
+ ["docs/ways-to-run.md", "ways-to-run", "Ways to run it", "Search Console data with SQLite, BigQuery or MCP", "Compare the ways to analyse Search Console data: a local database, BigQuery, an MCP server or a local model."],
+ ["docs/prompts.md", "prompts", "Prompt library", "Prompts to analyse Search Console data with an AI agent", "Copy and paste prompts for Claude Code, Codex and Cursor to set up and analyse Google Search Console data."]]],
+["Use", [
+ ["docs/questions.md", "questions", "Questions it answers", "SEO questions and the report that answers each one", "Each common question about Search Console data and the exact playbook, report or SQL file that answers it."],
+ ["RUNBOOK.md", "runbook", "Runbook", "Runbook: every command to run it yourself", "Copy and paste commands for every Search Console analysis in the toolkit. No agent is needed."]]],
+["Guides", [
+ ["skills/search-console-data/SKILL.md", "guides/search-console-data", "What the numbers are", "Search Console data explained", "Clicks, impressions, CTR and average position in the Search Console UI, API and BigQuery export, with Google's source for each fact."],
+ ["skills/search-console-data/reference/ui-vs-export.md", "guides/ui-api-bigquery-differences", "Why the numbers differ", "Why Search Console UI, API and BigQuery numbers differ", "Why the Search Console interface, the API and the BigQuery bulk export give different totals for the same dates."],
+ ["skills/search-console-data/reference/anomalies.md", "guides/search-console-data-anomalies", "Known data breaks", "Search Console data anomalies to know about", "Dates when Google Search Console data was wrong, missing or changed. Each entry gives the effect on a comparison."],
+ ["skills/search-console-data/reference/discover-news.md", "guides/discover-and-google-news-data", "Discover and Google News", "Discover and Google News data in Search Console", "What Search Console reports for Discover and Google News, what it leaves out and how to query it."],
+ ["skills/seo-diagnosis/SKILL.md", "guides/seo-traffic-diagnosis", "Explain a change", "Why did organic traffic change? An evidence checklist", "Each explanation for a change in organic traffic and the evidence it needs: ranking, demand, click rate, updates and seasonality."],
+ ["skills/search-stats/SKILL.md", "guides/search-traffic-statistics", "Test a change", "Is a change in search traffic statistically real?", "Statistical tests that suit daily search data: matched weekdays, resampling by day and corrections for many segments."],
+ ["skills/search-charts/SKILL.md", "guides/search-data-charts", "Chart search data", "Which chart to use for Search Console data", "Which chart answers which question about search data, with a tested colour palette and the mistakes to avoid."],
+ ["kb/mistakes.md", "guides/analysis-mistakes", "Analysis mistakes", "Search Console analysis mistakes and how to avoid them", "Common mistakes in Search Console analysis, such as averaging CTR or position. Each one has the right method and a check."],
+ ["kb/worked-example-traffic-change.md", "guides/worked-example", "Worked example", "Worked example: why did clicks drop?", "A full analysis of a traffic drop on synthetic data, with a good answer, a bad answer and the reasons."],
+ ["kb/glossary.md", "glossary", "Glossary", "Search Console analysis glossary", "The terms used in the reports and findings, each defined once."]]]
+]

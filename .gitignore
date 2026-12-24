@@ -40,3 +40,6 @@ demo/
 
 # Local working notes (HANDOFF, lessons): not part of the public repository
 tasks/
+
+# The built documentation site: python site/build.py
+_site/
