@@ -1,5 +1,7 @@
 # Web Data Toolkit
 
+**Documentation website: [heliacon.github.io/web-data-toolkit](https://heliacon.github.io/web-data-toolkit/)**
+
 An open source, local first analytics toolkit for Google Search Console, built by Pete Dainty.
 
 Collect, store and analyse your Google Search Console data using Python, SQLite, BigQuery and reusable SQL reports.
@@ -35,7 +37,7 @@ Do not open a browser.
 
 ## Docs
 
-The docs are also a website: https://heliacon.github.io/web-data-toolkit/. It has a page for each SQL report.
+The [documentation website](https://heliacon.github.io/web-data-toolkit/) has the same docs and a page for each SQL report.
 
 - [Quick start](docs/quick-start.md): try it on demo data in 2 minutes, then connect your own property.
 - [Tutorial](docs/tutorial.md): diagnose a drop step by step, on data you can check.
