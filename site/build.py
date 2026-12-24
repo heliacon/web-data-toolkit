@@ -32,6 +32,8 @@ sys.path.insert(0, str(ROOT))
 from toolkit import demo, run  # noqa: E402
 from toolkit.playbooks import PLAYBOOKS, QUESTIONS  # noqa: E402
 
+MARKER = ".built-by-web-data-toolkit"                  # in the output folder: this script made it and may replace it
+EXAMPLE_PATTERN = ("https://example.com/blog/%", "https://example.com/%")      # the demo site has no /blog/ pages
 ORIGIN, BASE = "https://heliacon.github.io", "/web-data-toolkit/"
 REPO = "https://github.com/heliacon/web-data-toolkit"
 NAME = "Web Data Toolkit"
@@ -188,9 +190,9 @@ class Site:
             rows += "".join(f'<tr><td><a href="{self.urls[p]}">{esc(t)}</a></td><td>{esc(notes(p)[0])}</td></tr>'
                             for p, (t, _d) in self.reports.items() if p.startswith(folder)) + "</tbody></table></div>"
         self.page("reports", "SQL reports for Google Search Console",
-                  f"{len(self.reports)} ready to run SQL reports for Search Console data, with a SQLite version and a BigQuery version of each.",
-                  "<p>Each report runs on a local SQLite copy of your Search Console data. Each Google report also runs on the "
-                  "BigQuery bulk export. Every page has the SQL, how to run it and what to watch for.</p>" + rows, ["queries"])
+                  f"{len(self.reports)} ready to run SQL reports for Search Console data, for a local SQLite database, the BigQuery bulk export or both.",
+                  "<p>The Google reports run on a local SQLite copy of your Search Console data and on the BigQuery bulk export. "
+                  "The search appearance report runs on BigQuery only. The Bing reports run on SQLite only. Every page has the SQL, how to run it and what to watch for.</p>" + rows, ["queries"])
 
     def sql_report(self, path, title, description, cfg):
         raw = (ROOT / path).read_text(encoding="utf-8")
@@ -200,13 +202,14 @@ class Site:
         code = lambda sql: highlight(sql.strip() + "\n", SqlLexer(), HtmlFormatter(cssclass="code"))
         out = [f'<p class="lead">{esc(lead)}</p>']
         if not bq_only:
-            out.append(f'<h2 id="sqlite">SQL for SQLite</h2>{code(re.sub(r"(?m)^--.*\n", "", raw))}'
+            plain = re.sub(r"(?m)^--.*\n", "", raw)
+            out.append(f'<h2 id="sqlite">SQL for SQLite</h2>{code(plain)}'
                        "<p>This runs on the local database that the pull scripts make. Change the property and the dates, then run it:</p>"
                        f"<pre><code>sqlite3 GSC-setup/gsc.db &lt; {path}</code></pre>")
         if not bing:
             bq = run.translate(raw, {**cfg, "project": "your-project", "dataset": "searchconsole"}, "bigquery")
             out.append(f'<h2 id="bigquery">SQL for BigQuery</h2>{code(bq)}'
-                       "<p>This runs on the Search Console bulk export. Replace <code>your-project</code>, the property and the dates. "
+                       "<p>This runs on the Search Console bulk export. Replace <code>your-project</code>" + (", the property" if "site_url" in raw else "") + " and the dates. "
                        "Keep the <code>data_date</code> filter: the tables are partitioned by date, so it limits what the query reads and costs.</p>")
         if not bing and not bq_only:
             out.append(self.example(raw, cfg))
@@ -231,12 +234,13 @@ class Site:
 
     def example(self, raw, cfg):
         """The report's own output on the made-up demo data, or nothing when that data has no row for it."""
-        rows, _ = run.run_sqlite(run.translate(raw, cfg, "sqlite", ["https://example.com/blog/%=https://example.com/%"]), cfg)
+        rows, _ = run.run_sqlite(run.translate(raw, cfg, "sqlite", ["=".join(EXAMPLE_PATTERN)]), cfg)
         if not rows:
             return ""
         cells = lambda tag, values: "<tr>" + "".join(f"<{tag}>{esc('' if v is None else v)}</{tag}>" for v in values) + "</tr>"
+        other = f" It uses the URL pattern <code>{EXAMPLE_PATTERN[1]}</code>, because the demo site has no /blog/ pages." if EXAMPLE_PATTERN[0] in raw else ""
         more = f" It has {len(rows)} rows. These are the first 5." if len(rows) > 5 else ""
-        return ('<h2 id="example">Example result</h2><p>From the toolkit&#x27;s demo data, which is made up.' + more + "</p>"
+        return ('<h2 id="example">Example result</h2><p>From the toolkit&#x27;s demo data, which is made up.' + other + more + "</p>"
                 f'<div class="scroll"><table class="data"><thead>{cells("th", rows[0])}</thead><tbody>'
                 + "".join(cells("td", r.values()) for r in rows[:5]) + "</tbody></table></div>")
 
@@ -322,11 +326,12 @@ def notes(path):
 def main(out="_site"):
     out = pathlib.Path(out).resolve()
     if out.exists():
-        if not (out / ".nojekyll").exists():
+        if not (out / MARKER).exists() or (out / ".git").exists():
             raise SystemExit(f"{out} exists and was not made by this script")
         shutil.rmtree(out)
     out.mkdir(parents=True)
-    (out / ".nojekyll").write_text("")          # also marks the folder as made here
+    (out / MARKER).write_text("")
+    (out / ".nojekyll").write_text("")
     with tempfile.TemporaryDirectory() as t:
         tmp = pathlib.Path(t).resolve()
         demo.make_history(tmp / "demo.db")

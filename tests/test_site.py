@@ -107,6 +107,26 @@ class TheSite(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 self.build.main(t)
             self.assertTrue((pathlib.Path(t) / "keep.txt").exists())
+        for made_here, extra in ((False, ".nojekyll"), (True, ".git")):          # any GitHub Pages checkout has these
+            with tempfile.TemporaryDirectory() as t, self.subTest(extra=extra):
+                folder = pathlib.Path(t)
+                for name in ("keep.txt", extra, *([self.build.MARKER] if made_here else [])):
+                    (folder / name).write_text("x")
+                with self.assertRaises(SystemExit):
+                    self.build.main(t)
+                self.assertTrue((folder / "keep.txt").exists())
+
+    def test_an_example_names_the_url_pattern_it_used(self):
+        for path in self.build.Site("unused").reports:
+            page = self.pages[self.build.report_slug(path)]
+            if 'id="example"' in page:
+                with self.subTest(path=path):
+                    self.assertEqual("/blog/%" in (ROOT / path).read_text(), "It uses the URL pattern" in page)
+
+    def test_no_list_is_left_as_text(self):
+        for slug, page in self.pages.items():
+            with self.subTest(page=slug):
+                self.assertNotRegex(page, r"<p>[^<]*(?:<(?!/p>)[^>]*>[^<]*)*\n- ")
 
 
 if __name__ == "__main__":

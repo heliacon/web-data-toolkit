@@ -8,7 +8,7 @@ It is for SEO practitioners, developers, data analysts and AI coding agents who 
 
 - **Keep your history.** The API gives about 16 months. A local database keeps every day you have pulled.
 - **Run the SQL.** [{{report_count}} reports](queries) cover trends, comparisons, [striking distance queries](queries/site/site_striking_distance.sql), [low click rates](queries/site/site_ctr_opportunities.sql) and [cannibalisation](queries/url/url_shared_queries.sql).
-- **Use the same reports in BigQuery.** The local tables have the same names and columns as the bulk export.
+- **Use the same reports in BigQuery.** The local tables have the same table and column names as the bulk export, without the search appearance columns.
 - **Explain a change.** Playbooks test whether a change is real, then find where and when it happened. The [tutorial](docs/tutorial.md) shows one step by step.
 - **Work with an AI agent.** The agent runs fixed reports, so the same question gets the same numbers. See the [prompt library](docs/prompts.md).
 
