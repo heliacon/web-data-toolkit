@@ -1,5 +1,6 @@
 -- The pages with the largest change in clicks between two periods.
 -- The result shows the increases and the decreases. Edit the two date ranges.
+-- Keep the same number of days in each: the change is in total clicks.
 WITH current_period AS (
   SELECT url,
          SUM(clicks) AS clicks,
@@ -18,7 +19,7 @@ previous_period AS (
          SUM(sum_position)/NULLIF(SUM(impressions),0)+1 AS avg_position
   FROM searchdata_url_impression
   WHERE site_url = 'sc-domain:example.com'
-    AND data_date BETWEEN '2026-08-01' AND '2026-08-31'
+    AND data_date BETWEEN '2026-08-02' AND '2026-08-31'
     AND search_type = 'WEB'
   GROUP BY url
 ),

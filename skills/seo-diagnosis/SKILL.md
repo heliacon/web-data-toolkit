@@ -86,6 +86,7 @@ queries with lower click rates. Never read a site average as a per-query trend.
 ## 2. Decompose the clicks
 Clicks = impressions x click rate. Split every click change into the part from impressions and the part from click
 rate, overall and by segment.
+
 - **Mostly impressions** -> fewer searches or less visibility: go to demand, ranking and footprint.
 - **Mostly click rate** -> split it again: a **position mix** effect (impressions moving to lower positions, at the
   old click rates) is a ranking loss. A change in **click rate at the same position** is a presentation loss (titles,

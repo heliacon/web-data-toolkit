@@ -1,5 +1,6 @@
 -- The totals for each search type: WEB, IMAGE, VIDEO, NEWS, DISCOVER and GOOGLE_NEWS.
 -- There is no search_type filter, so all the surfaces count.
+-- The API pull gives no DISCOVER or GOOGLE_NEWS rows for this table. The BigQuery export has them.
 -- For DISCOVER and GOOGLE_NEWS the avg_position value is not a search rank.
 SELECT search_type,
        SUM(clicks) AS clicks,

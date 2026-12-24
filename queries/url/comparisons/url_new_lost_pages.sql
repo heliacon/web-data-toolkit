@@ -14,11 +14,21 @@ WITH by_page AS (
     AND data_date BETWEEN '2026-08-01' AND '2026-09-30'
     AND search_type = 'WEB'
   GROUP BY url
+),
+changed AS (
+  SELECT CASE WHEN clicks_prev = 0 THEN 'new' ELSE 'lost' END AS status,
+         url, clicks_now, clicks_prev, impressions_now, impressions_prev
+  FROM by_page
+  WHERE (clicks_now > 0 AND clicks_prev = 0)
+     OR (clicks_now = 0 AND clicks_prev > 0)
+),
+-- Each group has its own limit, so a long list of one group cannot hide the other.
+ranked AS (
+  SELECT changed.*,
+         ROW_NUMBER() OVER (PARTITION BY status ORDER BY clicks_now + clicks_prev DESC, url) AS place
+  FROM changed
 )
-SELECT CASE WHEN clicks_prev = 0 THEN 'new' ELSE 'lost' END AS status,
-       url, clicks_now, clicks_prev, impressions_now, impressions_prev
-FROM by_page
-WHERE (clicks_now > 0 AND clicks_prev = 0)
-   OR (clicks_now = 0 AND clicks_prev > 0)
-ORDER BY status, clicks_prev DESC, clicks_now DESC
-LIMIT 200;
+SELECT status, url, clicks_now, clicks_prev, impressions_now, impressions_prev
+FROM ranked
+WHERE place <= 100
+ORDER BY status, place;

@@ -1,5 +1,6 @@
 -- The queries with the largest change in clicks between two periods.
 -- The result shows the increases and the decreases. Edit the two date ranges.
+-- Keep the same number of days in each: the change is in total clicks.
 -- This query removes the anonymised-query rows.
 WITH current_period AS (
   SELECT query,
@@ -20,7 +21,7 @@ previous_period AS (
          SUM(sum_top_position)/NULLIF(SUM(impressions),0)+1 AS avg_position
   FROM searchdata_site_impression
   WHERE site_url = 'sc-domain:example.com'
-    AND data_date BETWEEN '2026-08-01' AND '2026-08-31'
+    AND data_date BETWEEN '2026-08-02' AND '2026-08-31'
     AND search_type = 'WEB'
     AND is_anonymized_query = FALSE
   GROUP BY query

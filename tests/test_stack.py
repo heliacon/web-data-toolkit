@@ -80,6 +80,19 @@ class NewLost(unittest.TestCase):
         got = {(r[1], r[0]) for r in run(db, "url/comparisons/url_new_lost_pages.sql")}
         self.assertEqual(got, {("https://example.com/b", "new"), ("https://example.com/c", "lost")})
 
+    def test_a_long_list_of_lost_rows_does_not_hide_the_new_ones(self):
+        db = new_db()
+        for i in range(250):
+            for status, day in (("lost", "2026-08-10"), ("new", "2026-09-10")):
+                site_row(db, day, f"{status} {i}", 1 + i, 1000)
+                url_row(db, day, f"https://example.com/{status}-{i}", "x", 1 + i, 1000)
+        for report in ("site/comparisons/site_new_lost_queries.sql", "url/comparisons/url_new_lost_pages.sql"):
+            rows = run(db, report)
+            with self.subTest(report=report):
+                self.assertEqual([r[0] for r in rows], ["lost"] * 100 + ["new"] * 100)
+                self.assertEqual([r[3] for r in rows[:100]], list(range(250, 150, -1)))     # the most clicks first
+                self.assertEqual([r[2] for r in rows[100:]], list(range(250, 150, -1)))
+
 
 class Weekly(unittest.TestCase):
     def test_a_week_across_the_year_end_is_one_week_that_starts_on_monday(self):
@@ -194,6 +207,19 @@ class ImportLog(unittest.TestCase):
 
 
 class BigQueryCompatible(unittest.TestCase):
+    def test_no_aggregate_of_an_aggregate(self):
+        """In HAVING and ORDER BY, BigQuery reads a name as the SELECT alias, so SUM(impressions) next to
+        `SUM(impressions) AS impressions` is a SUM of a SUM and the query fails. SQLite accepts it."""
+        import re
+        for path in sorted((ROOT / "queries").rglob("*.sql")):
+            sql = re.sub(r"--.*", "", path.read_text())
+            with self.subTest(path=path.name):
+                for m in re.finditer(r"\b(?:HAVING|ORDER\s+BY)\b(.*?)(?=\bORDER\s+BY\b|\bLIMIT\b|;|\Z)", sql, re.I | re.S):
+                    select = sql[sql.upper().rindex("SELECT", 0, m.start()):m.start()]              # the SELECT it belongs to
+                    aliases = set(re.findall(r"\b(?:SUM|COUNT|MIN|MAX|AVG)\([^()]*\)\s+AS\s+(\w+)", select, re.I))
+                    for inside in re.findall(r"\b(?:SUM|COUNT|MIN|MAX|AVG)\(([^()]*)\)", m[1], re.I):
+                        self.assertFalse(aliases & set(re.findall(r"\w+", inside)), f"{inside} is an aggregate already: {m[0].strip()}")
+
     def test_no_report_uses_a_bare_union(self):
         """BigQuery rejects UNION without ALL or DISTINCT; SQLite has no UNION DISTINCT, so reports use UNION ALL."""
         import re
@@ -215,6 +241,14 @@ class YearOverYear(unittest.TestCase):
 
 
 class Movers(unittest.TestCase):
+    def test_the_two_default_periods_have_the_same_number_of_days(self):
+        import datetime as dt, re
+        for report in ("site/site_query_movers.sql", "url/url_page_movers.sql"):
+            periods = re.findall(r"BETWEEN '([\d-]+)' AND '([\d-]+)'", (ROOT / "queries" / report).read_text())
+            days = [(dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days for a, b in periods]
+            with self.subTest(report=report):
+                self.assertEqual((len(days), len(set(days))), (2, 1), periods)
+
     def test_each_page_appears_once_whatever_period_it_is_in(self):
         db = new_db()
         url_row(db, "2026-08-10", "https://example.com/both", "x", 5, 50)

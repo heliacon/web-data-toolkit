@@ -16,11 +16,21 @@ WITH by_query AS (
     AND search_type = 'WEB'
     AND is_anonymized_query = FALSE
   GROUP BY query
+),
+changed AS (
+  SELECT CASE WHEN clicks_prev = 0 THEN 'new' ELSE 'lost' END AS status,
+         query, clicks_now, clicks_prev, impressions_now, impressions_prev
+  FROM by_query
+  WHERE (clicks_now > 0 AND clicks_prev = 0)
+     OR (clicks_now = 0 AND clicks_prev > 0)
+),
+-- Each group has its own limit, so a long list of one group cannot hide the other.
+ranked AS (
+  SELECT changed.*,
+         ROW_NUMBER() OVER (PARTITION BY status ORDER BY clicks_now + clicks_prev DESC, query) AS place
+  FROM changed
 )
-SELECT CASE WHEN clicks_prev = 0 THEN 'new' ELSE 'lost' END AS status,
-       query, clicks_now, clicks_prev, impressions_now, impressions_prev
-FROM by_query
-WHERE (clicks_now > 0 AND clicks_prev = 0)
-   OR (clicks_now = 0 AND clicks_prev > 0)
-ORDER BY status, clicks_prev DESC, clicks_now DESC
-LIMIT 200;
+SELECT status, query, clicks_now, clicks_prev, impressions_now, impressions_prev
+FROM ranked
+WHERE place <= 100
+ORDER BY status, place;

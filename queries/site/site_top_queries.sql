@@ -1,6 +1,6 @@
 -- The top queries by clicks for a property.
 -- This query removes the anonymised-query rows, so each query is a real text string
--- and the totals are a little less than the property total.
+-- and the totals are less than the property total, sometimes much less.
 SELECT query,
        SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

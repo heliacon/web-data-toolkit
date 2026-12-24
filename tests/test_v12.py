@@ -117,7 +117,7 @@ class V12(unittest.TestCase):
         self.assertNotEqual(self.cli("event", "add", "--date", "2026-1-5", "--what", "x", cfg=str(p), ok=False).returncode, 0)
 
     def test_events_sync_reports_differences_and_writes(self):
-        fake = [{"service_name": "Ranking", "external_desc": "December 2026 core update", "begin": "2026-11-24T18:00:00+00:00", "end": None},
+        fake = [{"service_name": "Ranking", "external_desc": "December 2026 core update", "begin": "2026-11-24T18:00:00+00:00", "end": "2026-12-18T10:10:00+00:00"},
                 {"service_name": "Ranking", "external_desc": "November 2026 core update", "begin": "2026-11-10T00:00:00+00:00", "end": "2026-11-24T00:00:00+00:00"},
                 {"service_name": "Serving", "external_desc": "Serving issue", "begin": "2026-02-25T00:00:00+00:00", "end": None}]
         p = pathlib.Path(self.tmp.name) / "sync.json"; cfg = json.loads(json.dumps(self.cfg)); p.write_text(json.dumps(cfg))
@@ -126,7 +126,7 @@ class V12(unittest.TestCase):
         b2 = _io.StringIO()
         with _cl.redirect_stdout(b2):
             R.events_sync(cfg2, str(p), False, fetch=lambda: fake)
-        self.assertIn("dates differ: December 2026 core update: config 2026-12-02..ongoing, dashboard 2026-11-24..ongoing", b2.getvalue())
+        self.assertIn("dates differ: December 2026 core update: config 2026-12-02..ongoing, dashboard 2026-11-24..2026-12-18", b2.getvalue())
         import io, contextlib
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
