@@ -5,8 +5,7 @@ description: Chart rules for Google Search Console (GSC), organic traffic and ra
 
 # Charts for search data
 
-If a general data-visualisation skill is available, follow it for method and colour validation. This skill adds the
-search-specific choices.
+Pick the chart from the question you are asking.
 
 ## Which chart answers which question
 | Question | Chart | Notes |
@@ -18,7 +17,7 @@ search-specific choices.
 | One number matters | **Stat tile** (headline per day and % change) | no chart needed; the arrow and sign carry the change, not colour; position says "lower is higher on the page" |
 | Which device, country, appearance or page group moved? | **Diverging bars** from zero, largest change first, signed labels | not a waterfall when rows overlap (search appearance): their changes do not add up |
 | Ranking or presentation? | **Diverging bars** of the `ctr_drivers` parts (position mix, same position, anonymised) | the parts add up to the CTR change |
-| Is the change bigger than day-to-day spread? | **Daily line, the comparison period day for day, then a strip of every day per period with its median** | 7-day average bold, each day faint; the axis from the 95th percentile, so a spike day sits at the edge with its value and never squashes the rest |
+| Is the change bigger than day-to-day spread? | **Daily line, the comparison period day for day, then a strip of every day per period with its median** | 7-day average bold, each day faint; the axis from the 95th percentile and high enough for every 7-day average, so a spike day sits at the edge with its value and never squashes the rest |
 | Which pages and queries gained and lost most? | **Arrows from before to now** for the top 10 by size of change, then the table sorted by change | grey dot before, arrow head now; blue rose, red fell; page paths, not full URLs |
 | Did a page move only inside the update window? | **Scatter**: change before the window (x) against change inside it (y), one panel per window | a page on the vertical line moved only inside the window; timing, still not cause |
 | When did each segment change? | **Small multiples of single-series areas**, each on its own scale | say "own scale: compare shapes, not heights"; never a stacked area of many segments |
@@ -30,7 +29,7 @@ choices when building a dashboard in another tool:
 | Row | Panel | Encoding |
 |---|---|---|
 | 1 | **Stat tiles**: clicks per day, impressions per day, CTR, average position | big value; change as ▲/▼, signed absolute and % (position in places, no %); "beyond / within normal variation" from the weekday-matched test; sparkline of the 7-day average with the comparison dashed behind it. A tile chooses the main chart's metric |
-| 2 | **Main chart** (two thirds) and **top queries** (one third) | 7-day average bold over faint daily values; the comparison period dashed, day for day; update windows shaded with a ▲ under the axis, no text in the plot; the axis set from the 95th percentile, so a spike day is a hollow marker at the edge with its value in the tooltip, not stretching the axis; position axis inverted, no fill under it; crosshair tooltip with both dates and values |
+| 2 | **Main chart** (two thirds) and **top queries** (one third) | 7-day average bold over faint daily values; the comparison period dashed, day for day; update windows shaded with a ▲ under the axis, no text in the plot; the axis set from the 95th percentile and high enough for every 7-day average, so a spike day is a hollow marker at the edge with its value in the tooltip, not stretching the axis; position axis inverted, no fill under it; crosshair tooltip with both dates and values |
 | 3 | **Small multiples** of the four metrics | the same encoding at a small size, each on its own scale |
 | 4 | **What drove the change** (segments) and **ranking or presentation** (`ctr_drivers` parts) | diverging bars on a zero line, largest change first, with before, now and change columns |
 | 5 | **Gained and lost**: pages and queries | top 5 gains and top 5 losses by change in clicks per day, position before → now; a floor on impressions per day so tiny rows do not fill the list |

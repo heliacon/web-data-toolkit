@@ -3,7 +3,7 @@
 ## Four core errors
 
 Check every number against these four first. Demo numbers come from the made-up demo data:
-`python3 -m toolkit.demo /tmp/kbf-demo`, then the command named in the last column, run on 18 Dec 2026. Never
+`python3 -m toolkit.demo /tmp/kbf-demo`, then the command named with each one, run on 18 Dec 2026. Never
 report demo numbers as a user's. Google sources are in `skills/search-console-data/SKILL.md`.
 
 | Mistake | What it looks like | Right method | Check with this toolkit | Demo number |

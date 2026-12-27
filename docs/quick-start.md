@@ -5,7 +5,7 @@ property.
 
 ## Part 1: try it on the demo data (2 minutes)
 
-You need Python 3.10 or later: check with `python3 --version`. The `python3` that comes with macOS is 3.9. If yours
+You need Python 3.10 or later. Check with `python3 --version`. The `python3` that comes with macOS is 3.9. If yours
 is older, run `./setup.sh` in the folder after cloning it, then `source .venv/bin/activate` (Windows: `.\setup.ps1`,
 then `.\.venv\Scripts\Activate.ps1`). The toolkit itself uses only the Python standard library.
 
@@ -35,14 +35,8 @@ is the headline:
 ```
 
 Later findings find the spike and give the change without it (-30.0%). Every run is saved under `runs/` with its
-SQL, its result and a manifest. To see the charts:
-
-```
-python3 -m toolkit.run render runs/<the folder after saved:>
-```
-
-Open the `report.html` it writes in a browser. The [tutorial](tutorial.md) renders a `diagnose` run, which has more
-charts.
+SQL, its result, a manifest and a `report.html` with the charts. The command prints the path of that page. Open it in a
+browser. The [tutorial](tutorial.md) uses a `diagnose` run, which has more charts.
 
 To see the latest numbers as a dashboard, run it as a local page:
 
@@ -63,7 +57,14 @@ You need a Search Console property that you can read. Pick one path:
 | BigQuery to local | Copies the bulk export into the same local database each day | The bulk export set up, a service account |
 | BigQuery only | Runs the reports on the export. Nothing is stored locally | The bulk export, the `bq` command line |
 
-Many people do the API path first for the history, then BigQuery to local each day. For BigQuery only, skip steps
+An API pull leaves out anonymised queries, so your totals will be lower than the chart in Search Console. The cross-check
+cannot see this because both tables miss the same rows. BigQuery includes them.
+
+Many people do the API path first for the history, then BigQuery to local each day. The day you switch is a break in your
+data: clicks and impressions step up because the anonymised queries appear. Do not compare across that date and add it to
+`known_breaks` in your config.
+
+For BigQuery only, skip steps
 1 to 3: set `"engine": "bigquery"`, `project` and `dataset` in the config at step 4 and sign in with `gcloud init`
 ([credentials.md](credentials.md#5-bigquery-from-your-own-machine-with-the-toolkit)).
 

@@ -8,9 +8,12 @@ the toolkit when the site is built, so a page cannot drift from the code. Titles
 are in site/pages.json and site/reports.json. A link to a repository file becomes a link to its page, or to GitHub
 when it has none. The build stops on a link that goes nowhere."""
 import contextlib
+import functools
+import csv
 import datetime as dt
 import html
 import io
+import itertools
 import json
 import pathlib
 import posixpath
@@ -28,9 +31,12 @@ from pygments.lexers import SqlLexer
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(HERE)]
+import layout  # noqa: E402
+import showcase  # noqa: E402
+from toolkit.render import chart_for  # noqa: E402
 from toolkit import demo, run  # noqa: E402
-from toolkit.playbooks import PLAYBOOKS, QUESTIONS  # noqa: E402
+from toolkit.playbooks import PLAYBOOKS  # noqa: E402
 
 MARKER = ".built-by-web-data-toolkit"                  # in the output folder: this script made it and may replace it
 EXAMPLE_PATTERN = ("https://example.com/blog/%", "https://example.com/%")      # the demo site has no /blog/ pages
@@ -41,18 +47,46 @@ VERIFY = HERE / "google-site-verification.txt"       # optional: the content val
 AUTHOR = {"@type": "Person", "@id": f"{ORIGIN}/#person", "name": "Pete Dainty", "url": f"{ORIGIN}/",
           "sameAs": ["https://orcid.org/0009-0009-1796-5064", "https://www.linkedin.com/in/petedainty/",
                      "https://medium.com/@petedainty", "https://github.com/heliacon"]}
+MEDIUM = "https://medium.com/@petedainty"
+ARTICLES = {"buffet": ("The SQL buffet for Search Console", f"{MEDIUM}/welcome-to-my-free-all-you-can-eat-sql-buffet-for-google-search-console-4e4ee981d1d5"),
+            "ways": ("Three ways to connect AI agents to Search Console", f"{MEDIUM}/three-ways-to-give-your-ai-agent-google-search-console-data-5b25c04136e7")}
+EXAMPLE = "example-dashboard/shop.html"
 FOLDERS = [("queries/site/", "Site-level reports"), ("queries/url/", "Page-level reports"), ("queries/bing/", "Bing reports")]
-PLAYBOOK_TITLES = {
+PLAYBOOK_TITLES = {                                    # h1, description
     "diagnose": ("Is this traffic change real?", "Test whether a change in Search Console clicks is real, then find where, when and how it happened."),
-    "traffic_change": ("Why did clicks go up or down?", "Split a change in Search Console clicks into brand, segments, impressions, click rate, reach and odd days."),
+    "traffic_change": ("Why did clicks go up or down?", "Split a change in Search Console clicks into brand, page groups, impressions, click rate and odd days."),
     "update_impact": ("Did a Google update affect my site?", "Compare each Google update window with the days before it in your own Search Console data."),
-    "yoy_health": ("How is search traffic against last year?", "Year over year Search Console analysis with matching weekdays, brand split and seasonality."),
-    "visibility": ("Is my site showing for fewer searches?", "Measure the number of pages and queries your site shows for against the previous period and last year."),
+    "yoy_health": ("How is search traffic against last year?", "Compare Search Console traffic with last year on matching weekdays, by brand and by page group."),
+    "visibility": ("Is my site showing for fewer searches?", "Count the pages and queries your site shows for against the previous period and last year."),
+}
+PLAYBOOK_CHART = {                                     # report, caption
+    "diagnose": ("daily_both", "Each day against the same day of the period before. The highest day is 20 October."),
+    "traffic_change": ("contribution", "Clicks per day before, the change in each page group and clicks per day now."),
+    "update_impact": ("weekly", "Clicks per day by week. The shaded weeks have a Google update in them."),
+    "yoy_health": ("contribution", "Clicks per day last year, the change in each page group and clicks per day now."),
+    "visibility": ("contribution", "Clicks per day before, the change in each page group and clicks per day now."),
+}
+# What the page says. The strings in toolkit/playbooks.py are for routing an agent, not for reading.
+PLAYBOOK_TEXT = {
+    "diagnose": ("It tests whether clicks really changed. If they did, it finds whether you lost impressions or click rate, which pages lost them "
+                 "and the day it started. It stops when the data shows no real change.",
+                 ["Is this change real?", "Where did we lose the clicks?", "When did it start?"]),
+    "traffic_change": ("It starts with the headline, then splits it by brand, by page group and by impressions against click rate. It looks for odd days "
+                       "and shows the change without them. It lists the Google updates in your dates and what the same dates did last year.",
+                       ["Why did clicks drop?", "What drove the change?", "What happened last month?"]),
+    "update_impact": ("It takes each Google update in your dates and compares its window with the days before it, by page group and by top page. "
+                      "It shows timing. It cannot show that the update was the cause.",
+                      ["Did the core update hit us?", "Which pages moved during the update?", "Had they moved before it started?"]),
+    "yoy_health": ("It lines up the same weekdays a year apart, then shows each month, brand against non-brand and each page group. "
+                   "It needs three years of data to say anything about seasonality.",
+                   ["How are we doing against last year?", "Is it seasonal?"]),
+    "visibility": ("Clicks can hold steady while you disappear from the long tail. This counts the different pages and queries that got impressions, by page group.",
+                   ["Are we showing for fewer pages?", "Are we showing for fewer searches?"]),
 }
 PLAYBOOK_SEARCH_TITLES = {                             # the <title>: the h1 question alone does not name Search Console
     "diagnose": "Is this traffic change real? Test Search Console data",
-    "traffic_change": "Why did Search Console clicks go up or down?",
-    "update_impact": "Did a Google update affect my site? Search Console check",
+    "traffic_change": "Why did Google organic traffic drop or grow?",
+    "update_impact": "Google core update impact: did it affect my site?",
     "yoy_health": "Year over year search traffic from Search Console data",
     "visibility": "Is my site showing for fewer searches? How to check",
 }
@@ -99,11 +133,20 @@ class Site:
         self.names = {slug: title for _g, items in self.nav for _s, slug, _l, title, *_ in items}
         self.names.update({report_slug(p): t for p, (t, _d) in self.reports.items()})
         self.names.update({f"playbooks/{p.replace('_', '-')}": t for p, (t, _d) in PLAYBOOK_TITLES.items()})
-        self.names.update({"reports": "SQL reports", "playbooks": "Playbooks"})
+        self.pictures, self.figures = {}, {}                      # charts by source file: inside its cards, and at the end of a section
+        self.names.update({"reports": "SQL reports", "playbooks": "Playbooks", "example-dashboard": "Example dashboard"})
+        self.sections = [(group, [(slug, label, []) for _src, slug, label, *_ in items]) for group, items in self.nav]
+        self.sections[0][1][:0] = [("", "Overview", []), ("example-dashboard", "Example dashboard", [])]
+        self.sections.insert(1, ("Analyse", [
+            ("playbooks", "Playbooks", [("", [(f"playbooks/{p.replace('_', '-')}", PLAYBOOK_TITLES[p][0]) for p in PLAYBOOKS])]),
+            ("reports", "SQL reports", [(name, [(report_slug(p), title) for p, (title, _d) in self.reports.items() if p.startswith(folder)])
+                                        for folder, name in FOLDERS])]))
+        self.order = [entry for _group, items in self.sections for slug, label, children in items
+                      for entry in [(slug, label), *(page for _name, pages in children for page in pages)]]
         self.made, self.links = [], []
 
     def related(self, slugs, heading="Related guides", anchor="related-guides"):
-        return f'<h2 id="{anchor}">{heading}</h2><ul>' + "".join(
+        return f'<h2 id="{anchor}">{heading}</h2><ul class="related">' + "".join(
             f'<li><a href="{url_of(s)}">{esc(self.names[s])}</a></li>' for s in slugs) + "</ul>"
 
     # ---- links and Markdown
@@ -124,28 +167,70 @@ class Site:
         return f"{REPO}/{'tree' if (ROOT / target).is_dir() else 'blob'}/main/{target}{anchor}"
 
     def body(self, text, src):
+        titles = {url_of(slug): name for slug, name in self.names.items()}
         text = re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S)
         text = re.sub(r"\A\s*# .*\n", "", text)                         # the page template writes the h1
+        # the converter knows a fenced block only at the left edge: inside a list it has to be an indented block
+        text = re.sub(r"^( +)```\w*\n(.*?)^\1```$", lambda m: re.sub(r"^(?=.)", "   ", m[2], flags=re.M), text, flags=re.S | re.M)
         out = markdown.markdown(text, extensions=["tables", "fenced_code", "toc", "sane_lists"],
                                 extension_configs={"toc": {"slugify": slugify}}, tab_length=3)
         out = re.sub(r'href="([^"]+)"', lambda m: f'href="{esc(self.resolve(html.unescape(m[1]), src))}"', out)
         # a bare address in the text becomes a link, except inside code and existing links
-        out = re.sub(r"(<pre.*?</pre>|<code>.*?</code>|<a\b.*?</a>)|(https?://[^\s<>()]+[^\s<>().,;:])",
+        out = re.sub(r"(<pre.*?</pre>|<code>.*?</code>|<a\b.*?</a>|https?://(?:www\.)?example\.com\S*)|(https?://[^\s<>()]+[^\s<>().,;:])",
                      lambda m: m[1] or f'<a href="{m[2]}">{m[2]}</a>', out, flags=re.S)
-        # a repository file named in the text links to its page
+        # a link that shows a file name shows the title of its page instead
+        out = re.sub(r'<a href="([^"#]+)(#[^"]*)?">(?:<code>)?[\w./-]+\.(?:md|sql)(?:</code>)?</a>',
+                     lambda m: f'<a href="{m[1]}{m[2] or ""}">{esc(titles[m[1]])}</a>' if m[1] in titles else m[0], out)
+        # a Google help page cited by its number links to it, when the Sources list of the page has the address
+        for number, address in re.findall(r"<li>(\d{7,8}): <a href=\"([^\"]+)\"", out):
+            out = re.sub(r"(<li>" + number + r": .*?</li>)|\b" + number + r"\b(?![^<]*>)(?!</a>)",
+                         lambda m: m[1] or f'<a href="{address}">Google {number}</a>', out)
+        # a repository file named in the text links to its page by title, or to GitHub when it has no page
+        def file_link(path):
+            if path in self.urls:
+                return f'<a href="{self.urls[path]}">{esc(self.reports[path][0] if path in self.reports else titles.get(self.urls[path], path))}</a>'
+            return f'<a href="{REPO}/blob/main/{path}"><code>{path}</code></a>' if (ROOT / path).is_file() else f"<code>{path}</code>"
         out = re.sub(r"(?<!<pre>)(?<!\">)<code>([\w/-]+\.(?:sql|md))</code>",
-                     lambda m: f'<a href="{self.urls[m[1]]}"><code>{m[1]}</code></a>' if m[1] in self.urls and m[1] != src else m[0], out)
+                     lambda m: file_link(m[1]) if m[1] != src else m[0], out)
         out = re.sub(r"<td>.*?</td>", lambda m: m[0].replace("\\|", "|"), out)      # GitHub's escape for a | inside a table
         return out.replace("<table>", '<div class="scroll"><table>').replace("</table>", "</table></div>")
 
     # ---- the page shell
 
     def sidebar(self, here):
-        link = lambda slug, label: (f'<a href="{url_of(slug)}"' + (' aria-current="page"' if slug == here else "") + f">{esc(label)}</a>")
-        groups = [(g, [link(slug, label) for _s, slug, label, *_ in items]) for g, items in self.nav]
-        groups.insert(1, ("Analyse", [link("reports", "SQL reports"), link("playbooks", "Playbooks")]
-                          + [link(f"playbooks/{p.replace('_', '-')}", PLAYBOOK_TITLES[p][0]) for p in PLAYBOOKS]))
-        return "".join(f"<h2>{g}</h2><ul>{''.join(f'<li>{a}</li>' for a in links)}</ul>" for g, links in groups)
+        """Every page of the site, on every page. The report folder you are in is open and the others open with a click."""
+        def link(slug, label):
+            return f'<li><a href="{url_of(slug)}"' + (' aria-current="page"' if slug == here else "") + f">{esc(label)}</a></li>"
+
+        out = ""
+        for group, items in self.sections:
+            out += f"<h2>{esc(group)}</h2><ul>"
+            for slug, label, children in items:
+                out += link(slug, label)
+                for name, pages in children:
+                    links = "".join(link(s, l) for s, l in pages)
+                    is_open = " open" if any(s == here for s, _l in pages) else ""
+                    out += f'<li><details{is_open}><summary>{esc(name)}</summary><ul>{links}</ul></details></li>' if name else f'<li><ul class="sub">{links}</ul></li>'
+            out += "</ul>"
+        return out
+
+    def header(self):
+        return (f'<header><a class="brand" href="{BASE}">{NAME}</a><nav aria-label="Main"><a href="{url_of("quick-start")}">Quick start</a>'
+                f'<a href="{url_of("example-dashboard")}">Example dashboard</a><a href="{url_of("reports")}">SQL reports</a>'
+                f'<a href="{url_of("playbooks")}">Playbooks</a><a href="{REPO}">GitHub</a></nav></header>')
+
+    def frame(self, here, main):
+        nav = self.sidebar(here)
+        return (f'<div class="frame"><details class="menu"><summary>All pages</summary><nav aria-label="All pages">{nav}</nav></details>'
+                f'<nav class="side" aria-label="Documentation">{nav}</nav>{main}</div>')
+
+    def pager(self, here):
+        """The page before and the page after, in the order of the sidebar."""
+        slugs = [slug for slug, _label in self.order]
+        at = slugs.index(here)
+        near = [(word, rel, self.order[n]) for word, rel, n in (("Previous", "prev", at - 1), ("Next", "next", at + 1)) if 0 <= n < len(slugs)]
+        return '<nav class="pager" aria-label="Previous and next page">' + "".join(
+            f'<a class="{rel}" rel="{rel}" href="{url_of(slug)}"><small>{word}</small>{esc(label)}</a>' for word, rel, (slug, label) in near) + "</nav>"
 
     def page(self, slug, title, description, content, sources, crumbs=(), home=False, source=None, schema=None, search_title=None,
              short=None, since=FIRST_PUBLISHED):
@@ -168,6 +253,12 @@ class Site:
         trail = "" if home else ('<nav class="crumbs" aria-label="Breadcrumb">' + " / ".join(
             f'<a href="{url_of(s)}">{esc(n)}</a>' for s, n in crumbs) + "</nav>")
         foot = f'<p class="source"><a href="{REPO}/blob/main/{source}">This page on GitHub</a></p>' if source else ""
+        heading = "" if home else f"{trail}<h1>{esc(title)}</h1>\n"
+        frame = self.frame(slug, f'<main id="main"{' class="home wide"' if home else ' class="wide"' if slug == "example-dashboard" else ""}>{heading}{content}\n{self.pager(slug)}{foot}</main>' + ("" if home else layout.contents(content)))
+        # code and tables can be wider than the screen, so a keyboard has to be able to scroll them
+        frame = re.sub(r"<pre(?![^>]*tabindex)", '<pre tabindex="0"', frame)
+        count = itertools.count(1)
+        frame = re.sub('<div class="scroll">', lambda m: f'<div class="scroll" tabindex="0" role="region" aria-label="Table {next(count)}">', frame)
         self.write(slug, f"""<!doctype html>
 <html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(full)}</title>
@@ -175,18 +266,17 @@ class Site:
 <link rel="canonical" href="{address}">{verify}
 <meta property="og:type" content="{'website' if home else 'article'}"><meta property="og:site_name" content="{NAME}">
 <meta property="og:title" content="{esc(search_title or title)}"><meta property="og:description" content="{esc(description)}">
-<meta property="og:url" content="{address}"><meta name="twitter:card" content="summary">
+<meta property="og:url" content="{address}"><meta property="og:image" content="{ORIGIN}{BASE}img/share.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The Web Data Toolkit dashboard: clicks, impressions, CTR and average position against the period before">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="{BASE}icon.svg" type="image/svg+xml"><link rel="stylesheet" href="{BASE}style.css">
 <script type="application/ld+json">{ld}</script></head>
 <body><a class="skip" href="#main">Skip to content</a>
-<header><a class="brand" href="{BASE}">{NAME}</a><nav aria-label="Main"><a href="{url_of('quick-start')}">Quick start</a>
-<a href="{url_of('reports')}">SQL reports</a><a href="{url_of('playbooks')}">Playbooks</a><a href="{REPO}">GitHub</a></nav></header>
-<div class="frame"><details class="menu"><summary>All pages</summary><nav aria-label="All pages">{self.sidebar(slug)}</nav></details>
-<nav class="side" aria-label="Documentation">{self.sidebar(slug)}</nav>
-<main id="main">{trail}<h1>{esc(title)}</h1>
-{content}
-{foot}</main></div>
-<footer><p>{NAME} is open source under the MIT licence. Created and maintained by <a rel="author" href="https://www.linkedin.com/in/petedainty/">Pete Dainty</a>. <a href="{ORIGIN}/">More projects</a>.</p></footer>
+{self.header()}
+{frame}
+<footer><div><p>{NAME} is open source under the MIT licence.</p>
+<p>Made by <a rel="author" href="{ORIGIN}/">Pete Dainty</a>. Find me on <a rel="me" href="{MEDIUM}">Medium</a>, <a rel="me" href="https://www.linkedin.com/in/petedainty/">LinkedIn</a> and <a rel="me" href="https://github.com/heliacon">GitHub</a>.</p></div>
+<div><p>I wrote about this on Medium:</p><ul>{"".join(f'<li><a href="{u}">{esc(t)}</a></li>' for t, u in ARTICLES.values())}</ul></div></footer>
 <script src="{BASE}copy.js" defer></script></body></html>
 """)
         self.made.append((address, date))
@@ -207,7 +297,12 @@ class Site:
                 if src.startswith("skills/"):
                     note = (f'<p class="note">Coding agents can load this page as a skill: '
                             f'<a href="{REPO}/tree/main/skills/{src.split("/")[1]}"><code>{src.split("/")[1]}</code></a>.</p>')
-                content = lead + self.body((ROOT / src).read_text(encoding="utf-8"), src)
+                text = (ROOT / src).read_text(encoding="utf-8")
+                text = re.sub(r"```\nTriage progress:.*?```\n", "", text, flags=re.S)      # for an agent to copy: the steps below it say the same
+                content = layout.shape(self.body(text, src), self.pictures.get(src, {}))
+                for anchor, extra in self.figures.get(src, []):
+                    content = layout.at_end_of(content, anchor, extra)
+                content = lead + content
                 if related:
                     content += self.related(related[0], "Related pages", "related-pages")
                 self.page(slug, title, description, content + note, [src], source=src)
@@ -234,32 +329,41 @@ class Site:
         bing, bq_only = path.startswith("queries/bing/"), "url_appearance" in path
         table = re.search(r"\b((?:searchdata|bing)_\w+)", run.strip_comments(raw))[1]
         code = lambda sql: highlight(sql.strip() + "\n", SqlLexer(), HtmlFormatter(cssclass="code"))
-        out = [f'<p class="lead">{esc(lead)}</p>']
+        out, sql = [f'<p class="lead">{esc(lead)}</p>'], []
         if not bq_only:
             plain = re.sub(r"(?m)^--.*\n", "", raw)
-            out.append(f'<h2 id="sqlite">SQL for SQLite</h2>{code(plain)}'
+            sql.append(f'<details name="sql" id="sqlite" open><summary>SQL for SQLite</summary>{code(plain)}'
                        "<p>This runs on the local database that the pull scripts make. Change the property and the dates, then run it:</p>"
-                       f"<pre><code>sqlite3 GSC-setup/gsc.db &lt; {path}</code></pre>")
+                       f"<pre><code>sqlite3 GSC-setup/gsc.db &lt; {path}</code></pre></details>")
         if not bing:
             bq = run.translate(raw, {**cfg, "project": "your-project", "dataset": "searchconsole"}, "bigquery")
-            out.append(f'<h2 id="bigquery">SQL for BigQuery</h2>{code(bq)}'
+            sql.append(f'<details name="sql" id="bigquery"{" open" if bq_only else ""}><summary>SQL for BigQuery</summary>{code(bq)}'
                        "<p>This runs on the Search Console bulk export. Replace <code>your-project</code>" + (", the property" if "site_url" in raw else "") + " and the dates. "
-                       "Keep the <code>data_date</code> filter: the tables are partitioned by date, so it limits what the query reads and costs.</p>")
+                       "Keep the <code>data_date</code> filter: the tables are partitioned by date, so it limits what the query reads and costs.</p></details>")
         if not bing and not bq_only:
             out.append(self.example(raw, cfg))
+        out += ['<h2 id="sql">The SQL</h2>', *sql]
         watch = [*rest]
         if table.startswith("searchdata_site"):
             watch.append("It reads the site table, where Google counts by property. Do not add its impressions to figures from the page table.")
         if table.startswith("searchdata_url"):
             watch.append("It reads the page table, where Google counts by URL. Its impressions can be higher than the site totals.")
+        if "compare_yoy" in path or ("/trends/" in path and "footprint" not in path):
+            measures = "impressions" if "trend_daily" in path else "impressions, CTR or position"
+            breaks = (f'Google misreported impressions from 13 May 2025 to 27 April 2026. Clicks are not affected. Do not compare {measures} across those dates. '
+                      f'See <a href="{url_of("guides/search-console-data-anomalies")}">the known data breaks</a>.')
+        else:
+            breaks = ""
         if "position" in raw and not bing and "+1" in raw:
             watch.append("The export stores positions from 0, so the SQL adds 1 to give the average position that Search Console shows.")
-        items = [esc(w) for w in watch]
+        items = [esc(w) for w in watch] + ([breaks] if breaks else [])
         if not bing:
             items.append(f'The interface, the API and the export can give different totals. See <a href="{url_of("guides/ui-api-bigquery-differences")}">'
                          "why the numbers differ</a>.")
-        out.append('<h2 id="notes">What to watch for</h2><ul>' + "".join(f"<li>{i}</li>" for i in items) + "</ul>")
-        near = [p for p in self.reports if p != path and pathlib.Path(p).parent == pathlib.Path(path).parent][:6]
+        out.append('<h2 id="notes">What to watch for</h2><ul class="watch">' + "".join(f"<li>{i}</li>" for i in items) + "</ul>")
+        family = [p for p in self.reports if pathlib.Path(p).parent == pathlib.Path(path).parent]
+        here = family.index(path)
+        near = (family[here + 1:] + family[:here])[:6]                  # the next six, so every report gets links
         twin = re.sub(r"/(site|url)/", lambda m: "/url/" if m[1] == "site" else "/site/", path).replace("/site_", "/@_").replace("/url_", "/site_").replace("/@_", "/url_")
         if twin in self.reports and twin not in near:
             near.insert(0, twin)
@@ -269,8 +373,8 @@ class Site:
         if not bing:
             guides = next((g for names, g in GUIDES_FOR if any(n in path for n in names)), ("guides/search-console-data", "guides/analysis-mistakes"))
             out.append(self.related([*guides, "glossary"]))
-        heading = f"{title}: {'Bing Webmaster Tools SQL' if bing else 'Search Console SQL'}"
-        longer = f"{heading} for BigQuery"
+        heading = f"{title}: {'Bing Webmaster Tools SQL' if bing else 'Search Console report'}"
+        longer = f"{heading} in SQL"
         self.page(report_slug(path), heading, description, "\n".join(out), [path], crumbs=[("reports", "SQL reports")], source=path,
                   search_title=longer if not bing and len(longer) <= TITLE_LIMIT else heading, short=title, since=GENERATED_TEXT)
 
@@ -279,16 +383,59 @@ class Site:
         rows, _ = run.run_sqlite(run.translate(raw, cfg, "sqlite", ["=".join(EXAMPLE_PATTERN)]), cfg)
         if not rows:
             return ""
-        cells = lambda tag, values: "<tr>" + "".join(f"<{tag}>{esc('' if v is None else v)}</{tag}>" for v in values) + "</tr>"
+        number = [all(isinstance(r[k], (int, float, type(None))) for r in rows) for k in rows[0]]         # numbers line up on the right
+        cells = lambda tag, values: "<tr>" + "".join(f"<{tag}{' class=n' if n else ''}>{esc('' if v is None else v)}</{tag}>"
+                                                     for v, n in zip(values, number)) + "</tr>"
         other = f" It uses the URL pattern <code>{EXAMPLE_PATTERN[1]}</code>, because the demo site has no /blog/ pages." if EXAMPLE_PATTERN[0] in raw else ""
         more = f" It has {len(rows)} rows. These are the first 5." if len(rows) > 5 else ""
         return ('<h2 id="example">Example result</h2><p>From the toolkit&#x27;s demo data, which is made up.' + other + more + "</p>"
                 f'<div class="scroll"><table class="data"><thead>{cells("th", rows[0])}</thead><tbody>'
                 + "".join(cells("td", r.values()) for r in rows[:5]) + "</tbody></table></div>")
 
+    def chart(self, folder, report, updates=()):
+        """The chart the toolkit draws for one report of a run."""
+        run_folder = next(folder.glob(f"*_{report}"))
+        rows = list(csv.DictReader(open(run_folder / "result.csv", newline="")))
+        window = (json.loads((run_folder / "manifest.json").read_text()).get("windows") or [{}])[0] or {}
+        drawn, _rows = chart_for(report, rows, updates, window)
+        assert drawn, f"{report} has no chart"
+        return re.sub(r" data-tip='[^']*'", "", drawn.replace(" (hover a band or point for the name)", ""))      # the site has no tooltips
+
+    def draw(self, tmp, cfg, report, start, end):
+        out = tmp / "figures" / f"{report}-{start}-{cfg.parent.name}"
+        with contextlib.redirect_stdout(io.StringIO()):
+            run.main(["run", report, "--start", start, "--end", end, "--config", str(cfg), "--out", str(out)])
+        return self.chart(out, report)
+
+    def make_figures(self, demo_cfg, shop_cfg, tmp):
+        """The charts in the guides. All of them are drawn by the toolkit from the two made-up data sets when the site is built."""
+        draw = functools.partial(self.draw, tmp)
+        month, autumn = ("2026-11-03", "2026-11-30"), ("2026-10-01", "2026-11-30")
+        guide = lambda report, caption, dates=month: layout.figure(draw(shop_cfg, report, *dates), caption)
+        self.pictures["skills/search-charts/SKILL.md"] = {
+            "What drove the change": guide("contribution", "The guides lost most of the clicks and the shop gained some."),
+            "How did it move over time": guide("weekly", "One point a week, in clicks per day.", ("2026-08-31", "2026-11-29")),
+            "Which device, country, appearance or page group moved": guide("page_lifecycle", "Page groups by what happened to their pages."),
+            "Ranking or presentation": guide("ctr_drivers", "Almost all of the CTR change is ranking."),
+            "Is the change bigger than day-to-day spread": guide("daily_both", "The solid line falls below the dashed line and stays there."),
+            "Which pages and queries gained and lost most": guide("movers", "Each arrow goes from before to now."),
+            "Did a page move only inside the update window": guide("update_drivers", "A page on the vertical line moved only inside the window.", autumn),
+            "When did each segment change": guide("daily_segments", "Each area has its own scale, so compare shapes and not heights.", autumn),
+        }
+        self.figures["skills/search-stats/SKILL.md"] = [("reading-a-result",
+            guide("daily_both", "Normal ups and downs: June against May, +0.1%. The two lines cross again and again and the medians sit together.", ("2026-06-02", "2026-06-29"))
+            + guide("daily_both", "A real change: November against October, -16.6%. The lines part and stay apart."))]
+        self.pictures["skills/seo-diagnosis/SKILL.md"] = layout.line_shapes()
+        lesson = lambda report, caption, dates=month: layout.figure(draw(demo_cfg, report, *dates), caption)
+        self.figures["docs/tutorial.md"] = [
+            ("step-2-ask-why-clicks-changed", lesson("daily_both", "The same dates as a chart. 20 October is so far off the scale that it gets a marker of its own.")),
+            ("step-4-drill-down-with-statistics", lesson("ctr_drivers", "Level 2b as a chart. The fall is at the same position, so it is not a ranking loss.", ("2026-11-10", "2026-11-30"))),
+            ("step-5-test-the-update-timing", lesson("weekly", "Clicks per day by week. The shaded weeks have a Google update in them and the high week is the odd day.", autumn)),
+        ]
+
     def playbooks(self, config_path, tmp):
         listing = ""
-        for name, text in PLAYBOOKS.items():
+        for name in PLAYBOOKS:
             title, description = PLAYBOOK_TITLES[name]
             start, end = PLAYBOOK_DATES.get(name, ("2026-11-03", "2026-11-30"))
             buffer = io.StringIO()
@@ -300,12 +447,15 @@ class Site:
                 raise SystemExit(f"{name}: a temporary path is in the findings")
             found = self.body(found, "toolkit/playbooks.py").replace("<h2", "<h3").replace("</h2>", "</h3>").replace('id="limits"', 'id="example-limits"')
             slug = f"playbooks/{name.replace('_', '-')}"
-            content = (f'<p class="lead">{esc(description)}</p><p>{esc(re.sub(r"^[^?]*[?] (?=[A-Z])", "", text))}</p><h2 id="run">Run it</h2><pre><code>python3 -m toolkit.run ask {name} \\\n'
+            found = re.sub(r'<h3 id="example-limits">.*?</h3>(.*)', r'<details><summary>Limits</summary>\1</details>', found, flags=re.S)
+            report, caption = PLAYBOOK_CHART[name]
+            picture = layout.figure(self.chart(next((tmp / "runs").glob(f"*_ask-{name}")), report), caption)
+            content = (f'<p class="lead">{esc(description)}</p><p>{esc(PLAYBOOK_TEXT[name][0])}</p><h2 id="run">Run it</h2><pre><code>python3 -m toolkit.run ask {name} \\\n'
                        f"  --start {start} --end {end}</code></pre><p>It runs on the local database, or on the BigQuery export "
                        'when the config says so. The <a href="' + url_of("quick-start") + '">quick start</a> sets it up.</p>'
-                       '<h2 id="asks">Questions it answers</h2><ul>' + "".join(f"<li>{esc(q[0].upper() + q[1:])}?</li>" for q in QUESTIONS[name])
+                       '<h2 id="asks">Questions it answers</h2><ul>' + "".join(f"<li>{esc(q)}</li>" for q in PLAYBOOK_TEXT[name][1])
                        + '</ul><h2 id="example">Example findings</h2><p>From the toolkit&#x27;s demo data, which is made up. Each finding '
-                       f'names the report it came from.</p><div class="findings">{found}</div>\n'
+                       f'names the report it came from.</p>{picture}<div class="findings">{found}</div>\n'
                        + self.related(["guides/seo-traffic-diagnosis", "guides/search-traffic-statistics", "guides/analysis-mistakes", "glossary"]))
             self.page(slug, title, description, content, ["toolkit/playbooks.py"], crumbs=[("playbooks", "Playbooks")], source="toolkit/playbooks.py",
                       search_title=PLAYBOOK_SEARCH_TITLES[name], since=GENERATED_TEXT)
@@ -316,14 +466,64 @@ class Site:
                   'with their numbers, their sources and their limits.</p><div class="scroll"><table><thead><tr><th>Question</th><th>Playbook</th>'
                   f"<th>What it does</th></tr></thead><tbody>{listing}</tbody></table></div>", ["toolkit/playbooks.py"])
 
-    def home(self):
+    def example_shop(self, tmp):
+        """The dashboard of the made-up shop as a page of its own, and the numbers the home page quotes from the same run."""
+        cfg, runs = showcase.main(tmp / "shop"), tmp / "shop-runs"
+        with contextlib.redirect_stdout(io.StringIO()):
+            for command in (["dashboard"], ["ask", "traffic_change"]):
+                run.main([*command, *showcase.PERIOD, "--config", str(cfg), "--out", str(runs)])
+        page = next(runs.rglob("dashboard.html")).read_text(encoding="utf-8")
+        note = f'<p class=note>This shop and its numbers are made up. <a target=_top href="{url_of("example-dashboard")}">Back to {NAME}</a></p>'
+        for old, new in (("<meta charset=utf-8>", "<meta charset=utf-8><meta name=robots content=noindex>"),
+                         ("</style>", ".note{margin:0 0 10px;color:var(--ink2)}.note a{color:var(--now)}</style>"), ("<main>", f"<main>{note}")):
+            assert page.count(old) == 1, old
+            page = page.replace(old, new)
+        (self.out / EXAMPLE).parent.mkdir(exist_ok=True)
+        (self.out / EXAMPLE).write_text(page, encoding="utf-8")
+        self.page("example-dashboard", "Example SEO dashboard on synthetic data",
+                  "A live SEO dashboard for a made-up shop: clicks, impressions, CTR and position, what drove the change and the pages behind it.",
+                  "<p>This is the dashboard the toolkit makes, for a made-up outdoor shop. Click a tile to change the chart. "
+                  f'You can also <a href="{BASE}{EXAMPLE}">open it full size</a>.</p>'
+                  f'<iframe class="live" src="{BASE}{EXAMPLE}" title="Example dashboard for a made-up shop"></iframe>'
+                  "<p>To make this from your own data, follow the "
+                  f'<a href="{url_of("quick-start")}">quick start</a>, then run:</p><pre>python3 -m toolkit.run dashboard --serve</pre>'
+                  + self.related(["playbooks/traffic-change", "google-search-console-ai-agents"], "Related pages", "related-pages"),
+                  ["toolkit/dashboard.py", "site/showcase.py"], search_title="Example SEO dashboard for Google Search Console")
+
+        ask = next(runs.glob("*_ask-traffic_change"))
+        rows = lambda report: list(csv.DictReader(open(next(ask.glob(f"*_{report}")) / "result.csv")))
+        texts = [f["text"] for f in json.loads((ask / "findings.json").read_text())["findings"]]
+        find = lambda pattern: next(m for m in (re.search(pattern, t) for t in texts) if m)
+        change = {r["segment"]: float(r["clicks_change_per_day"]) for r in rows("contribution")}
+        ctr = find(r"CTR ([\d.]+) -> ([\d.]+) ")
+        odd = find(r"Outlier days in the comparison period: (\S+) \((\d+) clicks")
+        start, end = showcase.PERIOD[1], showcase.PERIOD[3]
+        update = next(d for d in re.findall(r"core (\d{4}-\d\d-\d\d)", find(r"Google updates overlapping.*")[0]) if start <= d <= end)
+        day = lambda iso: f"{dt.date.fromisoformat(iso).day} {dt.date.fromisoformat(iso):%B}"
+        # the words on the page hold only while the data says this
+        assert change["guides"] < 0 < change["shop"] and change["guides"] == min(change.values())
+        moved = sum(float(r["from_position_mix"]) for r in rows("ctr_drivers")) * -100
+        fell = (float(ctr[1]) - float(ctr[2])) * 100
+        assert moved > .8 * fell > 0
+        return {"fall": find(r"Clicks per day .*?\(-([\d.]+%)\)")[1], "guides": f"{-change['guides']:.0f}", "shop": f"{change['shop']:.0f}",
+                "ranking": f"{moved:.1f}", "ctr": f"{fell:.1f}", "odd_day": day(odd[1]), "odd_clicks": f"{int(odd[2]):,}",
+                "fall_without": find(r"without those outlier days the change is -([\d.]+%)")[1], "update": day(update), "start": start, "end": end}
+
+    def home(self, facts):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         prompt = re.search(r"paste this:\n\n```\n(.*?)```", readme, re.S)[1]
-        text = (HERE / "home.md").read_text(encoding="utf-8").replace("{{install_prompt}}", prompt.strip()).replace(
-            "{{report_count}}", str(len(self.reports)))
-        description = ("Open source toolkit for Google Search Console data: pull it into SQLite or use the BigQuery export, "
-                       "then run ready-made SQL reports.")
-        self.page("", "Web Data Toolkit for Google Search Console", description, self.body(text, "README.md"), ["README.md", "site"], home=True, schema={
+        picture = lambda name, alt, eager: (f'<figure><picture><source media="(prefers-color-scheme: dark)" srcset="{BASE}img/{name}-dark.webp">'
+            f'<img src="{BASE}img/{name}-light.webp" width="2560" height="{1384 if name == "dashboard" else 1280}" alt="{esc(alt)}"' + (' fetchpriority="high"' if eager else ' loading="lazy"') + "></picture></figure>")
+        facts = {**facts, "install_prompt": prompt.strip(), "report_count": len(self.reports), "medium": MEDIUM,
+                 "article_buffet": ARTICLES["buffet"][1], "article_ways": ARTICLES["ways"][1],
+                 "playbooks": "\n".join(f"- [{t}]({url_of('playbooks/' + p.replace('_', '-'))}) {d}" for p, (t, d) in PLAYBOOK_TITLES.items()),
+                 "picture:dashboard": picture("dashboard", f"Dashboard with clicks per day down {facts['fall']}, impressions, CTR and average position, a daily chart and the top queries", True),
+                 "picture:detail": picture("detail", "Tables of what drove the change: guides down, shop up, with the pages and queries that gained and lost most clicks", False)}
+        text = re.sub(r"\{\{(.+?)\}\}", lambda m: str(facts[m[1]]), (HERE / "home.md").read_text(encoding="utf-8"))
+        description = ("Free SEO dashboard and reports for your Google organic traffic. Find out why it dropped or grew, "
+                       "from your own Search Console data, with or without an AI agent.")
+        self.page("", "Web Data Toolkit: open source SEO analytics and dashboard", description, layout.shape(self.body(text, "README.md")), ["README.md", "site"], home=True, schema={
+            "image": f"{ORIGIN}{BASE}img/share.png",
             "@type": "SoftwareSourceCode", "@id": f"{ORIGIN}{BASE}#software", "name": NAME, "description": description,
             "url": ORIGIN + BASE, "codeRepository": REPO, "programmingLanguage": ["Python", "SQL"], "license": "https://opensource.org/license/mit",
             "author": AUTHOR, "isPartOf": {"@type": "WebSite", "@id": f"{ORIGIN}{BASE}#site", "name": NAME, "url": ORIGIN + BASE}})
@@ -331,6 +531,8 @@ class Site:
     def finish(self):
         for name in ("style.css", "copy.js", "icon.svg"):
             shutil.copy(HERE / name, self.out / name)
+        shutil.copytree(HERE / "img", self.out / "img")
+        shutil.copytree(HERE / "fonts", self.out / "fonts")
         formatter = HtmlFormatter(cssclass="code", style="default")
         dark = HtmlFormatter(cssclass="code", style="github-dark")
         with open(self.out / "style.css", "a") as f:
@@ -338,9 +540,10 @@ class Site:
                     ".code,.code pre{background:var(--sunk)!important}\n")
         (self.out / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
             + "".join(f"<url><loc>{xml_escape(u)}</loc><lastmod>{d}</lastmod></url>\n" for u, d in sorted(self.made)) + "</urlset>\n")
-        (self.out / "404.html").write_text(f'<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="robots" content="noindex">'
-            f'<title>Page not found</title><link rel="stylesheet" href="{BASE}style.css"><main id="main"><h1>Page not found</h1>'
-            f'<p><a href="{BASE}">Go to the {NAME} home page</a>.</p></main></html>')
+        (self.out / "404.html").write_text(f'<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
+            f'<title>Page not found</title><link rel="stylesheet" href="{BASE}style.css"><body>{self.header()}'
+            + self.frame(None, f'<main id="main"><h1>Page not found</h1><p>Pick a page from the menu or <a href="{BASE}">go to the overview</a>.</p></main>')
+            + "</body></html>")
         self.check()
 
     def check(self):
@@ -354,6 +557,8 @@ class Site:
                     continue
                 path, _, anchor = href.partition("#")
                 target = "/" + path[len(BASE):] if path else u
+                if (self.out / target.lstrip("/")).is_file():
+                    continue
                 if target not in pages or (anchor and anchor not in ids[target]):
                     bad.append(f"{u} -> {href}")
         if bad:
@@ -382,7 +587,7 @@ def main(out="_site"):
         cfg = demo.demo_config(tmp / "demo.db")
         (tmp / "config.json").write_text(json.dumps(cfg))
         site = Site(out)
-        site.home(); site.docs(); site.sql_reports(cfg); site.playbooks(tmp / "config.json", tmp)
+        site.home(site.example_shop(tmp)); site.make_figures(tmp / "config.json", next((tmp / "shop").rglob("config.json")), tmp); site.docs(); site.sql_reports(cfg); site.playbooks(tmp / "config.json", tmp)
         site.finish()
     print(f"{len(site.made)} pages in {out}")
 

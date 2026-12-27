@@ -229,10 +229,15 @@ def holm(pvals):
     return adjusted
 
 
+def p_text(p):
+    """A resampling p-value is never zero, so a very small one prints as a bound."""
+    return "p<0.001" if p < 0.001 else f"p={p:.3f}"
+
+
 def describe(p, alpha):
     """Plain words for a p-value at the stated level."""
-    return (f"beyond normal day-to-day variation (p={p:.3f} < {alpha})" if p < alpha
-            else f"within normal day-to-day variation (p={p:.3f}, not below {alpha})")
+    return (f"beyond normal day-to-day variation ({p_text(p)}, below {alpha})" if p < alpha
+            else f"within normal day-to-day variation ({p_text(p)}, not below {alpha})")
 
 
 def box(values):

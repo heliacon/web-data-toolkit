@@ -32,7 +32,7 @@ def _read_csv(path):
 CSS = """
 svg{max-width:100%;height:auto}figure{max-width:100%}li,p,.sub,figcaption{overflow-wrap:anywhere}
 :focus-visible{outline:2px solid var(--up);outline-offset:2px}
-:root{--surface:#fcfcfb;--page:#f9f9f7;--ink:#0b0b0b;--ink2:#52514e;--muted:#898781;--grid:#e1e0d9;--axis:#c3c2b7;
+:root{--surface:#fcfcfb;--page:#f9f9f7;--ink:#0b0b0b;--ink2:#52514e;--muted:#6f6d67;--grid:#e1e0d9;--axis:#c3c2b7;
 --up:#2a78d6;--down:#e34948;--neutral:#898781;--band:rgba(137,135,129,.16);--ring:rgba(11,11,11,.10);
 --now:var(--up);--prev:var(--muted);--fill:rgba(42,120,214,.10);--panel:var(--surface)}
 @media (prefers-color-scheme:dark){:root{--surface:#1a1a19;--page:#0d0d0d;--ink:#f0efec;--ink2:#c3c2b7;--muted:#898781;
@@ -45,7 +45,7 @@ ol li{margin:0 0 8px}.src{color:var(--muted);font-size:13px}ul.limits li{color:v
 table{border-collapse:collapse;font-size:13px;width:100%}th,td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--grid)}
 th{color:var(--ink2);font-weight:600}td.n{text-align:right;font-variant-numeric:tabular-nums}td:first-child{white-space:nowrap}
 h2 .rid{color:var(--muted);font-size:13px;font-weight:400;margin-left:8px}
-details summary{cursor:pointer;color:var(--ink2)}svg text{fill:var(--ink2);font-size:12px}
+details summary{cursor:pointer;color:var(--ink2)}svg text{fill:var(--ink2);font-size:13px}
 .tip{position:fixed;pointer-events:none;background:var(--surface);color:var(--ink);border:1px solid var(--ring);border-radius:6px;
 padding:6px 8px;font-size:12px;display:none;box-shadow:0 2px 8px rgba(0,0,0,.12)}.legend{font-size:13px;color:var(--ink2)}
 .tiles{display:flex;flex-wrap:wrap;gap:12px}.tile{flex:1 1 180px;background:var(--page);border-radius:8px;padding:10px 12px}
@@ -202,7 +202,7 @@ def daily(rows, bands=(), window=None):
     if sum(row.get("period") == "now" for row in rows) < 2 or sum(row.get("period") == "prev" for row in rows) < 2:
         return ""
     chart, calendar = _daily_series(rows, window)
-    line = time_chart("clicks", "Clicks per day", calendar["now"], calendar["prev"], chart["now"]["clicks"], chart["prev"]["clicks"], bands)
+    line = time_chart("clicks", "Clicks per day", calendar["now"], calendar["prev"], chart, bands)
     clicks = {period: [value for value in chart[period]["clicks"] if value is not None] for period in ("now", "prev")}
     legend = ("<div class=legend><span class=sw style='background:var(--up)'></span>current period, 7-day average bold, each day faint"
               "<span class=sw style='background:var(--muted)'></span>comparison period, day for day (dashed)"
@@ -333,10 +333,10 @@ def trend(rows, events_note=""):
         return ""
     width, height, left, bottom, top = 900, 260, 56, 36, 16
     highest = max(value for _week, value, _events in points) * 1.1 or 1
-    x = lambda index: left + (width - left - 12) * index / (len(points) - 1)
+    x = lambda index: left + (width - left - 24) * index / (len(points) - 1)
     y = lambda value: top + (height - top - bottom) * (1 - value / highest)
     out = [f"<svg viewBox='0 0 {width} {height}' width='100%' role='img' aria-label='Weekly clicks per day'>"]
-    step = (width - left - 12) / (len(points) - 1)
+    step = (width - left - 24) / (len(points) - 1)
     for index, (week, value, events) in enumerate(points):
         if events:
             out.append(f"<rect x={x(index) - step / 2:.1f} y={top} width={step:.1f} height={height - top - bottom} fill='var(--band)' data-tip='{esc(week + ': ' + events)}' />")
@@ -490,6 +490,44 @@ def _runs(folder):
             if os.path.exists(os.path.join(folder, name, "manifest.json"))]
 
 
+# the states come from impressions and the chart shows clicks, so the label names what was counted
+LIFECYCLE = {"growing": "more impressions", "shrinking": "fewer impressions", "flat": "same impressions"}
+
+
+def chart_for(report, rows, bands=(), window=None):
+    """The chart of a report and its rows in the order the chart uses. The chart is empty when the report has none."""
+    chart = ""
+    if report == "contribution":
+        chart = waterfall(rows, "segment")
+    elif report == "query_classes":
+        chart = waterfall(rows, "query_class")
+    elif report == "weekly":
+        chart = trend(rows)
+    elif report == "overview":
+        chart = tiles(rows)
+    elif report in ("devices", "countries", "query_groups"):
+        chart = diverging(rows, {"devices": "device", "countries": "country"}.get(report, "query_group"))
+    elif report == "appearance":
+        chart = diverging([row for row in rows if row.get("appearance") != "(all)"], "appearance")
+    elif report == "page_lifecycle":
+        chart = diverging([dict(row, key=f"{row['segment']} / {LIFECYCLE.get(row['state'], row['state'])}") for row in rows], "key")
+    elif report == "daily_both":
+        chart = daily(rows, bands, window)
+    elif report in ("movers", "segment_drill"):
+        rows = sorted(rows, key=lambda row: num(row.get("clicks_change_per_day")) or 0)   # largest fall first, largest rise last
+        chart = arrows(rows)
+    elif report == "ctr_drivers":
+        components = [{"part": label, "v": round(sum(num(row.get(column)) or 0 for row in rows), 5)} for label, column in
+                      (("position mix (ranking)", "from_position_mix"), ("same position (presentation)", "from_same_position_ctr"),
+                       ("anonymised", "from_anonymised"))]
+        chart = diverging([dict(row, v=round(row["v"] * 100, 3)) for row in components], "part", "v", "percentage points of CTR")
+    elif report == "update_drivers":
+        chart = scatter(rows)
+    elif report == "daily_segments":
+        chart = areas(rows)
+    return chart, rows
+
+
 def render(folder, cfg=None):
     folder = os.path.abspath(folder)
     if not os.path.isdir(folder):
@@ -521,35 +559,7 @@ def render(folder, cfg=None):
         result_path = os.path.join(run, "result.csv")
         rows = list(_read_csv(result_path)) if os.path.exists(result_path) and os.path.getsize(result_path) else []
         report = manifest.get("report", "")
-        chart = ""
-        if report == "contribution":
-            chart = waterfall(rows, "segment")
-        elif report == "query_classes":
-            chart = waterfall(rows, "query_class")
-        elif report == "weekly":
-            chart = trend(rows)
-        elif report == "overview":
-            chart = tiles(rows)
-        elif report in ("devices", "countries", "query_groups"):
-            chart = diverging(rows, {"devices": "device", "countries": "country"}.get(report, "query_group"))
-        elif report == "appearance":
-            chart = diverging([row for row in rows if row.get("appearance") != "(all)"], "appearance")
-        elif report == "page_lifecycle":
-            chart = diverging([dict(row, key=f"{row['segment']} / {row['state']}") for row in rows], "key")
-        elif report == "daily_both":
-            chart = daily(rows, bands, (manifest.get("windows") or [{}])[0] or {})
-        elif report in ("movers", "segment_drill"):
-            rows = sorted(rows, key=lambda row: num(row.get("clicks_change_per_day")) or 0)   # largest fall first, largest rise last
-            chart = arrows(rows)
-        elif report == "ctr_drivers":
-            components = [{"part": label, "v": round(sum(num(row.get(column)) or 0 for row in rows), 5)} for label, column in
-                          (("position mix (ranking)", "from_position_mix"), ("same position (presentation)", "from_same_position_ctr"),
-                           ("anonymised", "from_anonymised"))]
-            chart = diverging([dict(row, v=round(row["v"] * 100, 3)) for row in components], "part", "v", "percentage points of CTR")
-        elif report == "update_drivers":
-            chart = scatter(rows)
-        elif report == "daily_segments":
-            chart = areas(rows)
+        chart, rows = chart_for(report, rows, bands, (manifest.get("windows") or [{}])[0] or {})
         notes = "".join(f"<li>{esc(note)}</li>" for note in manifest.get("notes", []))
         data_files = chart_data(run, report, rows, (manifest.get("windows") or [{}])[0] or {}) if chart else []
         data_note = (f"<p class=src>Chart data: {esc(os.path.basename(run))}/chart.csv, Vega-Lite spec chart.vl.json</p>" if data_files else "")

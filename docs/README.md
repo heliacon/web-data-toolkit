@@ -9,6 +9,7 @@ The docs live in the repository, so they change with the code and match the vers
 | [Quick start](quick-start.md) | Try it on demo data in 2 minutes, then connect your own property |
 | [Tutorial: diagnose a drop](tutorial.md) | The analysis order that stops wrong conclusions, on data you can check |
 | [Prompt library](prompts.md) | Prompts to paste into a coding agent for set-up, questions and routines |
+| [Use it with an AI agent](agents.md) | Any coding agent, agent skills, the MCP server or a local agent |
 | [Credentials](credentials.md) | Getting Google access for each path: OAuth, service account, bulk export, `gcloud` |
 | [Questions it answers](questions.md) | Each common question and the playbook, report or SQL file that answers it |
 | [Ways to run it](ways-to-run.md) | Local database, BigQuery with the CLI, BigQuery through MCP, local models |

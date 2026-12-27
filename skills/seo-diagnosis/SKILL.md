@@ -5,17 +5,16 @@ description: Interprets a change in Google organic search traffic without guessi
 
 # Diagnosing a search traffic change
 
-A change in clicks always has a mechanical decomposition before it has a story. Decompose first, explain second. State
-only explanations the evidence reaches. Every candidate below names the evidence it needs.
+Clicks fall because fewer people saw you or because fewer of them clicked. Find out which before you look for a reason.
+Each explanation below has the evidence it needs.
 
-Commands are `python3 -m toolkit.run ...` from the Web Data Toolkit repository. The full question-to-command map is
-`docs/questions.md`. Every answer follows `kb/answer-contract.md`.
+The commands below are short for `python3 -m toolkit.run ...`. `docs/questions.md` has the command for each question and
+`kb/answer-contract.md` says what a good answer contains.
 
 ## Triage checklist
 
-The order is the toolkit's own. The checks come from Google's guide to debugging search traffic drops and its 2021 post
-on analysing them (sources at the end). The guide groups its checks by cause and gives no sequence. Copy the checklist into your working notes and tick each step. Do not skip a step because an earlier one gave a
-plausible story.
+The checks come from Google's guide to debugging search traffic drops and its 2021 post on analysing them. Work through
+all of them, even when an early step gives you a plausible story.
 
 ```
 Triage progress:
@@ -25,7 +24,7 @@ Triage progress:
 - [ ] 4. Same days of the week: per day, previous period or 364 days back
 - [ ] 5. Breakdowns: query class, page segment, pages, queries, country, device, appearance
 - [ ] 6. Each search type on its own: WEB, IMAGE, VIDEO, NEWS, DISCOVER, GOOGLE_NEWS
-- [ ] 7. Not in this data: ask the user
+- [ ] 7. Check these in Search Console and Google Trends
       - [ ] Page indexing report (site-wide drops)
       - [ ] Crawl stats report (server errors, robots.txt fetch failures)
       - [ ] Security issues report
@@ -37,7 +36,7 @@ Triage progress:
 when a known period exists. A cross-check that is not `ok` in `run overview` stops the analysis until it is explained.
 
 **2. Shape of the line.** `run weekly` (update and site event labels) or `ask diagnose` (tests the change and finds when
-it started). Name the shape, then use the shape table below. A shape is a lead, not a finding.
+it started). Name the shape, then find it in the shapes below. A shape is a lead, not a finding.
 
 **3. 16 months.** `run yoy_monthly` or `ask yoy_health` over the longest range the data holds. Google suggests 16 months
 to see whether a drop repeats each year. One earlier year is a lead only: seasonality needs three comparable years
@@ -53,21 +52,21 @@ BigQuery, `run appearance` (rows overlap, never add them up).
 **6. Each search type.** `queries/site/site_search_type_breakdown.sql` shows all types side by side. Run a playbook again
 with `--search-type` for any type that moved. Never mix types in one figure.
 
-**7. Not in this data.** These reports live in Search Console or other tools. The toolkit cannot see them. Write
-"not in this data: ask the user" for each one that could explain the shape. List it under limits until the user
-answers. Do not call a site clean because these were not checked.
+**7. Check these in Search Console and Google Trends.** The toolkit cannot see the page indexing, crawl stats,
+security issues and manual actions reports or how many people search for your top queries. List each one you have not
+checked under limits. Do not call a site clean because nobody looked.
 
 ## Shape of the line and what it can mean
 
-| Shape | Can mean | Evidence it needs | Not in this data: ask the user |
+| Shape | Can mean | Evidence it needs | Check outside the toolkit |
 |---|---|---|---|
-| **Cliff on one date, every segment** | data or tracking break; site-wide technical issue (Google: a site-wide issue such as the site being down gives a sharp drop); property or host change | the step on the same date in every segment (`run daily_segments`, `ask diagnose`); cross-check; `check`; a known break or site event on that date | crawl stats, page indexing, server logs |
+| **Cliff on one date, every segment** | data or tracking break; site-wide technical issue (Google: a site-wide issue such as the site being down gives a sharp drop); property or host change | the step on the same date in every segment (`run daily_segments`, `ask diagnose`); the cross-check and `check`; a known break or site event on that date | crawl stats, page indexing, server logs |
 | **Cliff or step on one segment only** | a release, template, redirect or `noindex` change on those pages; an update that hit that page type | the step confined to the segment (`ask diagnose` level 3, `run segment_drill`); lost pages in `run page_lifecycle`; a site event on the date (`impact`) | the release log, URL Inspection on a few pages |
 | **Slow decline over weeks** | a page-level issue picked up as Google recrawls (Google says these decline more slowly); ranking erosion; falling demand; a shrinking footprint | position worse on the queries that lost (`queries/site/site_query_movers.sql`); falling reach (`run reach`); lost pages (`run page_lifecycle`); brand and non-brand both falling points to demand | page indexing, Google Trends |
 | **Yearly repeat** | seasonality | the same window in three years, each indexed (`run seasonality`, `ask yoy_health`); 16 months shows one repeat at most | Google Trends for the top queries |
 | **Step inside an update window** | the update, as timing | the pages and queries that moved inside the window and not before it (`ask update_impact`, `run update_drivers`); dates checked with `events sync` | none: the toolkit has the dates |
 | **One or two days off the line** | outlier days (news, a viral page, an outage, a logging gap) | `run outlier_days`, then `run outlier_drivers --day YYYY-MM-DD`; the change with and without them | what happened that day |
-| **Clicks down, impressions flat** | presentation (Google: titles and snippets, competitors' rich results), a device shift, a lost rich result | `run ctr_drivers` shows the change at the same position; `run devices`; `run appearance` (BigQuery) | how the results page looks now |
+| **Clicks down, impressions flat** | presentation: titles and snippets, a competitor's rich result, an AI Overview above your result. Or a device shift or a lost rich result | `run ctr_drivers` shows the change at the same position; `run devices`; `run appearance` (BigQuery) | how the results page looks now and the generative AI report in Search Console. The standard reports do not separate AI features |
 | **Page losses with a flat site total** | a migration or canonical reassignment: clicks moved from old URLs to new ones | lost pages in `run page_lifecycle` matched by new pages; the site total flat in `run overview`; the same queries landing on the new URLs (`queries/url/url_page_query_pairs.sql` for both periods); a migration in `site_events` | the redirect map, the Google-selected canonical in URL Inspection |
 | **Site CTR or position improves while queries worsen** | a mix effect: low-ranked or low-CTR impressions dropped out, so the site average rises while most queries fall | `run ctr_drivers` (the position mix part against the same-position part); falling reach (`run reach`); query-level movers (`queries/site/site_query_movers.sql`); the industry-reported impressions and position break of mid-September 2025 | none |
 

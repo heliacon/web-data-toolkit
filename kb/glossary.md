@@ -9,7 +9,7 @@
 | **Site table / URL table** | the property-level and URL-level aggregations. They can differ, impressions most: Google gives no size for the gap. The toolkit's cross-check allows 1% on clicks. |
 | **Cross-check** | clicks per day from both tables compared. A gap above the tolerance means check the data before reporting. |
 | **Average position** | `1 + SUM(sum_position) / SUM(impressions)`. Lower is higher on the page. |
-| **Anonymised queries** | rows Google hides for privacy. Kept in totals, a separate class in query breakdowns. |
+| **Anonymised queries** | queries that no more than a few dozen people searched for over two to three months. Google hides the text to protect them. The clicks still count in the chart total. The BigQuery export has them as rows with no text. The API leaves them out. |
 | **Query class** | brand (matches the config's brand pattern, case-insensitive), non-brand or anonymised. |
 | **Segment** | a group of pages by URL pattern from the config. The first matching pattern wins. The default patterns group pages by URL depth: `depth1` is one path level, such as `/a`, `depth2` two, such as `/a/b`. Replace them with the site's page types. |
 | **Contribution / share of the change** | a segment's change per day as a percentage of the total change per day. |

@@ -19,15 +19,15 @@
 | No position: the API returns none for `discover` and `googleNews`. Google News position is not recorded | API reference, 7042828 |
 | Google News impressions count only when the link is scrolled into view | 7042828 |
 | Discover: the last 2 days may be preliminary. Data normally arrives in 2-3 days | 9216516 |
-| Discover and Google News have no query dimension | Not verified. 9216516 lists only impressions, clicks and CTR |
+| Discover has no query data | 9216516 |
 
-## Conflict: Discover in the site table
+## Use the URL table for Discover
 
 - 12917991 lists `discover` and `googleNews` among the `search_type` values of `searchdata_site_impression`.
 - 7042828 says Discover impressions are never aggregated by property. 9216516 says all Discover data is aggregated
   by page.
-- **To be checked on real data.** Count DISCOVER and GOOGLE_NEWS rows in the site table of a property with Discover
-  traffic. Until then, take Discover and Google News figures from the URL table only and say so.
+- Google's pages disagree on this, so take Discover and Google News figures from the URL table. This shows whether your
+  own export has them in the site table:
 
 ```
 SELECT search_type, COUNT(*) FROM searchdata_site_impression

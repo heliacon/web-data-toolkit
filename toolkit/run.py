@@ -679,6 +679,9 @@ def main(argv=None):
                    "limits": findings.limits, "runs": findings.sources}, open(os.path.join(output_folder, "findings.json"), "w"), indent=2)
         print(json.dumps({"title": findings.title, "findings": findings.items, "limits": findings.limits, "saved": output_folder}) if args.json else findings.markdown())
         if not args.json:
+            from .render import render
+            page = render(output_folder, cfg)
+            print(f"the same with charts, to open in a browser: {page}")
             print(f"saved: {os.path.relpath(output_folder, ROOT)}")
         return
 

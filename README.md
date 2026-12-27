@@ -2,11 +2,18 @@
 
 **Documentation website: [heliacon.github.io/web-data-toolkit](https://heliacon.github.io/web-data-toolkit/)**
 
-An open source, local first analytics toolkit for Google Search Console, built by Pete Dainty.
+Free, open source SEO analytics for your Google organic traffic, built by Pete Dainty.
 
 Collect, store and analyse your Google Search Console data using Python, SQLite, BigQuery and reusable SQL reports.
 
 For SEO practitioners, developers, data analysts and AI coding agents who want direct access to their search performance data without a third party SEO platform or a dedicated MCP server.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/img/dashboard-dark.webp">
+  <img src="site/img/dashboard-light.webp" alt="The dashboard: clicks, impressions, CTR and average position against the period before, a daily chart and the top queries">
+</picture>
+
+The dashboard for a made-up outdoor shop. [Open the example](https://heliacon.github.io/web-data-toolkit/example-dashboard/) and click around.
 
 ## Install with your coding agent
 
@@ -42,6 +49,7 @@ The [documentation website](https://heliacon.github.io/web-data-toolkit/) has th
 - [Quick start](docs/quick-start.md): try it on demo data in 2 minutes, then connect your own property.
 - [Tutorial](docs/tutorial.md): diagnose a drop step by step, on data you can check.
 - [Prompt library](docs/prompts.md): prompts for set-up, questions and routines.
+- [Use it with an AI agent](docs/agents.md): any coding agent, agent skills, the MCP server or a local agent.
 - [Credentials](docs/credentials.md): Google access for each path, step by step.
 - [Questions it answers](docs/questions.md): each common question and the report that answers it.
 - [Ways to run it](docs/ways-to-run.md): local database, BigQuery with the CLI or through MCP, the toolkit's own MCP
@@ -413,7 +421,7 @@ The knowledge behind the toolkit is also written as portable skills in `skills/`
 | `search-stats` | which test for which question on daily search data: weekday-matched, by day, Holm for many segments |
 | `search-charts` | which chart answers which question, a validated palette, chart rules for search data |
 
-To use them in Claude Code, link or copy each folder into `~/.claude/skills/`. `kb/` is a short reading list for
+To use them in Claude Code, link or copy each folder into `~/.claude/skills/`. Codex, Cursor, OpenCode, Goose and Gemini CLI read `~/.agents/skills/`. `kb/` is a short reading list for
 agents: a glossary, a worked example with a good and a bad answer and the analysis mistakes to avoid.
 
 ## Tests

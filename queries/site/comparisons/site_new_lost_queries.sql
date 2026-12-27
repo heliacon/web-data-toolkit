@@ -3,7 +3,7 @@
 -- impressions with no clicks. A lost query is the opposite. The impression columns
 -- show if the query is still seen.
 -- Edit the two date ranges. Each appears twice. Also edit the outer date range.
--- This query removes the anonymised-query rows.
+-- Anonymised queries are left out, so this adds up to less than your total.
 WITH by_query AS (
   SELECT query,
          SUM(CASE WHEN data_date BETWEEN '2026-09-01' AND '2026-09-30' THEN clicks ELSE 0 END) AS clicks_now,

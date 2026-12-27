@@ -81,7 +81,7 @@ class Playbooks(unittest.TestCase):
         self.assertIn("Level 0 - did clicks change?", t); self.assertIn("beyond normal day-to-day variation", t)
         self.assertIn("mostly click rate", t)                           # impressions barely move: 179 -> 150
         self.assertIn("Level 2b", t); self.assertNotIn("Level 2a", t)
-        self.assertRegex(t, r"depth1 -20\.29/day \(100\.0% of the change, adj\. p=0\.0")
+        self.assertRegex(t, r"depth1 -20\.29/day \(100\.0% of the change, adj\. p(=0\.0|<0\.001)")
         self.assertIn("inside depth1", t); self.assertIn("https://example.com/a -6", t)
         self.assertIn("The strongest step is on 2026-11-10 (15.0 -> 9.0 clicks/day", t)   # BUG-1210: not the spike
         self.assertIn("Level 2b - by device", t); self.assertIn("DESKTOP impressions 178.6 -> 150.0/day, CTR 0.1640 -> 0.0600", t)

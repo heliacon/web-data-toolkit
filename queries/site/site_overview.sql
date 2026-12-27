@@ -1,5 +1,6 @@
 -- The headline totals for a property in a date range.
--- This query keeps the anonymised-query rows, so the totals are complete.
+-- On the BigQuery export this query keeps the anonymised queries, so the totals are complete.
+-- The API gives no rows for them. Totals from an API pull are lower than the Search Console chart.
 -- Edit the site_url value and the date range.
 SELECT SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

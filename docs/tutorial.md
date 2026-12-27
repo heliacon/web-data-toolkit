@@ -84,13 +84,13 @@ python3 -m toolkit.run ask diagnose --start 2026-11-10 --end 2026-11-30
 `diagnose` goes one level deeper only where a test says the change is real. The findings, shortened:
 
 ```
-1. Level 0 - did clicks change? 29.3 -> 9.0 clicks/day ... beyond normal day-to-day variation (p=0.000 < 0.05)
+1. Level 0 - did clicks change? 29.3 -> 9.0 clicks/day ... beyond normal day-to-day variation (p<0.001, below 0.05)
 3. Level 0 - outlier days: 2026-10-20 (315 clicks, robust z 16.76). Without them: 15.0 -> 9.0 clicks/day (-40.0%
 4. Level 1 - through what? ... mostly click rate. Next: ranking or presentation.
 5. Level 2b - ranking or presentation? CTR 0.1640 -> 0.0600 (-0.1040): -0.0013 from position mix ...,
    -0.1027 from click rate at the same position ...
 9. Level 3 - inside depth1 without the outlier days (2026-10-20): pages https://example.com/a -6; queries q -6.
-10. Level 4 - when? The strongest step is on 2026-11-10 (15.0 -> 9.0 clicks/day, medians, p=0.000).
+10. Level 4 - when? The strongest step is on 2026-11-10 (15.0 -> 9.0 clicks/day, medians, p<0.001).
    Events within 3 days: google core update (2026-11-10..2026-11-24).
 ```
 

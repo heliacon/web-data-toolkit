@@ -1,7 +1,7 @@
 -- The queries with the largest change in clicks between two periods.
 -- The result shows the increases and the decreases. Edit the two date ranges.
 -- Keep the same number of days in each: the change is in total clicks.
--- This query removes the anonymised-query rows.
+-- Anonymised queries are left out, so this adds up to less than your total.
 WITH current_period AS (
   SELECT query,
          SUM(clicks) AS clicks,

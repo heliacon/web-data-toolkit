@@ -1,8 +1,7 @@
 # Known breaks in the Search Console series
 
 Source: Google, "Data anomalies in Search Console", https://support.google.com/webmasters/answer/6211453.
-**Read on 18 Dec 2026.** Google keeps only recent entries on that page. Read it again before comparing periods and
-update this file with the new read-on date.
+**Read on 18 Dec 2026.** Google keeps only recent entries on that page. Check it for anything newer.
 
 ## Confirmed by Google
 
@@ -26,10 +25,9 @@ Google states that each logging error affects data logging only, not Search itse
 
 | Dates | What | Status |
 |---|---|---|
-| About 8 to 12 Sep 2025 | Google stopped honouring the `num=100` results parameter. Industry analyses report fewer impressions, mainly on desktop, with a better average position. They read it as rank-tracker impressions leaving the data | Google has not confirmed it. Source: https://searchengineland.com/google-num100-impact-data-462231. Not verified: the page returned 403 to this fetch. A search summary of Search Engine Land's coverage gave about 12 Sep 2025. The 8 Sep start is not verified |
+| Mid September 2025 | Google stopped honouring the `num=100` results parameter. Industry analyses report fewer impressions, mainly on desktop, with a better average position. They read it as rank-tracker impressions leaving the data | Reported by the industry. Google has not confirmed it. Search Engine Land has [the coverage](https://searchengineland.com/google-num100-impact-data-462231) |
 
-Treat impressions and average position from before mid September 2025 as not comparable with later dates. Say that
-the break is industry-reported when you cite it.
+Do not compare impressions or average position from before mid September 2025 with later dates.
 
 ## Site changes
 

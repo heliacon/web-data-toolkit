@@ -384,7 +384,7 @@ class DiagnoseReviewFixes(unittest.TestCase):
 
     def test_a_segment_that_goes_dark_is_tested(self):
         t, _ = self.ask(self.dark_cfg, "--start", "2026-11-10", "--end", "2026-11-30")
-        self.assertRegex(t, r"depth2 -5/day \([^)]*adj\. p=0\.0")             # not nan: its missing days count as 0
+        self.assertRegex(t, r"depth2 -5/day \([^)]*adj\. p(=0\.0|<0\.001)")             # not nan: its missing days count as 0
 
     def test_yoy_level_3_tests_against_last_year_only(self):
         _t, res = self.ask(self.cfg, "--start", "2026-11-10", "--end", "2026-11-30", "--compare", "yoy")

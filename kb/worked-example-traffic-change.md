@@ -28,7 +28,7 @@ From FINDINGS.md, shortened. The numbers and their order are as written.
 7. Distinct pages with impressions 3 -> 2 (-33.3%): the spike page existed only in October. _(reach)_
 8. Outlier day in the comparison period: 2026-10-20 (315 clicks, robust z 22.34). _(outlier_days)_
 9. Sensitivity: without that day the change is -30.0% (with it -59.2%). _(overview --exclude)_
-10. Google updates overlapping the periods: spam 24 Sep-8 Oct; core 10-24 Nov; core 24 Nov-ongoing. _(config events)_
+10. Google updates overlapping the periods: spam 24 Sep-8 Oct; core 10-24 Nov; core 24 Nov-18 Dec. _(config events)_
 11. The same two periods last year changed by 0.0%. One earlier year cannot settle seasonality. _(overview, last year)_
 
 Limits: reach compares distinct counts; update dates from the config are timing, not cause; all figures WEB, per day

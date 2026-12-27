@@ -2,7 +2,7 @@
 -- For each such query, this query lists every page. Two pages for one query are often
 -- correct, for example a page and its section. They compete only if they cover the same
 -- need and their positions move against each other over time.
--- This query removes the anonymised-query rows.
+-- Anonymised queries are left out, so this adds up to less than your total.
 WITH page_query AS (
   SELECT query, url,
          SUM(clicks) AS clicks,

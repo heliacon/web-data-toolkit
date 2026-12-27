@@ -1,5 +1,5 @@
 -- The queries at an average position of more than 10, up to 20, with many impressions.
--- This query removes the anonymised-query rows.
+-- Anonymised queries are left out, so this adds up to less than your total.
 WITH totals AS (
   SELECT query,
          SUM(impressions) AS impressions,

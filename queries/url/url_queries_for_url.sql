@@ -2,7 +2,7 @@
 -- Edit the url pattern. To match a full folder, end the pattern with /%.
 -- For one page, use url = 'https://example.com/page': LIKE reads _ as any one character.
 -- A domain property also has http, www and subdomain URLs. Match your canonical host.
--- This query removes the anonymised-query rows.
+-- Anonymised queries are left out, so this adds up to less than your total.
 SELECT query,
        SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

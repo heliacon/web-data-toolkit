@@ -1,17 +1,16 @@
 # Questions and the report that answers each
 
-This page is the one map from a question to the command that answers it. AGENTS.md keeps a short copy of the first
-rows for agents that read only that file. The skills link here.
+Find your question and run the command next to it. Add `--start` and `--end` for your dates.
 
 Each question below has a playbook (`python3 -m toolkit.run ask ...`), a named report (`python3 -m toolkit.run run ...`)
-or a standard SQL report in `queries/`. Add `--start` and `--end` to the commands. Prefer a playbook, then a named
+or a standard SQL report in `queries/`. Prefer a playbook, then a named
 report, then a standard SQL report through `sqlfile`. Write custom SQL only when nothing here fits: say so and save it
 in the `custom` folder under `queries/` with a header. Before interpreting the results, read the triage checklist in
 `skills/seo-diagnosis/SKILL.md`. Every answer follows `kb/answer-contract.md`.
 
 ## Route a question
 
-| The user asks | Run |
+| Question | Run |
 |---|---|
 | Is this change real? When did it start? Where exactly did we lose? | `ask diagnose` (tests each level; goes deeper only where the change is real) |
 | Why did clicks drop or rise? What drove the change? What happened last month? Impressions dropped, clicks fell | `ask traffic_change` (add `--compare yoy` for against last year) |
@@ -26,12 +25,12 @@ in the `custom` folder under `queries/` with a header. Before interpreting the r
 | Where inside one segment is the change? | `run segment_drill --segment <name>` |
 | Which pages and queries moved inside an update window, with a control? | `run update_drivers` (also inside `update_impact`) |
 | Which search type moved? | `queries/site/site_search_type_breakdown.sql`, then the playbook again with `--search-type` |
-| Is the brand pattern right? | `run brand_helper`; show the user the flagged queries, never change the pattern yourself |
-| Which URL patterns should the segments use? | `run segment_helper`; propose patterns, change the config only when the user agrees |
+| Is the brand pattern right? | `run brand_helper` lists queries that may be brand variants. An agent shows them to you and never changes the pattern itself |
+| Which URL patterns should the segments use? | `run segment_helper` suggests patterns. An agent asks you before it changes the config |
 | Compare several sites | `portfolio <report> --configs <folder or a,b>` |
 | Did a release, test or update change anything? | `impact` (each event in the timeline: after against before, tested) |
-| Are the latest days unusual for this time of year? | `alerts --end <latest day> --alert-drop N` (N is the user's threshold; never pick it yourself) |
-| Are the Google update dates right? | `events sync` (read-only); `--write` only with the user's agreement |
+| Are the latest days unusual for this time of year? | `alerts --end <latest day> --alert-drop N` (N is the fall in percent that you want to hear about. An agent asks you for it) |
+| Are the Google update dates right? | `events sync` (read-only); `--write` when you agree to the change |
 | How are we doing right now? The latest numbers at a glance | `dashboard --serve` (a local page; the latest 28 days against the 28 before) |
 | A single view of the data | `run overview`, `run contribution`, `run query_classes`, `run reach`, `run weekly`, `run yoy_monthly`, `run seasonality`, `run update_windows` |
 | A standard SQL report | `sqlfile <file in queries> [--set OLD=NEW]` (property and BigQuery dates filled in) |

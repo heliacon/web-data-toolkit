@@ -1,6 +1,8 @@
 -- The queries that have many impressions and a low CTR on page one.
--- For queries at position 11 to 20, use site_striking_distance.sql instead.
--- This query removes the anonymised-query rows.
+-- For queries at an average position of more than 10, use the striking distance report.
+-- The bar is 5% at every position. Click rate falls as position falls, so a query at position 9 can
+-- be under 5% and be fine. Compare queries at similar positions and set your own bar.
+-- Anonymised queries are left out, so this adds up to less than your total.
 WITH totals AS (
   SELECT query,
          SUM(impressions) AS impressions,

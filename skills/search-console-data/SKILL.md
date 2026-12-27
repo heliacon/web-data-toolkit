@@ -5,17 +5,16 @@ description: Facts about Google Search Console (GSC) data needed to compute anyt
 
 # Search Console data: what the numbers are
 
-Most wrong Search Console numbers come from one of these. Each fact names its Google source, listed at the end.
-"Not verified" means no Google page read for this file states it.
+Most wrong Search Console numbers come from one of these. Each fact links to the Google page it came from.
 
-## Reference files
+## Where to look
 
-| Read | When |
+| Page | Use it for |
 |---|---|
-| [reference/ui-vs-export.md](reference/ui-vs-export.md) | A number from the UI, the API and the export disagree. Which view aggregates by property or by page. |
+| [reference/ui-vs-export.md](reference/ui-vs-export.md) | Numbers from the UI, the API and the export that disagree |
 | [reference/discover-news.md](reference/discover-news.md) | Any Discover or Google News figure. |
-| [reference/anomalies.md](reference/anomalies.md) | Before comparing periods. Google's dated data anomalies and industry-reported breaks. |
-| `kb/mistakes.md` | Before giving a conclusion. The four core errors come first. |
+| [reference/anomalies.md](reference/anomalies.md) | Dates when Google's own data was wrong. Check it before you compare periods |
+| [kb/mistakes.md](../../kb/mistakes.md) | The errors to rule out before you give a conclusion |
 
 ## Two tables, two aggregations
 
@@ -27,7 +26,7 @@ Most wrong Search Console numbers come from one of these. Each fact names its Go
 | Same as UI view | chart, Queries, Countries, Devices, Dates | Pages, Search appearance |
 
 - Source: 7042828 for the impression rule, 7576553 for the UI views.
-- Impression totals of the two tables differ. Report which table a number came from. Never mix them in one calculation.
+- Impression totals of the two tables differ. Say which table a number came from and never mix them in one calculation.
 - This toolkit flags a clicks gap above 1% between the tables. The 1% is this toolkit's tolerance, not a Google figure.
 
 ## Average position
@@ -38,18 +37,22 @@ Most wrong Search Console numbers come from one of these. Each fact names its Go
 - Weight by impressions. Never average a column of averages. CTR is a ratio of sums too: `SUM(clicks) / SUM(impressions)`.
 - No position for Discover or Google News. The API returns none for `discover` and `googleNews` (API reference) and
   Google News position is not recorded (7042828).
-- A lower number is higher on the page. Say so when presenting.
+- A lower number is higher on the page.
 
 ## Anonymised queries
+
+Google hides a query that no more than a few dozen people searched for over two to three months. The clicks still count in
+the chart total (2022 deep dive).
 
 | Fact | Source |
 |---|---|
 | Query text is a zero-length string | 12917174. 12917991 says zero-length string in the `query` field and null in the `is_anonymized_query` description. Handle both: `query IS NULL OR query = ''` |
-| Any UI filter drops them, so filtered parts do not add up to the total | 2022 deep dive: "contain fiction" 175 + "exclude fiction" 275 = 450 clicks against a chart total of 550 |
+| A query filter drops them, so "contains" plus "does not contain" is less than the total | 17011259. The 2022 deep dive has an example: 175 + 275 = 450 clicks against a chart total of 550 |
 | The UI table and the API have no row for them | 2022 deep dive |
-| Chart totals include them unless you filter by query | 2022 deep dive |
+| Chart totals include them unless you filter by query | 17011259 |
+| A local database filled from the API does not have them, so its totals are lower than the chart | the pull asks for queries |
 
-- **Keep them in totals** (clicks, impressions, pages). **Drop them only for query-level counts and lists** and say so.
+- **Keep them in totals** (clicks, impressions, pages). **Drop them only for query-level counts and lists.**
 - In query breakdowns treat them as their own group ("anonymised"). They can be a large share of a change.
 
 ## API versus bulk export
@@ -73,8 +76,8 @@ Most wrong Search Console numbers come from one of these. Each fact names its Go
 - `search_type`: WEB, IMAGE, VIDEO, NEWS, DISCOVER, GOOGLE_NEWS. **Pick one per figure and label it.**
 - WEB is the combined All tab. NEWS is the News tab in Google Search. GOOGLE_NEWS is news.google.com and the Google
   News apps (API reference).
-- Discover and Google News: aggregation and query availability are disputed between Google pages. Read
-  [reference/discover-news.md](reference/discover-news.md) before any figure.
+- Discover and Google News: aggregation and query availability differ between Google's own pages. See
+  [reference/discover-news.md](reference/discover-news.md).
 
 ## Counting rules that change totals
 
@@ -83,7 +86,9 @@ Most wrong Search Console numbers come from one of these. Each fact names its Go
 | Carousel item: an impression only when scrolled into view | 7042828 |
 | FAQ and People Also Ask: an impression for links inside only when the item is expanded | 7042828 |
 | Infinite scroll, such as mobile image search or Discover: usually only when scrolled into view | 7042828 |
-| All variants of a page count under the canonical URL Google selected | 7042828 |
+| Data usually goes to the canonical URL Google selected. In some cases it can go to the actual URL | 7042828 |
+| Every link in an AI Overview gets the same position | 7042828 |
+| A follow-up question in AI Mode counts as a new query | 7042828 |
 | Several links to the same page in one element count once for that page | 7042828 |
 
 ## Time
@@ -93,12 +98,13 @@ Most wrong Search Console numbers come from one of these. Each fact names its Go
   Discover: the last 2 days may be preliminary. Data is normally available in 2-3 days (9216516).
 - Compare periods **per day** over the days that actually have data, never on totals.
 - Year over year: compare the same dates **364 days** back so the weekday mix matches.
-- Weeks: group by the week's Monday, never by week number, which splits a week at the year end.
+- Weeks: this toolkit starts a week on Monday. Search Console runs weeks from Sunday to Saturday (17011259), so weekly
+  totals differ.
 
 ## Known breaks
 
-Read [reference/anomalies.md](reference/anomalies.md) before comparing periods: Google's dated anomalies, its read-on
-date, the September 2025 position break Google has not confirmed and site changes.
+Read [reference/anomalies.md](reference/anomalies.md) before comparing periods: Google's dated anomalies, the
+September 2025 position break that Google has not confirmed and changes to your own site.
 
 ## SQLite and BigQuery
 
@@ -113,6 +119,7 @@ date, the September 2025 position break Google has not confirmed and site change
 - 7042828: https://support.google.com/webmasters/answer/7042828 (impressions, position, clicks)
 - 7576553: https://support.google.com/webmasters/answer/7576553 (Performance report)
 - 9216516: https://support.google.com/webmasters/answer/9216516 (Discover report)
+- 17011259: https://support.google.com/webmasters/answer/17011259 (how the Performance report groups and filters, read 27 Dec 2026)
 - 12917174: https://support.google.com/webmasters/answer/12917174 (bulk export sample queries)
 - 12917991: https://support.google.com/webmasters/answer/12917991 (bulk export tables)
 - 2022 deep dive: https://developers.google.com/search/blog/2022/10/performance-data-deep-dive

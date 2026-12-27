@@ -426,8 +426,8 @@ def diagnose(ctx):
     impressions_test = S.permutation_test(impressions_now, impressions_prev, days_now, days_prev, n=10000)
     impressions_adjusted, impressions_base, _weights = S._adjusted(impressions_now, impressions_prev, S._strata(days_now), S._strata(days_prev))
     findings.add(f"Level 0 - the other headline measures: impressions {impressions_base:.0f} -> {impressions_adjusted:.0f}/day ({S.describe(impressions_test['p'], alpha)}); "
-                 f"CTR {sum(clicks_prev) / sum(impressions_prev):.4f} -> {sum(clicks_now) / sum(impressions_now):.4f} (interval of the change {ctr_interval['ci'][0]:+.4f} to {ctr_interval['ci'][1]:+.4f}, p={ctr_interval['p']:.3f}); "
-                 f"average position {sum(position_sums_prev) / sum(impressions_prev) + 1:.2f} -> {sum(position_sums_now) / sum(impressions_now) + 1:.2f} (p={position_interval['p']:.3f}; lower is higher on the page).", "daily_both")
+                 f"CTR {sum(clicks_prev) / sum(impressions_prev):.4f} -> {sum(clicks_now) / sum(impressions_now):.4f} (interval of the change {ctr_interval['ci'][0]:+.4f} to {ctr_interval['ci'][1]:+.4f}, {S.p_text(ctr_interval['p'])}); "
+                 f"average position {sum(position_sums_prev) / sum(impressions_prev) + 1:.2f} -> {sum(position_sums_now) / sum(impressions_now) + 1:.2f} ({S.p_text(position_interval['p'])}; lower is higher on the page).", "daily_both")
     outlier_days = _outlier_days(daily["rows"], ctx["cfg"])
     if outlier_days:
         skipped = {row["day"] for row in outlier_days}
@@ -507,8 +507,8 @@ def diagnose(ctx):
     adjusted_p = dict(zip([segment for segment, _p in tests], S.holm([p for _segment, p in tests])))
     ranked = sorted(contribution["rows"], key=lambda row: abs(row["clicks_change_per_day"]), reverse=True)
     findings.add("Level 3 - where? Segments, largest change first, with p adjusted for testing several (Holm): " + "; ".join(
-        f"{row['segment']} {row['clicks_change_per_day']:+g}/day ({row['share_of_total_change_pct']}% of the change, adj. p="
-        f"{adjusted_p.get(row['segment'], float('nan')):.3f})" for row in ranked) + ".", "contribution + daily_segments")
+        f"{row['segment']} {row['clicks_change_per_day']:+g}/day ({row['share_of_total_change_pct']}% of the change, adj. "
+        f"{S.p_text(adjusted_p.get(row['segment'], float('nan')))})" for row in ranked) + ".", "contribution + daily_segments")
     top_segment = next((row for row in ranked if adjusted_p.get(row["segment"], 1) < alpha), None)
     if top_segment:
         drill = ctx["run"]("segment_drill", start, end, compare, segment=top_segment["segment"])
@@ -537,7 +537,7 @@ def diagnose(ctx):
     if step:
         step_day = dt.date.fromisoformat(step["day"])
         near = events_between(ctx["cfg"], step_day - dt.timedelta(days=3), step_day + dt.timedelta(days=3))
-        findings.add(f"Level 4 - when? The strongest step is on {step['day']} ({step['before']:.1f} -> {step['after']:.1f} clicks/day, medians, p={step['p']:.3f}). "
+        findings.add(f"Level 4 - when? The strongest step is on {step['day']} ({step['before']:.1f} -> {step['after']:.1f} clicks/day, medians, {S.p_text(step['p'])}). "
                      + (f"Events within 3 days: {'; '.join(near)}." if near else "No recorded event within 3 days: add releases, tests and migrations with `event add`."),
                      "change_point")
         if step["p"] < alpha and any(event.startswith("google") for event in near):

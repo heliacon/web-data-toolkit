@@ -256,3 +256,50 @@ class FindingsTitles(unittest.TestCase):
                                   "--config", str(t / "demo" / "config.json"), "--out", str(t / "runs")],
                                  cwd=ROOT, capture_output=True, text=True, check=True).stdout
             self.assertIn("against the previous period 2026-10-06..2026-11-02", out)
+
+
+class ChartLabels(unittest.TestCase):
+    def test_a_page_group_that_lost_clicks_is_not_called_growing(self):
+        from toolkit.render import chart_for
+        svg, _ = chart_for("page_lifecycle", [{"segment": "guides", "state": "growing", "clicks_change_per_day": "-93.21"},
+                                              {"segment": "shop", "state": "new", "clicks_change_per_day": "4"},
+                                              {"segment": "help", "state": "flat", "clicks_change_per_day": "1"}])
+        self.assertIn("guides / more impressions", svg); self.assertIn("shop / new", svg); self.assertNotIn("growing", svg)
+
+    def test_the_last_week_label_fits_the_chart(self):
+        import re
+        from toolkit.render import trend
+        svg = trend([{"week_start": f"2026-11-{d:02}", "clicks_per_day": "10"} for d in (2, 9, 16, 23)])
+        last = max(float(x) for x in re.findall(r"<text x=([\d.]+) y=\S+ text-anchor=middle>", svg))
+        self.assertLessEqual(last + 20, 900)                         # a 5-character label at 13px is under 40 wide
+
+
+class SevenDayLines(unittest.TestCase):
+    """By hand: six days of 10 clicks on 100 impressions at position 4, then one day of 300 clicks on 600 at position 1."""
+    ROWS = [{"period": period, "day": f"2026-{month}-0{day}", "clicks": 300 if burst else 10, "impressions": 600 if burst else 100,
+             "position_sum": 0 if burst else 300}
+            for period, month in (("now", "11"), ("prev", "10")) for day in range(1, 8) for burst in [day == 7 and period == "prev"]]
+
+    def chart(self):
+        from toolkit.render import _daily_series
+        return _daily_series(self.ROWS, None)
+
+    def test_a_ratio_is_averaged_from_its_sums(self):
+        # BUG-1243: the line drew the mean of the daily figures
+        average = self.chart()[0]["prev"]["average"]
+        self.assertAlmostEqual(average["ctr"][-1], 30.0)             # 360 / 1,200. The mean of the daily CTRs is 15.7
+        self.assertAlmostEqual(average["position"][-1], 2.5)         # 1,800 / 1,200 + 1. The mean of the days is 3.57
+        self.assertAlmostEqual(average["clicks"][-1], 360 / 7)
+
+    def test_the_scale_holds_every_average(self):
+        import re
+        from toolkit.dashboard import time_chart
+        chart, days = self.chart()
+        for key, value in (("clicks", 360 / 7), ("ctr", 30.0)):
+            svg = time_chart(key, key, days["now"], days["prev"], chart, [])
+            top = max(float(t.replace(",", "")) for t in re.findall(r"text-anchor=end>([\d.,]+)<", svg))
+            self.assertGreaterEqual(top, value, key)
+
+    def test_a_tiny_p_value_is_a_bound(self):
+        from toolkit.stats import p_text
+        self.assertEqual((p_text(0.0004), p_text(0.001), p_text(0.05)), ("p<0.001", "p=0.001", "p=0.050"))

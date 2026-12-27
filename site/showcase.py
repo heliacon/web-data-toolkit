@@ -1,0 +1,107 @@
+"""A made-up outdoor shop with enough pages and queries to show what the dashboard and the reports look like.
+
+The tutorial uses toolkit/demo.py instead: two pages and round numbers that can be checked by hand. Nothing here is
+from a real site. The numbers come from a fixed seed, so each build gives the same pictures.
+
+What happens in the data, in November 2026: the guides lose places, the tents page gains and one day in October has
+a burst of visits to one article."""
+import datetime as dt
+import json
+import pathlib
+import random
+import sqlite3
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from toolkit import demo  # noqa: E402
+
+SITE, HOST = "sc-domain:example.com", "www.example.com"
+FIRST, LAST = dt.date(2025, 9, 1), dt.date(2026, 11, 30)
+BURST = dt.date(2026, 10, 21)
+PERIOD = ["--start", "2026-11-03", "--end", "2026-11-30"]
+# path: [(query, impressions on a normal day, average position)]
+PAGES = {
+    "/": [("fernway", 420, 1.1), ("fernway outdoor", 160, 1.0), ("fernway sale", 70, 1.3)],
+    "/shop/tents/": [("2 person tent", 900, 6.4), ("lightweight tent", 640, 7.1), ("backpacking tent", 520, 8.3)],
+    "/shop/sleeping-bags/": [("down sleeping bag", 480, 5.2), ("3 season sleeping bag", 390, 6.0), ("sleeping bag sale", 210, 9.1)],
+    "/shop/walking-boots/": [("waterproof walking boots", 820, 9.2), ("wide fit walking boots", 460, 5.8), ("leather walking boots", 380, 7.7)],
+    "/shop/rucksacks/": [("40l rucksack", 410, 4.9), ("hiking rucksack", 700, 11.6), ("waterproof rucksack", 350, 8.8)],
+    "/shop/stoves/": [("camping stove", 980, 13.5), ("lightweight gas stove", 260, 5.1)],
+    "/shop/waterproof-jackets/": [("waterproof jacket", 1100, 15.2), ("lightweight waterproof jacket", 420, 8.0)],
+    "/guides/how-to-choose-a-tent/": [("how to choose a tent", 620, 3.1), ("tent size guide", 480, 3.6), ("what size tent do i need", 390, 2.9)],
+    "/guides/sleeping-bag-ratings/": [("sleeping bag temperature ratings", 540, 2.8), ("sleeping bag comfort rating", 360, 3.2)],
+    "/guides/how-to-waterproof-boots/": [("how to waterproof boots", 700, 3.4), ("can you wax gore tex boots", 280, 2.6)],
+    "/guides/wild-camping-scotland/": [("wild camping scotland", 850, 4.2), ("where can you wild camp in scotland", 430, 3.5)],
+    "/guides/packing-list/": [("camping packing list", 760, 5.0), ("backpacking checklist", 340, 4.4)],
+    "/guides/how-to-wash-a-down-jacket/": [("how to wash a down jacket", 590, 3.0), ("washing a down jacket", 310, 3.7)],
+    "/help/returns/": [("fernway returns", 60, 1.2)],
+    "/help/delivery/": [("fernway delivery", 45, 1.3)],
+}
+CTR = [.31, .16, .105, .075, .055, .042, .032, .026, .021, .018]         # by position 1 to 10, invented
+WEEKDAY = [1.02, .98, .96, .97, .95, 1.06, 1.12]
+
+
+def click_rate(position):
+    low = int(position)
+    if low >= len(CTR):
+        return .008
+    high = CTR[low] if low < len(CTR) else .008
+    return CTR[low - 1] + (high - CTR[low - 1]) * (position - low)
+
+
+def place(path, position, day):
+    """Guides fall from 10 November over a week. The tents page climbs from 1 November over three weeks."""
+    if path.startswith("/guides/"):
+        return position + 2.4 * min(max((day - dt.date(2026, 11, 10)).days, 0) / 7, 1)
+    if path == "/shop/tents/":
+        return position - 2.6 * min(max((day - dt.date(2026, 11, 1)).days, 0) / 21, 1)
+    return position
+
+
+def make(path):
+    rng, db = random.Random(20261130), sqlite3.connect(path)
+    db.executescript(demo.schema())
+    for n in range((LAST - FIRST).days + 1):
+        day = FIRST + dt.timedelta(days=n)
+        mood = WEEKDAY[day.weekday()] * rng.gauss(1, .035) * (1 + .00025 * n)
+        for page, queries in PAGES.items():
+            for query, volume, base in queries:
+                burst = 9 if day == BURST and page == "/guides/wild-camping-scotland/" else 1
+                position = max(1.0, place(page, base, day) + rng.gauss(0, .12))
+                for device, share, lift in (("MOBILE", .64, 1.0), ("DESKTOP", .31, 1.08), ("TABLET", .05, .95)):
+                    for country, part in (("gbr", .82), ("irl", .11), ("usa", .07)):
+                        shown = round(volume * share * part * mood * burst * rng.gauss(1, .06))
+                        if shown < 1:
+                            continue
+                        expected = shown * click_rate(position) * lift
+                        clicks = min(shown, max(0, round(rng.gauss(expected, expected ** .5 * .6))))
+                        # the export stores the sum of positions counted from 0
+                        row = (shown, clicks, round((position - 1) * shown, 2))
+                        db.execute("INSERT INTO searchdata_url_impression VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                                   (day.isoformat(), SITE, f"https://{HOST}{page}", query, 0, 0, country, "WEB", device, *row))
+                        db.execute("INSERT INTO searchdata_site_impression VALUES (?,?,?,?,?,?,?,?,?,?)",
+                                   (day.isoformat(), SITE, query, 0, country, "WEB", device, *row))
+    db.commit()
+    db.close()
+
+
+def config(db_path):
+    cfg = demo.demo_config(db_path)
+    cfg["host"] = HOST
+    cfg["query_classes"]["brand_regex"] = "fernway"
+    cfg["segments"] = {"order": ["home", "shop", "guides", "help"], "other": "other",
+                       "patterns": {"home": "^https?://{host}/?$", "shop": "/shop/", "guides": "/guides/", "help": "/help/"}}
+    return cfg
+
+
+def main(folder):
+    out = pathlib.Path(folder).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "shop.db").unlink(missing_ok=True)
+    make(str(out / "shop.db"))
+    (out / "config.json").write_text(json.dumps(config(out / "shop.db"), indent=2) + "\n")
+    return out / "config.json"
+
+
+if __name__ == "__main__":
+    print(main(sys.argv[1]))

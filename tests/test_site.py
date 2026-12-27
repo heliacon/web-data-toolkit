@@ -49,13 +49,13 @@ class TheSite(unittest.TestCase):
         for slug, text in self.pages.items():
             if slug.startswith("reports/"):
                 with self.subTest(page=slug):
-                    self.assertRegex(text, r"<h1>.*(Search Console|Bing Webmaster Tools) SQL</h1>")
+                    self.assertRegex(text, r"<h1>.*(Search Console report|Bing Webmaster Tools SQL)</h1>")
 
     def test_the_text_of_every_page_links_on_and_is_linked_to(self):
-        """The sidebar links every page from every page, so it is left out."""
+        """The sidebar and the previous and next links reach every page, so they are left out."""
         base, linked = "/web-data-toolkit/", {}
         for slug, text in self.pages.items():
-            main = re.sub(r'<nav class="crumbs".*?</nav>', "", text[text.index("<main"):text.index("</main>")])
+            main = re.sub(r'<nav class="(?:crumbs|pager)".*?</nav>', "", text[text.index("<main"):text.index("</main>")])
             for target in set(re.findall(r'href="' + base + r'([^"#]*)', main)):
                 if (target.strip("/") or ".") != slug:
                     linked.setdefault(target.strip("/") or ".", set()).add(slug)
@@ -68,12 +68,79 @@ class TheSite(unittest.TestCase):
         self.assertEqual(len(dates), len(self.pages))
         self.assertGreaterEqual(min(dates), "2026-12-24")
 
+    def test_commands_inside_a_numbered_step_keep_their_lines(self):
+        page = self.pages["quick-start"]
+        self.assertRegex(page, r"<pre[^>]*><code>source \.venv/bin/activate\ncd GSC-setup\npython basic_gsc_pull\.py\npython basic_check\.py\ncd \.\.\n</code></pre>")
+        for slug, text in self.pages.items():
+            self.assertNotIn("```", re.sub(r"<pre.*?</pre>", "", text, flags=re.S), slug)
+
+    def test_a_cell_is_labelled_with_its_own_column(self):
+        cells = re.findall(r'<td role="cell" data-label="([^"]*)">', self.pages["credentials"])
+        self.assertEqual(cells[:4], ["Path", "Credential", "File in GSC-setup/", "Search Console access"])
+
     def test_a_cited_address_is_a_link(self):
         page = self.pages["guides/ui-api-bigquery-differences"]
         self.assertIn('<a href="https://support.google.com/webmasters/answer/7576553">', page)
         for slug, text in self.pages.items():
             rest = re.sub(r"<head>.*?</head>|<pre.*?</pre>|<code>.*?</code>|<a\b.*?</a>", "", text, flags=re.S)
             self.assertNotRegex(rest, r"https?://(?!example\.com)", slug)
+
+    def test_the_sidebar_of_every_page_lists_every_page_and_marks_the_current_one(self):
+        for slug, text in self.pages.items():
+            side = re.search(r'<nav class="side".*?</nav>', text, re.S)[0]
+            listed = [s.strip("/") or "." for s in re.findall(r'href="/web-data-toolkit/([^"]*)"', side)]
+            self.assertEqual(sorted(listed), sorted(self.pages), slug)
+            here = re.findall(r'href="/web-data-toolkit/([^"]*)" aria-current="page"', side)
+            self.assertEqual([h.strip("/") or "." for h in here], [slug], slug)
+        self.assertIn('class="side"', (self.out / "404.html").read_text())
+
+    def test_a_long_page_lists_its_sections(self):
+        for slug, text in self.pages.items():
+            heads = re.findall(r'<h2 id="([^"]+)">', text[text.index("<main"):text.index("</main>")])
+            toc = re.search(r'<nav class="toc".*?</nav>', text, re.S)
+            if len(heads) >= 3 and slug != ".":
+                self.assertEqual(re.findall(r'href="#([^"]+)"', toc[0]), heads, slug)
+
+    def test_a_dense_table_becomes_cards_with_every_word_kept(self):
+        import layout
+        long = "a release (or a redirect; or both); an <code>x; y</code> change &amp; more; " + "words " * 25
+        table = f"<table><thead><tr><th>Shape</th><th>Can mean</th><th>Needs</th></tr></thead><tbody><tr><td><strong>Cliff</strong></td><td>{long}</td><td>proof</td></tr></tbody></table>"
+        out = layout.shape(table)
+        self.assertIn('<section class="card"><h3>Cliff</h3>', out)
+        self.assertEqual(re.findall(r"<li>(.*?)</li>", out)[:2], ["A release (or a redirect; or both)", "An <code>x; y</code> change &amp; more"])
+        words = lambda t: sorted(re.findall(r"\w+", layout.plain(re.sub(r"<", " <", t)).lower()))
+        self.assertEqual(words(out), words(table.replace("Shape", "")))         # the first column is the heading, so its own label goes
+        small = "<table><tr><th>a</th><th>b</th><th>c</th></tr><tr><td>1</td><td>2</td><td>3</td></tr></table>"
+        kept = layout.shape(small)
+        self.assertEqual((kept.count("<tr"), re.findall(r"<td[^>]*>(.*?)</td>", kept)), (2, ["1", "2", "3"]))
+
+    def test_the_guides_show_charts(self):
+        for slug, least in (("guides/search-data-charts", 8), ("guides/seo-traffic-diagnosis", 8), ("diagnose-a-traffic-drop", 3), ("guides/search-traffic-statistics", 2)):
+            self.assertGreaterEqual(len(re.findall(r"<svg[^>]*role=.?img", self.pages[slug])), least, slug)
+        for slug in self.pages:
+            if slug.startswith("playbooks/"):
+                self.assertIn('<figure class="chart">', self.pages[slug], slug)
+
+    def test_next_from_the_first_page_reaches_every_page(self):
+        slug, seen = ".", []
+        while slug and slug not in seen:
+            seen.append(slug)
+            after = re.search(r'rel="next" href="/web-data-toolkit/([^"]*)"', self.pages[slug])
+            slug = after and after[1].strip("/")
+        self.assertEqual(sorted(seen), sorted(self.pages))
+
+    def test_no_page_links_to_a_made_up_address(self):
+        for slug, text in self.pages.items():
+            self.assertNotRegex(text, r'href="https?://(www\.)?example\.com', slug)
+
+    def test_no_page_shows_a_note_an_agent_left_for_itself(self):
+        for slug, text in self.pages.items():
+            self.assertNotRegex(text, r"(?i)returned 403|to this fetch|not verified|to be checked|the user asks|ask the user|read-on date", slug)
+
+    def test_the_example_dashboard_is_published_and_kept_out_of_search(self):
+        page = (self.out / "example-dashboard" / "shop.html").read_text()
+        self.assertIn("content=noindex", page); self.assertIn("are made up", page); self.assertNotRegex(page, r"/Users/|/private/|/var/folders")
+        self.assertNotIn("shop.html", (self.out / "sitemap.xml").read_text())
 
     def test_every_sql_report_has_a_page_with_the_sql_it_ships(self):
         for path in (ROOT / "queries").rglob("*.sql"):
@@ -93,7 +160,7 @@ class TheSite(unittest.TestCase):
     def test_the_example_is_the_reports_real_output(self):
         # by hand: September 2026 has 30 days of 4 + 11 clicks and 20 + 120 + 10 impressions, at position 4
         page = self.pages["reports/site-overview"]
-        row = re.findall(r"<td>(.*?)</td>", page[page.index('id="example"'):])
+        row = re.findall(r"<td[^>]*>(.*?)</td>", page[page.index('id="example"'):])
         for value in ("450", "4500", "0.1", "4.0"):
             self.assertIn(value, row)
 

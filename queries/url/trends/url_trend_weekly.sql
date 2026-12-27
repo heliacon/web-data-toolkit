@@ -1,5 +1,6 @@
 -- The weekly totals for a page or a folder. Edit the url pattern.
 -- A week starts on Monday, also across the end of a year.
+-- Search Console runs its weeks from Sunday to Saturday, so its weekly totals differ.
 -- A week at either end of the date range can be part of a week.
 -- For BigQuery, change DATE(data_date, '-6 days', 'weekday 1') to
 -- DATE_TRUNC(data_date, WEEK(MONDAY)).
