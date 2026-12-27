@@ -1,63 +1,68 @@
 # Questions and the report that answers each
 
-Find your question and run the command next to it. Add `--start` and `--end` for your dates.
+Find your question, put `python3 -m toolkit.run` in front of the command next to it and add `--start` and `--end` for your
+dates.
 
-Each question below has a playbook (`python3 -m toolkit.run ask ...`), a named report (`python3 -m toolkit.run run ...`)
-or a standard SQL report in `queries/`. Prefer a playbook, then a named
-report, then a standard SQL report through `sqlfile`. Write custom SQL only when nothing here fits: say so and save it
-in the `custom` folder under `queries/` with a header. Before interpreting the results, read the triage checklist in
-`skills/seo-diagnosis/SKILL.md`. Every answer follows `kb/answer-contract.md`.
+`ask` runs a playbook, which is several reports in a fixed order. `run` runs one report. The files in `queries/` are plain SQL
+that you can paste anywhere or run with `sqlfile`. Go for a playbook if there's one that fits, and only write your own SQL if
+nothing here does. Agents should save theirs in the `custom` folder under `queries/`, say they've done it and check their answer against
+`kb/answer-contract.md`.
 
-## Route a question
+Once you have the numbers, `skills/seo-diagnosis/SKILL.md` helps you work out what they mean.
+
+## Find your question
 
 | Question | Run |
 |---|---|
-| Is this change real? When did it start? Where exactly did we lose? | `ask diagnose` (tests each level; goes deeper only where the change is real) |
-| Why did clicks drop or rise? What drove the change? What happened last month? Impressions dropped, clicks fell | `ask traffic_change` (add `--compare yoy` for against last year) |
-| Did a Google update hit us? What changed during the update? | `ask update_impact` (a range that includes the update and a few weeks before it) |
+| Is this change real? When did it start? Where exactly did we lose? | `ask diagnose` (only goes deeper where the change is real) |
+| Why did clicks or impressions go up or down? What happened last month? | `ask traffic_change` (add `--compare yoy` to compare with last year) |
+| Did a Google update hit us? What changed during the update? | `ask update_impact` (start your dates a few weeks before the update) |
 | How are we doing against last year? Is it seasonal? | `ask yoy_health` |
 | Are we showing for fewer pages or searches? Is our footprint shrinking? | `ask visibility` |
-| What happened on one day? | `run outlier_drivers --day YYYY-MM-DD` (the range is the days to compare it with); to find odd days first, `run outlier_days` |
+| What happened on one day? | `run outlier_drivers --day YYYY-MM-DD` (your dates are the days to compare it with). `run outlier_days` finds the odd days |
 | Why did click rate fall: ranking or presentation? | `run ctr_drivers` |
-| Did click rate fall because of a device shift or a rich-result change? | `run devices`; `run appearance` (BigQuery only; rows overlap, never add them up) |
+| Did click rate fall because of a device shift or a rich-result change? | `run devices` and `run appearance` (BigQuery only and its rows overlap, so don't add them up) |
 | Which countries drove the change? | `run countries` |
-| Which pages are new, lost, shrinking, by page type? | `run page_lifecycle` |
-| Where inside one segment is the change? | `run segment_drill --segment <name>` |
-| Which pages and queries moved inside an update window, with a control? | `run update_drivers` (also inside `update_impact`) |
+| Which pages are new, lost or shrinking? | `run page_lifecycle` |
+| Which pages and queries in one section moved? | `run segment_drill --segment <name>` |
+| Which pages and queries moved during an update but not before it? | `run update_drivers` (`update_impact` includes it) |
 | Which search type moved? | `queries/site/site_search_type_breakdown.sql`, then the playbook again with `--search-type` |
-| Is the brand pattern right? | `run brand_helper` lists queries that may be brand variants. An agent shows them to you and never changes the pattern itself |
-| Which URL patterns should the segments use? | `run segment_helper` suggests patterns. An agent asks you before it changes the config |
+| Is the brand pattern right? | `run brand_helper` lists queries that might be your brand spelt differently |
+| Which URL patterns should the segments use? | `run segment_helper` shows how your URLs group together |
 | Compare several sites | `portfolio <report> --configs <folder or a,b>` |
-| Did a release, test or update change anything? | `impact` (each event in the timeline: after against before, tested) |
-| Are the latest days unusual for this time of year? | `alerts --end <latest day> --alert-drop N` (N is the fall in percent that you want to hear about. An agent asks you for it) |
-| Are the Google update dates right? | `events sync` (read-only); `--write` when you agree to the change |
-| How are we doing right now? The latest numbers at a glance | `dashboard --serve` (a local page; the latest 28 days against the 28 before) |
-| A single view of the data | `run overview`, `run contribution`, `run query_classes`, `run reach`, `run weekly`, `run yoy_monthly`, `run seasonality`, `run update_windows` |
-| A standard SQL report | `sqlfile <file in queries> [--set OLD=NEW]` (property and BigQuery dates filled in) |
+| Did a release, test or update change anything? | `impact` (tests the days after each event against the days before) |
+| Are the latest days unusual for this time of year? | `alerts --end <latest day> --alert-drop N` (N is how big a fall, in percent, you want to hear about) |
+| Are the Google update dates right? | `events sync` checks them and `--write` saves the changes |
+| How are we doing right now? | `dashboard --serve` (the latest 28 days against the 28 before) |
+| I only want one view of the data | `run overview`, `run contribution`, `run query_classes`, `run reach`, `run weekly`, `run yoy_monthly`, `run seasonality`, `run update_windows` |
+| I want one of the SQL reports | `sqlfile <file in queries> [--set OLD=NEW]` (fills in your property and the BigQuery date functions) |
 
-When a question matches several rows, run `diagnose` or `traffic_change` first, then `update_impact` if a Google update
-is part of the question.
+If you can't decide, run `diagnose` or `traffic_change` first and then `update_impact` if you think Google had something to do
+with it.
 
-## Questions from the companion article
+## Questions from my article
+
+These are from [Welcome to my free all-you-can-eat SQL
+buffet](https://medium.com/@petedainty/welcome-to-my-free-all-you-can-eat-sql-buffet-for-google-search-console-4e4ee981d1d5).
 
 ### Performance monitoring
 
 | Question | Answer with |
 |---|---|
 | What changed in my search performance over the last month? | `ask traffic_change` |
-| Which sections of my site are contributing most to growth or to decline? | `run contribution`; `ask diagnose` level 3 tests each section |
+| Which sections of my site are contributing most to growth or to decline? | `run contribution`, or `ask diagnose` to test each section |
 | Am I becoming more or less dependent on brand searches? | `run query_classes` (brand, non-brand, anonymised) |
-| Am I appearing for more or fewer unique queries and pages? | `run reach`; `ask visibility` |
+| Am I appearing for more or fewer unique queries and pages? | `run reach` or `ask visibility` |
 
 ### Diagnostics
 
 | Question | Answer with |
 |---|---|
-| Is a decline in clicks primarily due to a change in impressions or click rate? | `ask traffic_change` splits the change; `ask diagnose` levels 1 and 2 test it |
-| Is the decline concentrated in a handful of pages or spread across the site? | `run segment_drill --segment <name>`: the share the top pages hold |
-| Did a change in performance coincide with an update? | `ask update_impact`; `run update_drivers` adds a control period |
-| Are unusual days distorting my comparisons? | `run outlier_days`; `ask traffic_change` gives the change with and without them |
-| Are there issues with the completeness or consistency of my data? | The cross-check in `run overview`; `record` and `check`; `GSC-setup/basic_check.py` |
+| Is a decline in clicks primarily due to a change in impressions or click rate? | `ask traffic_change` splits it and `ask diagnose` tests it |
+| Is the decline concentrated in a handful of pages or spread across the site? | `run segment_drill --segment <name>` shows how much the top pages account for |
+| Did a change in performance coincide with an update? | `ask update_impact`, plus `run update_drivers` for a control period |
+| Are unusual days distorting my comparisons? | `run outlier_days`, or `ask traffic_change` for the change with and without them |
+| Are there issues with the completeness or consistency of my data? | The cross-check in `run overview`, `record` and `check`, and `GSC-setup/basic_check.py` |
 
 ### Finding opportunities
 
@@ -65,17 +70,16 @@ is part of the question.
 |---|---|
 | Which pages or queries have high impressions but a low click rate? | `queries/site/site_ctr_opportunities.sql` |
 | Which queries are just outside the first page of results? | `queries/site/site_striking_distance.sql`, `queries/url/url_striking_distance.sql` |
-| Which previously successful pages have stopped bringing traffic? | `run page_lifecycle` (lost pages); `queries/url/url_page_movers.sql` |
-| Which parts of my site are growing in search visibility? | `run reach` by segment; `run contribution` |
+| Which previously successful pages have stopped bringing traffic? | `run page_lifecycle` or `queries/url/url_page_movers.sql` |
+| Which parts of my site are growing in search visibility? | `run reach` and `run contribution` |
 
 ### Long-term analysis
 
 | Question | Answer with |
 |---|---|
 | How has my search footprint changed over the last five years? | `queries/url/trends/url_footprint_trend.sql` |
-| Is this growth seasonal? | `ask yoy_health`: three complete years are needed to say |
-| What happened after a site migration or redesign? | `event add` the change, then `impact` |
-| How does search performance relate to conversions, revenue or crawler activity? | Not covered: it needs other data sources joined to this one |
+| Is this growth seasonal? | `ask yoy_health`, although you need three complete years to be sure |
+| What happened after a site migration or redesign? | `event add` to save the date, then `impact` |
+| How does search performance relate to conversions, revenue or crawler activity? | It can't tell you that yet because you'd need to join your other data to it |
 
-Run `python3 -m toolkit.run playbooks` for the questions each playbook answers and `python3 -m toolkit.run list` for
-every report.
+`python3 -m toolkit.run playbooks` lists the playbooks and `python3 -m toolkit.run list` lists every report.

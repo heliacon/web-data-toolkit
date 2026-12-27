@@ -1,4 +1,4 @@
--- The week-over-week totals: the current period and the previous period.
+-- Clicks, impressions and position this week against last week.
 -- Edit the two date ranges.
 WITH current_period AS (
   SELECT SUM(clicks) AS clicks,

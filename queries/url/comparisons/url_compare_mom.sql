@@ -1,6 +1,6 @@
--- The month-over-month totals for a page or a folder.
--- This query compares totals. September has 30 days and August has 31, so the example shows a fall
--- when clicks per day did not change. Divide by the days before you report it.
+-- Clicks, impressions and position for a page or folder, this month against last month.
+-- These are totals and September has a day less than August, so it looks like a fall even when clicks
+-- per day are flat. Divide by the days before you report it.
 -- Edit the url pattern and the two date ranges.
 WITH current_period AS (
   SELECT SUM(clicks) AS clicks,

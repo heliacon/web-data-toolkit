@@ -1,6 +1,6 @@
--- The month-over-month totals: the current period and the previous period.
--- This query compares totals. September has 30 days and August has 31, so the example shows a fall
--- when clicks per day did not change. Divide by the days before you report it.
+-- Clicks, impressions and position this month against last month.
+-- These are totals and September has a day less than August, so it looks like a fall even when clicks
+-- per day are flat. Divide by the days before you report it.
 -- Edit the two date ranges.
 WITH current_period AS (
   SELECT SUM(clicks) AS clicks,

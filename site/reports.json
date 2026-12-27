@@ -34,7 +34,5 @@
 "queries/url/comparisons/url_compare_wow.sql": ["Week over week for a page or folder", "SQL to compare the Search Console totals of a page or folder week over week."],
 "queries/url/comparisons/url_compare_mom.sql": ["Month over month for a page or folder", "SQL to compare the Search Console totals of a page or folder month over month."],
 "queries/url/comparisons/url_compare_yoy.sql": ["Year over year for a page or folder", "SQL to compare the Search Console totals of a page or folder year over year with matching weekdays."],
-"queries/url/comparisons/url_new_lost_pages.sql": ["New and lost pages", "SQL to find the pages that started or stopped bringing Search Console clicks between two periods."],
-"queries/bing/bing_site_daily.sql": ["Bing daily totals", "SQLite SQL for daily Bing Webmaster Tools clicks, impressions and CTR from a local database."],
-"queries/bing/bing_weekly_queries.sql": ["Top Bing queries by week", "SQLite SQL to list the top Bing Webmaster Tools queries by clicks for a range of weeks."]
+"queries/url/comparisons/url_new_lost_pages.sql": ["New and lost pages", "SQL to find the pages that started or stopped bringing Search Console clicks between two periods."]
 }

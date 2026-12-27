@@ -1,5 +1,5 @@
--- The Discover and Google News data for each page.
--- These surfaces do not have a query dimension, so this query shows page data only.
+-- Clicks and impressions from Discover and Google News for each page.
+-- Google doesn't give you any queries for these two.
 SELECT url, search_type,
        SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

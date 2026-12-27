@@ -15,7 +15,7 @@ import showcase  # noqa: E402
 from toolkit import run  # noqa: E402
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-DETAIL = "<style>header,.panel:nth-child(-n+10),.panel:nth-child(n+15){display:none!important}</style>"
+DETAIL = "<style>header,.panel:nth-child(-n+6),.panel:nth-child(n+11){display:none!important}</style>"
 
 
 def shoot(page, out, width, height, scale):
@@ -43,7 +43,7 @@ def main():
         for theme in ("light", "dark"):
             themed = text.replace("<html lang=en>", f"<html lang=en data-theme={theme}>")
             assert themed != text
-            for name, extra, height in (("dashboard", "", 692), ("detail", DETAIL, 640)):
+            for name, extra, height in (("dashboard", "", 760), ("detail", DETAIL, 640)):
                 page, png = tmp / f"{name}-{theme}.html", tmp / f"{name}-{theme}.png"
                 page.write_text(themed.replace("</style>", "</style>" + extra, 1))
                 shoot(page, png, 1280, height, 2)

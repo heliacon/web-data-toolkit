@@ -1,8 +1,8 @@
--- The queries that bring traffic to a page or a folder.
--- Edit the url pattern. To match a full folder, end the pattern with /%.
--- For one page, use url = 'https://example.com/page': LIKE reads _ as any one character.
--- A domain property also has http, www and subdomain URLs. Match your canonical host.
--- Anonymised queries are left out, so this adds up to less than your total.
+-- The queries that bring people to a page or folder.
+-- Edit the url pattern and end it with /% to get a whole folder.
+-- For one page use url = 'https://example.com/page' instead, because LIKE treats _ as any character.
+-- A domain property also has your http, www and subdomain URLs in it, so match the right host.
+-- Anonymised queries aren't in here, so this adds up to less than your total.
 SELECT query,
        SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

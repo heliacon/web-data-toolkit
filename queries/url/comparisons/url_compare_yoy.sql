@@ -1,6 +1,5 @@
--- The year-over-year totals for a page or a folder: this period and the same
--- period last year. The previous period is the current one moved back 364 days,
--- which is 52 weeks. So both periods have the same length and the same mix of weekdays.
+-- Clicks, impressions and position for a page or folder against the same period last year.
+-- It goes back 364 days, which is exactly 52 weeks, so both periods have the same weekdays in them.
 -- Edit the url pattern and the two date ranges.
 WITH current_period AS (
   SELECT SUM(clicks) AS clicks,

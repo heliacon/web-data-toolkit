@@ -47,7 +47,6 @@ Each item has an acceptance criterion and the evidence that meets it. Tests are 
 | Added: `docs/questions.md` | The tester asked for the article check to live in the repo |
 | Added: `docs/decisions.md` and accessibility fixes to `report.html` | Milestone gate |
 | Added: the dashboard (S23) and the skills and knowledge base upgrade (S24) | Pete's requests on 17 and 18 December 2026, after the first gate run |
-| Kept experimental: the Bing pull | Owner's decision on 17 December 2026: off the diagram, still in the repo |
 | Dropped | Nothing from the three sources |
 
 ## Won't have in v1.2
@@ -57,7 +56,6 @@ Each item has an acceptance criterion and the evidence that meets it. Tests are 
 - Joins to conversions, revenue or crawler logs. The article says these need other data sources.
 - History older than the API's 16 months or the export's start (gap 9): that needs an older export, not code.
 - Hourly data.
-- Bing beyond the experimental pull.
 
 ## Now, next, later
 
@@ -66,5 +64,5 @@ Each item has an acceptance criterion and the evidence that meets it. Tests are 
 | Done after the first gate | Python 3.10 minimum with patched dependencies (BUG-1224). `diagnose` gives the change and the pages with and without outlier days. Persona friction fixed (BUG-1225, BUG-1229). Run folders never shared (BUG-1231). The dashboard (S23). Skills and knowledge base (S24). Findings titles give the comparison dates (BUG-1232). Gate fixes BUG-1233, 1234, 1235 |
 | Now | v1.2: publish |
 | v1.2.1 | The rest of the chart pack for `report.html` (ENH-436): sections titled by question, other periods named (last year, the comparison period), a daily line with a strip of every day in place of the box plot, before-and-after arrows for movers, `chart.csv` and `chart.vl.json` beside each chart, CTR in percentage points, a table for one or two rows |
-| Next | Run `appearance` on a real BigQuery export: needs the owner's export. Bing on the live API: needs the owner's API key |
+| Next | Run `appearance` on a real BigQuery export: needs the owner's export. |
 | Later | More sources: GA4 sessions, server logs. A frontier model through `agent_check` for comparison |

@@ -1,7 +1,6 @@
--- The year-over-year totals: the current period and the same period last year.
--- The previous period is the current one moved back 364 days, which is 52 weeks. So both periods
--- have the same length and the same mix of weekdays.
--- Do not compare a part of this year against all of last year. Edit the two date ranges.
+-- Clicks, impressions and position against the same period last year.
+-- It goes back 364 days, which is exactly 52 weeks, so both periods have the same weekdays in them.
+-- Don't compare part of this year with all of last year. Edit the two date ranges.
 WITH current_period AS (
   SELECT SUM(clicks) AS clicks,
          SUM(impressions) AS impressions,

@@ -1,12 +1,11 @@
 # Credentials
 
-How to get the access each path needs, from a Google account to a working pull. The steps and menu names come from
-Google's documentation as read on 17 December 2026. Google renames menus from time to time. If a label has moved,
-the linked page has the current one.
+This bit's fiddly because Google has a lot of steps between your account and a file the pull script can use. The menu names are
+from Google's
+documentation on 17 December 2026 and it does like to rename things, so follow the links if something isn't where I say it is.
 
-Never commit a credential file. The `.gitignore` file excludes `client_secret.json`, `service_account.json`,
-`credentials.json`, `token.json` and `.env` files. If you use an agent, it must not open or print them.
-[AGENTS.md](../AGENTS.md) says so.
+Keep these files private, because anyone who has them can read your data. Git already ignores `client_secret.json`,
+`service_account.json`, `credentials.json`, `token.json` and `.env`, and [AGENTS.md](../AGENTS.md) tells agents not to open them.
 
 ## Which credential for which path
 
@@ -14,27 +13,26 @@ Never commit a credential file. The `.gitignore` file excludes `client_secret.js
 |---|---|---|---|
 | API, signing in as yourself | OAuth client | `client_secret.json`, then `token.json` after the first sign-in | Your own account, as a user of the property |
 | API, without a browser | Service account | `service_account.json` | The service account added as a user of the property |
-| BigQuery to local | Service account | `service_account.json` | None. It reads the export in BigQuery |
-| BigQuery only, with the toolkit | Your own Google Cloud sign-in through the `bq` command line | None | None. It reads the export in BigQuery |
+| BigQuery to local | Service account | `service_account.json` | None, since it reads the export |
+| BigQuery only, with the toolkit | Your own Google Cloud sign-in through the `bq` command line | None | None, since it reads the export |
 
-`basic_gsc_pull.py` picks the method with `AUTH_METHOD` at the top of the file: `"service_account"` (the default) or
-`"oauth"`. Both ask for one scope only: `webmasters.readonly`.
-
-Most people with one site use OAuth. It needs no admin steps in Search Console.
+If you have one site, OAuth is easier because you don't have to add anyone to the property. A service account is better if you
+want the pull to run by itself. Set `AUTH_METHOD` at the top of `basic_gsc_pull.py` to `"oauth"` or `"service_account"` (the
+default). Both only ask for read access, `webmasters.readonly`.
 
 ## 1. A Google Cloud project with the Search Console API
 
-Every path starts here.
+You need this for every path.
 
 1. Open the [Google Cloud console](https://console.cloud.google.com/) and create a project, or pick one you have.
-2. Enable the Search Console API for the project. Its service name is `searchconsole.googleapis.com`: the pull
-   script calls `build("searchconsole", "v1")`. Search for "Search Console" in **APIs & Services > Library**.
+2. Search for "Search Console" in **APIs & Services > Library** and enable the Search Console API. Its service name is
+   `searchconsole.googleapis.com`.
 
 Source: [Search Console API prerequisites](https://developers.google.com/webmaster-tools/v1/prereqs).
 
 ## 2. OAuth: sign in as yourself
 
-First set up the consent screen. Google now calls this area **Google Auth platform**.
+Set up the consent screen first, which Google now calls **Google Auth platform**.
 
 1. Go to **Menu > Google Auth platform > Branding**. Click **Get Started** if it is not set up yet.
 2. Under **App Information**, enter an **App name** and a **User support email**. Click **Next**.
@@ -52,12 +50,11 @@ Then make the client:
 3. Download the client's JSON file. Save it as `GSC-setup/client_secret.json`.
 4. Set `AUTH_METHOD = "oauth"` in `GSC-setup/basic_gsc_pull.py`.
 
-The first pull opens your browser to sign in and writes `GSC-setup/token.json`. Sign in with the account you added
-as a test user. That account must be a user of the Search Console property.
+The first pull opens your browser. Sign in with the account you added as a test user, which also needs access to the property
+in Search Console. It then saves `GSC-setup/token.json` so you don't have to do it every time.
 
-**The 7-day sign-in.** An External app in **Testing** status gets a sign-in that expires 7 days after you give
-consent. If a pull stops with a refresh error a week later, delete `GSC-setup/token.json` and run the pull again to
-sign in again.
+While an External app is in **Testing** though, Google expires the sign-in after 7 days so you might have to do it every week. If
+a pull fails with a refresh error, delete `GSC-setup/token.json` and run it again.
 
 Sources: [Configure the OAuth consent screen](https://developers.google.com/workspace/guides/configure-oauth-consent),
 [Create credentials](https://developers.google.com/workspace/guides/create-credentials),
@@ -66,31 +63,28 @@ Sources: [Configure the OAuth consent screen](https://developers.google.com/work
 
 ## 3. Service account: no browser
 
-Make the account and its key:
+Make the account and its key first:
 
 1. Go to **Menu > IAM & Admin > Service Accounts** and select the project.
 2. Click **Create service account**, enter a name and click **Done**. Note the service account's email address.
 3. Click the service account's email address, then the **Keys** tab.
 4. Click **Add key > Create new key**, select **JSON** and click **Create**.
-5. Save the file as `GSC-setup/service_account.json`. Google's guide warns that this file is the only copy of the key.
+5. Save the file as `GSC-setup/service_account.json`. You can't download it again.
 
-For the **API path**, the service account must be a user of the property:
+For the **API path**, add the service account to your property:
 
-1. In Search Console, open the property and go to **Settings > Users and permissions**. Only an owner sees this.
+1. In Search Console, open the property and go to **Settings > Users and permissions**. You need to be an owner to see this.
 2. Click **Add user** and enter the service account's email address.
-3. Choose **Restricted user**. It gives view rights, which is all the pull needs.
+3. Choose **Restricted user**. It can view the data, which is all the pull needs.
 
-Google's help page on users does not mention service accounts. If Search Console does not accept the address, use
-the OAuth path.
+Google's help page on users doesn't mention service accounts. If Search Console won't take the address then use OAuth.
 
-For the **BigQuery to local path**, give the service account these roles in **IAM & Admin**:
+For the **BigQuery to local path**, give it these two roles in **IAM & Admin** and nothing else:
 
 | Role | Where | What it allows |
 |---|---|---|
 | BigQuery Data Viewer (`roles/bigquery.dataViewer`) | The export dataset | Read the tables |
-| BigQuery Job User (`roles/bigquery.jobUser`) | The project | Run queries. This role can only be granted on a project |
-
-Nothing more is needed.
+| BigQuery Job User (`roles/bigquery.jobUser`) | The project | Run queries. You can only grant this one on a project |
 
 Sources: [Create credentials](https://developers.google.com/workspace/guides/create-credentials),
 [Managing owners, users and permissions](https://support.google.com/webmasters/answer/7687615),
@@ -98,8 +92,8 @@ Sources: [Create credentials](https://developers.google.com/workspace/guides/cre
 
 ## 4. The bulk export to BigQuery
 
-Only for the BigQuery paths. A property owner sets it up once. The project needs billing turned on. BigQuery storage
-and queries cost money above the free tier.
+You only need this for the BigQuery paths. A property owner has to set it up and the project needs billing turned on, since
+BigQuery charges for storage and queries once you're past the free tier.
 
 In the Google Cloud console:
 
@@ -113,25 +107,20 @@ In the Google Cloud console:
 In Search Console:
 
 1. Go to **Settings > Bulk data export**.
-2. Enter the **Cloud project ID**. Use the ID, not the project number.
+2. Enter the **Cloud project ID**. That's the ID and not the project number.
 3. Set the dataset name and its location. The name must start with `searchconsole`. Click **Continue**.
 
-The first export can take up to 48 hours. For history from before the export started, use the API pull.
+The first export can take up to 48 hours and only covers data from then on. If you want the history too, get it with the API pull.
 
 Source: [Start a new bulk data export](https://support.google.com/webmasters/answer/12917675).
 
 ## 5. BigQuery from your own machine with the toolkit
 
-With `"engine": "bigquery"` in the config, the toolkit runs queries through the `bq` command line, signed in as you.
+With `"engine": "bigquery"` in the config, the toolkit uses the `bq` command line, signed in as you.
 
 1. Install the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install). It includes `bq`.
 2. Run `gcloud init`. It opens your browser to sign in and lets you pick the project.
 3. Your account needs BigQuery Data Viewer on the export dataset and BigQuery Job User on the project.
 
-The toolkit dry-runs every query first and stops above `cost_limit_gb` in the config, 20GB by default.
-`ask <playbook> --estimate` gives a playbook's total size before it runs.
-
-## Bing Webmaster Tools
-
-The Bing pull needs an API key from Bing Webmaster Tools, under **Settings > API access**. Put it in the
-`BING_WEBMASTER_API_KEY` environment variable. The Bing pull is experimental. See the README.
+Every query gets a dry run first and it stops if one would read more than `cost_limit_gb`, which is 20GB unless you change it.
+Use `ask <playbook> --estimate` to see how much a whole playbook would read.

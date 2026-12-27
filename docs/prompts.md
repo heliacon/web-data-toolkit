@@ -1,19 +1,14 @@
 # Prompt library
 
-Prompts to paste into a coding agent such as Claude Code, Codex or Cursor, running on your own computer and opened
-in this repository. [Quick start](quick-start.md#with-a-coding-agent) says why a desktop agent and not a cloud one. Each one names
-the command it should lead to, so you can check that the agent did what you asked. Change the dates and names in
-angle brackets.
+Open your agent in the toolkit's folder and paste any of these in, changing whatever's in the angle brackets. They work with
+Claude Code, Codex, Cursor or anything else that [runs on your own computer](quick-start.md#with-a-coding-agent).
 
-Every prompt relies on [AGENTS.md](../AGENTS.md): the agent reads it for the steps and the rules. The rules that
-matter most are read-only access, no credentials or data in commits and no guessing of the property, dates or
-thresholds.
+Most of them tell you which command the agent should end up running, so you can check it did what you asked. The rules it
+follows are in [AGENTS.md](../AGENTS.md).
 
 ## Set up
 
 **Install**
-
-The same prompt as the top of the README:
 
 ```
 Install the Web Data Toolkit from https://github.com/heliacon/web-data-toolkit.
@@ -147,7 +142,7 @@ Run the overview report for every config in <configs/> for <2026-11-01> to <2026
 with portfolio. Give me one table with all the sites.
 ```
 
-## Keep it going
+## Things to repeat
 
 **Weekly refresh with alerts** - leads to `refresh --alert-drop`
 
@@ -215,6 +210,6 @@ and tell me the size. Wait for me before you run it.
 
 ## Write your own
 
-A good prompt for this toolkit names the question, the dates and the comparison. It leaves the method to the
-playbook. Ask the agent to keep the numbers as the findings write them and to put the limits next to the headline.
-If the agent says an update or an event caused a change, ask it for the `update_impact` evidence.
+Say what you want to know, for which dates and compared with what, then let the playbook worry about how. It helps to ask for
+the numbers exactly as the findings have them, with the limits next to the headline. If the agent tells you a Google update
+caused something, ask it to show you `update_impact`.

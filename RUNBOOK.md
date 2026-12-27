@@ -1,7 +1,7 @@
 # Runbook: run the analyses yourself
 
-Everything here runs in a terminal from the repository root, with no agent. It works on the local SQLite copy
-(`GSC-setup/gsc.db`, the default) and directly on the BigQuery export. Copy a block, change the dates, paste.
+You don't need an agent for any of this. Open a terminal in the repository, copy a block and change the dates. It all works on
+your local database (`GSC-setup/gsc.db`) or straight on the BigQuery export.
 
 ## Once per site: the config
 
@@ -9,38 +9,38 @@ Everything here runs in a terminal from the repository root, with no agent. It w
 cp toolkit/config.example.json toolkit/config.json
 ```
 
-Open `toolkit/config.json` and set:
+Then fill these in:
 
 | Field | Set it to |
 |---|---|
-| `site_url` | the property as it appears in the data, for example `sc-domain:example.com` |
+| `site_url` | the property as it appears in the data, such as `sc-domain:example.com` |
 | `host` | for example `www.example.com` |
 | `sqlite_db` | `GSC-setup/gsc.db` (the local copy) |
 | `query_classes.brand_regex` | your brand name and variants, for example `acme\|acmee\|acme shop` (case is ignored) |
 | `segments.patterns` | URL patterns for your page types (the defaults group pages by URL depth) |
 | `engine` | `sqlite` (local) or `bigquery`, with `project` and `dataset` |
 
-Check it works (the last 4 weeks against the 4 before; change the dates):
+Check it works by comparing four weeks with the four before:
 
 ```
 python3 -m toolkit.run run overview \
   --start 2026-11-03 --end 2026-11-30
 ```
 
-The note `cross-check ... - ok` means the two tables agree.
+If you see `cross-check ... - ok` then you're good to go.
 
 ## Answer a question
 
-Each block prints numbered findings with their sources and limits. It saves them under `runs/`.
+Each of these prints its findings and saves them under `runs/`.
 
 **Why did clicks drop (or rise)?**
 ```
 python3 -m toolkit.run ask traffic_change \
   --start 2026-11-03 --end 2026-11-30
 ```
-Against the same weeks last year instead: add `--compare yoy`.
+Add `--compare yoy` to compare with the same weeks last year.
 
-**Did a Google update hit us?** (a range that starts a few weeks before the update)
+**Did a Google update hit us?** Start your dates a few weeks before the update.
 ```
 python3 -m toolkit.run ask update_impact \
   --start 2026-10-01 --end 2026-11-30
@@ -78,25 +78,25 @@ python3 -m toolkit.run run brand_helper \
   --start 2026-11-01 --end 2026-11-30
 ```
 
-All reports: `python3 -m toolkit.run list`. All playbooks: `python3 -m toolkit.run playbooks`.
+`python3 -m toolkit.run list` shows every report and `python3 -m toolkit.run playbooks` shows every playbook.
 
-## Watch the latest numbers: the dashboard
+## The dashboard
 
 ```
 python3 -m toolkit.run dashboard --serve
 ```
 
-Open http://127.0.0.1:8765/ in a browser. The page shows the latest 28 days against the 28 before: stat tiles, the
-main chart, what drove the change, the pages and queries that gained and lost most, and the top pages and queries.
-It reads the local database again each time you open or refresh it (at most every 30 seconds), so it follows each new pull. On BigQuery it
-rebuilds at most once an hour, because each rebuild runs queries you pay for. The refresh button at the bottom right
-rebuilds it now, at most once every 5 minutes on BigQuery. If a rebuild fails, the page says why and shows the last
-build that worked. The page answers only at 127.0.0.1 or localhost, and only its own button can refresh it, so
-another website cannot read it or run up queries. Ctrl+C stops it. If it runs in the background, end the process
-(for example `kill` with its process ID).
+Open http://127.0.0.1:8765/ in a browser. You'll see the latest 28 days against the 28 before: the totals, the daily chart, what
+drove the change and the pages and queries that went up or down the most.
 
-Without `--serve`, `dashboard` writes `dashboard.html` once and prints its path. Add `--start` and `--end` for a
-chosen period, or give a run folder: `python3 -m toolkit.run dashboard runs/<folder>`.
+It reads your local database again when you refresh the page, at most every 30 seconds. On BigQuery it only rebuilds once an hour
+because you pay for those queries. The button at the bottom right rebuilds it straight away, although BigQuery makes you wait 5
+minutes between goes. If a rebuild fails you'll see why, along with the last version that worked.
+
+Only your own machine can open it. Ctrl+C stops it, or `kill` with the process ID if it's in the background.
+
+Leave out `--serve` and you get a `dashboard.html` file. You can add `--start` and `--end` to pick the dates or point it at a run
+you've already done with `python3 -m toolkit.run dashboard runs/<folder>`.
 
 ## Make a page with charts
 
@@ -104,7 +104,7 @@ chosen period, or give a run folder: `python3 -m toolkit.run dashboard runs/<fol
 python3 -m toolkit.run render runs/<the folder printed above>
 ```
 
-Open `report.html` from that folder in a browser.
+Then open `report.html` from that folder.
 
 ## Take the results to a chat app
 
@@ -112,25 +112,25 @@ Open `report.html` from that folder in a browser.
 python3 -m toolkit.run pack runs/<the folder printed above> --redact-queries
 ```
 
-Upload `PACK-redacted.md` from that folder. It holds the results and the reporting rules, not the database. Leave out
-`--redact-queries` to keep the query text.
+Upload `PACK-redacted.md` from that folder. It has the results and the rules for reporting them, and your database stays where it
+is. Leave out `--redact-queries` if you don't mind the queries being in there.
 
-## Keep it honest over time
+## Catch numbers that change later
 
-Record a closed period once (one that ended at least a week ago), then check it before reporting new numbers:
+Save a period that ended at least a week ago, then check it before you report anything new:
 ```
 python3 -m toolkit.run record \
   --start 2026-10-01 --end 2026-10-31 --label "October"
 python3 -m toolkit.run check
 ```
 
-Add a site change to the timeline (deploys, migrations, template changes):
+Keep a note of releases, migrations and template changes:
 ```
 python3 -m toolkit.run event add \
   --date 2026-11-05 --what "new product template"
 ```
 
-Bring Google update dates in line with the Search Status Dashboard (look first, then write):
+Compare your Google update dates with the Search Status Dashboard, then save them if you're happy:
 ```
 python3 -m toolkit.run events sync
 python3 -m toolkit.run events sync --write
@@ -138,44 +138,32 @@ python3 -m toolkit.run events sync --write
 
 ## A weekly routine with an alert
 
-Runs the standard reports on the latest 28 days and lists changes since the last run. With `--alert-drop`, it
-writes an alert and exits with code 3 when a segment's clicks per day fall by your threshold or more:
+This runs the standard reports on the latest 28 days and tells you what's changed since last time. With `--alert-drop 20` it also
+writes an alert and exits with code 3 if clicks per day on any segment fall by 20% or more:
 ```
 python3 -m toolkit.run refresh \
   --days 28 --alert-drop 20
 ```
 
-To run it every Monday at 08:00 with cron (`crontab -e`), one line:
+To run it every Monday at 08:00, add this line to `crontab -e`:
 ```
 0 8 * * 1 cd /path/to/web-data-toolkit && python3 -m toolkit.run refresh --days 28 --alert-drop 20
 ```
 
 ## Several sites at once
 
-One config per site, all in one folder (for example `configs/`), then:
+Put a config for each site in one folder, such as `configs/`:
 ```
 python3 -m toolkit.run portfolio overview \
   --configs configs \
   --start 2026-11-03 --end 2026-11-30
 ```
 
-## Bing (experimental)
-
-Set `SITE_URL` in `GSC-setup/basic_bing_pull.py` as the site is verified in Bing. The key comes from Bing Webmaster
-Tools > Settings > API access and is never saved in a file. Then:
-```
-cd GSC-setup
-BING_WEBMASTER_API_KEY=your-key python basic_bing_pull.py
-cd ..
-sqlite3 GSC-setup/gsc.db < queries/bing/bing_site_daily.sql
-```
-Bing reports queries and pages by week, so its reports use week dates.
-
 ## BigQuery
 
-Set `"engine": "bigquery"`, `project` and `dataset` in the config, sign in once with `gcloud auth login` and use the
-same commands. Every query is dry-run first and stops above `cost_limit_gb` (default 20GB). To see the size of a
-playbook before running it:
+Set `"engine": "bigquery"`, `project` and `dataset` in the config and sign in once with `gcloud auth login`. After that the commands
+are the same. Each query gets a dry run first and won't go over `cost_limit_gb`, which is 20GB by default. To see how much a
+playbook would read:
 ```
 python3 -m toolkit.run ask traffic_change \
   --start 2026-11-03 --end 2026-11-30 --estimate
@@ -183,36 +171,34 @@ python3 -m toolkit.run ask traffic_change \
 
 ## SQL to paste yourself
 
-Print a report's SQL filled in from your config. Paste it into the `sqlite3` shell or the BigQuery console:
+This prints the SQL for a report with your config filled in, so you can paste it into `sqlite3` or the BigQuery console:
 ```
 python3 -m toolkit.run sql contribution \
   --start 2026-11-03 --end 2026-11-30
 ```
-Add `--engine bigquery` for the console. Pasted SQL returns the totals per period (`now` and `prev`). The per-day
-values, shares and notes come from `run`. The standard reports in `queries/` can be run the same way, with the
-property and BigQuery dates filled in:
+Add `--engine bigquery` for the console. You'll get totals for each period (`now` and `prev`), while `run` also works out the
+per-day values and shares. For the reports in `queries/`, use `sqlfile`, which fills in your property and the BigQuery date functions:
 ```
 python3 -m toolkit.run sqlfile queries/site/site_overview.sql
 ```
 
 ## History
 
-Search Console's API keeps about 16 months. The bulk export starts when you set it up. Seasonality needs three
-complete years in the window, so older history has to come from an earlier export. The toolkit cannot recreate it.
+The API goes back about 16 months and the bulk export starts on the day you set it up. You need three full years to look at
+seasonality and there's no way to get the old data back, so it's worth starting to keep it now.
 
 ## Watch for changes
 
-Alerts: the latest days against the same weekdays over recent weeks, scaled by how the same weeks moved last year.
-An alert needs a fall of at least your threshold and a test beyond normal variation:
+`alerts` compares the latest days with the same weekdays in recent weeks, allowing for how those weeks moved last year. It only
+bothers you if the fall is at least as big as your threshold and beyond normal variation:
 ```
 python3 -m toolkit.run alerts --end 2026-11-30 --alert-drop 20
 ```
-Did a release, test, migration or update change anything? Each event in the timeline, the days after against the
-days before, tested:
+`impact` takes each release, test, migration or update on your timeline and compares the days after with the days before:
 ```
 python3 -m toolkit.run impact --start 2026-09-01 --end 2026-11-30
 ```
-Which URL patterns should the segments use? Your URL structure by impressions and how the current patterns cover it:
+`segment_helper` shows how your URLs are structured and how much of the site your segments cover:
 ```
 python3 -m toolkit.run run segment_helper \
   --start 2026-11-01 --end 2026-11-28

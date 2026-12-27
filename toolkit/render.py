@@ -17,7 +17,9 @@ Every result also gets a table. The page uses the standard library only and make
 The colours are the search-charts skill's palette. The diverging blue and red passed a colour blindness and contrast
 validator in light and dark mode. That validator is not part of this repository.
 Every chart has a table view. Colour is never the only signal: signed labels, the legend and text carry it too."""
-import csv, html, json, os
+import csv, html, json, math, os
+
+from .colours import DARK, LIGHT, css
 
 
 def _read_json(path):
@@ -31,26 +33,23 @@ def _read_csv(path):
 
 CSS = """
 svg{max-width:100%;height:auto}figure{max-width:100%}li,p,.sub,figcaption{overflow-wrap:anywhere}
-:focus-visible{outline:2px solid var(--up);outline-offset:2px}
-:root{--surface:#fcfcfb;--page:#f9f9f7;--ink:#0b0b0b;--ink2:#52514e;--muted:#6f6d67;--grid:#e1e0d9;--axis:#c3c2b7;
---up:#2a78d6;--down:#e34948;--neutral:#898781;--band:rgba(137,135,129,.16);--ring:rgba(11,11,11,.10);
---now:var(--up);--prev:var(--muted);--fill:rgba(42,120,214,.10);--panel:var(--surface)}
-@media (prefers-color-scheme:dark){:root{--surface:#1a1a19;--page:#0d0d0d;--ink:#f0efec;--ink2:#c3c2b7;--muted:#898781;
---grid:#2c2c2a;--axis:#383835;--up:#3987e5;--down:#e66767;--neutral:#898781;--band:rgba(142,142,158,.16);--ring:rgba(255,255,255,.10);
---fill:rgba(57,135,229,.14)}}
-body{background:var(--page);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;margin:0;padding:24px;max-width:1080px}
-h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}h3{font-size:15px;margin:20px 0 6px}
-.sub{color:var(--ink2);margin:0 0 16px}.card{background:var(--surface);border:1px solid var(--ring);border-radius:10px;padding:16px;margin:12px 0}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+""" + f"""
+:root{{--surface:#fff;--page:#f4f4f2;--ink:#141413;--ink2:#53524e;--ring:#d6d5d0;--panel:var(--surface);{css(LIGHT)}}}
+@media (prefers-color-scheme:dark){{:root{{--surface:#1f1f1e;--page:#161615;--ink:#f0efec;--ink2:#b5b3ab;--ring:#393835;color-scheme:dark;{css(DARK)}}}}}
+""" + """body{background:var(--page);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;margin:0;padding:0 24px 24px;max-width:1080px}
+h1{font-size:24px;font-weight:800;margin:0 -24px 8px;padding:14px 24px;background:#ffd21f;color:#141413}h2{font-size:17px;margin:28px 0 8px}h3{font-size:15px;margin:20px 0 6px}
+.sub{color:var(--ink2);margin:0 0 16px}.card{background:var(--surface);border:1px solid var(--ring);padding:16px;margin:12px 0}
 ol li{margin:0 0 8px}.src{color:var(--muted);font-size:13px}ul.limits li{color:var(--ink2)}
 table{border-collapse:collapse;font-size:13px;width:100%}th,td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--grid)}
 th{color:var(--ink2);font-weight:600}td.n{text-align:right;font-variant-numeric:tabular-nums}td:first-child{white-space:nowrap}
 h2 .rid{color:var(--muted);font-size:13px;font-weight:400;margin-left:8px}
 details summary{cursor:pointer;color:var(--ink2)}svg text{fill:var(--ink2);font-size:13px}
-.tip{position:fixed;pointer-events:none;background:var(--surface);color:var(--ink);border:1px solid var(--ring);border-radius:6px;
+.tip{position:fixed;pointer-events:none;background:var(--surface);color:var(--ink);border:1px solid var(--ring);
 padding:6px 8px;font-size:12px;display:none;box-shadow:0 2px 8px rgba(0,0,0,.12)}.legend{font-size:13px;color:var(--ink2)}
-.tiles{display:flex;flex-wrap:wrap;gap:12px}.tile{flex:1 1 180px;background:var(--page);border-radius:8px;padding:10px 12px}
+.tiles{display:flex;flex-wrap:wrap;gap:12px}.tile{flex:1 1 180px;background:var(--page);padding:10px 12px}
 .tl{color:var(--ink2);font-size:13px}.tv{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
-.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 12px;vertical-align:middle}
+.sw{display:inline-block;width:12px;height:12px;margin:0 5px 0 12px;vertical-align:-2px}
 """
 JS = """
 const tip=document.querySelector('.tip');
@@ -159,7 +158,7 @@ def chart_data(run, report, rows, window=None):
         spec = {"mark": {"type": "line", "point": True},
                 "encoding": {"x": {"field": "day_number", "type": "quantitative", "title": "day of the period"},
                              "y": {"field": "clicks", "type": "quantitative", "title": "clicks"},
-                             "color": {"field": "period", "type": "nominal", "scale": {"domain": ["comparison", "current"], "range": ["#898781", "#2a78d6"]}},
+                             "color": {"field": "period", "type": "nominal", "scale": {"domain": ["comparison", "current"], "range": [LIGHT["prev"], LIGHT["now"]]}},
                              "tooltip": [{"field": "date"}, {"field": "period"}, {"field": "clicks"}]}}
     else:
         key = {"contribution": "segment", "query_classes": "query_class", "devices": "device", "countries": "country",
@@ -180,7 +179,7 @@ def chart_data(run, report, rows, window=None):
         spec = {"mark": "bar",
                 "encoding": {"y": {"field": "name", "type": "nominal", "sort": {"field": "change", "order": "ascending"}, "title": None},
                              "x": {"field": "change", "type": "quantitative", "title": "change in clicks per day"},
-                             "color": {"condition": {"test": "datum.change < 0", "value": "#e34948"}, "value": "#2a78d6"},
+                             "color": {"condition": {"test": "datum.change < 0", "value": LIGHT["down"]}, "value": LIGHT["up"]}, "stroke": {"value": LIGHT["edge"]},
                              "tooltip": [{"field": "name"}, {"field": "clicks_per_day_before"}, {"field": "clicks_per_day_now"}, {"field": "change"}]}}
     if not tidy:
         return []
@@ -204,9 +203,10 @@ def daily(rows, bands=(), window=None):
     chart, calendar = _daily_series(rows, window)
     line = time_chart("clicks", "Clicks per day", calendar["now"], calendar["prev"], chart, bands)
     clicks = {period: [value for value in chart[period]["clicks"] if value is not None] for period in ("now", "prev")}
-    legend = ("<div class=legend><span class=sw style='background:var(--up)'></span>current period, 7-day average bold, each day faint"
-              "<span class=sw style='background:var(--muted)'></span>comparison period, day for day (dashed)"
-              + ("<span class=sw style='background:var(--band)'></span>Google update" if bands else "") + "</div>")
+    legend = ("<div class=legend><span class=sw style='background:var(--up)'></span>7-day average now, each day faint"
+              "<span class=sw style='background:var(--prev)'></span>the period before"
+              "<span class=sw style='background:var(--down)'></span>fewer clicks than before"
+              "<span class=sw style='background:var(--gained)'></span>more</div>")
     return legend + line + strip(clicks)
 
 
@@ -224,13 +224,13 @@ def strip(clicks_by_period):
         value = highest * gridline / 4
         out.append(f"<line x1={x(value):.1f} x2={x(value):.1f} y1=8 y2={height - 24} stroke='var(--grid)' stroke-width=1 />"
                    f"<text x={x(value):.1f} y={height - 8} text-anchor=middle>{value:g}</text>")
-    for index, (period, label) in enumerate((("prev", "comparison"), ("now", "current"))):
+    for index, (period, label) in enumerate((("prev", "before"), ("now", "now"))):
         days = sorted(clicks_by_period[period])
         centre_y = 30 + index * 40
         median = days[len(days) // 2] if len(days) % 2 else (days[len(days) // 2 - 1] + days[len(days) // 2]) / 2
         out.append(f"<text x={left - 10} y={centre_y + 4} text-anchor=end>{label}</text>")
         for day in days:
-            out.append(f"<circle cx={x(day):.1f} cy={centre_y} r=5 fill='{'var(--up)' if period == 'now' else 'var(--muted)'}' fill-opacity=.55 "
+            out.append(f"<circle cx={x(day):.1f} cy={centre_y} r=5 fill='{'var(--up)' if period == 'now' else 'var(--muted)'}' fill-opacity=.5 "
                        f"stroke='var(--surface)' stroke-width=1 data-tip='{esc(f'{label}: {day:g} clicks')}' />")
         out.append(f"<line x1={x(median):.1f} x2={x(median):.1f} y1={centre_y - 11} y2={centre_y + 11} stroke='var(--ink)' stroke-width=2 "
                    f"data-tip='{esc(f'{label}: median {median:g} clicks a day, {len(days)} days')}' />")
@@ -243,85 +243,94 @@ def strip(clicks_by_period):
     return "".join(out)
 
 
-_ARROW_IDS = iter(range(1, 10 ** 9))
+FALL = "background:var(--down);box-shadow:inset 0 0 0 1px var(--edge)"
+RISE = "background:var(--up)"
 
 
-def arrows(rows, top=10):
-    """For the top pages (or queries when there are no pages) by size of change: an arrow from clicks per day before
-    to now. Blue when it rose, red when it fell. The table below lists every row."""
+def _name(text, longest=42):
+    """A label that fits: a page without its host, cut at the front because the end of a path says more."""
+    text = str(text)
+    if "://" in text:
+        rest = text.split("://", 1)[1]
+        text = "/" + rest.split("/", 1)[1] if "/" in rest else "/"
+    return text if len(text) <= longest else "…" + text[-(longest - 1):]
+
+
+def _name_room(names):
+    return min(max(7.3 * max(len(name) for name in names) + 20, 90), 320)
+
+
+def before_after(rows, top=10):
+    """The top pages, or queries when there are no pages, by size of change: a hollow dot for clicks per day before, a
+    full one for now and the change at the end of the row. The table below lists every row."""
     level = "page" if any(row.get("level") == "page" for row in rows) else "query"
     items = [row for row in rows if row.get("level", level) == level and num(row.get("clicks_change_per_day")) is not None]
     items = sorted(items, key=lambda row: abs(num(row["clicks_change_per_day"])), reverse=True)[:top]
     if len(items) < 3:
         return ""
-    width, left, right, row_height = 900, 300, 40, 24
+    width, right, row_height = 900, 90, 28
+    left = _name_room([_name(row.get("key", "")) for row in items])
     height = row_height * len(items) + 30
     from .dashboard import _nice_ceiling
     highest = _nice_ceiling(max(max(num(row["clicks_per_day_prev"]) or 0, num(row["clicks_per_day_now"]) or 0) for row in items) * 1.05 or 1)
-    x = lambda value: left + (width - left - right) * value / highest
-    marker = f"ah{next(_ARROW_IDS)}"
-    out = [f"<svg viewBox='0 0 {width} {height}' width='100%' role='img' aria-label='Clicks per day before and now for the top {level}s by change'>",
-           f"<defs><marker id={marker} viewBox='0 0 10 10' refX=9 refY=5 markerWidth=6 markerHeight=6 orient=auto-start-reverse>"
-           "<path d='M0,0 L10,5 L0,10 z' fill='context-stroke' /></marker></defs>"]
+    x = lambda value: left + 8 + (width - left - right - 8) * value / highest
+    out = [f"<svg viewBox='0 0 {width} {height}' width='100%' role='img' aria-label='Clicks per day before and now for the top {level}s by change'>"]
     for gridline in range(5):
         value = highest * gridline / 4
         out.append(f"<line x1={x(value):.1f} x2={x(value):.1f} y1=4 y2={height - 22} stroke='var(--grid)' stroke-width=1 />"
-                   f"<text x={x(value):.1f} y={height - 6} text-anchor=middle>{value:g}</text>")
+                   f"<text x={x(value):.1f} y={height - 6} text-anchor=middle>{value:,.10g}</text>")
     for index, row in enumerate(items):
         before, now = num(row["clicks_per_day_prev"]) or 0, num(row["clicks_per_day_now"]) or 0
-        centre_y = 14 + index * row_height
-        name = str(row.get("key", ""))
-        shown = ("/" + name.split("://", 1)[-1].split("/", 1)[1]) if level == "page" and "://" in name and "/" in name.split("://", 1)[-1] else name
-        colour = "var(--up)" if now >= before else "var(--down)"
-        tip_text = f"{name}: {before:g} to {now:g} clicks/day ({_signed(now - before, '{:+g}')})"
-        shown = shown if len(shown) <= 44 else "…" + shown[-43:]
-        out.append(f"<text x={left - 8} y={centre_y + 4} text-anchor=end>{esc(shown)}</text>"
-                   f"<circle cx={x(before):.1f} cy={centre_y} r=3.5 fill='var(--muted)' />"
-                   f"<line x1={x(before):.1f} x2={x(now):.1f} y1={centre_y} y2={centre_y} stroke='{colour}' stroke-width=2.5 marker-end='url(#{marker})' "
-                   f"data-tip='{esc(tip_text)}' />")
-    out.append("</svg><div class=legend>clicks per day: grey dot = before, arrow head = now"
-               "<span class=sw style='background:var(--up)'></span>rose<span class=sw style='background:var(--down)'></span>fell</div>")
-    return "".join(out)
+        centre_y = 18 + index * row_height
+        name, change = str(row.get("key", "")), _signed(now - before, "{:+,.1f}")
+        fill, edge = ("up", "up") if now >= before else ("down", "edge")
+        out.append(f"<text x={left - 8:.0f} y={centre_y + 4} text-anchor=end>{esc(_name(name))}</text>"
+                   f"<line x1={x(before):.1f} x2={x(now):.1f} y1={centre_y} y2={centre_y} stroke='var(--neutral)' stroke-width=3 />"
+                   f"<circle cx={x(before):.1f} cy={centre_y} r=5 fill='var(--surface)' stroke='var(--neutral)' stroke-width=2 />"
+                   f"<circle class={'rose' if now >= before else 'fell'} cx={x(now):.1f} cy={centre_y} r=7 fill='var(--{fill})' stroke='var(--{edge})' stroke-width=1.5 "
+                   f"data-tip='{esc(f'{name}: {before:g} to {now:g} clicks/day ({change})')}' />"
+                   f"<text x={width - 6} y={centre_y + 4} text-anchor=end style='font-weight:700'>{change}</text>")
+    out.append("</svg>")
+    legend = ("<div class=legend><span>clicks per day</span><span class=sw style='box-shadow:inset 0 0 0 2px var(--neutral);border-radius:50%'></span>before"
+              f"<span class=sw style='{RISE};border-radius:50%'></span>now, up<span class=sw style='{FALL};border-radius:50%'></span>now, down</div>")
+    return legend + "".join(out)
 
 
 def waterfall(rows, key):
-    """Clicks per day: previous, then each segment's change, then current. Signed labels. Blue is up and red is down."""
+    """Clicks per day from the period before to now, one row for each part of the change, largest loss first. It reads
+    down the page, so long names fit and a few parts do not become wide slabs."""
     rows = [row for row in rows if num(row.get("clicks_change_per_day")) is not None]
     if not rows:
         return ""
     start = sum(num(row["clicks_per_day_prev"]) for row in rows)
     end = sum(num(row["clicks_per_day_now"]) for row in rows)
-    steps = [("previous", 0, start, None)]
-    level = start
+    steps, level = [("before", 0, start, None)], start
     for row in sorted(rows, key=lambda row: num(row["clicks_change_per_day"])):
         change = num(row["clicks_change_per_day"])
-        steps.append((row[key], level, level + change, change))
+        steps.append((str(row[key]), level, level + change, change))
         level += change
-    steps.append(("current", 0, end, None))
-    width, height, left, bottom, top = 900, 300, 56, 40, 16
-    highest = max(max(low, high) for _name, low, high, _change in steps) or 1
-    y = lambda value: top + (height - top - bottom) * (1 - value / highest)
-    # A cap on the bar width, so a few categories do not become wide slabs.
-    bar_width = min((width - left - 8) / len(steps), 120)
+    steps.append(("now", 0, end, None))
+    width, row_height, bar_height = 900, 34, 22
+    left, right = _name_room([_name(step[0]) for step in steps]), 80
+    height = row_height * len(steps) + 6
+    highest = max(max(low, high) for _name_of, low, high, _change in steps) or 1
+    x = lambda value: left + (width - left - right) * value / highest
     out = [f"<svg viewBox='0 0 {width} {height}' width='100%' role='img' aria-label='Waterfall of clicks per day by {esc(key)}'>"]
-    for gridline in range(5):
-        value = highest * gridline / 4
-        out.append(f"<line x1={left} x2={width} y1={y(value):.1f} y2={y(value):.1f} stroke='var(--grid)' stroke-width=1 />"
-                   f"<text x={left - 6} y={y(value) + 4:.1f} text-anchor=end>{value:.0f}</text>")
-    for index, (name, start_level, end_level, change) in enumerate(steps):
-        x = left + index * bar_width + 2
-        bar_top, bar_bottom = y(max(start_level, end_level)), y(min(start_level, end_level))
-        bar_height = max(bar_bottom - bar_top, 1)
-        colour = "var(--neutral)" if change is None else ("var(--up)" if change >= 0 else "var(--down)")
-        label = f"{end_level:.1f}" if change is None else _signed(change)
-        tip_text = f"{name}: {label} clicks/day" + ("" if change is None else f" (from {start_level:.1f} to {end_level:.1f})")
-        out.append(f"<rect x={x:.1f} y={bar_top:.1f} width={bar_width - 4:.1f} height={bar_height:.1f} rx=3 fill='{colour}' data-tip='{esc(tip_text)}' />"
-                   f"<text x={x + (bar_width - 4) / 2:.1f} y={bar_top - 4:.1f} text-anchor=middle>{esc(label)}</text>"
-                   f"<text x={x + (bar_width - 4) / 2:.1f} y={height - bottom + 16} text-anchor=middle>{esc(str(name)[:14])}</text>")
-    out.append(f"<line x1={left} x2={width} y1={y(0):.1f} y2={y(0):.1f} stroke='var(--axis)' stroke-width=1 /></svg>")
-    legend = ("<div class=legend>clicks per day<span class=sw style='background:var(--neutral)'></span>period total"
-              "<span class=sw style='background:var(--up)'></span>increase<span class=sw style='background:var(--down)'></span>decrease</div>")
-    return legend + "".join(out)
+    for index, (name, low, high, change) in enumerate(steps):
+        y = 6 + index * row_height
+        bar_left, bar_width = x(min(low, high)), max(abs(x(high) - x(low)), 1.5)
+        fill, edge = ("neutral", "neutral") if change is None else ("up", "up") if change >= 0 else ("down", "edge")
+        label = f"{high:,.1f}" if change is None else _signed(change, "{:+,.1f}")
+        tip_text = f"{name}: {label} clicks/day" + ("" if change is None else f" (from {low:,.1f} to {high:,.1f})")
+        weight = " style='font-weight:700'" if change is None else ""
+        out.append(f"<text x={left - 10:.0f} y={y + 16} text-anchor=end{weight}>{esc(_name(name))}</text>"
+                   f"<rect x={bar_left:.1f} y={y} width={bar_width:.1f} height={bar_height} fill='var(--{fill})' stroke='var(--{edge})' data-tip='{esc(tip_text)}' />"
+                   f"<text x={bar_left + bar_width + 8:.1f} y={y + 16}{weight}>{esc(label)}</text>")
+        if index + 1 < len(steps):
+            out.append(f"<line x1={x(high):.1f} x2={x(high):.1f} y1={y + bar_height} y2={y + row_height} stroke='var(--axis)' />")
+    legend = (f"<div class=legend><span>clicks per day</span><span class=sw style='background:var(--neutral)'></span>total"
+              f"<span class=sw style='{RISE}'></span>gained<span class=sw style='{FALL}'></span>lost</div>")
+    return legend + "".join(out) + "</svg>"
 
 
 def trend(rows, events_note=""):
@@ -331,26 +340,28 @@ def trend(rows, events_note=""):
               if num(row.get("clicks_per_day")) is not None]
     if len(points) < 2:
         return ""
+    from .dashboard import _nice_ceiling, day_label
     width, height, left, bottom, top = 900, 260, 56, 36, 16
-    highest = max(value for _week, value, _events in points) * 1.1 or 1
-    x = lambda index: left + (width - left - 24) * index / (len(points) - 1)
+    highest = _nice_ceiling(max(value for _week, value, _events in points) * 1.02 or 1)
+    x = lambda index: left + (width - left - 64) * index / (len(points) - 1)
     y = lambda value: top + (height - top - bottom) * (1 - value / highest)
     out = [f"<svg viewBox='0 0 {width} {height}' width='100%' role='img' aria-label='Weekly clicks per day'>"]
-    step = (width - left - 24) / (len(points) - 1)
+    step = (width - left - 64) / (len(points) - 1)
     for index, (week, value, events) in enumerate(points):
         if events:
-            out.append(f"<rect x={x(index) - step / 2:.1f} y={top} width={step:.1f} height={height - top - bottom} fill='var(--band)' data-tip='{esc(week + ': ' + events)}' />")
+            out.append(f"<rect x={max(x(index) - step / 2, left):.1f} y={top} width={min(step, x(index) + step / 2 - left):.1f} height={height - top - bottom} fill='var(--band)' data-tip='{esc(week + ': ' + events)}' />")
     for gridline in range(5):
         value = highest * gridline / 4
         out.append(f"<line x1={left} x2={width} y1={y(value):.1f} y2={y(value):.1f} stroke='var(--grid)' stroke-width=1 />"
-                   f"<text x={left - 6} y={y(value) + 4:.1f} text-anchor=end>{value:.0f}</text>")
+                   f"<text x={left - 6} y={y(value) + 4:.1f} text-anchor=end>{value:,.10g}</text>")
     path = " ".join(f"{'M' if index == 0 else 'L'}{x(index):.1f},{y(value):.1f}" for index, (_week, value, _events) in enumerate(points))
-    out.append(f"<path d='{path}' fill=none stroke='var(--up)' stroke-width=2 />")
+    out.append(f"<path d='{path}' fill=none stroke='var(--now)' stroke-width=3 />")
     for index, (week, value, events) in enumerate(points):
-        out.append(f"<circle cx={x(index):.1f} cy={y(value):.1f} r=4 fill='var(--up)' stroke='var(--surface)' stroke-width=2 "
+        out.append(f"<circle cx={x(index):.1f} cy={y(value):.1f} r={4 if len(points) <= 30 else 1.5} fill='var(--now)' "
                    f"data-tip='{esc(f'week of {week}: {value:g} clicks/day' + (f' ({events})' if events else ''))}' />")
         if index % max(1, len(points) // 8) == 0:
-            out.append(f"<text x={x(index):.1f} y={height - bottom + 16} text-anchor=middle>{esc(week[5:])}</text>")
+            out.append(f"<text x={x(index):.1f} y={height - bottom + 16} text-anchor=middle>{day_label(week)}</text>")
+    out.append(f"<text x={x(len(points) - 1) + 10:.1f} y={y(points[-1][1]) + 5:.1f} style='font-weight:700'>{points[-1][1]:,.0f}</text>")
     out.append("</svg><div class=legend><span class=sw style='background:var(--band)'></span>week with a Google update or site event "
                "(hover a band or point for the name)</div>")
     return "".join(out)
@@ -382,14 +393,15 @@ def tiles(rows):
 
 
 def diverging(rows, key, value="clicks_change_per_day", unit="clicks/day", top=15):
-    """Horizontal bars from zero, largest change first. A rise is blue to the right, a fall is red to the left. Signed
+    """Horizontal bars from zero, largest change first. A rise is black to the right, a fall is yellow to the left. Signed
     labels."""
     points = [(str(row[key]), num(row.get(value))) for row in rows if num(row.get(value)) is not None]
     points = sorted(points, key=lambda point: abs(point[1]), reverse=True)[:top]
     if len(points) < 3:   # one or two bars say less than the table
         return ""
-    width, left, label_room, row_height = 900, 220, 70, 26
-    height = row_height * len(points) + 28
+    width, label_room, row_height = 900, 74, 28
+    left = _name_room([_name(name) for name, _change in points])
+    height = row_height * len(points) + 10
     largest = max(abs(change) for _name, change in points) or 1
     has_fall = any(change < 0 for _name, change in points)
     has_rise = any(change >= 0 for _name, change in points)
@@ -398,21 +410,21 @@ def diverging(rows, key, value="clicks_change_per_day", unit="clicks/day", top=1
     zero_x = left + label_room + (room / 2 if has_fall and has_rise else room if has_fall else 0)
     scale = (room / 2 if has_fall and has_rise else room) / largest
     out = [f"<svg viewBox='0 0 {width} {height}' width='100%' role='img' aria-label='Change in {esc(unit)} by {esc(key)}, largest first'>",
-           f"<line x1={zero_x:.1f} x2={zero_x:.1f} y1=4 y2={height - 20} stroke='var(--axis)' stroke-width=1 />"]
+           f"<line x1={zero_x:.1f} x2={zero_x:.1f} y1=2 y2={height - 2} stroke='var(--axis)' stroke-width=1 />"]
     for index, (name, change) in enumerate(points):
         row_top = 8 + index * row_height
         bar_width = max(abs(change) * scale, 1)
         x = zero_x if change >= 0 else zero_x - bar_width
-        colour = "var(--up)" if change >= 0 else "var(--down)"
-        label = _signed(change, "{:+g}")
+        fill, edge = ("up", "up") if change >= 0 else ("down", "edge")
+        label = _signed(change, "{:+,.6g}")
         label_x = zero_x + bar_width + 6 if change >= 0 else zero_x - bar_width - 6
-        out.append(f"<text x={left - 8} y={row_top + row_height / 2 + 2:.1f} text-anchor=end>{esc(name[-34:])}</text>"
-                   f"<rect x={x:.1f} y={row_top + 2} width={bar_width:.1f} height={row_height - 6} rx=3 fill='{colour}' data-tip='{esc(f'{name}: {label} {unit}')}' />"
+        out.append(f"<text x={left - 8} y={row_top + row_height / 2 + 2:.1f} text-anchor=end>{esc(_name(name))}</text>"
+                   f"<rect x={x:.1f} y={row_top + 2} width={bar_width:.1f} height={row_height - 8} fill='var(--{fill})' stroke='var(--{edge})' data-tip='{esc(f'{name}: {label} {unit}')}' />"
                    f"<text x={label_x:.1f} y={row_top + row_height / 2 + 2:.1f} text-anchor={'start' if change >= 0 else 'end'}>{esc(label)}</text>")
-    out.append(f"<text x={zero_x:.1f} y={height - 4} text-anchor=middle>0</text></svg>")
-    more = f" Top {top} of {len(rows)} by size; all in the table." if len(rows) > top else ""
-    return (f"<div class=legend>change in {esc(unit)}<span class=sw style='background:var(--up)'></span>increase"
-            f"<span class=sw style='background:var(--down)'></span>decrease{esc(more)}</div>" + "".join(out))
+    out.append("</svg>")
+    more = f". The {top} biggest of {len(rows)}, with all of them in the table." if len(rows) > top else ""
+    return (f"<div class=legend><span>change in {esc(unit)}</span><span class=sw style='{RISE}'></span>up"
+            f"<span class=sw style='{FALL}'></span>down{esc(more)}</div>" + "".join(out))
 
 
 def scatter(rows):
@@ -436,24 +448,25 @@ def scatter(rows):
         largest = max(max(abs(before), abs(inside)) for _page, before, inside in points) or 1
         coordinate = lambda value: padding + (size - 2 * padding) * (value + largest) / (2 * largest)
         y = lambda value: size - coordinate(value)
-        figure = [f"<svg viewBox='0 0 {size} {size}' width='{size}' role='img' aria-label='{esc(window)}: change before against change inside'>",
+        figure = [f"<svg viewBox='0 0 {size + 90} {size}' width='{size + 90}' role='img' aria-label='{esc(window)}: change before against change inside'>",
                   f"<line x1={coordinate(0):.1f} x2={coordinate(0):.1f} y1={padding} y2={size - padding} stroke='var(--axis)' /><line x1={padding} x2={size - padding} y1={y(0):.1f} y2={y(0):.1f} stroke='var(--axis)' />",
-                  f"<text x={size - padding} y={y(0) - 6:.1f} text-anchor=end>before ±{largest:g}</text>",
+                  f"<text x={size - padding + 8} y={y(0) + 4:.1f}>before ±{largest:g}</text>",
                   f"<text x={coordinate(0) + 6:.1f} y={padding - 6} text-anchor=start>inside ±{largest:g}</text>"]
         for page, before, inside in points:
-            figure.append(f"<circle cx={coordinate(before):.1f} cy={y(inside):.1f} r=5 fill='var(--up)' stroke='var(--surface)' stroke-width=2 "
+            figure.append(f"<circle cx={coordinate(before):.1f} cy={y(inside):.1f} r=6 fill='var(--{'up' if inside >= 0 else 'down'})' stroke='var(--{'surface' if inside >= 0 else 'edge'})' stroke-width=1.5 "
                           f"data-tip='{esc(f'{page}: inside {inside:+g}, before {before:+g} clicks/day')}' />")
-        out.append(f"<figure style='display:inline-block;margin:0 16px 12px 0'>{''.join(figure)}</svg>"
+        out.append(f"<figure style='display:inline-block;vertical-align:top;width:390px;margin:0 8px 12px 0'>{''.join(figure)}</svg>"
                    f"<figcaption class=src>{esc(window)}; {len(points)} pages</figcaption></figure>")
     if not out:
         return ""
     return ("<div class=legend>clicks per day change: x = in the control period before the window, y = inside the window. "
-            "A page on the vertical line moved only inside the window.</div>" + "".join(out))
+            "A page on the vertical line moved only inside the window. Yellow pages lost clicks inside it.</div>" + "".join(out))
 
 
 def areas(rows, top=6):
     """daily_segments as small multiples, largest segments first. Each segment gets one area on its own scale, with its
     peak labelled. The shape shows when each segment changed."""
+    from .dashboard import day_label
     days_by_segment = {}
     for row in rows:
         days_by_segment.setdefault(row["segment"], []).append((str(row["day"])[:10], num(row["clicks"]) or 0))
@@ -472,15 +485,121 @@ def areas(rows, top=6):
         line = " ".join(f"{'M' if index == 0 else 'L'}{x(index):.1f},{y(clicks):.1f}" for index, (_day, clicks) in enumerate(points))
         out.append(f"<figure style='display:inline-block;margin:0 12px 12px 0'><svg viewBox='0 0 {width} {height}' width='{width}' role='img' "
                    f"aria-label='Daily clicks, {esc(segment)}'><path d='{line} L{x(len(points) - 1):.1f},{height - 18} L{x(0):.1f},{height - 18} Z' fill='var(--band)' />"
-                   f"<path d='{line}' fill=none stroke='var(--up)' stroke-width=2 />"
+                   f"<path d='{line}' fill=none stroke='var(--now)' stroke-width=2 />"
                    f"<line x1={padding} x2={width - padding} y1={height - 18} y2={height - 18} stroke='var(--axis)' />"
-                   f"<text x={padding} y={height - 4}>{esc(points[0][0])}</text><text x={width - padding} y={height - 4} text-anchor=end>{esc(points[-1][0])}</text>"
+                   f"<text x={padding} y={height - 4}>{day_label(points[0][0])}</text><text x={width - padding} y={height - 4} text-anchor=end>{day_label(points[-1][0])}</text>"
                    f"<text x={width - padding} y=12 text-anchor=end>peak {highest:g}</text>"
                    + "".join(f"<rect x={x(index) - 3:.1f} y=0 width=6 height={height - 18} fill=transparent data-tip='{esc(f'{segment} {day}: {clicks:g} clicks')}' />"
                              for index, (day, clicks) in enumerate(points))
                    + f"</svg><figcaption class=src>{esc(segment)}: clicks per day (own scale)</figcaption></figure>")
     more = f" Largest {top} of {len(days_by_segment)} segments; all in the table." if len(days_by_segment) > top else ""
     return f"<div class=legend>one panel per segment, each on its own scale: compare shapes, not heights.{esc(more)}</div>" + "".join(out)
+
+
+def _pair(before, now):
+    """Fill and outline for now against before."""
+    return ("up", "up") if now >= before else ("down", "edge")
+
+
+def footprint(rows, top=8):
+    """reach: the number of different pages and queries with impressions, by segment. The wide grey bar is before and the
+    bar on it is now. Pages and queries each have their own scale."""
+    panels = []
+    for unit in ("pages", "queries"):
+        items = [(str(row["segment"]), num(row.get(f"{unit}_prev")) or 0, num(row.get(f"{unit}_now")) or 0) for row in rows]
+        items = sorted((item for item in items if max(item[1:])), key=lambda item: -max(item[1:]))[:top]
+        if len(items) < 2:
+            continue
+        width, row_height, left, right = 390, 34, min(_name_room([_name(item[0], 18) for item in items]), 150), 90
+        largest = max(max(before, now) for _segment, before, now in items)
+        bar = lambda value: (width - left - right) * value / largest
+        out = [f"<svg viewBox='0 0 {width} {row_height * len(items) + 4}' width='{width}' role='img' aria-label='Different {unit} with impressions by segment, before and now'>"]
+        for index, (segment, before, now) in enumerate(items):
+            y, (fill, edge) = 4 + index * row_height, _pair(before, now)
+            out.append(f"<g data-tip='{esc(f'{segment}: {before:g} {unit} before, {now:g} now')}'><text x={left - 10:.0f} y={y + 17} text-anchor=end>{esc(_name(segment, 18))}</text>"
+                       f"<rect x={left:.0f} y={y} width={max(bar(before), 1):.1f} height=24 fill='var(--before)' />"
+                       f"<rect x={left:.0f} y={y + 7} width={max(bar(now), 1):.1f} height=10 fill='var(--{fill})' stroke='var(--{edge})' />"
+                       f"<text x={left + bar(max(before, now)) + 8:.1f} y={y + 17}>{before:,.0f} → {now:,.0f}</text></g>")
+        panels.append(f"<figure style='display:inline-block;margin:0 8px 8px 0'><figcaption class=src>different {unit}</figcaption>{''.join(out)}</svg></figure>")
+    if not panels:
+        return ""
+    return (f"<div class=legend><span class=sw style='background:var(--before)'></span>before<span class=sw style='{RISE}'></span>now, same or more"
+            f"<span class=sw style='{FALL}'></span>now, fewer</div>" + "".join(panels))
+
+
+def months(rows):
+    """yoy_monthly: clicks per day in each month on the same weekdays last year, wide and grey, with this year in front."""
+    items = [(str(row["window"]), num(row.get("clicks_per_day_prev")), num(row.get("clicks_per_day_now"))) for row in rows]
+    items = [item for item in items if item[1] is not None and item[2] is not None]
+    if len(items) < 3:
+        return ""
+    import datetime as dt
+    from .dashboard import _nice_ceiling
+    width, height, left, top, bottom = 900, 270, 56, 24, 28
+    highest = _nice_ceiling(max(max(before, now) for _month, before, now in items) or 1)
+    y = lambda value: top + (height - top - bottom) * (1 - value / highest)
+    slot = min((width - left) / len(items), 110)
+    out = [f"<svg viewBox='0 0 {width} {height}' width='100%' role='img' aria-label='Clicks per day by month against the same weekdays last year'>"]
+    for gridline in range(5):
+        value = highest * gridline / 4
+        out.append(f"<line x1={left} x2={width} y1={y(value):.1f} y2={y(value):.1f} stroke='var(--grid)' /><text x={left - 6} y={y(value) + 4:.1f} text-anchor=end>{value:,.10g}</text>")
+    for index, (month, before, now) in enumerate(items):
+        middle, (fill, edge) = left + slot * (index + .5), _pair(before, now)
+        change = _signed(100 * (now - before) / before, "{:+.0f}") + "%" if before else "new"
+        name = f"{dt.date.fromisoformat(month[:7] + '-01'):%b}" + (f" {month[2:4]}" if index == 0 or month[5:7] == "01" else "")
+        out.append(f"<g data-tip='{esc(f'{month}: {before:,.1f} last year, {now:,.1f} this year ({change})')}'>"
+                   f"<rect x={middle - slot * .38:.1f} y={y(before):.1f} width={slot * .76:.1f} height={y(0) - y(before):.1f} fill='var(--before)' />"
+                   f"<rect x={middle - slot * .2:.1f} y={y(now):.1f} width={slot * .4:.1f} height={y(0) - y(now):.1f} fill='var(--{fill})' stroke='var(--{edge})' />"
+                   f"<text x={middle:.1f} y={y(max(before, now)) - 6:.1f} text-anchor=middle>{change}</text>"
+                   f"<text x={middle:.1f} y={height - 8} text-anchor=middle>{name}</text></g>")
+    return (f"<div class=legend><span>clicks per day</span><span class=sw style='background:var(--before)'></span>last year<span class=sw style='{RISE}'></span>this year, up"
+            f"<span class=sw style='{FALL}'></span>this year, down</div>" + "".join(out) + "</svg>")
+
+
+def seasons(rows):
+    """seasonality: the same weeks in each year as an index where the first full week is 100. Weeks with days missing are left out."""
+    import datetime as dt
+    day_of_year = lambda row: dt.date.fromisoformat(str(row["week_start"])[:10]).timetuple().tm_yday
+    current = {row["week"]: day_of_year(row) for row in rows if row["window"] == "this year"}
+    years = {}
+    for row in rows:
+        index = num(row.get("index_to_first_full_week"))
+        apart = abs(day_of_year(row) - current.get(row["week"], day_of_year(row)))
+        if min(apart, 365 - apart) > 10:      # a year whose data starts late counts its weeks from another date
+            continue
+        if index is not None and (num(row.get("days")) or 0) >= 7:
+            years.setdefault(row["window"], []).append((int(num(row["week"])), index, str(row["week_start"])))
+    years = {name: points for name, points in years.items() if len(points) > 2}
+    if len(years) < 2:
+        return ""
+    weeks = [week for points in years.values() for week, _index, _start in points]
+    values = [index for points in years.values() for _week, index, _start in points]
+    width, height, left, right, top, bottom = 900, 270, 56, 100, 14, 30
+    pad = max(max(values) - min(values), 10) * .1
+    low, high, first, last = min(values) - pad, max(values) + pad, min(weeks), max(weeks)
+    x = lambda week: left + (width - left - right) * (week - first) / (last - first)
+    y = lambda value: top + (height - top - bottom) * (1 - (value - low) / (high - low))
+    out = [f"<svg viewBox='0 0 {width} {height}' width='100%' role='img' aria-label='The same weeks in each year, first full week as 100'>"]
+    size = next(size for size in (5, 10, 20, 25, 50, 100, 200, 500, 1000, 10 ** 9) if (high - low) / size <= 6)
+    value = math.ceil(low / size) * size
+    while value <= high:
+        out.append(f"<line x1={left} x2={width - right} y1={y(value):.1f} y2={y(value):.1f} stroke='var(--{'axis' if value == 100 else 'grid'})' />"
+                   f"<text x={left - 6} y={y(value) + 4:.1f} text-anchor=end>{value:g}</text>")
+        value += size
+    for week in range(first, last + 1, max(1, (last - first) // 7)):
+        out.append(f"<text x={x(week):.1f} y={height - 6} text-anchor=middle>week {week}</text>")
+    styles = [("var(--now)", 3.4, ""), ("var(--prev)", 2, ""), ("var(--prev)", 1.6, " stroke-dasharray='6 4'"), ("var(--neutral)", 1.4, " stroke-dasharray='2 4'")]
+    ends = []
+    for (name, points), (colour, thick, dash) in zip(sorted(years.items(), key=lambda item: (item[0] != "this year", -int(item[0].split()[-1]) if item[0][-1].isdigit() else 0)), styles):
+        line = " ".join(f"{x(week):.1f},{y(index):.1f}" for week, index, _start in points)
+        out.append(f"<polyline points='{line}' fill=none stroke='{colour}' stroke-width={thick}{dash} stroke-linejoin=round />")
+        out += [f"<circle cx={x(week):.1f} cy={y(index):.1f} r=7 fill=transparent data-tip='{esc(f'{name}, week of {start}: {index:g}')}' />" for week, index, start in points]
+        ends.append([y(points[-1][1]), x(points[-1][0]), points[-1][2][:4], thick > 3])
+    ends.sort()
+    for upper, lower in zip(ends, ends[1:]):
+        lower[0] = max(lower[0], upper[0] + 16)
+    out += [f"<text x={end_x + 8:.1f} y={end_y + 4:.1f} style='font-weight:{700 if current else 400}'>{year}</text>" for end_y, end_x, year, current in ends]
+    return "<div class=legend>clicks per day, where the first full week of each year is 100</div>" + "".join(out) + "</svg>"
 
 
 def _runs(folder):
@@ -515,7 +634,7 @@ def chart_for(report, rows, bands=(), window=None):
         chart = daily(rows, bands, window)
     elif report in ("movers", "segment_drill"):
         rows = sorted(rows, key=lambda row: num(row.get("clicks_change_per_day")) or 0)   # largest fall first, largest rise last
-        chart = arrows(rows)
+        chart = before_after(rows)
     elif report == "ctr_drivers":
         components = [{"part": label, "v": round(sum(num(row.get(column)) or 0 for row in rows), 5)} for label, column in
                       (("position mix (ranking)", "from_position_mix"), ("same position (presentation)", "from_same_position_ctr"),
@@ -525,6 +644,12 @@ def chart_for(report, rows, bands=(), window=None):
         chart = scatter(rows)
     elif report == "daily_segments":
         chart = areas(rows)
+    elif report == "reach":
+        chart = footprint(rows)
+    elif report == "yoy_monthly":
+        chart = months(rows)
+    elif report == "seasonality":
+        chart = seasons(rows)
     return chart, rows
 
 

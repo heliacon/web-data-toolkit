@@ -1,7 +1,6 @@
--- The top page and query pairs by clicks.
--- This query shows which page gets the clicks for each query.
--- Edit the url pattern for your canonical host. This query removes the
--- anonymised-query rows.
+-- Which page gets the clicks for each query.
+-- Edit the url pattern to match your site.
+-- Anonymised queries aren't in here, so this adds up to less than your total.
 SELECT url, query,
        SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

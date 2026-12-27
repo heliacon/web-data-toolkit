@@ -49,7 +49,7 @@ class TheSite(unittest.TestCase):
         for slug, text in self.pages.items():
             if slug.startswith("reports/"):
                 with self.subTest(page=slug):
-                    self.assertRegex(text, r"<h1>.*(Search Console report|Bing Webmaster Tools SQL)</h1>")
+                    self.assertRegex(text, r"<h1>.*Search Console report</h1>")
 
     def test_the_text_of_every_page_links_on_and_is_linked_to(self):
         """The sidebar and the previous and next links reach every page, so they are left out."""
@@ -83,7 +83,7 @@ class TheSite(unittest.TestCase):
         self.assertIn('<a href="https://support.google.com/webmasters/answer/7576553">', page)
         for slug, text in self.pages.items():
             rest = re.sub(r"<head>.*?</head>|<pre.*?</pre>|<code>.*?</code>|<a\b.*?</a>", "", text, flags=re.S)
-            self.assertNotRegex(rest, r"https?://(?!example\.com)", slug)
+            self.assertNotRegex(rest, r"https?://(?!(www\.)?example\.com)", slug)
 
     def test_the_sidebar_of_every_page_lists_every_page_and_marks_the_current_one(self):
         for slug, text in self.pages.items():
@@ -115,11 +115,27 @@ class TheSite(unittest.TestCase):
         self.assertEqual((kept.count("<tr"), re.findall(r"<td[^>]*>(.*?)</td>", kept)), (2, ["1", "2", "3"]))
 
     def test_the_guides_show_charts(self):
-        for slug, least in (("guides/search-data-charts", 8), ("guides/seo-traffic-diagnosis", 8), ("diagnose-a-traffic-drop", 3), ("guides/search-traffic-statistics", 2)):
+        for slug, least in (("guides/search-data-charts", 11), ("guides/seo-traffic-diagnosis", 8), ("diagnose-a-traffic-drop", 3), ("guides/search-traffic-statistics", 2)):
             self.assertGreaterEqual(len(re.findall(r"<svg[^>]*role=.?img", self.pages[slug])), least, slug)
         for slug in self.pages:
             if slug.startswith("playbooks/"):
                 self.assertIn('<figure class="chart">', self.pages[slug], slug)
+
+    def test_the_report_charts_and_the_diagrams_are_there(self):
+        self.assertGreaterEqual(sum('<figure class="chart">' in text for slug, text in self.pages.items() if slug.startswith("reports/")), 30)
+        page = self.pages["ways-to-run"]
+        self.assertEqual(page.count('class="chart sequence"'), 2); self.assertNotIn("sequenceDiagram", page); self.assertNotIn("sequenceDiagram", self.pages["."])
+
+    def test_a_picture_with_no_row_stops_the_build(self):
+        import layout
+        table = "<table><thead><tr><th>Q</th><th>A</th><th>B</th></tr></thead><tbody><tr><td>One?</td><td>a</td><td>b</td></tr></tbody></table>"
+        self.assertIn("<svg>", layout.shape(table, {"One": "<svg></svg>"}))
+        with self.assertRaises(SystemExit):
+            layout.shape(table, {"Two": "<svg></svg>"})
+
+    def test_nothing_mentions_bing(self):
+        for name, text in [*self.pages.items(), *((p, (ROOT / p).read_text()) for p in ("README.md", "RUNBOOK.md"))]:
+            self.assertNotRegex(text, r"(?i)\bbing\b", name)
 
     def test_next_from_the_first_page_reaches_every_page(self):
         slug, seen = ".", []
@@ -143,7 +159,7 @@ class TheSite(unittest.TestCase):
         self.assertNotIn("shop.html", (self.out / "sitemap.xml").read_text())
 
     def test_every_sql_report_has_a_page_with_the_sql_it_ships(self):
-        for path in (ROOT / "queries").rglob("*.sql"):
+        for path in [*(ROOT / "queries" / "site").glob("*.sql"), *(ROOT / "queries" / "url").glob("*.sql")]:
             page = self.pages["reports/" + path.stem.replace("_", "-")]
             blocks = [html.unescape(re.sub(r"<[^>]+>", "", b)) for b in re.findall(r'<div class="code">(.*?)</div>', page, re.S)]
             sql = "\n".join(l for l in path.read_text().splitlines() if not l.startswith("--")).strip()
@@ -152,16 +168,24 @@ class TheSite(unittest.TestCase):
                     self.assertEqual(len(blocks), 1)
                 else:
                     self.assertEqual(blocks[0].strip(), sql)
-                    self.assertEqual(len(blocks), 1 if path.parent.name == "bing" else 2)
-                if path.parent.name != "bing":
-                    self.assertIn("`your-project.searchconsole.searchdata_", blocks[-1])
-                    self.assertNotIn("strftime", blocks[-1])
+                    self.assertEqual(len(blocks), 2)
+                self.assertIn("`your-project.searchconsole.searchdata_", blocks[-1])
+                self.assertNotIn("strftime", blocks[-1])
 
     def test_the_example_is_the_reports_real_output(self):
-        # by hand: September 2026 has 30 days of 4 + 11 clicks and 20 + 120 + 10 impressions, at position 4
+        # the totals come from the rows of the made-up shop, added up here and not by the report
+        import sqlite3
+        import showcase
+        with tempfile.TemporaryDirectory() as t:
+            showcase.history(t)
+            db = sqlite3.connect(t + "/history.db")
+            days = db.execute("SELECT clicks, impressions, sum_top_position FROM searchdata_site_impression WHERE search_type = 'WEB' "
+                              "AND data_date >= '2026-09-01' AND data_date < '2026-10-01'").fetchall()
+            db.close()
+        clicks, impressions, positions = (sum(column) for column in zip(*days))
         page = self.pages["reports/site-overview"]
         row = re.findall(r"<td[^>]*>(.*?)</td>", page[page.index('id="example"'):])
-        for value in ("450", "4500", "0.1", "4.0"):
+        for value in (str(clicks), str(impressions), f"{clicks / impressions:.4f}".rstrip("0"), f"{positions / impressions + 1:.2f}".rstrip("0")):
             self.assertIn(value, row)
 
     def test_the_findings_are_word_for_word_what_the_toolkit_prints(self):

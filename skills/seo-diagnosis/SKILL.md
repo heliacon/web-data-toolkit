@@ -5,16 +5,16 @@ description: Interprets a change in Google organic search traffic without guessi
 
 # Diagnosing a search traffic change
 
-Clicks fall because fewer people saw you or because fewer of them clicked. Find out which before you look for a reason.
-Each explanation below has the evidence it needs.
+If you've lost clicks then either fewer people saw you or fewer of them clicked, and it helps to know which it was before you go
+looking for a cause.
 
-The commands below are short for `python3 -m toolkit.run ...`. `docs/questions.md` has the command for each question and
-`kb/answer-contract.md` says what a good answer contains.
+The commands below leave out `python3 -m toolkit.run` to keep them short. `docs/questions.md` has a command for each question and
+`kb/answer-contract.md` says what belongs in the answer.
 
 ## Triage checklist
 
-The checks come from Google's guide to debugging search traffic drops and its 2021 post on analysing them. Work through
-all of them, even when an early step gives you a plausible story.
+This follows Google's guide to debugging traffic drops and its 2021 post on analysing them. It's worth going through all of it,
+even if step two already seems to explain everything.
 
 ```
 Triage progress:
@@ -32,98 +32,95 @@ Triage progress:
       - [ ] Google Trends for the top queries (demand)
 ```
 
-**1. Anomalies.** Read the known breaks in the `search-console-data` skill and the config's `known_breaks`. Run `check`
-when a known period exists. A cross-check that is not `ok` in `run overview` stops the analysis until it is explained.
+**1. Anomalies.** Sometimes the data's wrong at Google's end, so look at the known breaks in the `search-console-data` skill and
+in your config. If you've
+recorded a known period, run `check`. If the cross-check in `run overview` doesn't say `ok`, sort that out before you go any
+further.
 
-**2. Shape of the line.** `run weekly` (update and site event labels) or `ask diagnose` (tests the change and finds when
-it started). Name the shape, then find it in the shapes below. A shape is a lead, not a finding.
+**2. Shape of the line.** Use `run weekly` to see it with updates and site events marked, or `ask diagnose` to test the change and
+find when it started. Then look the shape up below for an idea of where to start.
 
-**3. 16 months.** `run yoy_monthly` or `ask yoy_health` over the longest range the data holds. Google suggests 16 months
-to see whether a drop repeats each year. One earlier year is a lead only: seasonality needs three comparable years
-(`run seasonality`).
+**3. 16 months.** Use `run yoy_monthly` or `ask yoy_health` over everything you have. Google suggests 16 months so you can see if the
+same drop happened last year. You need three comparable years before you can call it seasonal and `run seasonality` checks that.
 
-**4. Same days of the week.** Compare per day, against the previous period or `--compare yoy` (the same dates 364 days
-back). Never calendar dates a year back.
+**4. Same days of the week.** Compare per day, either with the period before or with `--compare yoy`. That goes back 364 days so the
+weekdays match, which they don't if you use last year's calendar dates.
 
-**5. Breakdowns.** `ask traffic_change` covers query class, segments, the impressions and click-rate split, reach and
-outlier days. Then `run segment_drill --segment <name>`, `run page_lifecycle`, `run countries`, `run devices` and, on
-BigQuery, `run appearance` (rows overlap, never add them up).
+**5. Breakdowns.** `ask traffic_change` splits it by brand, by segment and by impressions against click rate, then looks at reach
+and odd days. After that there's `run segment_drill --segment <name>`, `run page_lifecycle`, `run countries` and `run devices`. On
+BigQuery you also have `run appearance`, but its rows overlap so don't add them up.
 
-**6. Each search type.** `queries/site/site_search_type_breakdown.sql` shows all types side by side. Run a playbook again
-with `--search-type` for any type that moved. Never mix types in one figure.
+**6. Each search type.** `queries/site/site_search_type_breakdown.sql` puts them side by side. If one of them moved, run the
+playbook again with `--search-type`. Never mix them in one figure.
 
-**7. Check these in Search Console and Google Trends.** The toolkit cannot see the page indexing, crawl stats,
-security issues and manual actions reports or how many people search for your top queries. List each one you have not
-checked under limits. Do not call a site clean because nobody looked.
+**7. Check these in Search Console and Google Trends.** The toolkit can't see page indexing, crawl stats, security issues, manual
+actions or how many people search for your top queries. If you haven't looked at one of them, say so in the answer.
 
 ## Shape of the line and what it can mean
 
 | Shape | Can mean | Evidence it needs | Check outside the toolkit |
 |---|---|---|---|
-| **Cliff on one date, every segment** | data or tracking break; site-wide technical issue (Google: a site-wide issue such as the site being down gives a sharp drop); property or host change | the step on the same date in every segment (`run daily_segments`, `ask diagnose`); the cross-check and `check`; a known break or site event on that date | crawl stats, page indexing, server logs |
-| **Cliff or step on one segment only** | a release, template, redirect or `noindex` change on those pages; an update that hit that page type | the step confined to the segment (`ask diagnose` level 3, `run segment_drill`); lost pages in `run page_lifecycle`; a site event on the date (`impact`) | the release log, URL Inspection on a few pages |
-| **Slow decline over weeks** | a page-level issue picked up as Google recrawls (Google says these decline more slowly); ranking erosion; falling demand; a shrinking footprint | position worse on the queries that lost (`queries/site/site_query_movers.sql`); falling reach (`run reach`); lost pages (`run page_lifecycle`); brand and non-brand both falling points to demand | page indexing, Google Trends |
-| **Yearly repeat** | seasonality | the same window in three years, each indexed (`run seasonality`, `ask yoy_health`); 16 months shows one repeat at most | Google Trends for the top queries |
-| **Step inside an update window** | the update, as timing | the pages and queries that moved inside the window and not before it (`ask update_impact`, `run update_drivers`); dates checked with `events sync` | none: the toolkit has the dates |
-| **One or two days off the line** | outlier days (news, a viral page, an outage, a logging gap) | `run outlier_days`, then `run outlier_drivers --day YYYY-MM-DD`; the change with and without them | what happened that day |
-| **Clicks down, impressions flat** | presentation: titles and snippets, a competitor's rich result, an AI Overview above your result. Or a device shift or a lost rich result | `run ctr_drivers` shows the change at the same position; `run devices`; `run appearance` (BigQuery) | how the results page looks now and the generative AI report in Search Console. The standard reports do not separate AI features |
-| **Page losses with a flat site total** | a migration or canonical reassignment: clicks moved from old URLs to new ones | lost pages in `run page_lifecycle` matched by new pages; the site total flat in `run overview`; the same queries landing on the new URLs (`queries/url/url_page_query_pairs.sql` for both periods); a migration in `site_events` | the redirect map, the Google-selected canonical in URL Inspection |
-| **Site CTR or position improves while queries worsen** | a mix effect: low-ranked or low-CTR impressions dropped out, so the site average rises while most queries fall | `run ctr_drivers` (the position mix part against the same-position part); falling reach (`run reach`); query-level movers (`queries/site/site_query_movers.sql`); the industry-reported impressions and position break of mid-September 2025 | none |
+| **Cliff on one date, every segment** | A data or tracking problem; a technical issue across the whole site, which Google says gives a sharp drop; a change of property or host | The same step on the same date in every segment (`run daily_segments`, `ask diagnose`); the cross-check and `check`; a known break or site event on that date | Crawl stats, page indexing and server logs |
+| **Cliff or step on one segment only** | A release, template, redirect or `noindex` on those pages; an update that hit that type of page | A step that's only in that segment (`ask diagnose` level 3, `run segment_drill`); lost pages in `run page_lifecycle`; a site event on the date (`impact`) | The release log and URL Inspection on a few of the pages |
+| **Slow decline over weeks** | A problem on some pages that Google finds as it recrawls, which it says is slower; rankings slipping; fewer people searching; showing up for fewer searches | Worse positions on the queries that lost clicks (`queries/site/site_query_movers.sql`); falling reach (`run reach`); lost pages (`run page_lifecycle`); brand and non-brand both falling, which points to demand | Page indexing and Google Trends |
+| **Yearly repeat** | Seasonality | The same weeks in three years, each indexed (`run seasonality`, `ask yoy_health`); 16 months only shows you one repeat | Google Trends for the top queries |
+| **Step inside an update window** | The timing fits the update | The pages and queries that moved during the update and hadn't moved before it (`ask update_impact`, `run update_drivers`); dates checked with `events sync` | Nothing, since the toolkit has the dates |
+| **One or two days off the line** | A news story, a viral page, an outage or a gap in the logging | `run outlier_days`, then `run outlier_drivers --day YYYY-MM-DD`; the change with and without them | What happened that day |
+| **Clicks down, impressions flat** | How you look in the results: the title, the snippet, a competitor's rich result or an AI Overview sitting on top of you; more people on mobile; a rich result you've lost | `run ctr_drivers`, which shows the change at the same position; `run devices`; `run appearance` (BigQuery) | The results page itself and the generative AI report in Search Console, because the standard reports don't separate AI features |
+| **Page losses with a flat site total** | A migration or a new canonical, so the clicks have moved from old URLs to new ones | Lost pages in `run page_lifecycle` that match new ones; a flat site total in `run overview`; the same queries on the new URLs (`queries/url/url_page_query_pairs.sql` for both periods); a migration in `site_events` | The redirect map and the canonical Google selected in URL Inspection |
+| **Site CTR or position improves while queries worsen** | A mix effect, where low-ranked or low-CTR impressions dropped out and pulled the average up while most queries went down | `run ctr_drivers` (position mix against the same-position part); falling reach (`run reach`); query movers (`queries/site/site_query_movers.sql`); the impressions and position break that the industry reported in mid September 2025 | Nothing |
 
-A mix effect also runs the other way: every query can hold steady while site CTR falls, because impressions moved to
-queries with lower click rates. Never read a site average as a per-query trend.
+The mix effect works the other way as well. Every query can hold steady while site CTR falls, because more of your impressions
+are now on queries that never got many clicks. 
 
 ## 1. Is the change real?
-- **Data or tracking break**: a pull that failed, an export revision, a property or URL migration, a status-code
-  change. Evidence: the two tables disagree on clicks (>1%), a known period's totals changed on re-run, a step on one
-  exact date across every segment. Rule it out first.
-- **Outlier days**: one or two days with a spike or a gap (a viral page, a news hit, an outage). Evidence: robust
-  outlier test on daily clicks. Show the change with and without them. Exclude them only when the cause is named.
-- **Seasonality**: the same weeks move the same way in earlier years. Evidence: the same window in **three** years,
-  each indexed to its own base. With two years or fewer, say seasonality cannot be settled.
 
-## 2. Decompose the clicks
-Clicks = impressions x click rate. Split every click change into the part from impressions and the part from click
-rate, overall and by segment.
+Rule out broken data first, such as a failed pull, a revised export, a migration or a change in status codes. The giveaways are
+two tables that disagree on clicks by more than 1%, a known period with different totals or a step on the same date in every
+segment.
 
-- **Mostly impressions** -> fewer searches or less visibility: go to demand, ranking and footprint.
-- **Mostly click rate** -> split it again: a **position mix** effect (impressions moving to lower positions, at the
-  old click rates) is a ranking loss. A change in **click rate at the same position** is a presentation loss (titles,
-  snippets, SERP features, intent). Never call a click-rate fall a ranking loss without this split.
+Then look for odd days. Show the change with and without them and only leave them out for good if you know what caused them.
 
-## 3. Candidate explanations and the evidence each needs
+Seasonality needs the same weeks from **three** years, each indexed to its own start, so with only two years you can't tell.
+
+## 2. Split the clicks
+
+Clicks are impressions times click rate, so split the change into those two parts for the whole site and for each segment.
+
+If it's mostly impressions then fewer people searched or fewer of them saw you. Look at demand, ranking and reach.
+
+If it's mostly click rate, split it again. Impressions that moved to lower positions are a ranking loss, even though it shows up
+as click rate. A lower click rate at the same position is about the title, the snippet, the SERP features or the intent.
+`run ctr_drivers` works this out, so run it before you tell anyone that rankings fell.
+
+## 3. What could explain it
+
 | Explanation | Evidence that supports it | Evidence against |
 |---|---|---|
-| **Demand fell** (fewer people searching) | impressions down while average position is flat on the same queries; same pattern in brand queries; similar moves in external demand data | position worse on the queries that lost impressions |
-| **Ranking loss** | position worse on queries and pages that lost clicks; concentrated in specific segments | position flat; loss spread evenly |
-| **Footprint shrinking** | fewer distinct pages and queries with impressions (reach), often in the long tail | reach flat |
-| **Click rate down** | impressions flat or up, CTR down; positions on page one unchanged | position worse (that is a ranking loss) |
-| **Brand vs non-brand** | brand flat and non-brand down points away from demand for the business and towards generic visibility | both moving together suggests demand or tracking |
-| **Google update** | the change starts inside the rollout window; the pages and queries that moved inside it are the ones that account for the loss; in a control period before the window they did not move | change started before the window; the same pages move in the control too |
-| **Migration or canonical reassignment** | lost URLs matched by new URLs on the same queries; site total flat; a recorded migration | the lost URLs' queries gone from every URL |
-| **Mix effect** | site CTR or position moves one way while most queries move the other; reach or the query set changed | per-query figures move with the site average |
-| **Cannibalisation** | several of your pages share a query and their positions move against each other over time | several pages on one query is often correct (a page and its section); co-occurrence alone is not evidence |
-| **Spread vs concentrated** | top 100 pages explain most of the change -> concentrated (look at those pages) | top movers explain a small share -> spread (look at templates, sections, site-wide factors) |
+| **Fewer people searching** | Impressions fell while the average position on the same queries stayed flat; brand queries did the same; so did an outside source such as Google Trends | Position got worse on the queries that lost impressions |
+| **Ranking loss** | Position got worse on the pages and queries that lost clicks, usually in particular segments | Position is flat and the loss is spread evenly |
+| **Showing for fewer searches** | Fewer different pages and queries with impressions (reach), often in the long tail | Reach is flat |
+| **Click rate down** | Impressions are flat or up, CTR is down and positions on page one haven't changed | Position got worse, which makes it a ranking loss |
+| **Brand or non-brand** | Only non-brand fell, so it's about generic visibility and people still want the business | Both fell together, which points to demand or tracking |
+| **Google update** | It starts during the rollout, the pages and queries that moved are the ones behind the loss and they hadn't moved in the control period before | It started before the update or the same pages moved in the control period too |
+| **Migration or a new canonical** | The lost URLs match new ones on the same queries, the site total is flat and there's a migration on record | The queries have gone from every URL |
+| **Mix effect** | Site CTR or position went one way and most queries went the other; reach or the set of queries changed | The queries moved the same way as the site average |
+| **Cannibalisation** | Several of your pages share a query and when one goes up the other goes down | They only appear together, which is often fine for a page and its section |
+| **Concentrated or spread out** | The top 100 pages explain most of it, so look at those pages | The top movers explain very little, so look at templates, sections and anything that affects the whole site |
 
-## 4. Rules
-- **Timing is not cause.** An update overlapping the change is a lead, not a finding, until the pages and queries that
-  moved inside its window are shown. Say where update dates came from (news sites or the Search Status Dashboard).
-- **Rank the parts, do not invent thresholds.** Say which segment or class carries the largest share of the change,
-  with its share, not that it is "significant".
-- **Name the comparison.** Previous period or the same weekdays a year earlier, one search type, per day.
-- **Say what was not checked.** If a candidate was not tested, list it under limits rather than ruling it out. The
-  checks in step 7 of the triage are never tested by this data.
-- **Correct openly.** When a later check contradicts an earlier statement, say so and fix it.
+## 4. Before you write it up
 
-## 5. Reviewing someone else's conclusion
-Run the triage checklist against their claim. For each claim, name the shape it assumes, the evidence it needs from
-the tables above and whether that evidence was shown. Then check the answer against `kb/answer-contract.md`.
-`kb/worked-example-traffic-change.md` has a bad answer taken apart this way.
+- An update that overlaps the drop is only a coincidence until you've shown which pages and queries moved during it and hadn't
+  moved before. Say where the update dates came from too.
+- Say which segment had the biggest share of the change and what that share was. Don't call it "significant" unless you tested it.
+- Say what you compared it with and which search type it is, and keep it per day.
+- List what you didn't check. None of step 7 is in this data, so those always go on the list unless someone's looked.
+- If you've already sent it and then find a mistake, tell whoever has it.
 
-## 6. A good answer
-Follow `kb/answer-contract.md`. In short: the headline per day with dates, the comparison and search type, the table it
-came from, the limits beside it, figures with and without outlier days when given, update timing as timing, every number
-from the findings.
+## 5. Checking someone else's conclusion
+
+For each claim, find the shape or explanation it relies on in the tables above and see whether they've shown the evidence. Then
+compare the answer with `kb/answer-contract.md`. `kb/worked-example-traffic-change.md` takes a bad answer apart this way.
 
 ## Sources
 - Google Search Central, "Debugging drops in Google Search traffic":

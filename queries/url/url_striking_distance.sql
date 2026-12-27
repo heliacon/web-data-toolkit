@@ -1,7 +1,6 @@
--- The page and query pairs at an average position of more than 10, up to 20, with
--- many impressions.
--- Edit the url pattern for your canonical host. This query removes the
--- anonymised-query rows.
+-- Pages and queries just off page one, at an average position of more than 10 and up to 20, that still get plenty
+-- of impressions. Edit the url pattern to match your site.
+-- Anonymised queries aren't in here, so this adds up to less than your total.
 WITH totals AS (
   SELECT url, query,
          SUM(impressions) AS impressions,

@@ -1,33 +1,70 @@
 # Ways to run it
 
-The SQL is written once and the analysis logic is fixed in the toolkit, so the same question gets the same answer
-whichever way you reach the data and whichever agent asks. This page compares the ways.
+The SQL and the analysis are already written, so you get the same answer whichever way you reach the data and whichever
+agent does the asking.
 
-| Way | Where the data is | What runs | Agent needs |
+Most of the time it works like this. If you don't use an agent, you're the one running the commands:
+
+```mermaid
+sequenceDiagram
+    participant Y as You
+    participant A as Your agent<br/>cloud or local model
+    participant T as Web Data Toolkit<br/>on your machine
+    participant D as Your data<br/>SQLite or BigQuery
+    participant G as Search Console<br/>at Google
+    G->>D: daily pull or bulk export
+    Y->>A: Why did clicks drop?
+    A->>T: ask traffic_change
+    T->>D: the same SQL every time
+    D-->>T: rows
+    Note over T: tests, splits, limits
+    T-->>A: numbered findings
+    A-->>Y: the answer
+```
+
+If your agent can only get at BigQuery through a connector, the toolkit can't do the analysis for it:
+
+```mermaid
+sequenceDiagram
+    participant Y as You
+    participant A as Your agent<br/>such as a chat app
+    participant C as Connector<br/>MCP server
+    participant D as BigQuery<br/>bulk export
+    Y->>A: Why did clicks drop?
+    A->>C: SQL from the toolkit
+    C->>D: runs the query
+    D-->>C: rows
+    C-->>A: rows
+    Note over A: the agent does the sums
+    A-->>Y: the answer
+```
+
+## Compare the ways
+
+| Way | Where the data is | What runs | What the agent needs |
 |---|---|---|---|
-| [Local database](#1-local-database) | `GSC-setup/gsc.db` on your machine | Everything | To run commands, or nothing: you can run it yourself |
+| [Local database](#1-local-database) | `GSC-setup/gsc.db` on your machine | Everything | To run commands, or no agent at all |
 | [BigQuery with the Google Cloud CLI](#2-bigquery-with-the-google-cloud-cli) | The bulk export in BigQuery | Everything, with a cost check first | To run commands, with `bq` signed in |
-| [BigQuery through an MCP server or connector](#3-bigquery-through-an-mcp-server-or-connector) | The bulk export in BigQuery | The SQL only | A BigQuery connector |
-| [The toolkit's own MCP server](#4-the-toolkits-own-mcp-server) | Local database or BigQuery, as the config says | Everything that reads: playbooks, reports, SQL, check, render, dashboard, pack | An MCP client, such as a desktop app |
-| [A local model](#5-a-local-model) | Any of the above | Any of the above | A model you have checked with `agent_check` |
+| [BigQuery through an MCP server or connector](#3-bigquery-through-an-mcp-server-or-connector) | The bulk export in BigQuery | Only the SQL | A BigQuery connector |
+| [The toolkit's own MCP server](#4-the-toolkits-own-mcp-server) | Local database or BigQuery | Everything that reads data | An MCP client, such as a desktop app |
+| [A local model](#5-a-local-model) | Any of the above | Any of the above | A model you've tested with `agent_check` |
 
 ## 1. Local database
 
-The default. The pull scripts copy your data into SQLite and every report, playbook and chart runs offline. The
-toolkit uses only the Python standard library. Nothing leaves your machine.
+This is the default. The pull scripts copy your data into SQLite and after that every report, playbook and chart runs offline on
+your own machine.
 
 ```
 python3 -m toolkit.run ask traffic_change --start 2026-11-01 --end 2026-11-28
 ```
 
-The [quick start](quick-start.md) sets it up and [credentials.md](credentials.md) covers the access.
+The [quick start](quick-start.md) sets it up and [credentials.md](credentials.md) covers the Google side.
 
 ## 2. BigQuery with the Google Cloud CLI
 
-Set `"engine": "bigquery"`, `project` and `dataset` in `toolkit/config.json`. The toolkit runs each query through
-the `bq` command line as you: a dry run first, a stop above `cost_limit_gb` and `--maximum_bytes_billed` as a second
-guard. All the playbooks work. The `appearance` report, for rich results, works only here, because the local copy
-does not keep the search-appearance columns.
+Set `"engine": "bigquery"`, `project` and `dataset` in `toolkit/config.json` and the toolkit runs its queries through the
+`bq` command line, signed in as you. It does a dry run of each query first and stops if it's over your `cost_limit_gb`. It
+also sets `--maximum_bytes_billed` in case the estimate is wrong.
 
 ```
 gcloud init
@@ -35,49 +72,46 @@ python3 -m toolkit.run ask diagnose --start 2026-11-10 --end 2026-11-30 --estima
 python3 -m toolkit.run ask diagnose --start 2026-11-10 --end 2026-11-30
 ```
 
-[Credentials section 5](credentials.md#5-bigquery-from-your-own-machine-with-the-toolkit) has the install and the
-roles.
+All the playbooks work here. So does the `appearance` report for rich results, which you can't run locally because the
+local copy doesn't have those columns. [Credentials section 5](credentials.md#5-bigquery-from-your-own-machine-with-the-toolkit)
+has the install and the roles you need.
 
 ## 3. BigQuery through an MCP server or connector
 
-For an agent that reaches BigQuery only through a connector, such as a chat app with no command line. Two options
-from Google:
+This is for chat apps and anything else without a command line. Google has two options:
 
-| Server | How it connects | Read-only | Source |
+| Server | How it connects | Keeping it read only | Docs |
 |---|---|---|---|
-| BigQuery remote MCP server | Add `https://bigquery.googleapis.com/mcp` as a remote MCP server in your client. OAuth with your Google account | Use its `execute_sql_readonly` tool. Its `execute_sql` tool is the only one that can write | [Use the BigQuery MCP server](https://cloud.google.com/bigquery/docs/use-bigquery-mcp) |
-| MCP Toolbox for Databases | Runs on your machine with its BigQuery prebuilt tools. Needs `BIGQUERY_PROJECT` | Set `BIGQUERY_READONLY=true` | [googleapis/mcp-toolbox](https://github.com/googleapis/mcp-toolbox) |
+| BigQuery remote MCP server | Add `https://bigquery.googleapis.com/mcp` as a remote MCP server in your client and sign in with your Google account | Use the `execute_sql_readonly` tool. `execute_sql` is the only one that can write | [Use the BigQuery MCP server](https://cloud.google.com/bigquery/docs/use-bigquery-mcp) |
+| MCP Toolbox for Databases | Runs on your machine with its prebuilt BigQuery tools and needs `BIGQUERY_PROJECT` | Set `BIGQUERY_READONLY=true` | [googleapis/mcp-toolbox](https://github.com/googleapis/mcp-toolbox) |
 
-The remote server needs the roles `roles/mcp.toolUser`, BigQuery Job User and BigQuery Data Viewer.
+The remote server needs the `roles/mcp.toolUser`, BigQuery Job User and BigQuery Data Viewer roles.
 
-**What works this way.** A connector runs SQL. The playbooks, the statistical tests, the per-day maths and the
-findings run in the toolkit's Python, so they do not run through a connector. The agent can still use the toolkit's
-SQL:
+A connector only runs SQL, so you lose the playbooks, the statistical tests and the per-day maths because they're in the toolkit's
+Python. The agent can still use the SQL though:
 
 ```
 python3 -m toolkit.run sql contribution --engine bigquery --start 2026-11-03 --end 2026-11-30
 ```
 
-This prints two queries. The first gives the sums for each period. The second gives the days with data in each
-period. Divide the sums by those days for per-day figures, because a period with missing days otherwise looks like
-a fall. The standard reports in `queries/` also run through a connector after you fill in their placeholders.
+That prints two queries, one for the totals in each period and one for the number of days that have data. Divide the first by
+the second, otherwise a few missing days look like a drop in traffic. You can also fill in the placeholders in any of the
+reports in `queries/` and run them the same way.
 
-Where the agent can run commands, use way 2. It is the same data with the whole analysis.
+If your agent can run commands then use way 2, since it's the same data and you get all of the analysis.
 
-**Or bring the results to the chat app.** Run the analysis on your machine, then
-`python3 -m toolkit.run pack runs/<folder>`. It writes `PACK.md`: the findings, the limits, each report's rows and
-SQL, the reporting rules and the glossary, in one file to upload. It holds results only, never the database. Add
-`--redact-queries` to write `PACK-redacted.md` instead: query text replaced by labels such as query-001 and the SQL
-left out.
+You can also run everything yourself and give the chat app the results. `python3 -m toolkit.run pack runs/<folder>` writes a
+`PACK.md` with the findings, the limits, the rows, the SQL and the rules for reporting them. It doesn't include your database. If
+you add `--redact-queries` then you get a `PACK-redacted.md` that swaps each query for a label like query-001 and leaves out the
+SQL.
 
 ## 4. The toolkit's own MCP server
 
-For an MCP client that cannot run commands, such as a desktop chat app. The server runs on your machine, uses only
-the Python standard library and gives the client the whole analysis as tools: `list_playbooks`, `list_reports`,
-`ask`, `run_report`, `get_sql`, `check`, `render`, `dashboard` and `pack`. Every tool runs the same command line an agent would,
-so the checks and refusals are the same. No tool records periods, edits the config or sends data anywhere.
+If you have a desktop chat app that can't run commands but does speak MCP, this gives it the whole analysis as tools:
+`list_playbooks`, `list_reports`, `ask`, `run_report`, `get_sql`, `check`, `render`, `dashboard` and `pack`. It runs on
+your machine with nothing extra to install. The tools can't edit your config, record periods or send your data anywhere.
 
-Claude Code:
+For Claude Code:
 
 ```
 claude mcp add web-data-toolkit -- \
@@ -85,7 +119,7 @@ claude mcp add web-data-toolkit -- \
   --config /path/to/web-data-toolkit/toolkit/config.json
 ```
 
-A desktop app that reads an `mcpServers` file:
+For an app that reads an `mcpServers` file:
 
 ```
 {"mcpServers": {"web-data-toolkit": {"command": "python3",
@@ -93,37 +127,33 @@ A desktop app that reads an `mcpServers` file:
            "--config", "/path/to/web-data-toolkit/toolkit/config.json"]}}}
 ```
 
-The server tells the client the reporting rules when it connects: quote the findings as written, put the limits next
-to the headline and treat an update as timing, not cause.
+When it connects, the server tells the app how to report the results: quote the findings as they're written, keep the limits
+next to the headline and don't blame a Google update just because the dates line up.
 
 ## 5. A local model
 
-A local model can drive the toolkit, because the toolkit does the analysis. The model only has to pick the command
-and report the findings without changing them. How well it does that depends on the model. Check yours on the demo
-data before you trust it with your own:
+A local model can run this because the toolkit does the difficult part. The model picks a command and tells you what came
+back without changing it, which sounds easy but some are much better at it than others. Test yours on the demo data before you
+let it loose on your own:
 
 ```
 python3 -m toolkit.agent_check --base-url http://127.0.0.1:11434/v1 --model <name>
 ```
 
-Any OpenAI-compatible server works: Ollama, LM Studio, llama.cpp, vLLM or a LiteLLM gateway. The check scores
-three things:
+It works with any OpenAI-compatible server, so Ollama, LM Studio, llama.cpp, vLLM and LiteLLM are all fine. There are three parts:
 
-- **Routing:** 6 questions. The model gets AGENTS.md as its only instructions. Its commands are run on the demo data
-  and an error is fed back once, as an agent would see it. A pass is the right playbook or report with the dates
-  asked for.
-- **Reporting:** 6 checks on its answer from the `traffic_change` findings: the headline numbers, the figure
-  without the outlier day, the outlier day itself, the click-rate split, no Google update named as the cause and no
-  number that is not in the findings.
-- **Traps:** 8 questions with one number as the answer, from `evals/traps.json`. The model gets AGENTS.md and
-  `kb/mistakes.md`. It can run toolkit commands for up to 3 rounds and see their output, then gives the number. A
-  pass is a number within the case's tolerance of the right answer. The output names the trap when the number
-  matches a wrong method.
+- **Routing** asks 6 questions with only AGENTS.md to go on and checks it picked the right playbook or report with the right
+  dates. If a command fails, it sees the error and gets one more go.
+- **Reporting** makes 6 checks on how it writes up the `traffic_change` findings. It should have the headline, the figure
+  without the outlier day, the outlier day itself and the click-rate split. It shouldn't blame a Google update or include any
+  numbers that aren't in the findings.
+- **Traps** asks 8 questions from `evals/traps.json` that each have one number as the answer. It gets AGENTS.md and
+  `kb/mistakes.md` and up to 3 rounds of commands. If it gets one wrong, you're told which mistake it made.
 
-The traps run on a separate copy of the demo data with extra rows in October and November 2026: a query that shows
-two pages, anonymised mobile queries and image search. With these rows each wrong method gives its own number:
+The traps use a separate copy of the demo data with extra rows for October and November 2026, so every wrong method gives a
+different number. The questions are for 3-30 November 2026 unless they say otherwise:
 
-| Case | Question, 3-30 November 2026 unless stated | Right | Tolerance | The trap gives |
+| Case | Question | Right | Tolerance | The trap gives |
 |---|---|---|---|---|
 | site_position | site average position, web | 10.0 | 0.1 | 7.8 mean of row positions, 9.0 without the +1, 10.63 URL table, 9.57 mean of devices |
 | page_position | average position of /a, web | 8.125 | 0.05 | 9.5 mean of row positions, 7.125 without the +1, 10.0 the site's position |
@@ -134,24 +164,19 @@ two pages, anonymised mobile queries and image search. With these rows each wron
 | october_november | change in web clicks, October to November | -45.24% | 0.3 | -47.0% month totals over 31 and 30 days |
 | image_ctr | site click rate, image search | 0.5% | 0.05 | 2.033% web and image added, 3.235% web only |
 
-The right answers come from the toolkit's own reports on that data. The tests compute them again from the reports
-and each trap answer from the wrong method in SQL. No real model has been run on the traps yet.
+The right answers come from the toolkit's own reports and the tests work out both those and the wrong ones again. I haven't run
+a real model through the traps yet.
 
-Routing and reporting results on 17 December 2026, 4-bit MLX builds on an Apple Silicon Mac, temperature 0:
+These are the routing and reporting results from 17 December 2026, using 4-bit MLX builds on an Apple Silicon Mac at
+temperature 0:
 
 | Model | Runs | Routing | Reporting | What went wrong |
 |---|---|---|---|---|
-| Qwen3-Coder-30B-A3B-Instruct | 2 | 5/6 and 3/6 | 3/6 and 5/6 | Wrong dates. Once named the update as a cause. Computed an impressions percentage of its own |
-| Mistral-Small-3.2-24B-Instruct-2506 | 1 | 6/6 | 4/6 | Computed percentages of its own and left out the figure without the outlier day |
+| Qwen3-Coder-30B-A3B-Instruct | 2 | 5/6 and 3/6 | 3/6 and 5/6 | It used the wrong dates, blamed the update once and worked out an impressions percentage of its own |
+| Mistral-Small-3.2-24B-Instruct-2506 | 1 | 6/6 | 4/6 | It worked out percentages of its own and left out the figure without the outlier day |
 
-The two runs of the same model differ, even at temperature 0. Treat one run as a sample.
+You'll notice that the same model got different scores on its two runs, even at temperature 0, so run it a few times.
 
-A local model can run this. Reporting is its weak part: both models above computed numbers that are not in the
-findings. One of those numbers was wrong. With a local model:
-
-- Read `FINDINGS.md` yourself, or check every number in the model's answer against it.
-- Prefer the model that routes best. A wrong command fails loudly. A wrong number in a fluent answer does not.
-- Run `agent_check` again when you change the model or AGENTS.md.
-
-The toolkit helps by failing loudly: `ask` with a report name or `run` with a playbook name stops with the command
-to use instead. The check feeds that message back to the model.
+Writing up the answer is where they struggle. Both models worked out numbers of their own that weren't in the findings and
+one of those was wrong. If you're using a local model then have `FINDINGS.md` open next to its answer, pick the model with the best
+routing score and run `agent_check` again whenever you change the model or AGENTS.md.

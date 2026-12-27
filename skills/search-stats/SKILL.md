@@ -5,62 +5,60 @@ description: Statistics for Google Search Console (GSC) and organic search data 
 
 # Statistics for search data
 
-Daily search data breaks the textbook assumptions. Impressions are not independent: a query's impressions rise and
-fall together. Days differ by weekday. A single viral day can be larger than a month's change. Choose methods that
-respect this, or a test calls noise a finding.
+The tests you learnt at school don't work well on search data. Impressions for the same query rise and fall together, weekdays
+behave differently from weekends and one viral day can be bigger than a month's worth of change. If you use the wrong test you can
+end up trying to explain a drop that isn't one.
 
-The Web Data Toolkit implements every method below in `toolkit/stats.py` (standard library only, seeded, so the
-same data gives the same answer). The function names are given so you can run them rather than reimplement them.
+Everything here is already written in `toolkit/stats.py`, so run that instead of writing it again. It only needs the Python
+standard library and it uses a fixed seed, so the same data gives the same answer.
 
-## Rules that hold for every test
+## The basics
 
-- **The unit is the day.** Compare days with days. Never treat each impression or click as an observation.
-- **Match weekdays.** Shuffle or resample within each weekday, so Mondays are compared with Mondays. A period that
-  starts on a different weekday otherwise looks like a change.
-- **Per day, over the days with data.** Divide by the days each table actually has, not the calendar length.
-- **State the level and the p-value.** Write "beyond normal day-to-day variation (p=0.003 < 0.05)", never just
-  "significant". The level is the user's (default 0.05). Do not pick a different one after seeing the data.
-- **Size is not significance.** Report the change and its interval with every p-value. A certain change of 0.4% is
-  small. An uncertain change of 30% is uncertain.
-- **Not significant is not no change.** Say the change is within normal variation for this range and that a longer
-  range may show a small real change.
-- **No invented thresholds.** A "big enough" bar is the user's to set. Report effect, interval and p.
+- Compare days with days, because a single impression or click isn't a separate observation.
+- Match the weekdays, so Mondays only get shuffled with Mondays. Otherwise a period that starts on a different day of the week
+  can look like a change.
+- Work per day, using the days each table really has data for.
+- Give the level and the p-value, such as "beyond normal day-to-day variation (p=0.003 < 0.05)". The level is up to the user and
+  is 0.05 unless they say otherwise. Don't change it once you've seen the data.
+- Give the size and the interval as well, because a change of 0.4% can pass the test and still be tiny.
+- When a test finds nothing, the change is within normal variation for those dates. There could still be a small one that a
+  longer range would show.
+- The user decides what counts as a big change, so don't invent a threshold for it.
 
 ## Which method for which question
 
 | Question | Method | Toolkit |
 |---|---|---|
-| Did daily clicks change between two periods? | Permutation test on the difference in daily means, labels shuffled within weekdays | `permutation_test(a, b, days_a, days_b)` |
-| By how much, with what uncertainty? | Bootstrap interval for the difference and the % change, days resampled within weekdays | `bootstrap_diff` |
-| Did CTR (or any ratio of sums) change? | Cluster bootstrap: whole days resampled, clicks and impressions of a day kept together. p from resamples crossing zero | `bootstrap_ratio(clicks_a, impr_a, clicks_b, impr_b, ...)` |
-| Is a group of days lower or higher, robust to one spike? | Rank test within weekdays: each day ranked among its weekday, a spike counts as one rank | `stratified_rank_test` |
-| When did a step start? | Split scored on ranks (Pettitt), weekday-preserving permutation p, levels as medians | `change_point(values, days)` |
-| Which of many segments changed? | Test each, then adjust with Holm. Report adjusted p | `holm(pvals)` |
-| Are the recent days unusual for this time of year? | Expected value per day: same weekday over the baseline weeks, scaled by how those weeks moved a year earlier. Alert only on the user's size threshold and a test | `toolkit/monitor.py` `alerts` |
-| Did a release, test or update change anything? | The days after against the same number of days before, weekday-matched and tested, overlapping events flagged | `toolkit/monitor.py` `event_impact` |
+| Did daily clicks change between two periods? | Permutation test on the difference in daily means, shuffled within weekdays | `permutation_test(a, b, days_a, days_b)` |
+| How big is the change and how sure are we? | Bootstrap interval for the difference and the % change, with days resampled within weekdays | `bootstrap_diff` |
+| Did CTR (or any other ratio) change? | Cluster bootstrap that resamples whole days, so a day's clicks and impressions stay together. The p-value comes from the resamples that cross zero | `bootstrap_ratio(clicks_a, impr_a, clicks_b, impr_b, ...)` |
+| Are these days higher or lower, ignoring one big spike? | Rank test within weekdays, where a spike only counts as one rank | `stratified_rank_test` |
+| When did it start? | A split scored on ranks (Pettitt) with a permutation p-value that keeps the weekdays. The levels are medians | `change_point(values, days)` |
+| Which of these segments changed? | Test each one, then adjust with Holm and report the adjusted p-value | `holm(pvals)` |
+| Are the last few days unusual for this time of year? | Expected clicks from the same weekdays in recent weeks, scaled by how those weeks moved a year ago. It alerts when the fall passes the user's threshold and a test | `toolkit/monitor.py` `alerts` |
+| Did a release, test or update change anything? | The days after against the same number of days before, matched by weekday and tested. It flags events that overlap | `toolkit/monitor.py` `event_impact` |
 
 ## Methods to avoid and why
 
-- **Two-proportion z test on CTR for decisions.** It treats every impression as independent, so it reports far more
-  certainty than the data has. `two_proportion` exists for reference only. Use the cluster bootstrap.
-- **A t-test on daily clicks without weekday matching.** Weekday swings inflate the variance and shift the mean
-  when the periods start on different weekdays.
-- **Mean-based change point.** A split chosen by the difference in means moves to a single extreme day. On the
-  toolkit's demo data a 300-click day put the step a week early ("57.9 -> 11.4") until the split was scored on ranks.
-- **Excluding outlier days silently.** Show the figure with and without them. Exclude them only when the cause is
-  named.
-- **Average position across segments by averaging averages.** Sum the position sums and divide by summed
-  impressions. See the search-console-data skill.
+- **A two-proportion z test on CTR.** It treats every impression as independent, so it's far too sure of itself. There's a
+  `two_proportion` for reference but use the cluster bootstrap when you have to decide something.
+- **A t-test on daily clicks without matching weekdays.** The weekly pattern adds variance and moves the mean when the two periods
+  start on different days.
+- **A change point based on means.** One extreme day can drag it off, so on the demo data a day with 300 clicks put the start a week
+  early ("57.9 -> 11.4") until it was scored on ranks.
+- **Dropping outlier days quietly.** Show the figure with and without them and only leave them out for good when you know what
+  happened.
+- **Averaging average positions.** Add up the position sums and divide by the impressions, using the formula in the
+  search-console-data skill.
 
 ## Reading a result
 
-| Output | Say |
+| Output | What you can say |
 |---|---|
-| p below the level, interval excludes zero | The change is beyond normal day-to-day variation: give the size and interval |
-| p above the level | Within normal day-to-day variation for this range. Not proof of no change |
-| Change point with an event within a few days | The step and the event coincide. Timing, not cause |
-| Segment significant before adjustment, not after Holm | Not shown once several segments are tested. Say how many were tested |
-| Fewer than 7 days in a period | No test. Say so and suggest a longer range |
+| The p-value is below the level and the interval doesn't include zero | It's beyond normal day-to-day variation. Give the size and the interval |
+| The p-value is above the level | It's within normal day-to-day variation for these dates, which doesn't prove nothing changed |
+| A change point within a few days of an event | They happened at about the same time, which doesn't mean one caused the other |
+| A segment that's significant until you apply Holm | It doesn't hold up once you allow for testing several segments. Say how many you tested |
+| Fewer than 7 days in a period | It won't run the test, so use a longer range |
 
-Tests establish whether a change is larger than the data's own noise. They never establish why. For causes, use the
-seo-diagnosis skill: a cause needs evidence such as the pages that moved inside an update window and not before it.
+A test can tell you the change is bigger than the usual ups and downs but it can't tell you why, so use the seo-diagnosis skill for that.

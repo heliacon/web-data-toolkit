@@ -85,12 +85,12 @@ main .named{list-style:none;padding:0}main .named>li{border-top:1px solid var(--
 main details{border:solid var(--line);border-width:1px 0;margin:0 0 -1px}main details[open]{padding-bottom:12px}
 main summary{cursor:pointer;font-weight:700;padding:11px 0}
 .findings details{border-width:1px 0 0;padding:0}.findings li{margin:12px 0}.findings small{display:block}
-.chart{margin:20px 0;border:1px solid var(--line);padding:16px 18px;overflow-x:auto;--surface:var(--page);--panel:var(--page);--muted:#6f6d67;--grid:#e1e0d9;--axis:#c3c2b7;--up:#2a78d6;--down:#e34948;--neutral:#898781;--band:rgba(137,135,129,.16);--ring:var(--line);--now:var(--up);--prev:var(--muted);--fill:rgba(42,120,214,.10)}
+.chart{margin:20px 0;border:1px solid var(--line);padding:16px 18px;overflow-x:auto;--surface:var(--page);--panel:var(--page);--ring:var(--line);/*chart colours light*/}
 .chart svg{max-width:100%;height:auto}.chart svg text{fill:var(--ink2);font-size:13px}.chart figcaption{font-size:15px;color:var(--ink2);margin-top:10px}
-.chart .legend{font-size:14px;color:var(--ink2)}.chart .sw{display:inline-block;width:10px;height:10px;margin:0 5px 0 12px}.chart h3{font-size:15px;margin:10px 0 4px}
+.chart .legend{font-size:14px;color:var(--ink2)}.chart .sw{display:inline-block;width:12px;height:12px;margin:0 6px 0 14px;vertical-align:-1px}.chart .legend .sw:first-child{margin-left:0}.chart h3{font-size:15px;margin:10px 0 4px}
 .card .chart{border:0;padding:0;margin:0}
-.mini{width:100%;max-width:190px;height:auto;--axis:#c3c2b7;--up:#2a78d6;--muted:#898781}
-@media (prefers-color-scheme:dark){.chart,.mini{--muted:#898781;--grid:#2c2c2a;--axis:#54534e;--up:#5598e7;--down:#e66767;--fill:rgba(85,152,231,.14)}}
+.mini{width:100%;max-width:190px;height:auto;/*chart colours light*/}
+@media (prefers-color-scheme:dark){.chart,.mini{/*chart colours dark*/}}
 @media (min-width:1240px){.frame{grid-template-columns:270px minmax(0,1fr) 220px}.wide{grid-column:2/-1}
 .toc{display:block;position:sticky;top:0;align-self:start;max-height:100vh;overflow-y:auto;padding:28px 20px 28px 0;font-size:14px}
 .toc h2{font-size:15px;margin:0 0 8px;font-weight:750}.toc ul{list-style:none;margin:0;padding:0;border-left:3px solid var(--line)}
@@ -107,3 +107,5 @@ header,footer{padding-inline:20px!important}header nav a:not(:last-child){displa
 main>pre,main>.copybox pre,li pre{white-space:pre-wrap;overflow-wrap:anywhere}.copybox pre{padding-top:44px}.menu summary{cursor:pointer;font-weight:600}main{padding:16px 20px 48px}h1{font-size:31px}header{padding:12px 20px}
 .home{padding-top:28px}.home h1{font-size:40px}.home h2{font-size:24px;margin-top:44px}footer{padding:20px}}
 .chart figure{display:inline-block;margin:8px 20px 8px 0;vertical-align:top}
+.sequence .actor{fill:var(--yellow)}.sequence svg .who{fill:var(--on);font:750 15px Archivo,Arial,sans-serif}.sequence svg .what{fill:var(--on);font-size:12.5px}
+.sequence svg .says{fill:var(--ink);font-size:14px;paint-order:stroke;stroke:var(--page);stroke-width:5px}.sequence .arrow{stroke:var(--ink);stroke-width:1.6}.sequence .tip{fill:var(--ink)}.sequence .aside{fill:var(--sunk);stroke:var(--line)}

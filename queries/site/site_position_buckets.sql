@@ -1,4 +1,4 @@
--- The count of queries and their clicks and impressions, in ranking bands.
+-- How many queries you have in each ranking band, with their clicks and impressions.
 SELECT CASE
          WHEN avg_position <= 3 THEN '1 (3 or less)'
          WHEN avg_position <= 10 THEN '2 (more than 3, up to 10)'

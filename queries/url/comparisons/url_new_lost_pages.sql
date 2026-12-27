@@ -1,8 +1,7 @@
--- The new pages and the lost pages between two periods, by clicks.
--- A new page has clicks now and no clicks before: it had no impressions before or
--- impressions with no clicks. A lost page is the opposite. The impression columns
--- show if the page is still seen.
--- Edit the two date ranges. Each appears twice. Also edit the outer date range.
+-- The pages that started or stopped getting clicks between two periods.
+-- A page is new if it has clicks now and had none before, even if people were already seeing it. Lost is the
+-- other way round. The impression columns show you whether it's still turning up in search.
+-- Edit the two date ranges, which each appear twice, and the outer range as well.
 WITH by_page AS (
   SELECT url,
          SUM(CASE WHEN data_date BETWEEN '2026-09-01' AND '2026-09-30' THEN clicks ELSE 0 END) AS clicks_now,
@@ -22,7 +21,7 @@ changed AS (
   WHERE (clicks_now > 0 AND clicks_prev = 0)
      OR (clicks_now = 0 AND clicks_prev > 0)
 ),
--- Each group has its own limit, so a long list of one group cannot hide the other.
+-- New and lost each have their own limit, so a long list of one doesn't push the other out.
 ranked AS (
   SELECT changed.*,
          ROW_NUMBER() OVER (PARTITION BY status ORDER BY clicks_now + clicks_prev DESC, url) AS place

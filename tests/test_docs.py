@@ -79,3 +79,15 @@ class InstallPrompt(unittest.TestCase):
         prompt = re.search(r"Open the agent in the folder you want the toolkit in and paste this:\n\n```\n(.*?)```", readme, re.S).group(1)
         self.assertIn("dashboard --serve", prompt)
         self.assertIn(prompt, (ROOT / "docs" / "prompts.md").read_text())
+
+
+class SkillDescriptions(unittest.TestCase):
+    def test_a_skill_description_is_one_line(self):
+        # an agent reads the frontmatter to decide when to load the skill, and a wrapped description is lost
+        for path in sorted((ROOT / "skills").glob("*/SKILL.md")):
+            with self.subTest(skill=path.parent.name):
+                lines = path.read_text(encoding="utf-8").split("\n")
+                self.assertEqual((lines[0], lines[3]), ("---", "---"))
+                self.assertEqual(lines[1], f"name: {path.parent.name}")
+                self.assertRegex(lines[2], r"^description: .{200,}")
+

@@ -1,4 +1,4 @@
--- The week-over-week totals for a page or a folder.
+-- Clicks, impressions and position for a page or folder, this week against last week.
 -- Edit the url pattern and the two date ranges.
 WITH current_period AS (
   SELECT SUM(clicks) AS clicks,

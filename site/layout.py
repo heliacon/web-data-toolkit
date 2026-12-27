@@ -28,7 +28,8 @@ def sentence(text):
 def cards(table, pictures):
     """A table of sentences as one card a row: the first cell is the heading, the others are labelled by their column."""
     head, *rows = [re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.S) for row in re.findall(r"<tr>(.*?)</tr>", table, re.S)]
-    if len(head) < 3 or not rows or sum(len(plain("".join(r))) for r in rows) / len(rows) < 180:
+    pictured = any(plain(first).rstrip("?") in pictures for first, *_rest in rows)
+    if len(head) < 3 or not rows or not pictured and sum(len(plain("".join(r))) for r in rows) / len(rows) < 180:
         return table
     out = ""
     for first, *rest in rows:
@@ -76,6 +77,9 @@ def shape(text, pictures=None):
                   lambda m: f"<h3>{m[1]}</h3>" + (f'<p class="leads">Leads to {m[2]}</p>' if m[2] else ""), text, flags=re.S)
     text = re.sub(r"<pre><code>(?=" + OUTPUT.pattern + ")", '<pre class="output"><code>', text)
     # a list where every item starts with a bold name gets air between the items
+    lost = [name for name, picture in (pictures or {}).items() if picture not in text]
+    if lost:
+        raise SystemExit(f"no row for these pictures: {lost}")
     return re.sub(r"<ul>(?:\s*<li>(?:<p>)?<strong>(?:(?!</?ul>).)*?</li>)+\s*</ul>", lambda m: '<ul class="named">' + m[0][4:], text, flags=re.S)
 
 

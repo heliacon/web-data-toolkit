@@ -1,10 +1,7 @@
--- The impressions and clicks for each search appearance, which is a rich result type.
--- Run this query on the BigQuery export only. The local SQLite copy and the
--- Search Analytics API do not keep the is_* search appearance columns.
--- One impression can have more than one appearance, so the totals can overlap.
--- Do not add the appearance totals together to get a grand total.
--- Add or remove the is_* columns for the appearance types that you need. The
--- export has about 30 of them.
+-- Clicks and impressions for each kind of rich result.
+-- This only runs on the BigQuery export, because the local copy doesn't have the is_* columns.
+-- One impression can count for several of them, so don't add them up.
+-- The export has about 30 of these columns. Add or remove whichever you need.
 SELECT
   SUM(CASE WHEN is_amp_top_stories THEN impressions ELSE 0 END) AS amp_top_stories_impressions,
   SUM(CASE WHEN is_amp_top_stories THEN clicks ELSE 0 END) AS amp_top_stories_clicks,

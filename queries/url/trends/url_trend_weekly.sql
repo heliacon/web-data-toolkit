@@ -1,7 +1,7 @@
--- The weekly totals for a page or a folder. Edit the url pattern.
--- A week starts on Monday, also across the end of a year.
--- Search Console runs its weeks from Sunday to Saturday, so its weekly totals differ.
--- A week at either end of the date range can be part of a week.
+-- Clicks, impressions, CTR and position by week for a page or folder.
+-- Edit the url pattern.
+-- Weeks start on Monday, even across New Year. Search Console starts its weeks on Sunday so the totals won't match.
+-- The first and last week might be missing a few days.
 -- For BigQuery, change DATE(data_date, '-6 days', 'weekday 1') to
 -- DATE_TRUNC(data_date, WEEK(MONDAY)).
 SELECT DATE(data_date, '-6 days', 'weekday 1') AS week_start,

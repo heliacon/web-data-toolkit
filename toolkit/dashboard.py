@@ -7,10 +7,9 @@
 It reads whatever the config names, the local database or BigQuery, so it shows the latest data each time it runs.
 Overview first and detail below: stat tiles with the value, the absolute and percentage change and whether the change
 is beyond normal day-to-day variation; a main chart of the metric chosen on a tile, with the 7-day average over faint
-daily values, the comparison period behind it day for day and Google updates as shaded bands with markers under the
-axis; the top queries; small multiples of all four metrics; what drove the change; the pages and queries that gained
-and lost most; top pages, countries and devices. Colour carries direction only. Rises and falls also carry a sign and
-every chart has its numbers in a tooltip or a table."""
+daily values, the gap to the comparison period filled in and Google updates as bars along the top; the top queries; what
+drove the change; the pages and queries that gained and lost most; top pages, countries and devices. Yellow is always
+something that got worse. Rises and falls also carry a sign and every chart has its numbers in a tooltip or a table."""
 import csv
 import errno
 import html
@@ -18,24 +17,26 @@ import json
 import math
 import os
 
+from .colours import DARK, LIGHT, css
+
 REPORTS_USED = ["daily_both", "contribution", "query_classes", "ctr_drivers", "devices", "countries", "movers"]
 
-CSS = """
-:root{--bg:#f4f4f2;--panel:#ffffff;--border:#d6d5d0;--ink:#141413;--ink2:#53524e;--grid:#e9e8e4;--now:#2a78d6;--fill:rgba(42,120,214,.12);
---prev:#898781;--good:#1f66ba;--bad:#c5302f;--band:rgba(120,118,112,.12);--chip:#ffffff}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161615;--panel:#1f1f1e;--border:#393835;--ink:#f0efec;--ink2:#b5b3ab;--grid:#2c2c2a;--now:#5598e7;--fill:rgba(85,152,231,.16);
---prev:#898781;--good:#5598e7;--bad:#e66767;--band:rgba(181,179,171,.12);--chip:#2c2c2a;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#161615;--panel:#1f1f1e;--border:#393835;--ink:#f0efec;--ink2:#b5b3ab;--grid:#2c2c2a;--now:#5598e7;--fill:rgba(85,152,231,.16);
---prev:#898781;--good:#5598e7;--bad:#e66767;--band:rgba(181,179,171,.12);--chip:#2c2c2a;color-scheme:dark}
+FRAME_LIGHT = "--bg:#f4f4f2;--panel:#fff;--border:#d6d5d0;--ink:#141413;--ink2:#53524e;" + css(LIGHT)
+FRAME_DARK = "--bg:#161615;--panel:#1f1f1e;--border:#393835;--ink:#f0efec;--ink2:#b5b3ab;color-scheme:dark;" + css(DARK)
+CSS = f"""
+:root{{{FRAME_LIGHT}}}
+@media (prefers-color-scheme:dark){{:root:not([data-theme="light"]){{{FRAME_DARK}}}}}
+:root[data-theme="dark"]{{{FRAME_DARK}}}
+""" + """
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
-main{padding:14px max(14px,env(safe-area-inset-left,0px)) 28px}
-header{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin:0 0 12px}
-h1{font-size:17px;margin:0 10px 0 0;font-weight:650}
-.chip{background:var(--chip);border:1px solid var(--border);padding:2px 9px;color:var(--ink2);font-size:12px}
-.toggles{margin-left:auto;display:flex;flex-wrap:wrap;gap:12px;color:var(--ink2);font-size:12px;align-items:center}
-.toggles label{cursor:pointer}
-button.theme{background:var(--chip);border:1px solid var(--border);color:var(--ink2);font:inherit;font-size:12px;cursor:pointer;padding:2px 9px}
+main{padding:0 max(14px,env(safe-area-inset-left,0px)) 28px}
+header{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:0 -14px 14px;padding:12px 14px;background:#ffd21f;color:#141413}
+h1{font-size:19px;margin:0 8px 0 0;font-weight:800}
+.chip{font-size:13px}p.chip{background:var(--panel);border:1px solid var(--border);padding:4px 9px}
+.toggles{margin-left:auto;display:flex;flex-wrap:wrap;gap:14px;font-size:13px;align-items:center}
+.toggles label{cursor:pointer}.toggles input{accent-color:#141413;vertical-align:-2px}
+button.theme{background:#141413;border:0;color:#fff;font:inherit;font-size:13px;cursor:pointer;padding:4px 11px}
 .grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px}
 .panel{background:var(--panel);border:1px solid var(--border);padding:12px 14px;min-width:0}
 .panel h2{font-size:13px;font-weight:600;margin:0 0 8px;color:var(--ink);display:flex;justify-content:space-between;gap:8px}
@@ -43,15 +44,15 @@ button.theme{background:var(--chip);border:1px solid var(--border);color:var(--i
 .w3{grid-column:span 3}.w4{grid-column:span 4}.w6{grid-column:span 6}.w8{grid-column:span 8}.w12{grid-column:span 12}
 @media (max-width:1000px){.w3{grid-column:span 6}.w4,.w6,.w8{grid-column:span 12}}
 @media (max-width:520px){.w3{grid-column:span 12}}
-@media (max-width:640px){.tile{grid-column:span 6}.tile .v{font-size:28px}.small{display:none}}  /* a tile chooses the metric of the main chart, so the small multiples are not needed */
-.tile{cursor:pointer}.tile[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--now)}
+@media (max-width:640px){.tile{grid-column:span 6}.tile .v{font-size:28px}.hero{overflow-x:auto}.hero svg{min-width:620px}}
+.tile{cursor:pointer}.tile[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--ink),inset 0 8px 0 0 var(--ink)}
 .tile .v{font-size:44px;font-weight:650;line-height:1.05;letter-spacing:-.5px;margin:2px 0 4px}
 .tile .d{font-size:14px;font-weight:600}.tile .s{font-size:12px;color:var(--ink2)}
-.good{color:var(--good)}.bad{color:var(--bad)}.flat{color:var(--ink2)}
+.good{color:var(--ink)}.bad{display:inline-block;background:#ffd21f;color:#141413;padding:0 6px;margin-left:-1px}.flat{color:var(--ink2)}
 svg{display:block;width:100%;height:auto;overflow:visible}
 svg text{fill:var(--ink2);font-size:15px}.w3 svg text{font-size:18px}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--ink2);font-size:12px;margin:0 0 6px}
-.key{display:inline-block;width:14px;height:0;border-top:2px solid;vertical-align:middle;margin-right:5px}
+.key{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin-right:6px}.sw{display:inline-block;width:12px;height:12px;vertical-align:-2px;margin-right:6px}
 table{border-collapse:collapse;width:100%;font-size:12.5px}
 th,td{padding:4px 6px;border-bottom:1px solid var(--grid);text-align:right;white-space:nowrap}
 th:first-child,td:first-child{text-align:left;white-space:normal;overflow-wrap:anywhere}
@@ -110,11 +111,11 @@ def num(value):
 
 
 def _nice_ceiling(value):
-    """The smallest round number (1, 2, 2.5 or 5 times a power of ten) at or above the value, for axis ticks."""
+    """The next round number at or above the value, for the top of an axis with four steps."""
     if value <= 0:
         return 1
     power = 10 ** math.floor(math.log10(value))
-    for factor in (1, 2, 2.5, 5, 10):
+    for factor in (1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10):      # a quarter of each is a round number too
         if factor * power >= value:
             return factor * power
     return 10 * power
@@ -232,6 +233,46 @@ def _variation(series, days, key):
     return "beyond normal variation" if p < 0.05 else "within normal variation"
 
 
+def day_label(iso):
+    """2026-11-03 as 3 Nov."""
+    import datetime as dt
+    day = dt.date.fromisoformat(str(iso)[:10])
+    return f"{day.day} {day:%b}"
+
+
+def gap(now, before, x, y, lower_better=False):
+    """The area between two lines, split where they cross: yellow where now is worse than before, grey where it is better."""
+    paths = {True: [], False: []}
+    run, side = [], None
+
+    def close():
+        if len(run) > 1:
+            points = [(px, a) for px, a, _b in run] + [(px, b) for px, _a, b in reversed(run)]
+            paths[side].append("M" + " L".join(f"{px:.1f},{py:.1f}" for px, py in points) + " Z")
+    last = None
+    for index, (a, b) in enumerate(zip(now, before)):
+        if a is None or b is None:
+            close()
+            run, side, last = [], None, None
+            continue
+        difference = a - b if lower_better else b - a
+        point = (x(index), y(a), y(b))
+        if last and difference and last[1] and (difference > 0) != (last[1] > 0):      # the lines cross between two days
+            share = last[1] / (last[1] - difference)
+            crossing = (last[0][0] + (point[0] - last[0][0]) * share, last[0][1] + (point[1] - last[0][1]) * share)
+            run.append((*crossing, crossing[1]))
+            close()
+            run, side = [(*crossing, crossing[1])], None
+        if difference and side is None:
+            side = difference > 0
+        run.append(point)
+        last = (point, difference)
+    if side is not None:
+        close()
+    return "".join(f"<path class={name} d='{' '.join(paths[worse])}' fill='var(--{fill})' stroke=none />"
+                   for worse, name, fill in ((False, "better", "gained"), (True, "worse", "down")) if paths[worse])
+
+
 def _sparkline(now, prev, invert=False):
     """Both arguments are 7-day averages."""
     values = [value for value in now + prev if value is not None]
@@ -239,18 +280,18 @@ def _sparkline(now, prev, invert=False):
         return ""
     low, high = min(values), max(values)
     span = (high - low) or 1
-    y = (lambda value: 3 + (value - low) / span * 30) if invert else (lambda value: 33 - (value - low) / span * 30)
+    y = (lambda value: 3 + (value - low) / span * 38) if invert else (lambda value: 41 - (value - low) / span * 38)
     step = 100 / max(1, max(len(now), len(prev)) - 1)
 
-    def line(series, colour, width, dashed=False):
+    def line(series, colour, width):
         points = [(index, value) for index, value in enumerate(series) if value is not None]
         if len(points) < 2:
             return ""
         coords = " ".join(f"{index * step:.1f},{y(value):.1f}" for index, value in points)
-        dash = " stroke-dasharray='3 3'" if dashed else ""
-        return f"<polyline points='{coords}' fill=none stroke='{colour}' stroke-width={width}{dash} vector-effect=non-scaling-stroke />"
-    return (f"<svg viewBox='0 0 100 36' preserveAspectRatio='none' style='height:36px;margin-top:8px' role='img' "
-            f"aria-label='7-day average, current period and comparison period'>{line(prev, 'var(--prev)', 1.2, True)}{line(now, 'var(--now)', 2)}</svg>")
+        return f"<polyline points='{coords}' fill=none stroke='{colour}' stroke-width={width} vector-effect=non-scaling-stroke />"
+    return (f"<svg viewBox='0 0 100 44' preserveAspectRatio='none' style='height:44px;margin-top:10px' role='img' "
+            f"aria-label='7-day average, current period and comparison period'>{gap(now, prev, lambda index: index * step, y, invert)}"
+            f"{line(prev, 'var(--prev)', 1)}{line(now, 'var(--now)', 2.2)}</svg>")
 
 
 def tile(key, label, value_format, change_format, lower_better, series, days, selected, chart):
@@ -273,17 +314,16 @@ def tile(key, label, value_format, change_format, lower_better, series, days, se
             f"{_sparkline(chart['now']['average'][key], chart['prev']['average'][key], invert=lower_better)}</div>")
 
 
-def time_chart(key, label, days_now, days_prev, chart, bands, invert=False, height=300, compact=False):
-    """Daily values faint, 7-day averages bold with a light fill under the current period, the comparison period behind
-    it day for day. Google updates are bands with a marker under the axis. The scale holds every average of 7 full
-    days. A single day outside it is a hollow marker at the edge, so one spike does not flatten the rest. In the first six
-    days the average covers fewer days: where that is outside the scale the line starts later."""
+def time_chart(key, label, days_now, days_prev, chart, bands, invert=False, height=440):
+    """7-day averages over faint daily values, the comparison period day for day and the gap between the two filled in:
+    yellow where this period is worse and grey where it is better. Google updates are bars along the top. The scale holds
+    every average of 7 full days. A single day outside it is a hollow marker at the edge, so one spike does not flatten the
+    rest. In the first six days the average covers fewer days: where that is outside the scale the line starts later."""
     now, prev = chart["now"][key], chart["prev"][key]
     average_now, average_prev = chart["now"]["average"][key], chart["prev"]["average"][key]
-    width = 420 if compact else 1000
-    left, right, top = (66 if compact else 62), 14, 14
-    bottom = 32 if compact else 46
-    count = len(now)
+    width, count = 1000, len(now)
+    seen = [band for band in bands if any(band[0] <= day <= (band[1] or "9999") for day in days_now)]
+    left, right, top, bottom = 62, 64, 40 if seen else 14, 34
     values = sorted(value for value in now + prev if value is not None)
     if count < 2 or not values:
         return ""
@@ -308,22 +348,24 @@ def time_chart(key, label, days_now, days_prev, chart, bands, invert=False, heig
             f"{fmt(prev[index]) if index < len(prev) else 'no data'}   (comparison)" for index in range(count)]
     out = [f"<svg viewBox='0 0 {width} {height}' role='img' aria-label='{esc(label)}: current period and comparison period by day' "
            f"data-series='{esc(json.dumps(dict(left=left, step=step, rows=rows)))}'>"]
-    for start, end, name in bands:
+    label_end = 0
+    for start, end, name in seen:
         inside = [index for index, day in enumerate(days_now) if start <= day <= (end or "9999")]
-        if not inside:
-            continue
         x0, x1 = max(left, x(inside[0]) - step / 2), min(width - right, x(inside[-1]) + step / 2)
         text = f"{name}: {start} to {end or 'ongoing'}"
-        out.append(f"<g class=update><rect x={x0:.1f} y={top} width={x1 - x0:.1f} height={plot_bottom - top} fill='var(--band)' data-tip='{esc(text)}' />")
-        if not compact and days_now[0] <= start <= days_now[-1]:
-            out.append(f"<path d='M{x(inside[0]):.1f},{plot_bottom + 3} l-6,10 h12 z' fill='var(--ink2)' data-tip='{esc(text)}' />")
+        short = name.replace("google ", "")
+        out.append(f"<g class=update><rect x={x0 + 1:.1f} y={top - 12} width={x1 - x0 - 2:.1f} height=6 fill='var(--neutral)' data-tip='{esc(text)}' />")
+        if start >= days_now[0]:
+            out.append(f"<line x1={x0 + 1:.1f} x2={x0 + 1:.1f} y1={top - 6} y2={plot_bottom} stroke='var(--neutral)' stroke-dasharray='2 4' />")
+        if x0 >= label_end:                      # a label that would run into the one before is left to the tooltip
+            out.append(f"<text x={x0 + 1:.1f} y={top - 19}>{esc(short)}</text>")
+            label_end = x0 + 8 * len(short) + 14
         out.append("</g>")
-    ticks = 2 if compact else 4
+    ticks = 4
     for tick in range(ticks + 1):
         value = low + span * tick / ticks
-        tick_decimals = 1 if key in ("ctr", "position") and span < 10 else 0
         out.append(f"<line x1={left} x2={width - right} y1={y(value):.1f} y2={y(value):.1f} stroke='var(--grid)' />"
-                   f"<text x={left - 8} y={y(value) + 4:.1f} text-anchor=end>{value:,.{tick_decimals}f}</text>")
+                   f"<text x={left - 8} y={y(value) + 4:.1f} text-anchor=end>{value:,.10g}{'%' if key == 'ctr' else ''}</text>")
 
     average_now, average_prev = ([value if value is not None and low <= value <= high else None for value in series]
                                  for series in (average_now, average_prev))
@@ -331,24 +373,25 @@ def time_chart(key, label, days_now, days_prev, chart, bands, invert=False, heig
     def points(series):
         return [(x(index), y(value)) for index, value in enumerate(series[:count]) if value is not None]
 
-    def path(series, colour, stroke_width, dashed=False, faint=False):
+    def path(series, colour, stroke_width, faint=False):
         pts = points(series)
         if len(pts) < 2:
             return ""
         d = "M" + " L".join(f"{px:.1f},{py:.1f}" for px, py in pts)
-        dash = " stroke-dasharray='5 4'" if dashed else ""
         opacity = " stroke-opacity=.3" if faint else ""
-        return f"<path d='{d}' fill=none stroke='{colour}' stroke-width={stroke_width}{dash}{opacity} stroke-linejoin=round stroke-linecap=round />"
-    fill_points = points(average_now)
-    if len(fill_points) > 1 and not invert:
-        edge = top if invert else plot_bottom
-        area = (f"M{fill_points[0][0]:.1f},{edge} L" + " L".join(f"{px:.1f},{py:.1f}" for px, py in fill_points)
-                + f" L{fill_points[-1][0]:.1f},{edge} Z")
-        out.append(f"<path d='{area}' fill='var(--fill)' stroke=none />")
+        return f"<path d='{d}' fill=none stroke='{colour}' stroke-width={stroke_width}{opacity} stroke-linejoin=round stroke-linecap=round />"
+    out.append(gap(average_now, average_prev, x, y, invert))
     out.append(path(prev, "var(--prev)", 1, faint=True))
     out.append(path(now, "var(--now)", 1, faint=True))
-    out.append(path(average_prev, "var(--prev)", 1.6, dashed=True))
-    out.append(path(average_now, "var(--now)", 2.6))
+    out.append(path(average_prev, "var(--prev)", 1.8))
+    out.append(path(average_now, "var(--now)", 3.4))
+    ends = [[y(last[1]), text, weight, last[0]] for series, text, weight in ((average_prev, "before", 400), (average_now, "now", 700))
+            if (last := next(((index, series[index]) for index in range(min(count, len(series)) - 1, -1, -1) if series[index] is not None), None))]
+    ends.sort(key=lambda end: end[0])
+    if len(ends) == 2 and ends[1][0] - ends[0][0] < 17:
+        middle = (ends[0][0] + ends[1][0]) / 2
+        ends[0][0], ends[1][0] = middle - 8.5, middle + 8.5
+    out += [f"<text x={x(index) + 8:.1f} y={min(end_y, plot_bottom - 4) + 5:.1f} style='font-weight:{weight}'>{text}</text>" for end_y, text, weight, index in ends]
     for series, colour in ((prev, "var(--prev)"), (now, "var(--now)")):
         for index, value in enumerate(series[:count]):
             if value is not None and (value > high or value < low):
@@ -356,18 +399,18 @@ def time_chart(key, label, days_now, days_prev, chart, bands, invert=False, heig
                 edge_y = top + 5 if above != invert else plot_bottom - 5
                 out.append(f"<circle class=outlier cx={x(index):.1f} cy={edge_y:.1f} r=4.5 fill='var(--panel)' stroke='{colour}' stroke-width=1.6 "
                            f"data-tip='{esc(f'{fmt(value)}, outside the scale')}' />")
-    every = max(1, count // (4 if compact else 7))
+    every = max(1, count // 7)
     for index in range(0, count, every):
-        out.append(f"<text x={x(index):.1f} y={height - 6} text-anchor=middle>{esc(days_now[index][5:])}</text>")
+        out.append(f"<text x={x(index):.1f} y={height - 6} text-anchor=middle>{day_label(days_now[index])}</text>")
     out.append(f"<line class=cross x1=0 x2=0 y1={top} y2={plot_bottom} stroke='var(--ink2)' style='display:none' /></svg>")
     return "".join(out)
 
 
 def _bar(change, largest):
-    width = abs(change) / (largest or 1) * 48
-    return (f"<svg viewBox='0 0 100 10' preserveAspectRatio='none' style='height:10px'><line x1=50 x2=50 y1=0 y2=10 stroke='var(--ink2)' />"
-            f"<rect x={50 if change >= 0 else 50 - width:.1f} y=2 width={max(width, 0.6):.1f} height=6 rx=1 "
-            f"fill='var({'--good' if change >= 0 else '--bad'})' /></svg>")
+    width = max(abs(change) / (largest or 1) * 48, 0.6)
+    return (f"<svg viewBox='0 0 100 12' preserveAspectRatio='none' style='height:12px'><line x1=50 x2=50 y1=0 y2=12 stroke='var(--axis)' vector-effect=non-scaling-stroke />"
+            f"<rect x={50 if change >= 0 else 50 - width:.1f} y=1 width={width:.1f} height=10 fill='var({'--up' if change >= 0 else '--down'})' "
+            f"stroke='var({'--up' if change >= 0 else '--edge'})' vector-effect=non-scaling-stroke /></svg>")
 
 
 def diverging_table(rows, name_key, before_key, now_key, change_key, unit, decimals=2, floor=None, top=8):
@@ -467,19 +510,15 @@ def dashboard(folder, cfg=None):
         badge = value_format.format(_headline(series, "now", key) or 0)
         heroes.append(f"<div class='hero{' on' if key == 'clicks' else ''}' data-metric={key}><h2>{esc(label)}<span class=badge>{esc(badge)}</span></h2>"
                       + time_chart(key, label, calendar["now"], calendar["prev"], chart, bands, invert=lower) + "</div>")
-    legend = ("<div class=legend><span><span class=key style='border-color:var(--now)'></span>7-day average, this period (fewer days in the first six)</span>"
-              "<span><span class=key style='border-color:var(--prev);border-top-style:dashed'></span>7-day average, comparison period, day for day</span>"
-              "<span>faint lines: each day</span>" + ("<span>shaded, ▲ under the axis: a Google update</span>" if bands else "")
-              + "<span>○ a day outside the scale</span></div>")
-    panels.append(f"<section class='panel w8 main'>{legend}{''.join(heroes)}<p class=sub>Choose a tile above to change the metric.</p></section>")
+    legend = ("<div class=legend><span><span class=key style='border-color:var(--now)'></span>7-day average, this period</span>"
+              "<span><span class=key style='border-color:var(--prev);border-width:2px'></span>the same for the period before</span>"
+              "<span><span class=sw style='background:var(--down)'></span>worse than before</span>"
+              "<span><span class=sw style='background:var(--gained)'></span>better</span><span>thin lines: each day</span>"
+              "<span>○ a day outside the scale</span></div>")
+    panels.append(f"<section class='panel w8 main'>{legend}{''.join(heroes)}<p class=sub>Click a tile to change the chart.</p></section>")
     movers = runs.get("movers") or runs.get("segment_drill")
     movers_rows = movers[0][1] if movers else []
     panels.append(f"<section class='panel w4'><h2>Top queries<span class=badge>this period</span></h2>{top_table(movers_rows, 'query')}</section>")
-    for key, label, value_format, _change, lower in METRICS:
-        badge = value_format.format(_headline(series, "now", key) or 0)
-        panels.append(f"<section class='panel w3 small'><h2>{esc(label)}<span class=badge>{esc(badge)}</span></h2>"
-                      + time_chart(key, label, calendar["now"], calendar["prev"], chart, bands, invert=lower,
-                                   height=170, compact=True) + "</section>")
     clicks_now = _headline(series, "now", "clicks") or 0
     if "contribution" in runs:
         panels.append("<section class='panel w6'><h2>What drove the change<span class=badge>clicks per day by segment</span></h2>"
@@ -589,7 +628,7 @@ def serve(build, host="127.0.0.1", port=8765, max_age_minutes=60, min_refresh_mi
             button = (f"built {time.strftime('%H:%M', time.localtime(built))}, refresh" if page else "try again")
             refresh = ("<form method=post action='/refresh' style='position:fixed;right:14px;bottom:12px;margin:0'>"
                        f"<button class=theme type=submit>{button}</button></form>")
-            notice = (f"<p class=chip style='margin:0 0 10px;color:var(--bad)'>The latest rebuild failed: {esc(error)}"
+            notice = (f"<p class=chip style='margin:0 0 10px;font-weight:700'>The latest rebuild failed: {esc(error)}"
                       + (". This page is the last build that worked." if page else "") + "</p>") if error else ""
             if page is None:
                 page = (f"<!doctype html><meta charset=utf-8><title>Dashboard</title><style>{CSS}</style><body><main>{notice}"

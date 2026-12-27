@@ -58,31 +58,84 @@ def place(path, position, day):
     return position
 
 
+def add_day(db, rng, day, pages, kind="WEB"):
+    """One day of rows for {path: [(query, impressions, position)]} in both tables."""
+    n = (day - FIRST).days
+    mood = WEEKDAY[day.weekday()] * rng.gauss(1, .035) * (1 + .00025 * n)
+    for page, queries in pages.items():
+        for query, volume, base in queries:
+            burst = 9 if day == BURST and page == "/guides/wild-camping-scotland/" else 1
+            position = max(1.0, place(page, base, day) + rng.gauss(0, .12))
+            for device, share, lift in (("MOBILE", .64, 1.0), ("DESKTOP", .31, 1.08), ("TABLET", .05, .95)):
+                for country, part in (("gbr", .82), ("irl", .11), ("usa", .07)):
+                    shown = round(volume * share * part * mood * burst * rng.gauss(1, .06))
+                    if shown < 1:
+                        continue
+                    expected = shown * click_rate(position) * lift
+                    clicks = min(shown, max(0, round(rng.gauss(expected, expected ** .5 * .6))))
+                    # the export stores the sum of positions counted from 0, and none for Discover
+                    row = (shown, clicks, None if kind == "DISCOVER" else round((position - 1) * shown, 2))
+                    db.execute("INSERT INTO searchdata_url_impression VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                               (day.isoformat(), SITE, f"https://{HOST}{page}", query, 0, 0, country, kind, device, *row))
+                    # by property, two pages in one web result are one impression, but both clicks count
+                    more = "impressions + excluded.impressions" if kind == "DISCOVER" else "impressions"
+                    db.execute("INSERT INTO searchdata_site_impression VALUES (?,?,?,?,?,?,?,?,?,?) "
+                               f"ON CONFLICT DO UPDATE SET clicks = clicks + excluded.clicks, impressions = {more}",
+                               (day.isoformat(), SITE, query, 0, country, kind, device, *row))
+
+
 def make(path):
     rng, db = random.Random(20261130), sqlite3.connect(path)
     db.executescript(demo.schema())
     for n in range((LAST - FIRST).days + 1):
-        day = FIRST + dt.timedelta(days=n)
-        mood = WEEKDAY[day.weekday()] * rng.gauss(1, .035) * (1 + .00025 * n)
-        for page, queries in PAGES.items():
-            for query, volume, base in queries:
-                burst = 9 if day == BURST and page == "/guides/wild-camping-scotland/" else 1
-                position = max(1.0, place(page, base, day) + rng.gauss(0, .12))
-                for device, share, lift in (("MOBILE", .64, 1.0), ("DESKTOP", .31, 1.08), ("TABLET", .05, .95)):
-                    for country, part in (("gbr", .82), ("irl", .11), ("usa", .07)):
-                        shown = round(volume * share * part * mood * burst * rng.gauss(1, .06))
-                        if shown < 1:
-                            continue
-                        expected = shown * click_rate(position) * lift
-                        clicks = min(shown, max(0, round(rng.gauss(expected, expected ** .5 * .6))))
-                        # the export stores the sum of positions counted from 0
-                        row = (shown, clicks, round((position - 1) * shown, 2))
-                        db.execute("INSERT INTO searchdata_url_impression VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                                   (day.isoformat(), SITE, f"https://{HOST}{page}", query, 0, 0, country, "WEB", device, *row))
-                        db.execute("INSERT INTO searchdata_site_impression VALUES (?,?,?,?,?,?,?,?,?,?)",
-                                   (day.isoformat(), SITE, query, 0, country, "WEB", device, *row))
+        add_day(db, rng, FIRST + dt.timedelta(days=n), PAGES)
     db.commit()
     db.close()
+
+
+# Only for the report pages: rows that a report about new pages, shared queries or Discover needs before it has anything to show.
+# path, query, impressions on a normal day, average position, first day, last day, search type
+HISTORY = dt.date(2024, 1, 1)
+EXTRAS = [
+    ("/guides/camping-with-kids/", "camping with kids", 260, 6.2, "2024-03-04", None, "WEB"),
+    ("/guides/camping-with-kids/", "first camping trip checklist", 120, 7.4, "2024-05-20", None, "WEB"),
+    ("/guides/packing-list/", "festival packing list", 210, 8.1, "2024-06-03", None, "WEB"),
+    ("/guides/sleeping-bag-ratings/", "tog rating sleeping bag", 160, 6.6, "2024-10-07", None, "WEB"),
+    ("/guides/winter-camping/", "winter camping tips", 340, 12.4, "2024-11-04", None, "WEB"),
+    ("/guides/winter-camping/", "camping in snow", 190, 14.1, "2025-01-13", None, "WEB"),
+    ("/shop/headtorches/", "head torch", 420, 16.3, "2025-03-10", None, "WEB"),
+    ("/shop/headtorches/", "rechargeable head torch", 240, 9.4, "2025-06-09", None, "WEB"),
+    ("/guides/how-to-choose-a-tent/", "lightweight tent", 230, 13.2, "2025-09-15", None, "WEB"),
+    ("/guides/wild-camping-scotland/", "camping stove", 150, 17.8, "2026-02-02", None, "WEB"),
+    ("/shop/clearance/", "cheap camping gear", 300, 8.9, "2025-11-03", "2026-08-23", "WEB"),
+    ("/guides/summer-tent-heat/", "how to keep a tent cool", 280, 5.7, "2026-04-06", "2026-08-30", "WEB"),
+    ("/guides/tent-repair/", "how to repair a tent", 310, 5.1, "2026-09-07", None, "WEB"),
+    ("/shop/down-jackets/", "packable down jacket", 260, 8.6, "2026-09-14", None, "WEB"),
+    ("/shop/tents/", "2 person tent", 240, 9.0, "2024-01-01", None, "IMAGE"),
+    ("/guides/wild-camping-scotland/", "", 900, 6.0, "2024-01-01", None, "DISCOVER"),
+    ("/guides/packing-list/", "", 520, 7.0, "2024-01-01", None, "DISCOVER"),
+    ("/guides/winter-camping/", "", 350, 7.0, "2024-11-04", None, "DISCOVER"),
+]
+
+
+def history(folder):
+    """The same shop from January 2024 and with EXTRAS, for the examples on the report pages. Returns its config."""
+    out = pathlib.Path(folder).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    make(out / "history.db")
+    db, early, more = sqlite3.connect(out / "history.db"), random.Random(20240101), random.Random(20240102)
+    for n in range((LAST - HISTORY).days + 1):
+        day = HISTORY + dt.timedelta(days=n)
+        if day < FIRST:
+            add_day(db, early, day, PAGES)
+        for path, query, volume, position, first, last, kind in EXTRAS:
+            if first <= day.isoformat() <= (last or "9999"):
+                add_day(db, more, day, {path: [(query, volume, position)]}, kind)
+    db.commit()
+    db.close()
+    cfg = config(out / "history.db")
+    (out / "config.json").write_text(json.dumps(cfg, indent=2) + "\n")
+    return cfg
 
 
 def config(db_path):

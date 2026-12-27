@@ -1,44 +1,43 @@
 # Discover and Google News
 
+There's no query data and no position for either of these, so all you have to go on is pages, clicks and impressions.
+
 ## Search types
 
 | Type | What it is | Source |
 |---|---|---|
 | DISCOVER | Discover results | API reference, 12917991 |
 | GOOGLE_NEWS | news.google.com and the Google News apps on Android and iOS | API reference |
-| NEWS | the News tab in Google Search. A Google Search type, not Google News | API reference |
+| NEWS | The News tab in Google Search, which is a separate thing from Google News | API reference |
 
-## Facts
+## How they're counted
 
 | Fact | Source |
 |---|---|
-| Discover data is aggregated by page. Impressions are never aggregated by property | 9216516, 7042828 |
-| Metrics go to the canonical URL, not the page the user lands on. Data shows only in the property that holds the canonical URL | 9216516 |
-| Discover rows below an impression threshold are hidden but counted in the site totals | 9216516 |
-| Export rows under the Discover threshold have `is_anonymized_discover` true and miss fields such as URL and country | 12917991 |
-| No position: the API returns none for `discover` and `googleNews`. Google News position is not recorded | API reference, 7042828 |
-| Google News impressions count only when the link is scrolled into view | 7042828 |
-| Discover: the last 2 days may be preliminary. Data normally arrives in 2-3 days | 9216516 |
+| Discover counts by page and never by property | 9216516, 7042828 |
+| Clicks and impressions go to the canonical URL, which might not be the page someone landed on. You only see them in the property that has the canonical | 9216516 |
+| Discover rows with too few impressions are hidden but still count in the site totals | 9216516 |
+| In the export those rows have `is_anonymized_discover` set to true and are missing fields such as the URL and country | 12917991 |
+| The API doesn't return a position for `discover` or `googleNews` and Google News doesn't record one | API reference, 7042828 |
+| Google News only counts an impression when the link is scrolled into view | 7042828 |
+| The last 2 days of Discover can still change. Data normally turns up in 2-3 days | 9216516 |
 | Discover has no query data | 9216516 |
 
 ## Use the URL table for Discover
 
-- 12917991 lists `discover` and `googleNews` among the `search_type` values of `searchdata_site_impression`.
-- 7042828 says Discover impressions are never aggregated by property. 9216516 says all Discover data is aggregated
-  by page.
-- Google's pages disagree on this, so take Discover and Google News figures from the URL table. This shows whether your
-  own export has them in the site table:
+Google's documentation contradicts itself here. One page lists `discover` and `googleNews` as search types in
+`searchdata_site_impression` (12917991), but others say Discover is never counted by property (7042828) and is always counted by
+page (9216516).
+
+So take these figures from the URL table. If you want to know whether your export has them in the site table as well:
 
 ```
 SELECT search_type, COUNT(*) FROM searchdata_site_impression
 WHERE search_type IN ('DISCOVER', 'GOOGLE_NEWS') GROUP BY 1;
 ```
 
-## Rules
-
-- Never add Discover or Google News to WEB figures. One search type per figure.
-- Never report an average position for Discover or Google News.
-- A fall on a Discover anomaly day is not a site change. Check [anomalies.md](anomalies.md).
+Don't add them to your web figures either. If Discover suddenly drops, look at [the known data breaks](anomalies.md) first,
+because Google has had a few logging errors there this year.
 
 ## Sources
 

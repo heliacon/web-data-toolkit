@@ -1,4 +1,4 @@
--- The totals for each device.
+-- Clicks, impressions, CTR and position on desktop, mobile and tablet.
 SELECT device,
        SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

@@ -1,8 +1,8 @@
--- The queries that have many impressions and a low CTR on page one.
--- For queries at an average position of more than 10, use the striking distance report.
--- The bar is 5% at every position. Click rate falls as position falls, so a query at position 9 can
--- be under 5% and be fine. Compare queries at similar positions and set your own bar.
--- Anonymised queries are left out, so this adds up to less than your total.
+-- Page-one queries that lots of people see and not many click.
+-- It lists anything under 5% CTR, but click rate drops as you go down the page, so 4% at position 9 might be
+-- perfectly good. Compare queries at similar positions and change the 5% to suit your site.
+-- For anything past position 10, use the striking distance report.
+-- Anonymised queries aren't in here, so this adds up to less than your total.
 WITH totals AS (
   SELECT query,
          SUM(impressions) AS impressions,

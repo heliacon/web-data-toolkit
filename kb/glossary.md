@@ -1,24 +1,24 @@
 # Glossary
 
-| Term | Meaning here |
+| Term | What it means here |
 |---|---|
-| **Per day** | a total divided by the number of days that have data in the table the report reads. Periods are always compared per day. |
-| **Previous period** | the same number of days immediately before the current period. |
-| **Year over year (yoy)** | the same dates 364 days earlier, so both periods have the same mix of weekdays. |
-| **Search type** | WEB, IMAGE, VIDEO, NEWS, DISCOVER or GOOGLE_NEWS. One per figure, stated on it. Default WEB. |
-| **Site table / URL table** | the property-level and URL-level aggregations. They can differ, impressions most: Google gives no size for the gap. The toolkit's cross-check allows 1% on clicks. |
-| **Cross-check** | clicks per day from both tables compared. A gap above the tolerance means check the data before reporting. |
-| **Average position** | `1 + SUM(sum_position) / SUM(impressions)`. Lower is higher on the page. |
-| **Anonymised queries** | queries that no more than a few dozen people searched for over two to three months. Google hides the text to protect them. The clicks still count in the chart total. The BigQuery export has them as rows with no text. The API leaves them out. |
-| **Query class** | brand (matches the config's brand pattern, case-insensitive), non-brand or anonymised. |
-| **Segment** | a group of pages by URL pattern from the config. The first matching pattern wins. The default patterns group pages by URL depth: `depth1` is one path level, such as `/a`, `depth2` two, such as `/a/b`. Replace them with the site's page types. |
-| **Contribution / share of the change** | a segment's change per day as a percentage of the total change per day. |
-| **From impressions / from click rate** | the click change split into the part explained by impressions at the old click rate and the part explained by the change in click rate. They add up to the change. The split depends on the level it is made at: `overview` splits the site total once, `contribution` splits each segment and adds the parts, so the two splits differ when segments move differently. |
-| **Reach** | distinct pages and distinct real queries with impressions in a period. Flat impressions can hide falling reach. |
-| **Outlier day** | a day whose clicks are more than 4 scaled median absolute deviations from the period's median. |
-| **Sensitivity** | the same comparison with the outlier days left out, shown next to the figure with them. |
-| **Update window** | a Google update's rollout dates (from the config), compared with the same number of days just before it. Timing only. |
-| **Seasonality index** | the same window in each year, indexed to its own first full week = 100. Needs three full years. |
-| **Known period** | a past period whose totals were recorded. `check` re-runs it and flags any change. |
-| **Known break** | a date after which a measure is not comparable with before (for example impressions and position from mid-September 2025: reported by industry, not confirmed by Google). |
-| **Playbook** | a fixed sequence of reports with fixed logic that answers one kind of question and writes findings and limits. |
+| **Per day** | A total divided by the number of days that have data in that table. Periods are always compared this way. |
+| **Previous period** | The same number of days just before the current period. |
+| **Year over year (yoy)** | The same dates 364 days earlier, so both periods have the same weekdays. |
+| **Search type** | WEB, IMAGE, VIDEO, NEWS, DISCOVER or GOOGLE_NEWS. Each figure uses one, which is WEB unless you change it. |
+| **Site table / URL table** | The same data counted by property and by page. The totals can differ, impressions most of all, and Google doesn't say by how much. |
+| **Cross-check** | A comparison of clicks per day in the two tables. If they're more than 1% apart, look at the data before you report anything. |
+| **Average position** | `1 + SUM(sum_position) / SUM(impressions)`. A lower number is higher on the page. |
+| **Anonymised queries** | Queries that no more than a few dozen people searched for over two to three months. Google hides the text to protect them but the clicks still count in the chart total. BigQuery has them as rows with no text and the API leaves them out. |
+| **Query class** | Brand, non-brand or anonymised. Brand is anything that matches the brand pattern in your config, in upper or lower case. |
+| **Segment** | A group of pages that match a URL pattern in your config. If a page matches several, the first one wins. The defaults go by URL depth, so `/a` is `depth1` and `/a/b` is `depth2`. Swap them for your own page types. |
+| **Contribution / share of the change** | How much of the total change per day came from one segment, as a percentage. |
+| **From impressions / from click rate** | The change in clicks split in two: what you'd get from the new impressions at the old click rate, and the rest. `overview` splits the site total while `contribution` splits each segment and adds them up, so the two can differ. |
+| **Reach** | How many different pages and queries got impressions. It can shrink while impressions stay flat. Anonymised queries can't be counted. |
+| **Outlier day** | A day with clicks more than 4 scaled median absolute deviations from the median. |
+| **Sensitivity** | The same comparison with the outlier days left out, shown next to the original. |
+| **Update window** | The rollout dates of a Google update, from your config, compared with the same number of days before it. It only tells you about timing. |
+| **Seasonality index** | The same weeks in each year with the first full week set to 100. You need three full years. |
+| **Known period** | A past period with its totals saved. `check` runs it again and tells you if anything changed. |
+| **Known break** | A date when a measure stops being comparable with what came before, such as impressions and position in mid September 2025. The industry reported that one and Google hasn't confirmed it. |
+| **Playbook** | Several reports that run in a fixed order to answer one kind of question. |

@@ -1,8 +1,7 @@
--- The queries for which Google showed more than one of your pages.
--- For each such query, this query lists every page. Two pages for one query are often
--- correct, for example a page and its section. They compete only if they cover the same
--- need and their positions move against each other over time.
--- Anonymised queries are left out, so this adds up to less than your total.
+-- Queries where Google showed more than one of your pages.
+-- That's often fine, for example a page and the section it's in. They're only competing if they cover the same thing
+-- and one goes up when the other goes down.
+-- Anonymised queries aren't in here, so this adds up to less than your total.
 WITH page_query AS (
   SELECT query, url,
          SUM(clicks) AS clicks,

@@ -5,60 +5,71 @@ description: Chart rules for Google Search Console (GSC), organic traffic and ra
 
 # Charts for search data
 
-Pick the chart from the question you are asking.
+The chart depends on what someone's asked, so the table below goes by question.
 
 ## Which chart answers which question
 | Question | Chart | Notes |
 |---|---|---|
-| What drove the change? | **Waterfall**: previous total -> each segment's change (largest loss first) -> current total, per day | totals in neutral grey, rises and falls in the diverging pair, signed labels on every step |
-| How did it move over time? | **Line of clicks per day by week**, Google update windows and site events as shaded bands | per day, so short weeks at the ends and missing days do not look like dips |
-| Is it seasonal? | **Indexed overlay**: the same window in each year, each indexed to its first full week = 100 | one line per year; needs three years to say anything |
-| Showing for fewer pages? | **Bars of distinct pages / queries by segment**, previous vs current | state that distinct counts do not add up across segments |
-| One number matters | **Stat tile** (headline per day and % change) | no chart needed; the arrow and sign carry the change, not colour; position says "lower is higher on the page" |
-| Which device, country, appearance or page group moved? | **Diverging bars** from zero, largest change first, signed labels | not a waterfall when rows overlap (search appearance): their changes do not add up |
-| Ranking or presentation? | **Diverging bars** of the `ctr_drivers` parts (position mix, same position, anonymised) | the parts add up to the CTR change |
-| Is the change bigger than day-to-day spread? | **Daily line, the comparison period day for day, then a strip of every day per period with its median** | 7-day average bold, each day faint; the axis from the 95th percentile and high enough for every 7-day average, so a spike day sits at the edge with its value and never squashes the rest |
-| Which pages and queries gained and lost most? | **Arrows from before to now** for the top 10 by size of change, then the table sorted by change | grey dot before, arrow head now; blue rose, red fell; page paths, not full URLs |
-| Did a page move only inside the update window? | **Scatter**: change before the window (x) against change inside it (y), one panel per window | a page on the vertical line moved only inside the window; timing, still not cause |
-| When did each segment change? | **Small multiples of single-series areas**, each on its own scale | say "own scale: compare shapes, not heights"; never a stacked area of many segments |
+| What drove the change? | **Waterfall** down the page: the total before, what each segment added or took away and the total now | per day, largest loss first, with the change written next to each bar |
+| How did it move over time? | **Line of clicks per day by week** with Google updates and site events shaded | per day, so a short week or a missing day doesn't look like a dip |
+| Is it seasonal? | **One line for each year**, with the first full week of each set to 100 | you need three years before it tells you anything |
+| How does each month compare with last year? | **Paired columns**: last year wide and grey, this year in front | the same weekdays both years, 364 days apart |
+| Showing for fewer pages? | **Paired bars** of different pages and queries by segment, before and now | they don't add up across segments because the same query can be in several |
+| One number matters | **Stat tile** with the figure per day and the % change | for position, say that lower is higher on the page |
+| Which device, country, appearance or page group moved? | **Bars either side of zero**, largest change first | don't use a waterfall if the rows overlap, as they do for search appearance |
+| Ranking or presentation? | **Bars either side of zero** for the parts of `ctr_drivers` | the parts add up to the change in CTR |
+| Is the change bigger than day-to-day spread? | **Daily line with the gap filled in**, then a dot for every day in each period | the line is a 7-day average; a day that's off the scale sits at the edge with its value so it doesn't flatten everything else |
+| Which pages and queries gained and lost most? | **Two dots joined by a line**, before and now, for the 10 biggest changes | use the page path so the labels fit |
+| Did a page move only inside the update window? | **Scatter** of the change before the update against the change during it | anything on the vertical line only moved during the update, but that's still only timing |
+| When did each segment change? | **A small area chart for each segment** | they each have their own scale, so say so; don't stack lots of segments in one chart |
 
-## A dashboard: the worked example
-`toolkit/dashboard.py` applies every rule here on one page (`python3 -m toolkit.run dashboard --serve`). Copy its
-choices when building a dashboard in another tool:
+## Colours
+In every chart black is now, grey is before and yellow is what you lost. The changes have a + or - on them as well, so you can
+still read them on a black and white printout.
 
-| Row | Panel | Encoding |
+| What | On white | On dark |
 |---|---|---|
-| 1 | **Stat tiles**: clicks per day, impressions per day, CTR, average position | big value; change as ▲/▼, signed absolute and % (position in places, no %); "beyond / within normal variation" from the weekday-matched test; sparkline of the 7-day average with the comparison dashed behind it. A tile chooses the main chart's metric |
-| 2 | **Main chart** (two thirds) and **top queries** (one third) | 7-day average bold over faint daily values; the comparison period dashed, day for day; update windows shaded with a ▲ under the axis, no text in the plot; the axis set from the 95th percentile and high enough for every 7-day average, so a spike day is a hollow marker at the edge with its value in the tooltip, not stretching the axis; position axis inverted, no fill under it; crosshair tooltip with both dates and values |
-| 3 | **Small multiples** of the four metrics | the same encoding at a small size, each on its own scale |
-| 4 | **What drove the change** (segments) and **ranking or presentation** (`ctr_drivers` parts) | diverging bars on a zero line, largest change first, with before, now and change columns |
-| 5 | **Gained and lost**: pages and queries | top 5 gains and top 5 losses by change in clicks per day, position before → now; a floor on impressions per day so tiny rows do not fill the list |
-| 6 | **Top pages**, countries, devices, brand and non-brand | tables, or diverging bars for the splits; a panel is left out when the data has fewer than two rows |
+| Now and anything that went up | `#141413` | `#f0efec` |
+| Before and totals | `#6f6d67`, `#8f8d86` or `#d6d5d0` for a wide bar | `#a3a19a`, `#8f8d86` or `#4a4945` |
+| Anything that went down | `#ffd21f` with a `#141413` outline | `#ffd21f` |
+| Grid lines | `#e4e3de` | `#30302e` |
 
-Colour only for direction (the diverging pair below); the change always has a sign and an arrow too. Light and dark
-both, with a switch. Every number is in a table or tooltip.
+Yellow on white only has a contrast of 1.45 to 1, so it needs that outline. Black and yellow are easy to tell apart with any kind of
+colour blindness (the closest they get is a ΔE of 67 on white and 11 on dark, where 8 is the usual minimum). Keep the words in
+black or grey and never yellow on white.
 
-## Titles and chart data
-- Title each chart by the question it answers ("Which page segments drove the change?"), with the report name small beside it.
-- A chart over another period than the main one says so first: "Last year, for comparison", "The comparison period".
-- CTR changes in percentage points, not fractions. One or two rows: a table, not a chart.
-- `render` writes `chart.csv` (tidy rows) and `chart.vl.json` (a Vega-Lite spec that reads it) beside each chart, to draw it again in another tool.
+The hex codes are in `toolkit/colours.py`, so change them there if you want your own.
 
 ## Rules specific to search data
-- **Never two y-axes.** Clicks and position on one chart mislead. Use two charts or index them.
-- **Position axis:** lower is better. If position is charted, invert the axis or say "lower is higher on the page".
-- **Per day, not totals**, whenever periods differ in length or have missing days.
-- **Mark the known breaks** (for example impressions and position from mid-September 2025, an industry-reported break) on any trend that crosses them.
-- **Update bands are timing.** Label them with the type, dates and source. Do not annotate them as causes.
-- **Label the comparison** on every chart: dates, previous period or same weekdays last year, search type, table.
-- **A table behind every chart.** The numbers must be readable without the chart and without colour.
+- Give clicks and position a chart each, because with two y-axes you can make them look related just by changing the scale.
+- Turn the position axis upside down or say that lower is better.
+- Chart clicks per day and not totals when the periods are different lengths or have days missing.
+- Mark the known breaks, such as impressions and position in mid September 2025, on any line that crosses them.
+- Google updates only show timing, so don't label one as the cause.
+- Say what you're comparing with: the dates, the search type and whether it's the period before or last year.
+- Put a table behind every chart so people can get at the numbers.
 
-## Palette (validated light and dark, all checks pass)
-- Diverging (rise / fall): blue `#2a78d6` / red `#e34948` on light `#fcfcfb`. On dark `#1a1a19`: `#3987e5` / `#e66767`.
-- Single series: blue. Totals and neutral: grey `#898781`. Grid `#e1e0d9` (dark `#2c2c2a`).
-- Text in ink colours, never in the series colour: `#0b0b0b` / `#52514e` on light, `#f0efec` / `#c3c2b7` on dark.
-- Colour is never the only signal: signed labels (+/-), a legend and the table.
+## Titles and chart data
+Use the question as the title, such as "Which page segments drove the change?". If a chart covers different dates from the rest, start
+the title with that.
 
-## Before shipping
-Render it and look at it: label collisions, very wide bars when there are few categories (cap the width), a zero step
-in a waterfall drawn as a visible baseline, dark mode legible.
+Show a change in CTR in percentage points. If you've only got one or two rows then a table's easier to read.
+
+The labels tend to run into each other on a phone or when there are a lot of rows, so have a look at the finished chart before you
+send it to anyone.
+
+`render` saves `chart.csv` and a Vega-Lite spec called `chart.vl.json` next to the most common charts, so you can draw them again
+somewhere else.
+
+## A dashboard: the worked example
+`python3 -m toolkit.run dashboard --serve` puts all of this on one page and `toolkit/dashboard.py` is the code. If you're building one
+somewhere else, this is the order it goes in:
+
+| Row | Panel | What it shows |
+|---|---|---|
+| 1 | Clicks, impressions, CTR and average position | the figure, the change, whether that's beyond normal variation and a small line. Click one to change the main chart |
+| 2 | The main chart and the top queries | the 7-day average now and before with the gap filled in, thin lines for each day and Google updates along the top |
+| 3 | What drove the change, then ranking or presentation | the segments and the parts of the CTR change, with bars either side of zero |
+| 4 | Pages and queries that gained and lost most | five of each, with a minimum number of impressions so tiny pages don't fill the list |
+| 5 | Top pages, countries, devices and brand | tables. A split with only one row is left out |
+

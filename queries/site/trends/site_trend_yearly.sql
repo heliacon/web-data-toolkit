@@ -1,5 +1,5 @@
--- The yearly totals.
--- The current year is not complete, so its totals are lower than a full year.
+-- Clicks, impressions, CTR and position by year.
+-- This year isn't finished, so it'll be lower than a full year.
 -- For BigQuery, change strftime to FORMAT_DATE('%Y', data_date).
 SELECT strftime('%Y', data_date) AS year,
        SUM(clicks) AS clicks,

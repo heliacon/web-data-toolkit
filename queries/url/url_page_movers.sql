@@ -1,6 +1,7 @@
--- The pages with the largest change in clicks between two periods.
--- The result shows the increases and the decreases. Edit the two date ranges.
--- Keep the same number of days in each: the change is in total clicks.
+-- The pages with the biggest change in clicks between two periods.
+-- It shows both the rises and the falls. Keep the same number of days in each period because these are totals.
+-- Edit the two date ranges.
+-- Two LEFT JOINs and a UNION ALL make a full outer join, so you also get the ones that only appear in one period.
 WITH current_period AS (
   SELECT url,
          SUM(clicks) AS clicks,
@@ -23,9 +24,7 @@ previous_period AS (
     AND search_type = 'WEB'
   GROUP BY url
 ),
--- Two LEFT JOIN operations with a UNION ALL make a full outer join. The second part keeps only the
--- rows missing from the current period, so the two parts never overlap.
--- The result includes the pages in one period or in both periods.
+-- The second part only keeps the rows missing from the current period, so nothing gets counted twice.
 movers AS (
   SELECT COALESCE(current_period.url, previous_period.url) AS url,
          COALESCE(current_period.clicks, 0) AS clicks_now,

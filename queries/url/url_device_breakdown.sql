@@ -1,5 +1,5 @@
--- The totals for each device for a page or a folder.
--- Edit the url pattern for your canonical host.
+-- Clicks, impressions, CTR and position on desktop, mobile and tablet, for a page or folder.
+-- Edit the url pattern to match your site.
 SELECT device,
        SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

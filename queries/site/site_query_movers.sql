@@ -1,7 +1,8 @@
--- The queries with the largest change in clicks between two periods.
--- The result shows the increases and the decreases. Edit the two date ranges.
--- Keep the same number of days in each: the change is in total clicks.
--- Anonymised queries are left out, so this adds up to less than your total.
+-- The queries with the biggest change in clicks between two periods.
+-- It shows both the rises and the falls. Keep the same number of days in each period because these are totals.
+-- Edit the two date ranges.
+-- Anonymised queries aren't in here, so this adds up to less than your total.
+-- Two LEFT JOINs and a UNION ALL make a full outer join, so you also get the ones that only appear in one period.
 WITH current_period AS (
   SELECT query,
          SUM(clicks) AS clicks,
@@ -26,9 +27,7 @@ previous_period AS (
     AND is_anonymized_query = FALSE
   GROUP BY query
 ),
--- Two LEFT JOIN operations with a UNION ALL make a full outer join. The second part keeps only the
--- rows missing from the current period, so the two parts never overlap.
--- The result includes the queries in one period or in both periods.
+-- The second part only keeps the rows missing from the current period, so nothing gets counted twice.
 movers AS (
   SELECT COALESCE(current_period.query, previous_period.query) AS query,
          COALESCE(current_period.clicks, 0) AS clicks_now,

@@ -1,30 +1,30 @@
 # Web Data Toolkit docs
 
-The docs live in the repository, so they change with the code and match the version you have.
+These live in the repository with the code, so they match the version you have.
 
 ## Start here
 
 | Page | For |
 |---|---|
 | [Quick start](quick-start.md) | Try it on demo data in 2 minutes, then connect your own property |
-| [Tutorial: diagnose a drop](tutorial.md) | The analysis order that stops wrong conclusions, on data you can check |
-| [Prompt library](prompts.md) | Prompts to paste into a coding agent for set-up, questions and routines |
+| [Tutorial: diagnose a drop](tutorial.md) | Work through a traffic drop on data you can check by hand |
+| [Prompt library](prompts.md) | Prompts to paste into your coding agent |
 | [Use it with an AI agent](agents.md) | Any coding agent, agent skills, the MCP server or a local agent |
-| [Credentials](credentials.md) | Getting Google access for each path: OAuth, service account, bulk export, `gcloud` |
-| [Questions it answers](questions.md) | Each common question and the playbook, report or SQL file that answers it |
+| [Credentials](credentials.md) | Google access with OAuth, a service account, the bulk export or `gcloud` |
+| [Questions it answers](questions.md) | Look up a question and get the command for it |
 | [Ways to run it](ways-to-run.md) | Local database, BigQuery with the CLI, BigQuery through MCP, local models |
 
 ## Reference
 
 | Page | For |
 |---|---|
-| [README](../README.md) | What the toolkit is, install, credentials, the SQL reports |
+| [README](../README.md) | What it is, how to install it and a list of the SQL reports |
 | [AGENTS.md](../AGENTS.md) | The steps and rules a coding agent follows |
-| [RUNBOOK.md](../RUNBOOK.md) | Every command, for running it yourself without an agent |
-| [kb/glossary.md](../kb/glossary.md) | Search Console terms as the toolkit uses them |
-| [kb/mistakes.md](../kb/mistakes.md) | Mistakes that lead to wrong conclusions and the check for each |
-| [kb/worked-example-traffic-change.md](../kb/worked-example-traffic-change.md) | A traffic change explained from start to finish |
-| [skills/](../skills/) | Skills for agents: analysis, charts, Search Console data facts, diagnosis |
+| [RUNBOOK.md](../RUNBOOK.md) | Every command, if you want to run it without an agent |
+| [kb/glossary.md](../kb/glossary.md) | What the terms mean |
+| [kb/mistakes.md](../kb/mistakes.md) | What goes wrong in Search Console analysis and how to check |
+| [kb/worked-example-traffic-change.md](../kb/worked-example-traffic-change.md) | A good answer and a bad one to the same question |
+| [skills/](../skills/) | Agent skills for analysis, charts, statistics, diagnosis and the data itself |
 
 ## Commands at a glance
 

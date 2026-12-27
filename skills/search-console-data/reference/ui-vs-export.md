@@ -1,11 +1,12 @@
 # Search Console UI, API and bulk export: why the numbers differ
 
-They count in different ways. The chart counts by property and the Pages table counts by page. Query tables leave out
-anonymised queries. The interface exports at most 1,000 rows. The API returns only the top rows.
+If you add up the Pages table it won't match the chart, because the chart counts by property and the Pages table counts by page.
+Query tables leave out anonymised queries, the interface only exports 1,000 rows and the API only
+gives you the top ones.
 
-## Aggregation by view
+## What each view counts by
 
-| Where | Aggregated by | Source |
+| Where | Counts by | Source |
 |---|---|---|
 | Performance chart and its totals | property | 7576553 |
 | Table: Queries, Countries, Devices, Dates | property | 7576553 |
@@ -14,35 +15,34 @@ anonymised queries. The interface exports at most 1,000 rows. The API returns on
 | Export `searchdata_site_impression` | property | 12917991 |
 | Export `searchdata_url_impression` | page | 12917991 |
 
-7042828 also says the report's filters decide whether impressions are counted by property or by page.
-
-By property, one result element with several of your links is 1 impression. By page, each page shown counts 1, so
-the element gives N impressions. Several links to the same page count once for that page (7042828).
+If one search result has links to three of your pages, that's 1 impression by property and 3 by page. Several links to the same
+page still only count once for that page (7042828). The filters you set in the report can also change whether it counts by property
+or by page.
 
 ## Why totals disagree
 
 | Comparison | Why | Source |
 |---|---|---|
-| Chart total vs Pages table total | chart by property, table by page | 7576553 |
-| Chart total vs sum of Queries table rows | the table has no row for anonymised queries. The chart counts them unless you filter by query | 2022 deep dive |
-| Queries containing A plus queries not containing A vs chart total | a query filter drops anonymised queries | 17011259. The 2022 deep dive has an example: 175 + 275 = 450 clicks against a chart total of 550 |
-| Local database from the API vs chart total | the pull asks for queries, so anonymised queries are missing | 2022 deep dive |
-| Weekly report vs weekly chart | weeks start on Monday here and on Sunday in Search Console | 17011259 |
-| UI export vs full data | the UI exports at most 1,000 rows | 2022 deep dive |
-| API vs bulk export | the API returns top rows only, at most 50,000 per day per site per search type | 2022 deep dive (the API reference gives 25,000 rows per request) |
-| Today vs the same day read later | the newest data is preliminary and can change | 7576553 |
-| Site table vs URL table in the export | property vs page aggregation | 12917991, 7042828 |
+| Chart total and Pages table | The chart counts by property and the table by page | 7576553 |
+| Chart total and the Queries table added up | The table has no row for anonymised queries but the chart counts them, unless you filter by query | 2022 deep dive |
+| Queries containing A plus queries not containing A | Any query filter drops anonymised queries | 17011259. The 2022 deep dive has an example: 175 + 275 = 450 clicks against a chart total of 550 |
+| Local database from the API and the chart | The pull asks for queries, so anonymised queries are missing | 2022 deep dive |
+| Weekly report and weekly chart | Our weeks start on Monday and Search Console's start on Sunday | 17011259 |
+| UI export and the full data | The UI exports at most 1,000 rows | 2022 deep dive |
+| API and bulk export | The API returns the top rows, up to 50,000 a day for each site and search type | 2022 deep dive (the API reference gives 25,000 rows a request) |
+| Today's number and the same day later on | The newest data can still change | 7576553 |
+| Site table and URL table in the export | One counts by property and the other by page | 12917991, 7042828 |
 
 ## Choosing a view
 
-| Question | Use |
+| You want | Use |
 |---|---|
-| Site totals, trends, CTR, position | site table, or the chart |
-| Which pages gained or lost | URL table, or the Pages tab. Never add page impressions up to a site total |
-| Query lists | site table without anonymised rows. Totals keep them |
-| Match a number someone took from the UI | find the tab and filters first, then the matching table |
+| Site totals, trends, CTR or position | The site table or the chart |
+| Pages that gained or lost | The URL table or the Pages tab. Don't add page impressions up to get a site total |
+| A list of queries | The site table without the anonymised rows, but keep them in the totals |
+| To match a number someone took from the UI | Ask which tab and filters they used, then go to the matching table |
 
-Do not expect a UI figure and an export query to match exactly.
+Even then, a UI figure and an export query might not match exactly.
 
 ## Sources
 

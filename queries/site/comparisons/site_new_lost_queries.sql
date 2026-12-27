@@ -1,9 +1,8 @@
--- The new queries and the lost queries between two periods, by clicks.
--- A new query has clicks now and no clicks before: it had no impressions before or
--- impressions with no clicks. A lost query is the opposite. The impression columns
--- show if the query is still seen.
--- Edit the two date ranges. Each appears twice. Also edit the outer date range.
--- Anonymised queries are left out, so this adds up to less than your total.
+-- The queries that started or stopped getting clicks between two periods.
+-- A query is new if it has clicks now and had none before, even if people were already seeing it. Lost is the
+-- other way round. The impression columns show you whether it's still turning up in search.
+-- Anonymised queries aren't in here, so this adds up to less than your total.
+-- Edit the two date ranges, which each appear twice, and the outer range as well.
 WITH by_query AS (
   SELECT query,
          SUM(CASE WHEN data_date BETWEEN '2026-09-01' AND '2026-09-30' THEN clicks ELSE 0 END) AS clicks_now,
@@ -24,7 +23,7 @@ changed AS (
   WHERE (clicks_now > 0 AND clicks_prev = 0)
      OR (clicks_now = 0 AND clicks_prev > 0)
 ),
--- Each group has its own limit, so a long list of one group cannot hide the other.
+-- New and lost each have their own limit, so a long list of one doesn't push the other out.
 ranked AS (
   SELECT changed.*,
          ROW_NUMBER() OVER (PARTITION BY status ORDER BY clicks_now + clicks_prev DESC, query) AS place

@@ -1,6 +1,6 @@
--- The daily totals for a page or a folder, with a 7-day moving average of clicks.
--- The moving average is the mean of the last 7 rows in the result.
--- Edit the url pattern for your canonical host.
+-- Clicks and impressions by day for a page or folder, with a 7-day average of clicks.
+-- The average covers the last 7 rows. A day with no data doesn't get a row, so if there's a gap it reaches back further than a week.
+-- Edit the url pattern to match your site.
 SELECT data_date,
        SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

@@ -5,114 +5,121 @@ description: Facts about Google Search Console (GSC) data needed to compute anyt
 
 # Search Console data: what the numbers are
 
-Most wrong Search Console numbers come from one of these. Each fact links to the Google page it came from.
+You can get different totals for the same week from two Search Console reports, so this explains what each number counts and which
+Google page says so.
 
 ## Where to look
 
 | Page | Use it for |
 |---|---|
-| [reference/ui-vs-export.md](reference/ui-vs-export.md) | Numbers from the UI, the API and the export that disagree |
-| [reference/discover-news.md](reference/discover-news.md) | Any Discover or Google News figure. |
-| [reference/anomalies.md](reference/anomalies.md) | Dates when Google's own data was wrong. Check it before you compare periods |
-| [kb/mistakes.md](../../kb/mistakes.md) | The errors to rule out before you give a conclusion |
+| [reference/ui-vs-export.md](reference/ui-vs-export.md) | When the UI, the API and the export disagree |
+| [reference/discover-news.md](reference/discover-news.md) | Anything from Discover or Google News |
+| [reference/anomalies.md](reference/anomalies.md) | Dates when Google's own data was wrong. Look here before you compare periods |
+| [kb/mistakes.md](../../kb/mistakes.md) | What to check before you give a conclusion |
 
 ## Two tables, two aggregations
 
 | | `searchdata_site_impression` | `searchdata_url_impression` |
 |---|---|---|
-| Aggregation | by property | by page |
+| Counted by | property | page |
 | Position column | `sum_top_position` | `sum_position` |
-| One result element with 3 of your links | 1 impression | 3 impressions, one per page |
-| Same as UI view | chart, Queries, Countries, Devices, Dates | Pages, Search appearance |
+| One result with 3 of your links | 1 impression | 3 impressions, one for each page |
+| Matches in Search Console | the chart, Queries, Countries, Devices and Dates | Pages and Search appearance |
 
-- Source: 7042828 for the impression rule, 7576553 for the UI views.
-- Impression totals of the two tables differ. Say which table a number came from and never mix them in one calculation.
-- This toolkit flags a clicks gap above 1% between the tables. The 1% is this toolkit's tolerance, not a Google figure.
+The impression rule is from 7042828 and the views are from 7576553.
+
+The two impression totals will differ, so say which table a number came from and don't use both in one calculation. Clicks should
+be close, so the toolkit warns you when they're more than 1% apart. That's our own tolerance because Google doesn't give one.
 
 ## Average position
 
-- Position is the **topmost** position your link held, averaged over impressions (7042828).
-- The export stores a sum of zero-based positions. Average = `SUM(sum_top_position) / SUM(impressions) + 1` on the site
-  table, `SUM(sum_position) / SUM(impressions) + 1` on the URL table (12917991, 12917174).
-- Weight by impressions. Never average a column of averages. CTR is a ratio of sums too: `SUM(clicks) / SUM(impressions)`.
-- No position for Discover or Google News. The API returns none for `discover` and `googleNews` (API reference) and
-  Google News position is not recorded (7042828).
-- A lower number is higher on the page.
+- It's the **topmost** position your link had, averaged over impressions (7042828). A lower number is higher on the page.
+- The export stores a sum of positions that start at zero. So the average is `SUM(sum_top_position) / SUM(impressions) + 1` on the
+  site table and `SUM(sum_position) / SUM(impressions) + 1` on the URL table (12917991, 12917174).
+- Don't average a column of averages. The same goes for CTR, which is `SUM(clicks) / SUM(impressions)`.
+- Discover and Google News have no position. The API doesn't return one for `discover` or `googleNews` (API reference) and Google
+  News doesn't record it (7042828).
 
 ## Anonymised queries
 
-Google hides a query that no more than a few dozen people searched for over two to three months. The clicks still count in
-the chart total (2022 deep dive).
+Google hides a query when no more than a few dozen people searched for it over two to three months. You still get the clicks in the
+chart total (2022 deep dive).
 
 | Fact | Source |
 |---|---|
-| Query text is a zero-length string | 12917174. 12917991 says zero-length string in the `query` field and null in the `is_anonymized_query` description. Handle both: `query IS NULL OR query = ''` |
-| A query filter drops them, so "contains" plus "does not contain" is less than the total | 17011259. The 2022 deep dive has an example: 175 + 275 = 450 clicks against a chart total of 550 |
+| The query text is a zero-length string | 12917174. 12917991 says zero-length in the `query` field and null in the `is_anonymized_query` description, so handle both: `query IS NULL OR query = ''` |
+| Any query filter drops them, so "contains" plus "does not contain" comes to less than the total | 17011259. The 2022 deep dive has an example: 175 + 275 = 450 clicks against a chart total of 550 |
 | The UI table and the API have no row for them | 2022 deep dive |
-| Chart totals include them unless you filter by query | 17011259 |
-| A local database filled from the API does not have them, so its totals are lower than the chart | the pull asks for queries |
+| The chart totals include them unless you filter by query | 17011259 |
+| A local database filled from the API doesn't have them, so its totals are lower than the chart | The pull asks for queries |
 
-- **Keep them in totals** (clicks, impressions, pages). **Drop them only for query-level counts and lists.**
-- In query breakdowns treat them as their own group ("anonymised"). They can be a large share of a change.
+Keep them in your totals for clicks, impressions and pages, and only drop them when you're counting or listing queries. When you
+split by query, give them their own group because they can be a big part of a change.
 
 ## API versus bulk export
 
 | | Search Analytics API | Bulk export |
 |---|---|---|
-| Rows | top rows only. At most 50,000 per day per site per search type. 25,000 per request, page with `startRow` | all rows, subject to privacy filtering |
-| Anonymised queries | no row when the query dimension is requested | rows with `is_anonymized_query` true |
-| Search appearance columns | dimension only | `is_*` columns. Flags overlap, do not add them up |
+| Rows | Top rows only, up to 50,000 a day for each site and search type. You get 25,000 a request and page through with `startRow` | Everything, subject to privacy filtering |
+| Anonymised queries | No row when you ask for queries | Rows with `is_anonymized_query` true |
+| Search appearance | As a dimension | As `is_*` columns that overlap, so don't add them up |
 
-- Sources: the 50,000 figure is from the 2022 deep dive; 25,000 per request and `startRow` from the API reference. When both exist for a day, use the export.
-- The export can be revised for a past day: ExportLog `epoch_version` starts at 0 and goes up by 1 on each update
-  (12917991). Re-import revised days.
-- API-only features, from the API reference: `dataState=hourly_all` with the `hour` dimension (partial data).
-  `type=webMultimodal` (Google Lens, Circle to Search, image uploads). `scope=generativeAi` (from 18 May 2026, no
-  position). Filter `brandedClassification` = BRANDED / NON_BRANDED (from 21 February 2026, `equals` only, not
-  combinable with a `query` filter, top-level properties with enough volume only).
+The 50,000 is from the 2022 deep dive while 25,000 and `startRow` are from the API reference. If you have a day from both, use the
+export.
+
+Google can revise a past day in the export. ExportLog has an `epoch_version` that starts at 0 and goes up by 1 each time (12917991),
+so import those days again.
+
+The API reference also has a few things you only get from the API:
+
+- `dataState=hourly_all` with the `hour` dimension, for partial data by the hour
+- `type=webMultimodal` for Google Lens, Circle to Search and image uploads
+- `scope=generativeAi`, from 18 May 2026 and without a position
+- the `brandedClassification` filter (BRANDED or NON_BRANDED), from 21 February 2026. It only takes `equals`, you can't combine it
+  with a `query` filter and it needs a top-level property with enough volume
 
 ## Search types and surfaces
 
-- `search_type`: WEB, IMAGE, VIDEO, NEWS, DISCOVER, GOOGLE_NEWS. **Pick one per figure and label it.**
-- WEB is the combined All tab. NEWS is the News tab in Google Search. GOOGLE_NEWS is news.google.com and the Google
-  News apps (API reference).
-- Discover and Google News: aggregation and query availability differ between Google's own pages. See
-  [reference/discover-news.md](reference/discover-news.md).
+`search_type` is one of WEB, IMAGE, VIDEO, NEWS, DISCOVER and GOOGLE_NEWS. **Pick one for each figure and say which it is.**
+
+WEB is the All tab. NEWS is the News tab in Google Search, while GOOGLE_NEWS is news.google.com and the Google News apps
+(API reference). Google's own pages disagree about how Discover and Google News are counted and
+[reference/discover-news.md](reference/discover-news.md) goes into that.
 
 ## Counting rules that change totals
 
 | Rule | Source |
 |---|---|
-| Carousel item: an impression only when scrolled into view | 7042828 |
-| FAQ and People Also Ask: an impression for links inside only when the item is expanded | 7042828 |
-| Infinite scroll, such as mobile image search or Discover: usually only when scrolled into view | 7042828 |
-| Data usually goes to the canonical URL Google selected. In some cases it can go to the actual URL | 7042828 |
+| A carousel item only counts as an impression when it's scrolled into view | 7042828 |
+| Links inside an FAQ or People Also Ask item only count when someone opens it | 7042828 |
+| With infinite scroll, such as mobile image search or Discover, it usually has to be scrolled into view | 7042828 |
+| Data usually goes to the canonical URL that Google picked, but it can go to the actual URL | 7042828 |
 | Every link in an AI Overview gets the same position | 7042828 |
 | A follow-up question in AI Mode counts as a new query | 7042828 |
 | Several links to the same page in one element count once for that page | 7042828 |
 
 ## Time
 
-- Dates are Pacific time (`data_date`, 12917991).
-- The newest data can be preliminary and change in the next few hours, shown dotted on the chart (7576553).
-  Discover: the last 2 days may be preliminary. Data is normally available in 2-3 days (9216516).
-- Compare periods **per day** over the days that actually have data, never on totals.
-- Year over year: compare the same dates **364 days** back so the weekday mix matches.
-- Weeks: this toolkit starts a week on Monday. Search Console runs weeks from Sunday to Saturday (17011259), so weekly
-  totals differ.
+- Dates are in Pacific time (`data_date`, 12917991).
+- The newest data can change over the next few hours and the chart shows it as a dotted line (7576553). For Discover the last 2 days
+  can still change. Data normally turns up in 2-3 days (9216516).
+- Compare **per day** using the days that have data.
+- For year over year, go back **364 days** so the weekdays match.
+- The toolkit starts its weeks on Monday and Search Console starts them on Sunday (17011259), so the weekly totals won't match.
 
 ## Known breaks
 
-Read [reference/anomalies.md](reference/anomalies.md) before comparing periods: Google's dated anomalies, the
-September 2025 position break that Google has not confirmed and changes to your own site.
+[reference/anomalies.md](reference/anomalies.md) has Google's own list, the September 2025 position break that Google hasn't
+confirmed and what to do about changes to your own site.
 
 ## SQLite and BigQuery
 
-- A local SQLite mirror stores `data_date` as ISO text and booleans as 0/1. BigQuery uses DATE and BOOL.
-- Date functions differ: `strftime('%Y-%m', d)` -> `FORMAT_DATE('%Y-%m', d)` and `DATE(d, '-6 days', 'weekday 1')` ->
-  `DATE_TRUNC(d, WEEK(MONDAY))`. BigQuery rejects a bare `UNION` (use `UNION ALL`). `bq` can read a leading `--`
-  comment line as a flag: strip comments before piping SQL to it.
-- Keep a `data_date` filter in every BigQuery query: the tables are partitioned by date and the filter limits cost.
+- SQLite has `data_date` as text and booleans as 0 and 1. BigQuery has DATE and BOOL.
+- Two date functions change. `strftime('%Y-%m', d)` becomes `FORMAT_DATE('%Y-%m', d)` and `DATE(d, '-6 days', 'weekday 1')` becomes
+  `DATE_TRUNC(d, WEEK(MONDAY))`.
+- BigQuery doesn't accept a bare `UNION`, so use `UNION ALL`.
+- `bq` can take a line that starts with `--` for a flag, so strip the comments before you pipe SQL to it.
+- Always filter on `data_date` in BigQuery. The tables are partitioned by date and you pay for what the query reads.
 
 ## Sources (read 18 Dec 2026)
 

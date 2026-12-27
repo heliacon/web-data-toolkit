@@ -1,4 +1,4 @@
--- The totals for each country.
+-- Clicks, impressions, CTR and position for each country.
 SELECT country,
        SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

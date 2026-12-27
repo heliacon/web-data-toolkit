@@ -87,16 +87,68 @@ class Render(unittest.TestCase):
         self.assertEqual(sorted(row["name"] for row in changes), ["depth1", "depth2"])
         self.assertIn("Chart data:", self.page)
 
-    def test_movers_get_before_and_after_arrows(self):
-        from toolkit.render import arrows
+    def test_movers_get_a_dot_for_before_and_for_now(self):
+        from toolkit.render import before_after
         rows = [dict(level="page", key=f"https://example.com/p{n}", clicks_per_day_prev=10, clicks_per_day_now=10 + change,
                      clicks_change_per_day=change) for n, change in enumerate((5, -4, 3, -2))]
-        svg = arrows(rows)
+        svg = before_after(rows)
         self.assertIn("Clicks per day before and now for the top pages", svg)
-        self.assertEqual(svg.count("marker-end='url(#ah"), 4)
+        self.assertEqual((svg.count("class=rose"), svg.count("class=fell")), (2, 2))
         self.assertIn(">/p0<", svg)                                 # paths, not full URLs
-        self.assertEqual(arrows(rows[:2]), "")                     # two rows: the table says it better
-        self.assertNotEqual(arrows(rows).split("marker id=")[1][:5], svg.split("marker id=")[1][:5])   # unique ids per chart
+        self.assertLess(svg.index(">+5.0<"), svg.index(">−4.0<")); self.assertLess(svg.index(">−4.0<"), svg.index(">−2.0<"))
+        self.assertEqual(before_after(rows[:2]), "")               # two rows: the table says it better
+
+    def test_the_gap_between_two_lines_splits_where_they_cross(self):
+        # by hand: now 0, 10 and before 10, 0 cross half way at 5, so each side is a triangle that ends at (0.5, 5)
+        import re
+        from toolkit.dashboard import gap
+        same = lambda value: value
+        paths = dict(re.findall(r"<path class=(\w+) d='([^']*)'", gap([0, 10], [10, 0], same, same)))
+        self.assertEqual(paths["worse"], "M0.0,0.0 L0.5,5.0 L0.5,5.0 L0.0,10.0 Z")
+        self.assertEqual(paths["better"], "M0.5,5.0 L1.0,10.0 L1.0,0.0 L0.5,5.0 Z")
+        flipped = dict(re.findall(r"<path class=(\w+) d='([^']*)'", gap([0, 10], [10, 0], same, same, lower_better=True)))
+        self.assertEqual((flipped["worse"], flipped["better"]), (paths["better"], paths["worse"]))
+        self.assertEqual(gap([5, 5], [5, 5], same, same), "")
+        self.assertEqual(gap([1, None, 1], [2, 2, 2], same, same), "")          # one day each side of a missing day is not an area
+
+    def test_reach_months_and_seasons_have_charts(self):
+        from toolkit.render import chart_for
+        svg, _ = chart_for("reach", [dict(segment=s, pages_prev=p, pages_now=n, queries_prev=5, queries_now=5) for s, p, n in (("guides", 8, 6), ("shop", 4, 4))])
+        self.assertIn("8 → 6", svg); self.assertEqual(svg.count("fill='var(--down)'"), 1)
+        svg, _ = chart_for("yoy_monthly", [dict(window=f"2026-0{m}", clicks_per_day_prev=100, clicks_per_day_now=n) for m, n in ((1, 110), (2, 100), (3, 75))])
+        for label in ("+10%", "+0%", "−25%", "Jan 26", ">Feb<"):
+            self.assertIn(label, svg)
+        week = lambda name, year, n, index, days=7, month=9: dict(window=name, week=n, week_start=f"{year}-{month:02}-{n * 7:02}", days=days, index_to_first_full_week=index)
+        rows = [week("this year", 2026, n, 100 - n) for n in (1, 2, 3)] + [week("this year", 2026, 4, 5, days=2)]
+        rows += [week("year -1", 2025, n, 100) for n in (1, 2, 3)] + [week("year -2", 2024, n, 100, month=11) for n in (1, 2, 3)]
+        svg, _ = chart_for("seasonality", rows)
+        self.assertEqual(svg.count("<polyline"), 2)                 # year -2 starts in November, so its weeks are other weeks
+        self.assertNotIn(": 5'", svg)                               # a week with two days of data is left out
+        self.assertEqual(chart_for("seasonality", rows[:4])[0], "")
+
+    def test_every_chart_colour_comes_from_one_place(self):
+        import pathlib, re
+        from toolkit import colours, dashboard, render
+        root = pathlib.Path(__file__).resolve().parent.parent
+        self.assertEqual(set(colours.LIGHT), set(colours.DARK))
+        for css in (dashboard.CSS, render.CSS):
+            self.assertIn(colours.css(colours.LIGHT), css); self.assertIn(colours.css(colours.DARK), css)
+        used = set(re.findall(r"var\(--([\w]+)\)", "".join((root / p).read_text() for p in ("toolkit/render.py", "toolkit/dashboard.py", "site/figures.py"))))
+        self.assertEqual(used - set(colours.LIGHT) - {"ink", "ink2", "surface", "panel", "page", "bg", "border", "ring"}, set())
+        skill = (root / "skills/search-charts/SKILL.md").read_text()
+        for colour in ("#141413", "#ffd21f", "#f0efec", "#8f8d86"):
+            self.assertIn(colour, skill)
+
+    def test_yellow_marks_have_an_outline_and_enough_contrast(self):
+        from toolkit.colours import LIGHT, DARK
+        def light(c):
+            parts = [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            r, g, b = (v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in parts)
+            return .2126 * r + .7152 * g + .0722 * b
+        ratio = lambda a, b: (max(light(a), light(b)) + .05) / (min(light(a), light(b)) + .05)
+        for colours, page in ((LIGHT, "#ffffff"), (DARK, "#1f1f1e")):
+            for name in ("up", "edge", "neutral", "prev", "now"):
+                self.assertGreaterEqual(ratio(colours[name], page), 3, name)
 
     def test_a_missing_day_does_not_shift_the_comparison(self):
         # BUG-1236: days are paired by date, so a missing comparison day leaves a gap instead of shifting the rest
@@ -297,7 +349,7 @@ class SevenDayLines(unittest.TestCase):
         chart, days = self.chart()
         for key, value in (("clicks", 360 / 7), ("ctr", 30.0)):
             svg = time_chart(key, key, days["now"], days["prev"], chart, [])
-            top = max(float(t.replace(",", "")) for t in re.findall(r"text-anchor=end>([\d.,]+)<", svg))
+            top = max(float(t.replace(",", "")) for t in re.findall(r"text-anchor=end>([\d.,]+)%?<", svg))
             self.assertGreaterEqual(top, value, key)
 
     def test_a_tiny_p_value_is_a_bound(self):
