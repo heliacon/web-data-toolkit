@@ -38,6 +38,43 @@ class TheSite(unittest.TestCase):
         self.assertEqual(listed, {re.search(r'canonical" href="(.*?)"', t)[1] for t in self.pages.values()})
         self.assertTrue(all(u.startswith("https://heliacon.github.io/web-data-toolkit/") and u.endswith("/") for u in listed))
 
+    def test_a_title_fits_a_search_result_or_leaves_out_the_site_name(self):
+        for slug, text in self.pages.items():
+            title = html.unescape(re.search(r"<title>(.*?)</title>", text)[1])
+            with self.subTest(page=slug):
+                self.assertTrue(len(title) <= 60 or "| Web Data Toolkit" not in title, title)
+                self.assertLessEqual(title.count("Search Console"), 1, title)
+
+    def test_a_report_heading_names_the_data_it_reads(self):
+        for slug, text in self.pages.items():
+            if slug.startswith("reports/"):
+                with self.subTest(page=slug):
+                    self.assertRegex(text, r"<h1>.*(Search Console|Bing Webmaster Tools) SQL</h1>")
+
+    def test_the_text_of_every_page_links_on_and_is_linked_to(self):
+        """The sidebar links every page from every page, so it is left out."""
+        base, linked = "/web-data-toolkit/", {}
+        for slug, text in self.pages.items():
+            main = re.sub(r'<nav class="crumbs".*?</nav>', "", text[text.index("<main"):text.index("</main>")])
+            for target in set(re.findall(r'href="' + base + r'([^"#]*)', main)):
+                if (target.strip("/") or ".") != slug:
+                    linked.setdefault(target.strip("/") or ".", set()).add(slug)
+        out = set().union(*linked.values())
+        self.assertEqual(set(self.pages) - {"."} - set(linked), set(), "no page links here")
+        self.assertEqual(set(self.pages) - out, set(), "links to no other page")
+
+    def test_no_page_claims_to_be_older_than_the_site(self):
+        dates = [e.text for e in ET.parse(self.out / "sitemap.xml").iter("{http://www.sitemaps.org/schemas/sitemap/0.9}lastmod")]
+        self.assertEqual(len(dates), len(self.pages))
+        self.assertGreaterEqual(min(dates), "2026-12-24")
+
+    def test_a_cited_address_is_a_link(self):
+        page = self.pages["guides/ui-api-bigquery-differences"]
+        self.assertIn('<a href="https://support.google.com/webmasters/answer/7576553">', page)
+        for slug, text in self.pages.items():
+            rest = re.sub(r"<head>.*?</head>|<pre.*?</pre>|<code>.*?</code>|<a\b.*?</a>", "", text, flags=re.S)
+            self.assertNotRegex(rest, r"https?://(?!example\.com)", slug)
+
     def test_every_sql_report_has_a_page_with_the_sql_it_ships(self):
         for path in (ROOT / "queries").rglob("*.sql"):
             page = self.pages["reports/" + path.stem.replace("_", "-")]

@@ -1,13 +1,7 @@
 # Search Console UI, API and bulk export: why the numbers differ
 
-Sources, read on 18 Dec 2026:
-
-- 7576553: https://support.google.com/webmasters/answer/7576553
-- 7042828: https://support.google.com/webmasters/answer/7042828
-- 9216516: https://support.google.com/webmasters/answer/9216516
-- 12917991: https://support.google.com/webmasters/answer/12917991
-- 2022 deep dive: https://developers.google.com/search/blog/2022/10/performance-data-deep-dive
-- API reference: https://developers.google.com/webmaster-tools/v1/searchanalytics/query
+They count in different ways. The chart counts by property and the Pages table counts by page. Query tables leave out
+anonymised queries. The interface exports at most 1,000 rows, and the API returns only the top rows.
 
 ## Aggregation by view
 
@@ -47,3 +41,14 @@ the element gives N impressions. Several links to the same page count once for t
 | Match a number someone took from the UI | find the tab and filters first, then the matching table |
 
 An exact match between a UI figure and an export query is not verified by any Google page read here.
+
+## Sources
+
+Read on 18 Dec 2026:
+
+- 7576553: https://support.google.com/webmasters/answer/7576553
+- 7042828: https://support.google.com/webmasters/answer/7042828
+- 9216516: https://support.google.com/webmasters/answer/9216516
+- 12917991: https://support.google.com/webmasters/answer/12917991
+- 2022 deep dive: https://developers.google.com/search/blog/2022/10/performance-data-deep-dive
+- API reference: https://developers.google.com/webmaster-tools/v1/searchanalytics/query

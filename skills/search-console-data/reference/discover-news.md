@@ -1,12 +1,5 @@
 # Discover and Google News
 
-Sources, read on 18 Dec 2026:
-
-- 9216516: https://support.google.com/webmasters/answer/9216516 (Discover report)
-- 7042828: https://support.google.com/webmasters/answer/7042828
-- 12917991: https://support.google.com/webmasters/answer/12917991
-- API reference: https://developers.google.com/webmaster-tools/v1/searchanalytics/query
-
 ## Search types
 
 | Type | What it is | Source |
@@ -46,3 +39,12 @@ WHERE search_type IN ('DISCOVER', 'GOOGLE_NEWS') GROUP BY 1;
 - Never add Discover or Google News to WEB figures. One search type per figure.
 - Never report an average position for Discover or Google News.
 - A fall on a Discover anomaly day is not a site change. Check [anomalies.md](anomalies.md).
+
+## Sources
+
+Read on 18 Dec 2026:
+
+- 9216516: https://support.google.com/webmasters/answer/9216516 (Discover report)
+- 7042828: https://support.google.com/webmasters/answer/7042828
+- 12917991: https://support.google.com/webmasters/answer/12917991
+- API reference: https://developers.google.com/webmaster-tools/v1/searchanalytics/query

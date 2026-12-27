@@ -1,5 +1,5 @@
 {
-"queries/site/site_overview.sql": ["Search Console totals for a date range", "SQL for total Google Search Console clicks, impressions, CTR and average position in a date range, for SQLite and BigQuery."],
+"queries/site/site_overview.sql": ["Totals for a date range", "SQL for total Google Search Console clicks, impressions, CTR and average position in a date range, for SQLite and BigQuery."],
 "queries/site/site_top_queries.sql": ["Top queries by clicks", "SQL to list the top Google Search Console queries by clicks with impressions, CTR and average position. SQLite and BigQuery versions."],
 "queries/site/site_query_movers.sql": ["Queries that gained or lost the most clicks", "SQL to compare two periods of Search Console data and list the queries with the largest rise or fall in clicks."],
 "queries/site/site_ctr_opportunities.sql": ["High impressions, low CTR queries", "SQL to find page-one Search Console queries with many impressions and a low click rate. SQLite and BigQuery versions."],

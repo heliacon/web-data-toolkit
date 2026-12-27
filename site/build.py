@@ -38,7 +38,7 @@ ORIGIN, BASE = "https://heliacon.github.io", "/web-data-toolkit/"
 REPO = "https://github.com/heliacon/web-data-toolkit"
 NAME = "Web Data Toolkit"
 VERIFY = HERE / "google-site-verification.txt"       # optional: the content value of the Search Console meta tag
-AUTHOR = {"@type": "Person", "@id": f"{ORIGIN}{BASE}#author", "name": "Pete Dainty",
+AUTHOR = {"@type": "Person", "@id": f"{ORIGIN}/#person", "name": "Pete Dainty", "url": f"{ORIGIN}/",
           "sameAs": ["https://orcid.org/0009-0009-1796-5064", "https://www.linkedin.com/in/petedainty/",
                      "https://medium.com/@petedainty", "https://github.com/heliacon"]}
 FOLDERS = [("queries/site/", "Site-level reports"), ("queries/url/", "Page-level reports"), ("queries/bing/", "Bing reports")]
@@ -49,6 +49,21 @@ PLAYBOOK_TITLES = {
     "yoy_health": ("How is search traffic against last year?", "Year over year Search Console analysis with matching weekdays, brand split and seasonality."),
     "visibility": ("Is my site showing for fewer searches?", "Measure the number of pages and queries your site shows for against the previous period and last year."),
 }
+PLAYBOOK_SEARCH_TITLES = {                             # the <title>: the h1 question alone does not name Search Console
+    "diagnose": "Is this traffic change real? Test Search Console data",
+    "traffic_change": "Why did Search Console clicks go up or down?",
+    "update_impact": "Did a Google update affect my site? Search Console check",
+    "yoy_health": "Year over year search traffic from Search Console data",
+    "visibility": "Is my site showing for fewer searches? How to check",
+}
+FIRST_PUBLISHED = "2026-12-24"                         # no page is older than the site, whatever its source file says
+GENERATED_TEXT = "2026-12-26"                          # change this when the text this script writes on report and playbook pages changes
+TITLE_LIMIT = 60                                       # search results cut longer titles, so the site name goes first
+GUIDES_FOR = [                                         # part of a report's name -> the guides its page links to
+    (("compare", "movers", "new_lost"), ("guides/search-traffic-statistics", "guides/seo-traffic-diagnosis", "guides/search-console-data-anomalies")),
+    (("trend",), ("guides/search-data-charts", "guides/search-console-data-anomalies")),
+    (("discover", "search_type"), ("guides/discover-and-google-news-data",)),
+]
 PLAYBOOK_DATES = {"update_impact": ("2026-10-01", "2026-11-30"), "yoy_health": ("2026-09-01", "2026-11-30")}
 esc = lambda s: html.escape(str(s), quote=True)
 
@@ -66,10 +81,10 @@ def report_slug(path):
     return "reports/" + pathlib.Path(path).stem.replace("_", "-")
 
 
-def changed(*paths):
-    """The date the sources last changed, for the sitemap."""
+def changed(*paths, since=FIRST_PUBLISHED):
+    """The date the sources last changed, for the sitemap, and never before `since`."""
     out = subprocess.run(["git", "log", "-1", "--format=%cs", "--", *paths], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    return out or dt.date.today().isoformat()
+    return max(out, since) if out else dt.date.today().isoformat()
 
 
 class Site:
@@ -81,7 +96,15 @@ class Site:
         self.urls.update({p: url_of(report_slug(p)) for p in self.reports})
         self.urls.update({"README.md": url_of(""), "queries": url_of("reports"), "queries/site": url_of("reports"),
                           "queries/url": url_of("reports"), "queries/bing": url_of("reports")})
+        self.names = {slug: title for _g, items in self.nav for _s, slug, _l, title, *_ in items}
+        self.names.update({report_slug(p): t for p, (t, _d) in self.reports.items()})
+        self.names.update({f"playbooks/{p.replace('_', '-')}": t for p, (t, _d) in PLAYBOOK_TITLES.items()})
+        self.names.update({"reports": "SQL reports", "playbooks": "Playbooks"})
         self.made, self.links = [], []
+
+    def related(self, slugs, heading="Related guides", anchor="related-guides"):
+        return f'<h2 id="{anchor}">{heading}</h2><ul>' + "".join(
+            f'<li><a href="{url_of(s)}">{esc(self.names[s])}</a></li>' for s in slugs) + "</ul>"
 
     # ---- links and Markdown
 
@@ -106,6 +129,9 @@ class Site:
         out = markdown.markdown(text, extensions=["tables", "fenced_code", "toc", "sane_lists"],
                                 extension_configs={"toc": {"slugify": slugify}}, tab_length=3)
         out = re.sub(r'href="([^"]+)"', lambda m: f'href="{esc(self.resolve(html.unescape(m[1]), src))}"', out)
+        # a bare address in the text becomes a link, except inside code and existing links
+        out = re.sub(r"(<pre.*?</pre>|<code>.*?</code>|<a\b.*?</a>)|(https?://[^\s<>()]+[^\s<>().,;:])",
+                     lambda m: m[1] or f'<a href="{m[2]}">{m[2]}</a>', out, flags=re.S)
         # a repository file named in the text links to its page
         out = re.sub(r"(?<!<pre>)(?<!\">)<code>([\w/-]+\.(?:sql|md))</code>",
                      lambda m: f'<a href="{self.urls[m[1]]}"><code>{m[1]}</code></a>' if m[1] in self.urls and m[1] != src else m[0], out)
@@ -121,19 +147,22 @@ class Site:
                           + [link(f"playbooks/{p.replace('_', '-')}", PLAYBOOK_TITLES[p][0]) for p in PLAYBOOKS]))
         return "".join(f"<h2>{g}</h2><ul>{''.join(f'<li>{a}</li>' for a in links)}</ul>" for g, links in groups)
 
-    def page(self, slug, title, description, content, sources, crumbs=(), home=False, source=None, schema=None, search_title=None):
-        """search_title is the start of the <title> when the h1 alone would not say what the page is about."""
+    def page(self, slug, title, description, content, sources, crumbs=(), home=False, source=None, schema=None, search_title=None,
+             short=None, since=FIRST_PUBLISHED):
+        """title is the h1. search_title replaces it in the <title>, short replaces it in the breadcrumb data."""
         assert len(search_title or title) <= 72, f"title too long: {search_title or title}"
         assert 50 <= len(description) <= 160, f"description length {len(description)}: {description}"
-        address, date = ORIGIN + url_of(slug), changed(*sources)
-        full = title if home else f"{search_title or title} | {NAME}"
+        address, date = ORIGIN + url_of(slug), changed(*sources, since=since)
+        full = search_title or title
+        if not home and len(f"{full} | {NAME}") <= TITLE_LIMIT:
+            full = f"{full} | {NAME}"
         crumbs = [("", NAME), *crumbs]
         graph = [schema or {"@type": "TechArticle", "@id": address, "headline": title, "description": description, "url": address,
                             "dateModified": date, "inLanguage": "en-GB", "author": AUTHOR, "isPartOf": {"@id": f"{ORIGIN}{BASE}#site"}}]
         if not home:
             graph.append({"@type": "BreadcrumbList", "itemListElement": [
                 {"@type": "ListItem", "position": i, "name": n, "item": ORIGIN + url_of(s)}
-                for i, (s, n) in enumerate([*crumbs, (slug, title)], 1)]})
+                for i, (s, n) in enumerate([*crumbs, (slug, short or title)], 1)]})
         ld = json.dumps({"@context": "https://schema.org", "@graph": graph}, ensure_ascii=False).replace("</", "<\\/")
         verify = f'<meta name="google-site-verification" content="{esc(VERIFY.read_text().strip())}">' if VERIFY.exists() else ""
         trail = "" if home else ('<nav class="crumbs" aria-label="Breadcrumb">' + " / ".join(
@@ -157,7 +186,7 @@ class Site:
 <main id="main">{trail}<h1>{esc(title)}</h1>
 {content}
 {foot}</main></div>
-<footer><p>{NAME} is open source under the MIT licence. Created and maintained by <a rel="author" href="https://www.linkedin.com/in/petedainty/">Pete Dainty</a>.</p></footer>
+<footer><p>{NAME} is open source under the MIT licence. Created and maintained by <a rel="author" href="https://www.linkedin.com/in/petedainty/">Pete Dainty</a>. <a href="{ORIGIN}/">More projects</a>.</p></footer>
 <script src="{BASE}copy.js" defer></script></body></html>
 """)
         self.made.append((address, date))
@@ -171,12 +200,17 @@ class Site:
 
     def docs(self):
         for group, items in self.nav:
-            for src, slug, _label, title, description in items:
-                note = ""
+            for src, slug, _label, title, description, *related in items:
+                lead = note = ""
+                if group == "Guides":
+                    lead = f'<p class="lead">{esc(description)}</p>'
                 if src.startswith("skills/"):
                     note = (f'<p class="note">Coding agents can load this page as a skill: '
                             f'<a href="{REPO}/tree/main/skills/{src.split("/")[1]}"><code>{src.split("/")[1]}</code></a>.</p>')
-                self.page(slug, title, description, note + self.body((ROOT / src).read_text(encoding="utf-8"), src), [src], source=src)
+                content = lead + self.body((ROOT / src).read_text(encoding="utf-8"), src)
+                if related:
+                    content += self.related(related[0], "Related pages", "related-pages")
+                self.page(slug, title, description, content + note, [src], source=src)
 
     def sql_reports(self, cfg):
         found = {str(p.relative_to(ROOT)) for p in (ROOT / "queries").rglob("*.sql")}
@@ -220,7 +254,11 @@ class Site:
             watch.append("It reads the page table, where Google counts by URL. Its impressions can be higher than the site totals.")
         if "position" in raw and not bing and "+1" in raw:
             watch.append("The export stores positions from 0, so the SQL adds 1 to give the average position that Search Console shows.")
-        out.append('<h2 id="notes">What to watch for</h2><ul>' + "".join(f"<li>{esc(w)}</li>" for w in watch) + "</ul>")
+        items = [esc(w) for w in watch]
+        if not bing:
+            items.append(f'The interface, the API and the export can give different totals. See <a href="{url_of("guides/ui-api-bigquery-differences")}">'
+                         "why the numbers differ</a>.")
+        out.append('<h2 id="notes">What to watch for</h2><ul>' + "".join(f"<li>{i}</li>" for i in items) + "</ul>")
         near = [p for p in self.reports if p != path and pathlib.Path(p).parent == pathlib.Path(path).parent][:6]
         twin = re.sub(r"/(site|url)/", lambda m: "/url/" if m[1] == "site" else "/site/", path).replace("/site_", "/@_").replace("/url_", "/site_").replace("/@_", "/url_")
         if twin in self.reports and twin not in near:
@@ -228,9 +266,13 @@ class Site:
         out.append('<h2 id="related">Related reports</h2><ul>' + "".join(
             f'<li><a href="{self.urls[p]}">{esc(self.reports[p][0])}</a></li>' for p in near)
             + f'<li><a href="{url_of("questions")}">Which report answers which question</a></li></ul>')
-        about = "Bing Webmaster Tools SQL" if bing else "Search Console SQL"
-        self.page(report_slug(path), title, description, "\n".join(out), [path], crumbs=[("reports", "SQL reports")], source=path,
-                  search_title=f"{title}: {about}")
+        if not bing:
+            guides = next((g for names, g in GUIDES_FOR if any(n in path for n in names)), ("guides/search-console-data", "guides/analysis-mistakes"))
+            out.append(self.related([*guides, "glossary"]))
+        heading = f"{title}: {'Bing Webmaster Tools SQL' if bing else 'Search Console SQL'}"
+        longer = f"{heading} for BigQuery"
+        self.page(report_slug(path), heading, description, "\n".join(out), [path], crumbs=[("reports", "SQL reports")], source=path,
+                  search_title=longer if not bing and len(longer) <= TITLE_LIMIT else heading, short=title, since=GENERATED_TEXT)
 
     def example(self, raw, cfg):
         """The report's own output on the made-up demo data, or nothing when that data has no row for it."""
@@ -263,8 +305,10 @@ class Site:
                        'when the config says so. The <a href="' + url_of("quick-start") + '">quick start</a> sets it up.</p>'
                        '<h2 id="asks">Questions it answers</h2><ul>' + "".join(f"<li>{esc(q[0].upper() + q[1:])}?</li>" for q in QUESTIONS[name])
                        + '</ul><h2 id="example">Example findings</h2><p>From the toolkit&#x27;s demo data, which is made up. Each finding '
-                       f'names the report it came from.</p><div class="findings">{found}</div>')
-            self.page(slug, title, description, content, ["toolkit/playbooks.py"], crumbs=[("playbooks", "Playbooks")], source="toolkit/playbooks.py")
+                       f'names the report it came from.</p><div class="findings">{found}</div>\n'
+                       + self.related(["guides/seo-traffic-diagnosis", "guides/search-traffic-statistics", "guides/analysis-mistakes", "glossary"]))
+            self.page(slug, title, description, content, ["toolkit/playbooks.py"], crumbs=[("playbooks", "Playbooks")], source="toolkit/playbooks.py",
+                      search_title=PLAYBOOK_SEARCH_TITLES[name], since=GENERATED_TEXT)
             listing += f'<tr><td><a href="{url_of(slug)}">{esc(title)}</a></td><td><code>{name}</code></td><td>{esc(description)}</td></tr>'
         self.page("playbooks", "Playbooks for Search Console analysis",
                   "Five fixed analyses of Search Console data. The same question runs the same reports and gives the same findings each time.",
