@@ -34,12 +34,13 @@ def _rows(run):
         return list(csv.DictReader(result_file))
 
 
-# The columns that hold query text, or words taken from queries by brand_helper.
-QUERY_COLS = ("query", "word", "close_to")
+# The columns that hold query text, or words taken from queries by brand_helper and topics. examples holds several queries.
+QUERY_COLS = ("query", "word", "close_to", "topic", "examples")
+QUERY_LEVELS = ("query", "move up")        # the levels whose key is a query
 
 
 def _is_query_cell(row, col):
-    return col in QUERY_COLS or (col == "key" and row.get("level") == "query")
+    return (col in QUERY_COLS and not str(row[col]).startswith("(")) or (col == "key" and row.get("level") in QUERY_LEVELS)
 
 
 def _is_page_cell(row, col):
@@ -48,8 +49,12 @@ def _is_page_cell(row, col):
 
 
 def _queries(rows):
-    """Query text in a result: the QUERY_COLS columns, or 'key' on rows whose level is 'query'."""
-    return [value for row in rows for column, value in row.items() if value and _is_query_cell(row, column)]
+    """Query text in a result: the QUERY_COLS columns, or 'key' on rows whose level is in QUERY_LEVELS."""
+    return [query for row in rows for column, value in row.items() if value and _is_query_cell(row, column) for query in _split(column, value)]
+
+
+def _split(column, value):
+    return value.split(" | ") if column == "examples" else [value]
 
 
 def _md_table(rows, limit=ROWS):
@@ -136,7 +141,7 @@ def pack(folder, redact=False):
         if manifest.get("notes"):
             out.append("")
         cell = lambda row, column, value: (value if _is_page_cell(row, column)
-                                           else labels.get(value, value) if redact and _is_query_cell(row, column)
+                                           else " | ".join(labels.get(query, query) for query in _split(column, value)) if redact and value and _is_query_cell(row, column)
                                            else hide(value))
         out += [_md_table([{column: cell(row, column, value) for column, value in row.items()} for row in rows])]
         sql_path = os.path.join(run, "query.sql")

@@ -603,6 +603,8 @@ def main(argv=None):
         return
     search_type = (args.search_type or cfg.get("default_search_type", "WEB")).upper()
     excluded = sorted(set(cfg.get("exclude_days", [])) | {day.strip() for day in args.exclude.split(",") if day.strip()})
+    for excluded_day in excluded:
+        _check_date(excluded_day, "excluded day")
     opts = {"day": args.day, "years": args.years, "grouping": args.grouping, "query_grouping": args.query_grouping, "segment": args.segment, "days": args.days}
 
     if args.action in ("pages", "test"):

@@ -221,5 +221,31 @@ class Guide(unittest.TestCase):
         self.assertTrue(low <= 25 <= high)                 # the effect that was built in
 
 
+class ReleaseReview(unittest.TestCase):
+    """BUG-1253."""
+    def test_band_labels_keep_every_digit(self):
+        band, order = P.bands([str(20260101 + n) for n in range(28)])
+        self.assertEqual(len(order), 4)
+        self.assertEqual(band("20260101"), "under 20260108")
+
+    def test_the_fill_changes_colour_when_the_lines_meet_and_then_cross(self):
+        from toolkit.dashboard import gap
+        draw = lambda now: gap(now, [10] * len(now), lambda day: day, lambda value: value)
+        self.assertIn("class=better d='M0.0,12.0 L1.0,10.0 L1.0,10.0 L0.0,10.0 Z'", draw([12, 10, 8, 8]))
+        self.assertIn("class=worse d='M1.0,10.0 L2.0,8.0 L3.0,8.0", draw([12, 10, 8, 8]))
+        self.assertIn("class=worse d='M0.0,8.0 L1.0,10.0 L1.0", draw([8, 10, 12, 12]))
+        self.assertNotIn("class=worse", draw([12, 10, 12]))
+        self.assertNotIn("class=better", draw([10, 10, 8]))
+
+    def test_an_excluded_day_must_be_a_date(self):
+        with tempfile.TemporaryDirectory() as folder:
+            demo.make_history(f"{folder}/demo.db")
+            config = pathlib.Path(folder) / "config.json"
+            config.write_text(json.dumps(demo.demo_config(f"{folder}/demo.db")))
+            for bad in ("2026-10-7", "x') OR ('1'='1"):
+                done = subprocess.run([sys.executable, "-m", "toolkit.run", "pages", "--start", "2026-11-10", "--end", "2026-11-30", "--exclude", bad, "--config", str(config)], cwd=ROOT, capture_output=True, text=True)
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn("is not a YYYY-MM-DD date", done.stderr)
+
 if __name__ == "__main__":
     unittest.main()

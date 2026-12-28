@@ -162,6 +162,8 @@ def fetch(cfg, engine, windows, search_type, excluded):
     complete = engine == "sqlite" and bool(days) and all(ai_days.get(name, 0) == days.get(name, 0) for name in windows)
     pages, blank = {}, lambda: {name: [0, 0, 0.0, 0, 0, 0] for name in windows}
     for row in rows:
+        if not row["url"]:                 # Google names no page for some Discover rows
+            continue
         values = pages.setdefault(row["url"], blank())[row["period"]]
         if row["position_sum"] is not None:
             values[2], values[3] = row["position_sum"], row["impressions"]
@@ -202,7 +204,9 @@ def figures(values, days):
             "position": round(position_sum / position_impressions + 1, 2) if position_impressions else None, "ai_impression_share_pct": pct(ai, ai_of)}
 
 
-def source_note(complete, engine):
+def source_note(complete, engine, search_type="WEB"):
+    if search_type == "DISCOVER":
+        return source_note(complete, engine) + "; clicks that Google names no page for are left out"
     if engine == "bigquery":
         return "clicks and impressions are from the BigQuery export, with the queries that Google does not name"
     return ("clicks and impressions are Google's full figures for each page (from basic_ai_pull.py); position is from the queries that Google names" if complete else
@@ -222,7 +226,7 @@ def page_table(cfg, engine, current, previous, search_type, excluded, by=None):
     pages, merged = one_row_each(pages, cfg)
     if not days.get("now"):
         raise ValueError(f"no data for {current[0]}..{current[1]}")
-    notes, table = [source_note(complete, engine)], []
+    notes, table = [source_note(complete, engine, search_type)], []
     for name, window in (("now", current), ("prev", previous)):
         expected = (window[1] - window[0]).days + 1 - sum(str(window[0]) <= day <= str(window[1]) for day in excluded)
         if days.get(name, 0) < expected:
@@ -271,7 +275,8 @@ def bands(values):
     if not numeric:
         return (lambda value: value if value != "" else none), {}
     cuts = [numbers[len(numbers) * quarter // 4] for quarter in (1, 2, 3)]
-    labels = [f"under {cuts[0]:g}", f"{cuts[0]:g} to under {cuts[1]:g}", f"{cuts[1]:g} to under {cuts[2]:g}", f"{cuts[2]:g} or more"]
+    first, second, third = (f"{cut:.10g}" for cut in cuts)
+    labels = [f"under {first}", f"{first} to under {second}", f"{second} to under {third}", f"{third} or more"]
     return (lambda value: none if value == "" else labels[sum(float(value) >= cut for cut in cuts)]), {name: index for index, name in enumerate(labels)}
 
 
@@ -343,7 +348,7 @@ def page_test(cfg, engine, name, end, search_type, excluded):
     for window in ("before", "after"):
         if not days.get(window):
             raise ValueError(f"test {name}: no data for {windows[window][0]}..{windows[window][1]}")
-    notes, members, listing = [source_note(complete, engine)], {group: [] for group in test["groups"]}, []
+    notes, members, listing = [source_note(complete, engine, search_type)], {group: [] for group in test["groups"]}, []
     for url, by_window in sorted(pages.items()):
         group = group_of(test, url, joined(url, cfg, sources))
         if group and (by_window["before"][1] or by_window["after"][1]):

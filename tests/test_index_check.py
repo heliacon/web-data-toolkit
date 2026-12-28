@@ -5,6 +5,7 @@ import pathlib
 import sqlite3
 import sys
 import tempfile
+import time
 import types
 import unittest
 from unittest import mock
@@ -151,10 +152,31 @@ class Scripts(unittest.TestCase):
 
     def test_private_addresses_and_odd_redirects_are_refused(self):
         module = self.script("basic_index_check", None)
-        for address in ("http://localhost/s.xml", "http://127.0.0.1/s.xml", "http://169.254.169.254/x", "http://[::1]/", "ftp://example.com/s.xml"):
+        for address in ("http://localhost/s.xml", "http://127.0.0.1/s.xml", "http://169.254.169.254/x", "http://[::1]/", "ftp://example.com/s.xml",
+                        "http://2130706433/s.xml", "http://127.1/s.xml", "http://0x7f000001/s.xml", "http://[64:ff9b::7f00:1]/", "http://[::ffff:10.0.0.1]/"):
             with self.assertRaises(ValueError):
                 module.SafeRedirects().redirect_request(module.urllib.request.Request("https://example.com/"), None, 302, "", {}, address)
         self.assertEqual(module.SafeRedirects().redirect_request(module.urllib.request.Request("https://example.com/"), None, 302, "", {}, "https://www.example.com/s.xml").full_url, "https://www.example.com/s.xml")
+
+    def test_a_name_that_points_to_a_private_address_is_refused(self):
+        module = self.script("basic_index_check", None)
+        answer = lambda address: mock.patch.object(module.socket, "getaddrinfo", return_value=[(2, 1, 6, "", (address, 0))])
+        with answer("192.168.1.1"), self.assertRaises(ValueError):
+            module.allowed("https://router.example.com/")
+        with answer("8.8.8.8"):
+            module.allowed("https://www.example.com/")
+        with mock.patch.object(module.socket, "getaddrinfo", side_effect=OSError):
+            module.allowed("https://no-such-name.example.com/")          # the fetch reports it
+
+    def test_a_large_sitemap_is_sorted_out_quickly(self):
+        module = self.script("basic_index_check", None)
+        with sqlite3.connect(":memory:") as db:
+            db.execute("CREATE TABLE index_status (site_url, url, checked_at)")
+            db.execute("CREATE TABLE index_failures (site_url, url)")
+            db.executemany("INSERT INTO index_status VALUES (?, ?, '2999-01-01')", [(module.settings.SITE_URL, f"https://example.com/{n}") for n in range(20000)])
+            began = time.perf_counter()
+            module.to_check(db, [f"https://example.com/{n}" for n in range(40000)])
+        self.assertLess(time.perf_counter() - began, 2)               # it took 8 seconds
 
     def test_a_page_that_always_fails_does_not_block_the_others(self):
         self.shown("https://example.com/b", "https://example.com/a")

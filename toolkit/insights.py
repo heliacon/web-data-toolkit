@@ -185,7 +185,7 @@ def plan_fading(cfg, start, end, compare, opts):
 
 def fading_sql(cfg, d, a, b, excluded, st):
     return (f"SELECT url, {block_case(d, a)} AS period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_position) AS position_sum, "
-            f"SUM(CASE WHEN sum_position IS NOT NULL THEN impressions ELSE 0 END) AS placed FROM {d.table(URL)} WHERE {R._common(cfg, d, a, a, excluded, st)} GROUP BY 1, 2")
+            f"SUM(CASE WHEN sum_position IS NOT NULL THEN impressions ELSE 0 END) AS placed FROM {d.table(URL)} WHERE {R._common(cfg, d, a, a, excluded, st)} AND url <> '' GROUP BY 1, 2")
 
 
 def fading_days(cfg, d, a, b, excluded, st):
@@ -477,6 +477,8 @@ def plan_forecast(cfg, start, end, compare, opts):
     a = (D(start), D(end))
     if a[1] < a[0]:
         raise ValueError("end is before start")
+    if opts.get("days") is not None and opts["days"] < 1:
+        raise ValueError("--days needs to be 1 or more")
     return [("", a, a)]
 
 

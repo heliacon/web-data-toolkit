@@ -15,6 +15,7 @@ import gzip
 import io
 import ipaddress
 import os
+import socket
 import sqlite3
 import threading
 import urllib.parse
@@ -61,17 +62,30 @@ CREATE TABLE IF NOT EXISTS index_failures (
 """
 
 
+NAT64 = ipaddress.ip_network("64:ff9b::/96")
+
+
+def _public(address):
+    """An IPv6 address can hold an IPv4 one, and then the IPv4 one counts."""
+    if address.version == 6 and (address.ipv4_mapped or address in NAT64):
+        address = address.ipv4_mapped or ipaddress.ip_address(int(address) & 0xFFFFFFFF)
+    return address.is_global
+
+
 def allowed(address):
     """Only web addresses, and nothing inside this computer or its network."""
     parts = urllib.parse.urlsplit(address)
     if parts.scheme not in ("http", "https"):
         raise ValueError("not an http address")
     host = (parts.hostname or "").rstrip(".")
+    if host == "localhost" or host.endswith(".localhost"):
+        raise ValueError("a private network address")
+    # The lookup also reads the other ways to write an address, such as 127.1. A host that has none fails in the fetch.
     try:
-        private = not ipaddress.ip_address(host).is_global
-    except ValueError:
-        private = host == "localhost" or host.endswith(".localhost")
-    if private:
+        found = {entry[4][0].split("%")[0] for entry in socket.getaddrinfo(host, None)}
+    except (OSError, UnicodeError):
+        found = set()
+    if any(not _public(ipaddress.ip_address(address)) for address in found):
         raise ValueError("a private network address")
 
 
@@ -190,8 +204,9 @@ def to_check(db, sitemap_pages):
     failed = {row[0] for row in db.execute("SELECT url FROM index_failures WHERE site_url=?", (settings.SITE_URL,))} - done
     # Half of the run goes to pages in the sitemap that nobody sees, because those are the ones most likely to be missing.
     seen = set(shown)
-    first = [url for url in shown if url not in done | failed]
-    unseen = [url for url in sitemap_pages if url not in seen and url not in done | failed and in_property(url)]
+    skip = done | failed
+    first = [url for url in shown if url not in skip]
+    unseen = [url for url in sitemap_pages if url not in seen and url not in skip and in_property(url)]
     half = min(len(unseen), max(MAX_PAGES // 2, MAX_PAGES - len(first)))
     chosen = first[:MAX_PAGES - half] + unseen[:half]
     again = [url for url in [*shown, *(url for url in sitemap_pages if url not in seen)] if url in failed and in_property(url)]

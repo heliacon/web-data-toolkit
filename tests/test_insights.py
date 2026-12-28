@@ -193,6 +193,35 @@ class KnownAnswers(unittest.TestCase):
         hidden = self.changed("INSERT INTO searchdata_site_impression SELECT data_date, site_url, '', 1, country, search_type, device, impressions, clicks, sum_top_position FROM searchdata_site_impression WHERE data_date = '2026-11-20' LIMIT 1")
         self.assertNotIn("only queries that Google names", " ".join(self.report("overview", cfg=hidden)["notes"]))
 
+    def test_a_redacted_pack_holds_no_query_from_any_report(self):
+        """BUG-1252: a new report can put queries in a column that pack does not know."""
+        from toolkit import pack, reports
+        with sqlite3.connect(self.folder / "growth.db") as db:
+            queries = {row[0] for row in db.execute("SELECT DISTINCT query FROM searchdata_url_impression WHERE query <> ''")}
+        ran = set()
+        for name in reports.REPORTS:
+            for start in ("2026-11-02", "2025-08-04"):
+                try:
+                    result = self.report(name, start, "2026-11-29")
+                except (SystemExit, sqlite3.OperationalError):
+                    continue                # a report that needs more data than the example has
+                folder = R.save(result, str(self.folder / "packs"), name, {})
+                text = pathlib.Path(pack.pack(folder, redact=True)).read_text()
+                text = re.sub(r"https?://\S+", "", text[text.index("## Reports"):text.index("## Rules for reporting")])
+                shown = [query for query in queries if " " in query and re.search(r"(?<![\w-])" + re.escape(query) + r"(?![\w-])", text)]
+                self.assertEqual(shown, [], name)
+                ran.add(name)
+        self.assertLessEqual({"ctr_gap", "topics", "page_switching", "query_types", "movers", "coverage"}, ran)
+
+    def test_forecast_days_below_one_are_refused(self):
+        for days in (0, -5):
+            with self.assertRaisesRegex(SystemExit, "1 or more"):
+                self.report("forecast", "2025-08-04", days=days)
+
+    def test_fading_pages_leaves_out_rows_with_no_page(self):
+        cfg = self.changed("INSERT INTO searchdata_url_impression (data_date, site_url, url, query, search_type, impressions, clicks) SELECT DISTINCT data_date, site_url, '', '', 'WEB', 100, 50 FROM searchdata_url_impression")
+        self.assertNotIn("", [row["page"] for row in self.report("fading_pages", "2025-08-04", cfg=cfg)["rows"]])
+
     def test_days_ahead(self):
         self.assertEqual(self.report("forecast", "2025-08-04", days=14)["rows"][-1]["to"], "2026-12-13 (total)")
 

@@ -263,6 +263,9 @@ def gap(now, before, x, y, lower_better=False):
             run.append((*crossing, crossing[1]))
             close()
             run, side = [(*crossing, crossing[1])], None
+        elif difference and side is not None and (difference > 0) != side:               # they met on the day before, then crossed
+            close()
+            run, side = [last[0]], None
         if difference and side is None:
             side = difference > 0
         run.append(point)
