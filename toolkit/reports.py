@@ -794,9 +794,313 @@ def derive_appearance(raw, cfg, a, b, excluded, ndays):
                   "an appearance missing from one period has no row for it there (0 per day)"] + day_notes(ndays, a, b, excluded, URL)
 
 
+# AI search: Google's own figures (scope=generativeAi) from GSC-setup/basic_ai_pull.py, and queries that are worded like
+# a conversation. Google gives no queries for its AI figures, so the two are separate measures and are never added.
+
+AI = "ai_search_daily"
+AI_FIRST_DAY = "2026-05-18"
+AI_FLOOR = 100          # impressions: a share of fewer than this moves too much to rank
+# Logging errors that made AI impressions too low. Source: skills/search-console-data/reference/anomalies.md.
+AI_ERRORS = (("DISCOVER", "2026-06-24", "2026-06-24"), ("DISCOVER", "2026-08-13", "2026-08-13"), ("WEB", "2026-11-09", "2026-11-11"))
+CONVERSATIONAL = {
+    "question": r"^((who|what|when|where|which|why|how)(['’]?s)?|can|could|do|does|did|is|are|was|were|should)\s+\S",
+    "first_person": r"(^|\s)(i['’]?(m|ve)|i (am|have|need|want|can|should|do|get|use|was|had|would|could|will|lost|forgot|cannot|don['’]?t|can['’]?t)"
+                    r"|(can|could|do|did|should|would|will|am|if|when|what|that|how) i|(tell|give|show|help) me)(\s|$)",
+    "long": r"^(\S+\s+){7,}\S",
+}
+
+
+RESERVED = ("any", "all", "named", "not_named")        # the report's own columns start with these
+
+
+def pct(part, whole, places=2):
+    return round(100 * part / whole, places) if whole else None
+
+
+def ai_days_sql(cfg, d, a, b, excluded, st):
+    return (f"SELECT '{AI}' AS source_table, {_period_col(d, a)} AS period, COUNT(DISTINCT data_date) AS days "
+            f"FROM {d.table(AI)} WHERE {_common(cfg, d, a, b, excluded, st)} AND dimension = 'total' GROUP BY 2")
+
+
+def ai_match_days_sql(cfg, d, a, b, excluded, st):
+    """The days with page rows in the AI table, in the URL table and in both. ai_query_match reads only the days in both."""
+    where, pages = _common(cfg, d, a, a, excluded, st), "dimension = 'page' AND all_impressions IS NOT NULL"
+    count = "'now' AS period, COUNT(DISTINCT data_date) AS days"
+    return (f"SELECT '{AI}' AS source_table, {count} FROM {d.table(AI)} WHERE {where} AND {pages}"
+            f"\n UNION ALL \nSELECT '{URL}', {count} FROM {d.table(URL)} WHERE {where}"
+            f"\n UNION ALL \nSELECT 'both', {count} FROM {d.table(AI)} WHERE {where} AND {pages} AND data_date IN (SELECT data_date FROM {d.table(URL)} WHERE {where})")
+
+
+def ai_error_days(window, excluded, search_type):
+    """The days in the window when Google's logging error made the AI impressions too low."""
+    return [day.isoformat() for kind, start, end in AI_ERRORS if kind == search_type
+            for day in (D(start) + dt.timedelta(days=offset) for offset in range((D(end) - D(start)).days + 1))
+            if window[0] <= day <= window[1] and day.isoformat() not in excluded]
+
+
+def ai_notes(ndays, windows, excluded, search_type):
+    """windows is [(name, period)]. The notes that every report on the AI table needs."""
+    notes = ["AI Overviews and AI Mode are one figure in Google's data; the overall figures include them, so never add the two"]
+    for name, window in windows:
+        have, calendar_count = ndays.get(AI, {}).get(name, 0), calendar_days(window, excluded)
+        if window[0] < D(AI_FIRST_DAY):
+            notes.append(f"Google has no AI search data before {AI_FIRST_DAY}")
+        if have < calendar_count:
+            notes.append(f"{AI}: {window[0]}..{window[1]} has data on {have} of {calendar_count} days")
+        errors = ai_error_days(window, excluded, search_type)
+        if errors:
+            notes.append(f"AI impressions are too low on {', '.join(errors)} (Google logging error); --exclude {','.join(errors)} leaves the days out")
+    return list(dict.fromkeys(notes))
+
+
+def ai_none_note(ai_impressions):
+    """Google gives no rows both when there were no AI impressions and when it does not report on the property."""
+    return [] if ai_impressions else ["Google gave no AI impressions for these dates, so do not report this as a 0% share: the property can have too few of them "
+                                      "for Google to report, or it can be opted out of Search generative AI features. Look at the generative AI report in Search Console"]
+
+
+def ends_note(rows, columns, weeks=4):
+    """The first full weeks against the last ones, from the sums. columns is [(label, part, whole)]. A week with a Google
+    logging error is left out, because it would make one end too low."""
+    full = [row for row in rows if row["days"] == 7 and not row.get("data_error_days")]
+    skipped = sum(1 for row in rows if row["days"] == 7) - len(full)
+    if len(full) < 2 * weeks:
+        return [f"fewer than {2 * weeks} full weeks: no comparison of the first and last {weeks}"]
+    out = []
+    for label, part, whole in columns:
+        first, last = (pct(sum(row[part] for row in group), sum(row[whole] for row in group)) for group in (full[:weeks], full[-weeks:]))
+        if first is not None and last is not None:
+            out.append(f"{label}: {first}% in the first {weeks} full weeks (from {full[0]['week_start']}), {last}% in the last {weeks} "
+                       f"(from {full[-weeks]['week_start']}), a change of {last - first:+.2f} percentage points"
+                       + (f"; {skipped} week(s) with a Google logging error left out" if skipped else ""))
+    return out
+
+
+def week_events(cfg, week_start):
+    return "; ".join(sorted({event for offset in range(7) for event in events_on(cfg, week_start + dt.timedelta(days=offset)).split("; ") if event}))
+
+
+def ai_share_sql(cfg, d, a, b, excluded, st):
+    return (f"SELECT {d.day_text(d.week())} AS week_start, search_type, COUNT(DISTINCT data_date) AS days, "
+            f"SUM(ai_clicks) AS ai_clicks, SUM(all_clicks) AS clicks, SUM(ai_impressions) AS ai_impressions, SUM(all_impressions) AS impressions "
+            f"FROM {d.table(AI)} WHERE {_common(cfg, d, a, a, excluded, st)} AND dimension = 'total' AND all_impressions IS NOT NULL GROUP BY 1, 2 ORDER BY 1")
+
+
+def derive_ai_share(raw, cfg, a, b, excluded, ndays):
+    """AI clicks and impressions as a share of all clicks and impressions, by week. The shares come from the sums, so a
+    week with fewer days is still comparable."""
+    if not raw:
+        raise ValueError(f"no AI search data for {a[0]}..{a[1]}: check the dates and run GSC-setup/basic_ai_pull.py (Google's data starts on {AI_FIRST_DAY})")
+    search_type, rows = raw[0]["search_type"], []
+    for row in raw:
+        week_start = D(row["week_start"])
+        errors = ai_error_days((max(week_start, a[0]), min(week_start + dt.timedelta(days=6), a[1])), excluded, search_type)
+        rows.append({"week_start": row["week_start"], "days": row["days"], "ai_clicks": row["ai_clicks"], "clicks": row["clicks"],
+                     "ai_click_share_pct": pct(row["ai_clicks"], row["clicks"]), "ai_impressions": row["ai_impressions"], "impressions": row["impressions"],
+                     "ai_impression_share_pct": pct(row["ai_impressions"], row["impressions"]),
+                     "ai_ctr": round(row["ai_clicks"] / row["ai_impressions"], 4) if row["ai_impressions"] else None,
+                     "ctr": round(row["clicks"] / row["impressions"], 4) if row["impressions"] else None,
+                     "data_error_days": len(errors), "events": week_events(cfg, week_start)})
+    notes = ends_note(rows, [("AI share of impressions", "ai_impressions", "impressions"), ("AI share of clicks", "ai_clicks", "clicks")])
+    return rows, ai_none_note(sum(row["ai_impressions"] for row in raw)) + notes + ai_notes(ndays, [("now", a)], excluded, search_type)
+
+
+def ai_movers_sql(cfg, d, a, b, excluded, st):
+    return (f"SELECT dimension, value, search_type, {_period_col(d, a)} AS period, SUM(ai_clicks) AS ai_clicks, SUM(all_clicks) AS clicks, "
+            f"SUM(ai_impressions) AS ai_impressions, SUM(all_impressions) AS impressions "
+            f"FROM {d.table(AI)} WHERE {_common(cfg, d, a, b, excluded, st)} AND dimension <> 'total' AND all_impressions IS NOT NULL GROUP BY 1, 2, 3, 4")
+
+
+def derive_ai_movers(raw, cfg, a, b, excluded, ndays, top=25):
+    """Where the AI share of impressions moved most, in percentage points: pages, countries and devices."""
+    days = ndays.get(AI, {})
+    if not days.get("now") or not days.get("prev"):
+        raise ValueError(f"a period has no AI search data (current {days.get('now', 0)} days, comparison {days.get('prev', 0)}); Google's data starts on {AI_FIRST_DAY}")
+    found = {}
+    for row in raw:
+        found.setdefault((row["dimension"], row["value"]), {})[row["period"]] = row
+    rows, notes = [], []
+    for level in ("page", "country", "device"):
+        level_rows, small = [], 0
+        for (dimension, value), by_period in found.items():
+            if dimension != level:
+                continue
+            now, prev = by_period.get("now"), by_period.get("prev")
+            if not now or not prev or min(now["impressions"], prev["impressions"]) < AI_FLOOR:
+                small += 1
+                continue
+            share_now, share_prev = pct(now["ai_impressions"], now["impressions"]), pct(prev["ai_impressions"], prev["impressions"])
+            level_rows.append({"level": level, "key": value, "ai_impression_share_now_pct": share_now, "ai_impression_share_prev_pct": share_prev,
+                               "ai_impression_share_change_points": round(share_now - share_prev, 2) + 0.0,
+                               "ai_impressions_now": now["ai_impressions"], "impressions_now": now["impressions"],
+                               "ai_impressions_prev": prev["ai_impressions"], "impressions_prev": prev["impressions"],
+                               "ai_click_share_now_pct": pct(now["ai_clicks"], now["clicks"]), "ai_click_share_prev_pct": pct(prev["ai_clicks"], prev["clicks"]),
+                               "ai_clicks_now": now["ai_clicks"], "ai_clicks_prev": prev["ai_clicks"]})
+        change = lambda row: row["ai_impression_share_change_points"]
+        # Rises and falls each get their own list, so a site where most shares rise still shows the falls.
+        rises = sorted((row for row in level_rows if change(row) > 0), key=lambda row: (-change(row), row["key"]))[:top]
+        falls = sorted((row for row in level_rows if change(row) < 0), key=lambda row: (change(row), row["key"]))[:top]
+        rows += sorted(rises + falls, key=lambda row: (-abs(change(row)), row["key"]))
+        flat = sum(change(row) == 0 for row in level_rows)
+        notes.append(f"{level}: {len(level_rows)} compared, {flat} of them with no change; {small} left out because a period has fewer than {AI_FLOOR} impressions")
+    search_type = raw[0]["search_type"] if raw else ""
+    return rows, ai_none_note(sum(row["ai_impressions"] for row in raw)) + notes + ai_notes(ndays, [("now", a), ("prev", b)], excluded, search_type)
+
+
+def conversational_patterns(cfg):
+    """The config's query_classes.conversational, or the default patterns. A key that starts with _ is a note."""
+    own = cfg.get("query_classes", {}).get("conversational") or {}
+    if not isinstance(own, dict):
+        raise ValueError('query_classes.conversational must be {"name": "pattern"}')
+    patterns = {name: pattern for name, pattern in own.items() if not name.startswith("_")} or CONVERSATIONAL
+    for name, pattern in patterns.items():
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", name) or name in RESERVED:
+            raise ValueError(f"query_classes.conversational: {name!r} must be lower-case letters, digits and _, and not one of {', '.join(RESERVED)}")
+        if not isinstance(pattern, str) or not pattern.strip():
+            raise ValueError(f"query_classes.conversational.{name} must be a pattern in quotes and not empty")
+        try:
+            re.compile(pattern)
+        except re.error as error:
+            raise ValueError(f"query_classes.conversational.{name} is not a valid pattern: {error}")
+    return patterns
+
+
+def plan_conversational(cfg, start, end, compare, opts):
+    conversational_patterns(cfg)
+    return plan_single(cfg, start, end, compare, opts)
+
+
+def conversational_tests(cfg, d):
+    """{signal: SQL condition}, with 'any' for a query that matches one or more. The signals overlap."""
+    tests = {name: d.regex("query", insensitive(pattern)) for name, pattern in conversational_patterns(cfg).items()}
+    return {"any": "(" + " OR ".join(tests.values()) + ")", **tests}
+
+
+def named(d):
+    return f"(is_anonymized_query <> {d.true} AND query <> '')"
+
+
+def conversational_share_sql(cfg, d, a, b, excluded, st):
+    counted = "".join(f", SUM(CASE WHEN {named(d)} AND {test} THEN {metric} ELSE 0 END) AS {name}_{metric}"
+                      for name, test in conversational_tests(cfg, d).items() for metric in ("clicks", "impressions"))
+    return (f"SELECT {d.day_text(d.week())} AS week_start, COUNT(DISTINCT data_date) AS days, SUM(impressions) AS all_impressions"
+            + "".join(f", SUM(CASE WHEN {named(d)} THEN {metric} ELSE 0 END) AS named_{metric}" for metric in ("clicks", "impressions"))
+            + f"{counted} FROM {d.table(SITE)} WHERE {_common(cfg, d, a, a, excluded, st)} GROUP BY 1 ORDER BY 1")
+
+
+def derive_conversational_share(raw, cfg, a, b, excluded, ndays):
+    """Queries worded like a conversation as a share of the queries Google names, by week and by signal."""
+    signals, rows = ["any", *conversational_patterns(cfg)], []
+    if not raw:
+        raise ValueError(f"no data for {a[0]}..{a[1]}")
+    for row in raw:
+        out = {"week_start": str(row["week_start"])[:10], "days": row["days"], "named_clicks": row["named_clicks"], "named_impressions": row["named_impressions"]}
+        for metric in ("impression", "click"):
+            for name in signals:
+                out[f"{name}_{metric}_share_pct"] = pct(row[f"{name}_{metric}s"], row[f"named_{metric}s"])
+        for name in signals:
+            out.update({f"{name}_{metric}": row[f"{name}_{metric}"] for metric in ("clicks", "impressions")})
+        out["not_named_impression_share_pct"] = pct(row["all_impressions"] - row["named_impressions"], row["all_impressions"])
+        out["events"] = week_events(cfg, D(out["week_start"]))
+        rows.append(out)
+    notes = ends_note(rows, [("conversational share of named impressions", "any_impressions", "named_impressions"),
+                             ("conversational share of named clicks", "any_clicks", "named_clicks")])
+    hidden = sum(row["all_impressions"] - row["named_impressions"] for row in raw)
+    notes += ["this is how a query is worded, not whether Google showed an AI answer; read the movement, not the level, because people asked questions long before AI answers",
+              "a query can match more than one signal, so the signals do not add up to 'any'",
+              f"{pct(hidden, sum(row['all_impressions'] for row in raw))}% of impressions have no query name and are left out" if hidden
+              else "this data has no anonymised queries, so the size of the part Google does not name is not known here"]
+    return rows, notes + [note for note in day_notes(ndays, a, a, excluded, SITE) if ": current period" in note]
+
+
+def conversational_queries_sql(cfg, d, a, b, excluded, st):
+    tests = conversational_tests(cfg, d)
+    flags = "".join(f", MAX(CASE WHEN {test} THEN 1 ELSE 0 END) AS matches_{name}" for name, test in tests.items() if name != "any")
+    return (f"SELECT query, SUM(impressions) AS impressions, SUM(clicks) AS clicks{flags} FROM {d.table(SITE)} "
+            f"WHERE {_common(cfg, d, a, a, excluded, st)} AND {named(d)} AND {tests['any']} GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 500")
+
+
+def derive_conversational_queries(raw, cfg, a, b, excluded, ndays):
+    names = list(conversational_patterns(cfg))
+    return ([{"query": row["query"], "impressions": row["impressions"], "clicks": row["clicks"], "signals": "; ".join(name for name in names if row[f"matches_{name}"])} for row in raw],
+            [f"the {len(raw)} matching queries with the most impressions (500 at most): read them before you trust the share, and change query_classes.conversational if they are wrong for your site"])
+
+
+def ai_query_match_sql(cfg, d, a, b, excluded, st):
+    """For each page: Google's AI share, and the share of its named query impressions that are conversational. Both come
+    from the days that the two tables share. A page with no named queries stays in with NULL, so it can be counted."""
+    where = _common(cfg, d, a, a, excluded, st)
+    ai_pages = " AND dimension = 'page' AND all_impressions IS NOT NULL"
+    shared = lambda other, only="": f"data_date IN (SELECT data_date FROM {d.table(other)} WHERE {where}{only})"
+    return (f"SELECT ai.value AS url, ai.search_type, ai.ai_impressions, ai.impressions, q.named_impressions, q.conversational_impressions FROM ("
+            f"SELECT value, search_type, SUM(ai_impressions) AS ai_impressions, SUM(all_impressions) AS impressions FROM {d.table(AI)} "
+            f"WHERE {where} AND dimension = 'page' AND all_impressions IS NOT NULL AND {shared(URL)} GROUP BY 1, 2) ai LEFT JOIN ("
+            f"SELECT url, SUM(impressions) AS named_impressions, SUM(CASE WHEN {conversational_tests(cfg, d)['any']} THEN impressions ELSE 0 END) AS conversational_impressions "
+            f"FROM {d.table(URL)} WHERE {where} AND {named(d)} AND {shared(AI, ai_pages)} GROUP BY 1) q ON q.url = ai.value")
+
+
+def ranks(values):
+    """Average ranks, so equal values get the same rank."""
+    order, out, index = sorted(range(len(values)), key=lambda i: values[i]), [0.0] * len(values), 0
+    while index < len(order):
+        end = index
+        while end + 1 < len(order) and values[order[end + 1]] == values[order[index]]:
+            end += 1
+        for position in range(index, end + 1):
+            out[order[position]] = (index + end) / 2
+        index = end + 1
+    return out
+
+
+def rank_correlation(x, y):
+    """Spearman's rho, or None when one side is all the same value."""
+    rank_x, rank_y = ranks(x), ranks(y)
+    mean = (len(x) - 1) / 2
+    spread_x, spread_y = sum((value - mean) ** 2 for value in rank_x), sum((value - mean) ** 2 for value in rank_y)
+    if not spread_x or not spread_y:
+        return None
+    return sum((one - mean) * (two - mean) for one, two in zip(rank_x, rank_y)) / (spread_x * spread_y) ** .5
+
+
+BANDS = (("none", 0), ("up to 10%", 10), ("10% to 50%", 50), ("over 50%", 100))
+
+
+def derive_ai_query_match(raw, cfg, a, b, excluded, ndays, least=20):
+    """Do pages with more conversational queries also have a higher AI share? If they do not, the wording of a query is
+    not a useful stand-in for AI search on this site."""
+    have = {table: ndays.get(table, {}).get("now", 0) for table in (AI, URL, "both")}
+    if not have["both"]:
+        raise ValueError(f"no day in {a[0]}..{a[1]} has pages in both tables: {AI} has {have[AI]} days and {URL} has {have[URL]}. "
+                         "Run GSC-setup/basic_ai_pull.py and basic_gsc_pull.py for the same dates")
+    pages = [row for row in raw if min(row["impressions"], row["named_impressions"] or 0) >= AI_FLOOR]
+    rows, lower = [], -1
+    for label, upper in BANDS:
+        band = [row for row in pages if lower < 100 * row["conversational_impressions"] / row["named_impressions"] <= upper]
+        lower = upper
+        if band:
+            rows.append({"conversational_share_of_page": label, "pages": len(band), "ai_impressions": sum(row["ai_impressions"] for row in band),
+                         "impressions": sum(row["impressions"] for row in band),
+                         "ai_impression_share_pct": pct(sum(row["ai_impressions"] for row in band), sum(row["impressions"] for row in band))})
+    notes = [f"{len(pages)} pages compared; {len(raw) - len(pages)} left out because they have fewer than {AI_FLOOR} impressions, or fewer than {AI_FLOOR} on queries that Google names"]
+    if have["both"] < calendar_days(a, excluded):
+        notes.append(f"only the {have['both']} days that both tables have are compared, of {calendar_days(a, excluded)}: {AI} has {have[AI]} and {URL} has {have[URL]}")
+    if len(pages) < least:
+        notes.append(f"agreement not measured: it needs at least {least} pages")
+    else:
+        rho = rank_correlation([row["conversational_impressions"] / row["named_impressions"] for row in pages], [row["ai_impressions"] / row["impressions"] for row in pages])
+        if rho is None:
+            notes.append("agreement not measured: every page has the same share on one side")
+        else:
+            from .stats import p_text
+            p = 2 * (1 - statistics.NormalDist().cdf(abs(rho) * (len(pages) - 1) ** .5))
+            notes.append(f"agreement between the two shares across pages: rank correlation {rho:+.2f} ({p_text(p)}); +1 is the same order, 0 is no relation")
+    notes.append("agreement across pages does not show that conversational queries triggered the AI answers: Google gives no queries for its AI figures")
+    return rows, notes + ai_notes(ndays, [("now", a)], excluded, raw[0]["search_type"] if raw else "")
+
+
 class Report:
-    def __init__(self, build, derive, what, plan=plan_single, table=SITE):
-        self.build, self.derive, self.what, self.plan, self.table = build, derive, what, plan, table
+    def __init__(self, build, derive, what, plan=plan_single, table=SITE, days=days_sql, local=False):
+        self.build, self.derive, self.what, self.plan, self.table, self.days, self.local = build, derive, what, plan, table, days, local
 
 
 REPORTS = {
@@ -828,4 +1132,13 @@ REPORTS = {
     "countries": Report(by_dimension("country"), derive_by("country"), "change by country, largest first"),
     "appearance": Report(appearance, derive_appearance, "change by search appearance (rich-result type); BigQuery export only, rows overlap", table=URL),
     "segment_helper": Report(url_impressions, derive_segment_helper, "your URL structure by impressions and how the segment patterns cover it, to write patterns from evidence", table=URL),
+    "ai_share": Report(ai_share_sql, derive_ai_share, "AI Overviews and AI Mode as a share of clicks and impressions, by week (needs basic_ai_pull.py)", table=AI, days=ai_days_sql, local=True),
+    "ai_share_movers": Report(ai_movers_sql, derive_ai_movers, "pages, countries and devices where the AI share of impressions moved most (needs basic_ai_pull.py)",
+                              table=AI, days=ai_days_sql, local=True),
+    "conversational_share": Report(conversational_share_sql, derive_conversational_share, "queries worded like a conversation as a share of named queries, by week and signal",
+                                   plan=plan_conversational),
+    "conversational_queries": Report(conversational_queries_sql, derive_conversational_queries, "the queries that the conversational patterns match, to check the patterns",
+                                     plan=plan_conversational),
+    "ai_query_match": Report(ai_query_match_sql, derive_ai_query_match, "whether pages with more conversational queries also have a higher AI share (local copy; needs basic_ai_pull.py)",
+                             plan=plan_conversational, table=AI, days=ai_match_days_sql, local=True),
 }

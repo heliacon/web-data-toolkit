@@ -444,6 +444,12 @@ class Site:
             guide("daily_both", "June against May was +0.1%, which is normal. The lines keep crossing and the medians are about the same.", ("2026-06-02", "2026-06-29"))
             + guide("daily_both", "November against October was -16.6%, which is a real change. The lines split and don't cross again."))]
         self.pictures["skills/seo-diagnosis/SKILL.md"] = layout.line_shapes()
+        since_may = ("2026-05-18", "2026-11-29")
+        self.figures["docs/ai-search.md"] = [
+            ("how-much-traffic-comes-from-ai-overviews-and-ai-mode", guide("ai_share", "AI's share of impressions and clicks at the example shop. The shaded week is the one Google under-counted.", since_may)),
+            ("which-pages-get-traffic-from-ai-overviews", guide("ai_share_movers", "The guides gained the most and the shop pages hardly moved.", ("2026-10-12", "2026-11-08"))),
+            ("are-your-search-queries-getting-more-conversational", guide("conversational_share", "The same shop over the same weeks. The wording of the searches didn't change.", since_may)),
+        ]
         lesson = lambda report, caption, dates=month: layout.figure(draw(demo_cfg, report, *dates), caption)
         self.figures["docs/tutorial.md"] = [
             ("step-2-ask-why-clicks-changed", lesson("daily_both", "The tall yellow block is there because 20 October was big enough to lift the average for a week.")),

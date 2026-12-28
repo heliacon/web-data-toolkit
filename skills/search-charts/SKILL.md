@@ -21,6 +21,7 @@ The chart depends on what someone's asked, so the table below goes by question.
 | Is the change bigger than day-to-day spread? | **Daily line with the gap filled in**, then a dot for every day in each period | the line is a 7-day average; a day that's off the scale sits at the edge with its value so it doesn't flatten everything else |
 | Which pages and queries gained and lost most? | **Two dots joined by a line**, before and now, for the 10 biggest changes | use the page path so the labels fit |
 | Did a page move only inside the update window? | **Scatter** of the change before the update against the change during it | anything on the vertical line only moved during the update, but that's still only timing |
+| How much of search is AI, or conversational? | **Lines of weekly share** on one percentage axis that starts at zero, with weeks Google under-counted shaded | the parts are shares of the same total but the signals overlap, so don't stack them |
 | When did each segment change? | **A small area chart for each segment** | they each have their own scale, so say so; don't stack lots of segments in one chart |
 
 ## Colours

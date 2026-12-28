@@ -19,13 +19,13 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SITE = "sc-domain:example.com"
 
 
-def schema():
-    """The SCHEMA string from basic_gsc_pull.py, read without importing the Google client."""
-    tree = ast.parse((ROOT / "GSC-setup" / "basic_gsc_pull.py").read_text())
+def schema(script="basic_gsc_pull.py"):
+    """The SCHEMA string from a pull script, read without importing the Google client."""
+    tree = ast.parse((ROOT / "GSC-setup" / script).read_text())
     for node in tree.body:
         if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "SCHEMA":
             return node.value.value
-    raise RuntimeError("SCHEMA not found in GSC-setup/basic_gsc_pull.py")
+    raise RuntimeError(f"SCHEMA not found in GSC-setup/{script}")
 
 
 def make_history(path):

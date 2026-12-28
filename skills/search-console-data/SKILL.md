@@ -74,7 +74,8 @@ The API reference also has a few things you only get from the API:
 
 - `dataState=hourly_all` with the `hour` dimension, for partial data by the hour
 - `type=webMultimodal` for Google Lens, Circle to Search and image uploads
-- `scope=generativeAi`, from 18 May 2026 and without a position
+- `scope=generativeAi` for AI Overviews and AI Mode as one figure, from 18 May 2026 and without queries or a position. The overall
+  figures include it (16984139). [docs/ai-search.md](../../docs/ai-search.md) has the pull and the reports
 - the `brandedClassification` filter (BRANDED or NON_BRANDED), from 21 February 2026. It only takes `equals`, you can't combine it
   with a `query` filter and it needs a top-level property with enough volume
 
@@ -127,6 +128,7 @@ confirmed and what to do about changes to your own site.
 - 7576553: https://support.google.com/webmasters/answer/7576553 (Performance report)
 - 9216516: https://support.google.com/webmasters/answer/9216516 (Discover report)
 - 17011259: https://support.google.com/webmasters/answer/17011259 (how the Performance report groups and filters, read 27 Dec 2026)
+- 16984139: https://support.google.com/webmasters/answer/16984139 (generative AI performance report, read 27 Dec 2026)
 - 12917174: https://support.google.com/webmasters/answer/12917174 (bulk export sample queries)
 - 12917991: https://support.google.com/webmasters/answer/12917991 (bulk export tables)
 - 2022 deep dive: https://developers.google.com/search/blog/2022/10/performance-data-deep-dive

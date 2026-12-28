@@ -190,6 +190,8 @@ The scripts only need to read:
    python basic_check.py          # a summary of the database
    ```
 
+3. If you want your [AI Overviews and AI Mode share](docs/ai-search.md), run `python basic_ai_pull.py` as well.
+
 ## Run the reports
 
 Each report in `queries/` has placeholders at the top, so change those to your own before you run it:
@@ -340,6 +342,11 @@ the same position), `reach`, `page_lifecycle`, `outlier_days`, `outlier_drivers`
 `brand_helper`, `devices`, `countries` and `appearance` (change by search appearance). `appearance` runs on BigQuery
 only and its rows overlap. It reads the export's `is_*` columns as they are on the day, so new appearance types are
 included without a code change.
+
+For [AI Overviews and AI Mode](docs/ai-search.md) there's `ai_share` (their share of your clicks and impressions by week),
+`ai_share_movers` (the pages, countries and devices where it moved), `conversational_share` (how many of your queries are worded
+like a conversation), `conversational_queries` (the queries that matched) and `ai_query_match` (whether the two go together).
+Google's AI figures aren't in the bulk export, so run `GSC-setup/basic_ai_pull.py` to get them from the API.
 
 Other commands:
 

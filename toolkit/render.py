@@ -9,6 +9,8 @@ The page puts the findings and limits first. Then it draws a chart for each run 
   - arrows from before to now for the top pages and queries: movers, segment_drill
   - scatter per update window: update_drivers
   - area small multiples: daily_segments
+  - lines of weekly shares: ai_share, conversational_share
+  - diverging bars in percentage points: ai_share_movers
 Every section is titled by the question it answers, with the report name beside it. A run over another period than
 the main one, such as last year's same change, says so in its title. The daily chart and the change charts
 (contribution, query_classes, devices, countries, query_groups, movers, segment_drill) also write chart.csv (tidy
@@ -113,6 +115,11 @@ QUESTIONS = {
     "countries": "Which countries moved?",
     "appearance": "Which search appearances moved?",
     "segment_helper": "Which URL patterns could the segments use?",
+    "ai_share": "How much of Google Search is AI Overviews and AI Mode?",
+    "ai_share_movers": "Where did the AI share move most?",
+    "conversational_share": "Are searches getting more conversational?",
+    "conversational_queries": "Do the conversational patterns match the right queries?",
+    "ai_query_match": "Do pages with conversational queries get more AI impressions?",
 }
 
 
@@ -602,6 +609,61 @@ def seasons(rows):
     return "<div class=legend>clicks per day, where the first full week of each year is 100</div>" + "".join(out) + "</svg>"
 
 
+LINES = [("var(--now)", 3.2, ""), ("var(--prev)", 2, ""), ("var(--prev)", 1.8, " stroke-dasharray='7 4'"), ("var(--neutral)", 1.8, " stroke-dasharray='2 4'")]
+
+
+def shares(rows, series, what):
+    """Weekly shares as lines on one percentage axis. series is [(column, label)], the main one first. A week with a
+    Google logging error is shaded. The line breaks where a week has no share, so a gap never reads as zero."""
+    import datetime as dt
+    from .dashboard import _nice_ceiling, day_label
+    values = [num(row.get(column)) for row in rows for column, _label in series]
+    values = [value for value in values if value is not None]
+    if len(rows) < 2 or not values:
+        return ""
+    width, height, left, right, bottom, top = 900, 270, 56, 150, 30, 16
+    highest = _nice_ceiling(max(values) * 1.02 or 1)
+    first, last = (dt.date.fromisoformat(row["week_start"][:10]) for row in (rows[0], rows[-1]))
+    x = lambda day: left + (width - left - right) * (dt.date.fromisoformat(day[:10]) - first).days / max((last - first).days, 1)
+    y = lambda value: top + (height - top - bottom) * (1 - value / highest)
+    out = [f"<svg viewBox='0 0 {width} {height}' width='100%' role='img' aria-label='{esc(what)} by week'>"]
+    half, errors = (width - left - right) / max((last - first).days, 1) * 3.5, False
+    for row in rows:
+        if num(row.get("data_error_days")):
+            errors, start = True, max(x(row["week_start"]) - half, left)
+            out.append(f"<rect x={start:.1f} y={top} width={min(x(row['week_start']) + half, width - right) - start:.1f} height={height - top - bottom} fill='var(--band)' />")
+    for gridline in range(5):
+        value = highest * gridline / 4
+        out.append(f"<line x1={left} x2={width - right} y1={y(value):.1f} y2={y(value):.1f} stroke='var(--grid)' /><text x={left - 6} y={y(value) + 4:.1f} text-anchor=end>{value:,.10g}%</text>")
+    for index in range(0, len(rows), max(1, len(rows) // 7)):
+        out.append(f"<text x={x(rows[index]['week_start']):.1f} y={height - 8} text-anchor=middle>{day_label(rows[index]['week_start'])}</text>")
+    ends = []
+    for (column, label), (colour, thick, dash) in reversed(list(zip(series, LINES))):
+        path, previous = "", None
+        for row in rows:
+            value, day = num(row.get(column)), dt.date.fromisoformat(row["week_start"][:10])
+            if value is None:
+                previous = None
+                continue
+            path += f"{'L' if previous and (day - previous).days == 7 else 'M'}{x(row['week_start']):.1f},{y(value):.1f} "
+            previous = day
+            short = "" if row.get("days") in (7, "7") else f", {row.get('days')} days"
+            out.append(f"<circle cx={x(row['week_start']):.1f} cy={y(value):.1f} r={3.5 if thick > 3 and len(rows) <= 40 else 1.5} fill='{colour}' data-tip='{esc(f'{label}, week of {day}: {value:g}%{short}')}' />")
+            end = [y(value), f"{label} {value:g}%", thick > 3, x(row["week_start"])]
+        if path:
+            out.append(f"<path d='{path.strip()}' fill=none stroke='{colour}' stroke-width={thick}{dash} stroke-linejoin=round />")
+            ends.append(end)
+    ends.sort(key=lambda end: end[0])
+    for upper, lower in zip(ends, ends[1:]):
+        lower[0] = max(lower[0], upper[0] + 16)
+    over = max([end[0] for end in ends] + [0]) - (height - bottom)      # labels pushed below the axis move up together
+    for end in ends:
+        end[0] -= max(over, 0)
+    out += [f"<text x={end_x + 8:.1f} y={end_y + 4:.1f} style='font-weight:{700 if main else 400}'>{esc(text)}</text>" for end_y, text, main, end_x in ends]
+    legend = f"<span>{esc(what)}</span>" + ("<span class=sw style='background:var(--band)'></span>week with a Google logging error, too low" if errors else "")
+    return f"<div class=legend>{legend}</div>" + "".join(out) + "</svg>"
+
+
 def _runs(folder):
     if os.path.exists(os.path.join(folder, "manifest.json")):
         return [folder]
@@ -650,6 +712,19 @@ def chart_for(report, rows, bands=(), window=None):
         chart = months(rows)
     elif report == "seasonality":
         chart = seasons(rows)
+    elif report == "ai_share":
+        chart = shares(rows, [("ai_impression_share_pct", "impressions"), ("ai_click_share_pct", "clicks")], "AI share of all impressions and clicks")
+    elif report == "conversational_share":
+        ending = "_impression_share_pct"
+        names = [name[:-len(ending)] for name in (rows[0] if rows else {}) if name.endswith(ending) and name not in ("any" + ending, "not_named" + ending)]
+        size = lambda name: sum(num(row.get(f"{name}_impressions")) or 0 for row in rows)
+        drawn = names if len(names) <= 3 else [name for name in names if name in sorted(names, key=size, reverse=True)[:3]]
+        left_out = [name.replace("_", " ") for name in names if name not in drawn]
+        chart = shares(rows, [("any" + ending, "any signal")] + [(name + ending, name.replace("_", " ")) for name in drawn],
+                       "share of named impressions" + (f"; not drawn, smaller: {', '.join(left_out)}" if left_out else ""))
+    elif report == "ai_share_movers":
+        level = "page" if any(row.get("level") == "page" for row in rows) else "country"
+        chart = diverging([row for row in rows if row.get("level") == level], "key", "ai_impression_share_change_points", "percentage points of AI share")
     return chart, rows
 
 
