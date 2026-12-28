@@ -71,7 +71,7 @@ It lives in a file on your own machine or in your own BigQuery project and the t
 
 Probably, if organic search matters to your site and you've hit the limits of the standard reports. It's also handy if you want to keep more than 16 months of history or get the same answer out of an agent twice.
 
-It won't crawl your site, track rankings or read Google Analytics, and you'll need a terminal or a coding agent to run it.
+It won't crawl your site, track rankings or connect to Google Analytics, though you can [join a GA4 export](docs/page-tests.md#google-analytics-which-pages-bring-sales) to your pages. You'll need a terminal or a coding agent to run it.
 
 ## Why I made it
 

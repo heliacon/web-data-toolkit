@@ -1,15 +1,14 @@
 # How long does new content take to get traffic?
 
-You'll find plenty of averages for this. Your own new pages have already shown you the answer for your site. This lines them up
-by age and shows what they got in week 1, week 2 and so on.
+There are plenty of averages out there for this, but your own pages have already shown you the answer for your site. This
+lines up your new pages by age and shows what they got in week 1, week 2 and so on.
 
-You can try it on made-up data first:
+The numbers on this page come from a made-up shop, so please don't read them as a benchmark. If you want to follow along,
+create it with this and add `--config demo/shop/growth.json` to the commands below:
 
 ```
 python3 site/showcase.py demo/shop
 ```
-
-Then add `--config demo/shop/growth.json` to the commands. The numbers on this page are from there, so they aren't a benchmark.
 
 ## See how your new pages grow
 
@@ -30,25 +29,27 @@ python3 -m toolkit.run run new_pages \
 | Column | What it tells you |
 |---|---|
 | `week` | Weeks since the page first had an impression |
-| `pages` | How many pages are old enough to count. Later weeks have fewer |
+| `pages` | How many pages are old enough to count, so later weeks have fewer |
 | `still_shown_pct` | Pages that had an impression that week |
 | `had_a_click_pct` | Pages that have had at least one click so far |
 | `clicks_per_page` | Clicks in that week, averaged over every page that's old enough |
 
 There's also a set of rows for each of your segments with 10 new pages or more, so you can compare guides with products.
 
-Look at `median_impressions` in the full result as well. If it's far below the average then a few pages are doing all the work.
+Look at `median_impressions` in the full result as well, because if it's far below the average then a few pages are doing all
+the work.
 
-## Use it
+## What you can do with it
 
-- **Set expectations.** If your pages take 12 weeks to settle then don't judge one after 3.
-- **Look for pages that never turned up.** This report only has pages that got an impression. Compare it with your list of published
-  pages and [check the index status](index-status.md) of any that are missing.
-- **Plan.** Multiply `clicks_per_page` by the number of pages you want to publish to get clicks a week.
+- If your pages take 12 weeks to settle then there's no point judging one after 3.
+- Multiply `clicks_per_page` by the number of pages you want to publish to get a rough idea of the clicks a week.
+- The report only has pages that got an impression, so compare it with your list of published pages and [check the index
+  status](index-status.md) of any that are missing.
 
 ## What this can't tell you
 
-Week 1 starts when the page was first seen in search and not when you published it. A page that moved to a new address counts as new. Anything seen in
-the first 28 days of your data is left out, because it might have been there for years.
+Week 1 starts when the page was first seen in search, which can be later than the day you published it. A page that moved to
+a new address counts as new. Anything seen in the first 28 days of your data is left out because it might have been there for
+years.
 
-From the API a page only turns up once Google names one of its queries. So small pages look later than they were.
+If you use the API, a page only turns up once Google names one of its queries, so small pages look later than they were.

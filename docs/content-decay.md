@@ -1,19 +1,19 @@
 # Find content decay in Google Search Console
 
-Some pages lose traffic so slowly that you never see it. Comparing this month with last month won't show it because each step is
-small. This looks at the whole life of each page instead and finds the ones that peaked and never came back.
+Some pages lose traffic so slowly that you never notice, because each month is only a bit worse than the one before. This
+looks at the whole life of each page and finds the ones that peaked and never came back.
 
-You can try it on made-up data first:
+The numbers on this page come from a made-up shop, so please don't read them as a benchmark. If you want to follow along,
+create it with this and add `--config demo/shop/growth.json` to the commands below:
 
 ```
 python3 site/showcase.py demo/shop
 ```
 
-Then add `--config demo/shop/growth.json` to the commands. The numbers on this page are from there, so they aren't a benchmark.
-
 ## Find the pages that are fading
 
-Use all the data you have. It needs 6 months and works best with 15 or more, because then it can check for seasons:
+It needs at least 6 months of data and works best with 15 or more because then it can check for seasons, so start from your
+first day:
 
 ```
 python3 -m toolkit.run run fading_pages \
@@ -28,36 +28,37 @@ python3 -m toolkit.run run fading_pages \
 | https://www.example.com/shop/camping-chairs/ | fading | -54.6 | -50.2 | one drop | fewer impressions |
 | https://www.example.com/guides/keeping-cool/ | seasonal | -91.2 | 8.3 | gradual | fewer impressions |
 
-For each page it finds the best 12 weeks and compares them with the latest 12, which is `change_pct`. `last_year_pct` is against the
-same weeks last year. A page is listed if it's down 30% or more, it's still
-down in each of the last three months and the fall is more than chance. A month here is 28 days.
+`change_pct` compares the latest 12 weeks with the best 12 weeks the page has had and `last_year_pct` compares them with the
+same weeks last year. A page is listed if it's down 30% or more from its best, it's still down in each of the last three
+blocks of 28 days and the fall is more than chance.
 
-Pages with fewer than 30 clicks in their best 12 weeks are left out. A page is `seasonal` if it's less than 15% down on the same weeks
-last year.
+It's marked `seasonal` if it's less than 15% down on last year. Pages that got fewer than 30 clicks in their best 12 weeks
+are left out.
 
 ## Work out why
 
 | What you see | What it usually means | What to look at |
 |---|---|---|
-| `kind` is `seasonal` | It's down from its peak but about the same as last year | Nothing is wrong. Get it ready for next season |
-| `gradual` and `fewer impressions` at the same position | Fewer people search for it or another of your pages shows instead | Is the topic dated? A year in the title does this. Run [`page_switching`](keyword-cannibalisation.md) for the other one |
+| `kind` is `seasonal` | It's down from its peak but about the same as last year | Nothing's wrong, so get it ready for next season |
+| `gradual` and `fewer impressions` at the same position | Fewer people search for it or another of your pages shows instead | Whether the topic has dated, which a year in the title will do. Run [`page_switching`](keyword-cannibalisation.md) to see if it's one of your own pages |
 | `gradual` with a worse position | Other pages are better or newer | Compare yours with the ones above it |
 | `one drop` | Something happened around `biggest_drop` | A release, a redirect, a lost link or a Google update |
 | `lower CTR` at the same position | The results page changed | Look for an AI Overview or a new feature above you |
 
-In the example, best tents 2025 lost its searches bit by bit. The knots guide went from position 3 to 9 in July and the trail shoes
-page was replaced by a new address. The camping chairs page is sharing its
-searches with a guide, so it isn't really dying. Keeping cool only gets traffic in summer, so leave it alone.
+In the example, best tents 2025 lost its searches bit by bit, the knots guide went from position 3 to 9 in July and the trail
+shoes page was replaced by a new address. The camping chairs page looks like it's dying but it's sharing its searches with a
+guide. Keeping cool only gets traffic in summer, so there's nothing to fix.
 
-Check `site_change_pct` as well. If the whole site fell by the same amount then it isn't about this page.
+Check `site_change_pct` as well, because if the whole site fell by the same amount then the page probably isn't the problem.
 
 ## Should you update, merge or remove it?
 
-Search Console can tell you that a page is fading but not if it's worth saving. [Join your sales or leads](page-tests.md#join-any-data-by-url)
-to see what the page brings in. If you update a group of pages then leave some similar ones alone, so you can
-[test if it worked](page-tests.md).
+Search Console can tell you that a page is fading but it can't tell you whether it's worth saving, so [join your sales or
+leads](page-tests.md#join-any-data-by-url) to see what it brings in. If you're updating a group of pages then leave some
+similar ones alone and you'll be able to [test whether it worked](page-tests.md).
 
 ## What this can't tell you
 
-With less than about 15 months of data it can't tell a seasonal page from a fading one. The report says so when that happens. Google only keeps 16
-months, so [start your own copy](quick-start.md#part-2-connect-your-own-data) now.
+With less than about 15 months of data a seasonal page looks the same as a fading one and the report says so when that
+happens. Google only keeps 16 months, so it's worth [starting your own copy](quick-start.md#part-2-connect-your-own-data)
+now.

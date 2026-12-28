@@ -1,15 +1,14 @@
 # Group and classify Search Console queries
 
-A list of 10,000 queries doesn't tell you much. Put them into topics or types and you can see what people want from you and which part
-is growing.
+Nobody's going to read a list of 10,000 queries. Sort them into topics or types and you can see what people want from you and
+which parts are growing.
 
-You can try it on made-up data first:
+The numbers on this page come from a made-up shop, so please don't read them as a benchmark. If you want to follow along,
+create it with this and add `--config demo/shop/growth.json` to the commands below:
 
 ```
 python3 site/showcase.py demo/shop
 ```
-
-Then add `--config demo/shop/growth.json` to the commands. The numbers on this page are from there, so they aren't a benchmark.
 
 ## Let it find the topics
 
@@ -30,13 +29,15 @@ python3 -m toolkit.run run topics --compare yoy \
 | store | 12 | 110.79 | 167.54 | 56.75 |
 | choose | 12 | 45.75 | 120.36 | 74.61 |
 
-It takes the word or pair of words that covers the most impressions, puts those queries in a topic and starts again with the rest. Each query is
-in one topic, so the rows add up to your total for named queries. Plurals go with the singular.
+It finds the word or pair of words that covers the most impressions, puts those queries in a topic and starts again with
+what's left. Each query is only in one topic, so the rows add up to your total for named queries. Plurals count as the same
+word.
 
-A topic needs at least 3 queries and there are 30 at most. A word that's in more than a quarter of your impressions only counts as part
-of a pair. Everything left over is in `(no topic)`.
+A topic needs at least 3 queries, you get 30 topics at most and everything left over goes in `(no topic)`. A word that's in
+more than a quarter of your impressions only counts as part of a pair, because on its own it would swallow everything else.
 
-It goes by the words and not the meaning, so read the `examples` column. `boots` and `footwear` will be two topics.
+It matches words without knowing what they mean, so `boots` and `footwear` will be two topics. The `examples` column shows
+you what ended up in each one.
 
 ## Sort queries by type
 
@@ -63,14 +64,14 @@ python3 -m toolkit.run run query_types --compare yoy \
 | `question` | how, what, can, is |
 | `other` | None of those |
 
-The first one that matches wins, in that order. So `best tent near me` is `local`.
+The first type that matches wins, in that order, so `best tent near me` is `local`.
 
-This is a list of words and not a model. It can't tell that `40l rucksack` is someone shopping, so plenty will be in `other`.
-That's more honest than guessing.
+It's only a list of words, so it can't tell that someone typing `40l rucksack` is shopping and you'll get plenty in `other`.
 
 ## Use your own
 
-Once you like some topics, fix them so that they're the same every month. Put them in `query_groups` in `toolkit/config.json` and use `run query_groups`:
+Once you've found topics you like, put them in `query_groups` in `toolkit/config.json` so that they're the same every month
+and use `run query_groups`:
 
 ```
 "query_groups": {
@@ -85,12 +86,12 @@ Once you like some topics, fix them so that they're the same every month. Put th
 }
 ```
 
-`\\b` is the edge of a word, so `tent` doesn't match `content`.
+`\\b` is the edge of a word, which stops `tent` matching `content`.
 
-To change the types, add `query_types` to the config in the same shape as `topics` above, with your own order and patterns. You need this if your
-searches aren't in English.
+You can change the types as well by adding `query_types` to the config in the same shape as `topics` above, with your own
+order and patterns. You'll need to if your searches aren't in English.
 
 ## What this can't tell you
 
-It only has [queries that Google names](anonymised-queries.md). A topic can go up because more people searched and not because you
-did better, so look at `position_now` as well.
+It only has [queries that Google names](anonymised-queries.md). A topic can also go up just because more people searched for
+it, so look at `position_now` to see whether you did any better.

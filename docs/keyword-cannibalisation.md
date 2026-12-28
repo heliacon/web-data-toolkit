@@ -1,15 +1,14 @@
 # Find keyword cannibalisation in Google Search Console
 
-Two pages showing for the same query is normal. It's only worth your time if Google can't decide between them and keeps swapping the
-one it shows. This finds those queries.
+It's normal for two of your pages to show for the same query. It's only a problem if Google can't decide between them and
+keeps swapping the one it shows, so that's what this looks for.
 
-You can try it on made-up data first:
+The numbers on this page come from a made-up shop, so please don't read them as a benchmark. If you want to follow along,
+create it with this and add `--config demo/shop/growth.json` to the commands below:
 
 ```
 python3 site/showcase.py demo/shop
 ```
-
-Then add `--config demo/shop/growth.json` to the commands. The numbers on this page are from there, so they aren't a benchmark.
 
 ## Find pages that swap places
 
@@ -23,32 +22,33 @@ python3 -m toolkit.run run page_switching \
 | camping chair | swapping | 9 | 30 | 16 | 6.2 | 14 | 9.5 |
 | trail running shoes | replaced | 1 | 30 | 15 | 7.4 | 15 | 7.4 |
 
-It works out which page led each week, which means it had at least 60% of the query's impressions. Then it counts how often the lead
-changed. Give it about six months, because it needs at least four weeks with a clear leader and a short period can make a swap look like
-a replacement.
+The page that leads a week is the one with at least 60% of the query's impressions and `switches` is how often that changed.
+Give it about six months of data, because it needs at least four weeks with a clear leader and a short period can make a swap
+look like a replacement.
 
 | `kind` | What it means |
 |---|---|
-| `swapping` | A page lost the lead and got it back. These are the ones to look at |
-| `replaced` | The lead moved on and never came back. That's what you want after a redirect or a better page |
+| `swapping` | A page lost the lead and got it back, so look at these first |
+| `replaced` | The lead moved on and never came back, which is what you want after a redirect or a better page |
 
 The report also has both addresses, their CTR and `shared_weeks`, which is how many weeks had no clear leader.
 
-In the example, the shop page for camping chairs sits at position 6 and the guide that keeps replacing it is at 9.5. So every swap costs
-clicks.
+In the example, the shop page for camping chairs sits around position 6 and the guide that keeps replacing it is at 9.5, so
+every swap costs clicks.
 
 ## Decide what to do
 
-Search for the query and read both pages first.
+Search for the query and read both pages before you change anything:
 
-- **They do the same job.** Merge them and redirect the weaker one.
-- **They do different jobs.** Make that clear in the titles and link from one to the other with the words people search for.
-- **Both do fine.** If the position and CTR are about the same whichever one shows then leave them alone.
+- If they do the same job, merge them and redirect the weaker one.
+- If they do different jobs, make that clear in the titles and link from one to the other with the words people search for.
+- If the position and CTR are about the same whichever one shows, leave them alone.
 
 For every query with more than one page, including the ones that never swap, use
 [`url_shared_queries.sql`](../queries/url/url_shared_queries.sql).
 
 ## What this can't tell you
 
-It uses weekly totals, so it won't see a swap that lasts a day. Both pages can also be right for different people, such as in two
-countries or on phones and desktop. It leaves out brand queries if you've set `brand_regex` in your config, because Google often shows several of your pages for those.
+It uses weekly totals, so it won't see a swap that only lasts a day. Both pages can also be right for different people, such
+as in two countries or on phones and desktop. Google often shows several of your pages for a brand query, so those are left
+out if you've set `brand_regex` in your config.

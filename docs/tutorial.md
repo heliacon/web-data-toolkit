@@ -18,7 +18,7 @@ It's all web search on desktop in the United Kingdom.
 | Brand query `acme shoes` | 4 clicks, 20 impressions | |
 | Page and query `spike` | nothing | 300 clicks, 600 impressions on 20 October 2026 |
 
-So the answer we're after is that page `/a` lost 6 clicks a day from 10 November without moving position, and one odd day
+So the answer we're after is that page `/a` lost 6 clicks a day from 10 November without moving position and that one odd day
 in October makes it look a lot worse than it was. Let's see if the toolkit can work that out.
 
 ```
