@@ -65,7 +65,7 @@ Each item has an acceptance criterion and the evidence that meets it. Tests are 
 | v1.2.1 | The rest of the chart pack for `report.html` (ENH-436): sections titled by question, other periods named (last year, the comparison period), a daily line with a strip of every day in place of the box plot, before-and-after arrows for movers, `chart.csv` and `chart.vl.json` beside each chart, CTR in percentage points, a table for one or two rows |
 | v1.3.0 | AI search share, conversational queries, page tests, joins by URL, ten reports for common questions and the documentation website (S25 to S30). Gate: docs/gates/GATE-v1.3.0-2026-12-28.md |
 | v1.3.1 | Fixes from an outside review of v1.3.0: CTR and position tests that gave too many false alarms (BUG-1256), a home page example that didn't reproduce (BUG-1257), `diagnose` from zero clicks (BUG-1258) and `impact` with a few days (BUG-1259). Gate: the addendum in docs/gates/GATE-v1.3.0-2026-12-28.md |
-| Now | v1.3.1: publish |
+| Now | Nothing in progress |
 | Next | Run `appearance` and the v1.3 reports on a real BigQuery export: needs the owner's export. Try the GA4 join with a real export file |
 | Later | More sources: server logs and a direct GA4 connection (a GA4 CSV export joins through `page_data`). A frontier model through `agent_check` for comparison |
 

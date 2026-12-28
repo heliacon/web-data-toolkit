@@ -69,9 +69,9 @@ Fixes from an outside review of v1.3.0 at 4f2137f. No new features. Re-run for t
 | B1, B2 Roadmap and traceability | PASS | ROADMAP v1.3.1 row; BUG-1256 to 1259 |
 | B3 First use | PASS | The home page's own commands give its numbers. A test runs them |
 | B4 Renders | PASS | Home page at 1280 and 375 px: no overflow and no script errors |
-| B4 Pete's sign-off on the visuals | OPEN | Home page wording and commands, and the dashboard panel now called "What moved CTR" |
+| B4 Pete's sign-off on the visuals | PASS | Home page wording and commands, and the dashboard panel now called "What moved CTR", shown in a preview on 28 December 2026. Asked whether they look right and whether to merge and publish, Pete: "yep" |
 | B5 Docs and tracker | PASS | search-stats skill, quick start, home page |
 
 Not tested: real Search Console data, BigQuery.
 
-Verdict for v1.3.1: **BLOCKED** on Pete's sign-off.
+Verdict for v1.3.1: **PASSED.**
