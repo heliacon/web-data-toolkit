@@ -1,6 +1,6 @@
 # Decisions
 
-The architectural decisions behind v1.2, written on 17 December 2026 after the work. Each says what was decided,
+The architectural decisions behind v1.2, written on 17 December 2026 after the work. D13 to D17 came with v1.3. Each says what was decided,
 why and what it costs.
 
 | ID | Decision | Why | Cost |
@@ -17,6 +17,11 @@ why and what it costs.
 | D10 | Docs live in the repository, not a wiki | They change with the code; `tests/test_docs.py` checks the quoted output | None found |
 | D11 | Known breaks are listed per comparison: ranged breaks by overlap, step changes when they fall between the windows compared | A step between two windows a year apart makes that comparison invalid | Breaks need correct dates in the config |
 | D12 | The dashboard runs its own fixed set of reports and is served on 127.0.0.1 only, rebuilt when opened (at most hourly on BigQuery). It answers only requests addressed to 127.0.0.1 or localhost, and refreshes only through a same-origin POST, at most every 5 minutes on BigQuery | Every panel has data whatever a playbook would decide; a local page needs no hosting and sends nothing anywhere; the age limit stops an open tab running up a BigQuery bill; the Host and origin checks stop another website reading the data (DNS rebinding) or forcing billed rebuilds | A rebuild per view on SQLite; BigQuery numbers can be up to an hour old |
+| D13 | Google's AI figures, the full totals, the sitemaps and the index status each have their own script and table in the local database. Reports on them only run there | The bulk export doesn't have them. Mixing them into the main tables would double count | BigQuery users need a local database for these reports |
+| D14 | The unit of a page test is the page. The p-value comes from shuffling pages between the groups and the interval from resampling them | Impressions on one page rise and fall together, so counting each one would make the test far too sure | It needs 10 pages in each group for a p-value |
+| D15 | Any other data joins on `url_key`, a cleaned page address. An unclear match is refused | Tools write the same address in different ways and a wrong match looks like a finding | Tracking parameters stay in the key, so those rows don't match |
+| D16 | Judgements such as a low CTR or a fading page come from the site's own data, allow for chance and state their limits. The forecast is chosen and given its range by testing it on the site's own past | Published averages describe other sites | Small or new sites get fewer answers |
+| D17 | Queries are sorted into types and topics by words and patterns, not a model | The same query always gets the same type and it needs no install | It can't tell what a query means and the default patterns are English |
 
 ## Known debt
 
@@ -24,3 +29,5 @@ why and what it costs.
 |---|---|
 | `appearance` has not run on a real BigQuery export | ROADMAP Next |
 | The demo config holds an absolute database path | D9 above |
+| The v1.3 reports have not run on a real BigQuery export | ROADMAP Next |
+| The GA4 join has not been tried with a real export file | ROADMAP Next |

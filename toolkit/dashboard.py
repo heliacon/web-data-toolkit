@@ -44,10 +44,10 @@ button.theme{background:#141413;border:0;color:#fff;font:inherit;font-size:13px;
 .w3{grid-column:span 3}.w4{grid-column:span 4}.w6{grid-column:span 6}.w8{grid-column:span 8}.w12{grid-column:span 12}
 @media (max-width:1000px){.w3{grid-column:span 6}.w4,.w6,.w8{grid-column:span 12}}
 @media (max-width:520px){.w3{grid-column:span 12}}
-@media (max-width:640px){.tile{grid-column:span 6}.tile .v{font-size:28px}.hero{overflow-x:auto}.hero svg{min-width:620px}}
 .tile{cursor:pointer}.tile[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--ink),inset 0 8px 0 0 var(--ink)}
 .tile .v{font-size:44px;font-weight:650;line-height:1.05;letter-spacing:-.5px;margin:2px 0 4px}
 .tile .d{font-size:14px;font-weight:600}.tile .s{font-size:12px;color:var(--ink2)}
+@media (max-width:640px){.tile{grid-column:span 6}.tile .v{font-size:28px}.hero{overflow-x:auto}.hero svg{min-width:620px}}
 .good{color:var(--ink)}.bad{display:inline-block;background:#ffd21f;color:#141413;padding:0 6px;margin-left:-1px}.flat{color:var(--ink2)}
 svg{display:block;width:100%;height:auto;overflow:visible}
 svg text{fill:var(--ink2);font-size:15px}.w3 svg text{font-size:18px}

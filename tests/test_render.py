@@ -64,6 +64,16 @@ class Render(unittest.TestCase):
         self.assertIn("Is the change bigger than the day-to-day spread?<span class=rid>daily_both</span>", self.page)
         self.assertNotIn("<h2>contribution</h2>", self.page)
 
+    def test_a_report_with_one_period_is_not_called_the_comparison(self):
+        from toolkit.render import _period_note
+        one = {"windows": [{"current": ["2026-11-02", "2026-11-29"], "comparison": ["2026-11-02", "2026-11-29"]}], "label": ""}
+        self.assertEqual(_period_note(one, ("2026-11-02", "2026-11-29"), ("2026-11-02", "2026-11-29")), "")
+
+    def test_phone_sizes_come_after_the_normal_ones(self):
+        """The later of two equal CSS rules wins, so a phone size above the normal size does nothing."""
+        source = (ROOT / "toolkit" / "dashboard.py").read_text()
+        self.assertLess(source.index(".tile .v{font-size:44px"), source.index(".tile .v{font-size:28px"))
+
     def test_another_period_says_so_in_its_title(self):
         from toolkit.render import _period_note
         last_year = {"windows": [{"current": ["2025-11-11", "2025-12-01"]}], "label": ""}

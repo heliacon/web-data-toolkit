@@ -62,7 +62,25 @@ Each item has an acceptance criterion and the evidence that meets it. Tests are 
 | When | What |
 |---|---|
 | Done after the first gate | Python 3.10 minimum with patched dependencies (BUG-1224). `diagnose` gives the change and the pages with and without outlier days. Persona friction fixed (BUG-1225, BUG-1229). Run folders never shared (BUG-1231). The dashboard (S23). Skills and knowledge base (S24). Findings titles give the comparison dates (BUG-1232). Gate fixes BUG-1233, 1234, 1235 |
-| Now | v1.2: publish |
 | v1.2.1 | The rest of the chart pack for `report.html` (ENH-436): sections titled by question, other periods named (last year, the comparison period), a daily line with a strip of every day in place of the box plot, before-and-after arrows for movers, `chart.csv` and `chart.vl.json` beside each chart, CTR in percentage points, a table for one or two rows |
-| Next | Run `appearance` on a real BigQuery export: needs the owner's export. |
+| Now | v1.3: publish |
+| Next | Run `appearance` and the v1.3 reports on a real BigQuery export: needs the owner's export. Try the GA4 join with a real export file |
 | Later | More sources: server logs and a direct GA4 connection (a GA4 CSV export joins through `page_data`). A frontier model through `agent_check` for comparison |
+
+## v1.3 scope statement
+
+Written on 28 December 2026, after the work, from Pete's requests on 27 December 2026: AI Overviews and AI Mode by themselves,
+a way to spot conversational queries, tests of URL groups, a URL join for all data and the common Search Console questions the
+toolkit didn't answer. The documentation website has been live since 24 December and is part of this version.
+
+| ID | What | Acceptance criterion | Evidence |
+|---|---|---|---|
+| S25 | AI search share | Google's own AI clicks and impressions as a share of all of them, by week, page, country and device. Weeks Google got wrong are left out | `test_ai_search.py`; live run on one property |
+| S26 | Conversational queries | Four signals with their own columns and a check of each against Google's AI figures | `test_ai_search.py`; live run |
+| S27 | Page tests | Two or more groups of URLs before and after a date against a control, with a p-value, an interval and a check of the time before | `test_pages.py`, on data with a known 25% effect |
+| S28 | Join any data by URL | A CSV file with a URL column joins to every page. Unclear matches are refused | `test_pages.py` |
+| S29 | Reports for the common questions | CTR by position, fading pages, page swaps, new pages, a forecast, topics, query types, hidden queries and index status, each with a guide | `test_insights.py`, on data with known answers; `test_index_check.py`; live run |
+| S30 | Documentation website | A page for every guide, playbook and SQL report, built from the repository | `site/build.py` in GitHub Actions; `test_docs.py` |
+
+Scope drift: the ten reports in S29 were added when Pete asked which common questions were missing. A direct GA4 connection was
+left out, because a CSV export does the job through S28. Nothing in "Won't have" was built.

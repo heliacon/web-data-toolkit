@@ -129,6 +129,8 @@ QUESTIONS = {
     "query_types": "Which types of query moved?",
     "coverage": "How much of the traffic do the named queries hold?",
     "index_status": "Which pages aren't in Google's index?",
+    "test": "Did the pages you changed do better than the control?",
+    "pages": "How do the pages compare?",
     "ai_signal_check": "Do the conversational signals pick out AI searches?",
 }
 
@@ -139,7 +141,8 @@ def _period_note(manifest, main_window, main_comparison=None):
     import datetime as dt
     window = ((manifest.get("windows") or [{}])[0] or {}).get("current")
     note = ""
-    if window and main_comparison and list(window) == list(main_comparison):
+    # A report that reads one period has the same dates for both, so it is the main period and not the comparison.
+    if window and main_comparison and list(window) == list(main_comparison) and list(window) != list(main_window or ()):
         note = f"The comparison period ({window[0]} to {window[1]}): "
     elif window and main_window and list(window) != list(main_window):
         days_back = (dt.date.fromisoformat(str(main_window[0])[:10]) - dt.date.fromisoformat(str(window[0])[:10])).days
