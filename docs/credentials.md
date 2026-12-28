@@ -2,7 +2,7 @@
 
 This bit's fiddly because Google has a lot of steps between your account and a file the pull script can use. The menu names are
 from Google's
-documentation on 17 December 2026 and it does like to rename things, so follow the links if something isn't where I say it is.
+documentation and it does like to rename things, so follow the links if something isn't where I say it is.
 
 Keep these files private, because anyone who has them can read your data. Git already ignores `client_secret.json`,
 `service_account.json`, `credentials.json`, `token.json` and `.env`, and [AGENTS.md](../AGENTS.md) tells agents not to open them.

@@ -43,7 +43,7 @@ def table(rows):
     body = "".join(
         f'<tr data-about="{esc(r["about"])}" data-gives="{esc(r["gives"])}" data-on="{esc(r["on"])}" data-needs="{esc(r["needs"])}" data-title="{esc(r["title"])}">'
         f'<td><a href="{r["url"]}">{esc(r["question"])}</a></td><td>{r["kind"]}<br><code>{esc(r["command"].rpartition("/")[2])}</code></td><td>{esc(r["gives"])}</td>'
-        f'<td>{esc(r["on"])}</td><td>{esc(r["needs"])}</td></tr>' for r in rows)
+        f'<td>{"Local or BigQuery" if r["on"] == BOTH else esc(r["on"])}</td><td>{esc(r["needs"])}</td></tr>' for r in rows)
     made = ("<table><thead><tr><th>Question</th><th>Run</th><th>Gives you</th><th>Runs on</th><th>Needs</th></tr></thead>"
             f"<tbody>{body}</tbody></table>")
     return f'<div class="scroll finder">{layout.labelled(made)}</div>'
