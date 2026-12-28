@@ -334,6 +334,7 @@ To try these on the demo data first, run `python3 -m toolkit.demo` and add `--co
 | `update_impact` | Did anything change during a Google update that wasn't already changing before it? |
 | `yoy_health` | How are we doing against the same weekdays last year? Is it seasonal? |
 | `visibility` | Are we showing up for fewer pages and searches? |
+| `opportunities` | Which pages should we work on first? One list with the extra clicks a month, the queries and what to check next |
 
 The named reports behind them (`python3 -m toolkit.run list`) run on their own too: `overview` (cross-checks both
 tables), `contribution`, `query_classes`, `ctr_drivers` (click-rate change split into position mix and click rate at
@@ -362,6 +363,8 @@ Some questions need more than two periods next to each other:
 | Report | Answers |
 |---|---|
 | `ctr_curve` and `ctr_gap` | [What click rate does each position get here and which pages fall short of it?](docs/ctr-by-position.md) |
+| `near_page_one` | Which queries are just off page one and what would they bring at position 8? |
+| `page_queries` | Which queries bring each page its clicks? |
 | `fading_pages` | [Which pages have been losing clicks for months?](docs/content-decay.md) |
 | `page_switching` | [Which queries keep swapping between two pages?](docs/keyword-cannibalisation.md) |
 | `new_pages` | [How long do new pages take to get traffic?](docs/new-content.md) |

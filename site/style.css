@@ -248,10 +248,7 @@ pre.output {
   color: var(--ink2);
 }
 .findings { max-width: 76ch; }
-.findings small {
-  color: var(--ink2);
-  white-space: nowrap;
-}
+.findings small { color: var(--ink2); }
 .search {
   margin-left: auto;
   font: 500 15px system-ui,sans-serif;

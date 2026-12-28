@@ -52,6 +52,8 @@ companion article's questions. Use it to pick the playbook or report. All comman
   joined data. Join on `url_key` and never on the raw URL. See `docs/page-tests.md`.
 - **Long views.** `fading_pages` and `forecast` need all the data there is. Never call a page fading when `kind` is seasonal or
   the CHECK note says there is no last year. Give a forecast with its range and its error and never as one number.
+- **What to work on.** `ask opportunities` puts the click-rate, near page one, fading and swapping reports in one list by page. Its
+  estimates can be for the same clicks, so never add them up. Give the next check with each page.
 - **Click rate.** Judge a CTR with `ctr_gap` and never against a published curve. It shows a gap and not the reason.
 - **Named queries.** `topics`, `query_types`, `ctr_gap` and `page_switching` only have the queries Google names. `coverage` says how
   much that is.

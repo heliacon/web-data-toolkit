@@ -3,6 +3,8 @@ what changed, whether it's real, where, through what and what else is in the dat
 import datetime as dt
 
 TIMING = "That's timing and doesn't show a cause."
+WORK = {"low_ctr": "It gets fewer clicks than its position should bring", "near_page_one": "It's just off page one", "fading": "It has been losing clicks for months",
+        "competing": "It takes turns with another of your pages"}
 
 
 def size(value):
@@ -59,7 +61,7 @@ def months(rows):
 
 def summary(data):
     """data is Findings.as_data() or the "findings" of a findings.json. A finding this doesn't know adds nothing."""
-    out, missing = [], 0
+    out, missing, listed = [], 0, 0
     names = {entry["name"] for entry in data}
     alpha = next((entry["figures"].get("alpha") for entry in data if entry["name"] == "clicks_test"), None) or .05
     for entry in data:
@@ -98,6 +100,12 @@ def summary(data):
             line = reach(figures, "the period before" if name == "reach_previous" else "the same weekdays last year")
         elif name == "too_few_years":
             line = "There aren't three complete years of data, so it can't say whether this is seasonal."
+        elif name == "page_to_work_on" and listed < 5:
+            listed += 1
+            extra = f"about {figures['extra_clicks_a_month']:,} more clicks a month" if figures["extra_clicks_a_month"] else "no estimate"
+            line = f"{figures['page']}: {extra}. " + " ".join(f"{WORK[one['what']]}." for one in figures["found"])
+        elif name == "nothing_to_work_on":
+            line = "No page stands out in these dates."
         elif name == "not_measured":
             missing += 1
         if line:

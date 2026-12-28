@@ -371,9 +371,9 @@ def tiles(rows):
     return "<div class=tiles>" + "".join(out) + "</div>"
 
 
-def diverging(rows, key, value="clicks_change_per_day", unit="clicks/day", top=15):
+def diverging(rows, key, value="clicks_change_per_day", unit="clicks/day", top=15, changes=True):
     """Horizontal bars from zero, largest change first. A rise is black to the right, a fall is yellow to the left. Signed
-    labels."""
+    labels. With changes=False the values are amounts and not changes, so the legend has no up and down."""
     points = [(str(row[key]), num(row.get(value))) for row in rows if num(row.get(value)) is not None]
     points = sorted(points, key=lambda point: abs(point[1]), reverse=True)[:top]
     if len(points) < 3:   # one or two bars say less than the table
@@ -388,7 +388,7 @@ def diverging(rows, key, value="clicks_change_per_day", unit="clicks/day", top=1
     room = (width - left - 2 * label_room)
     zero_x = left + label_room + (room / 2 if has_fall and has_rise else room if has_fall else 0)
     scale = (room / 2 if has_fall and has_rise else room) / largest
-    out = [f"<svg viewBox='0 0 {width} {height}' width='100%' role='img' aria-label='Change in {esc(unit)} by {esc(key)}, largest first'>",
+    out = [f"<svg viewBox='0 0 {width} {height}' width='100%' role='img' aria-label='{esc('Change in ' + unit if changes else unit)} by {esc(key)}, largest first'>",
            f"<line x1={zero_x:.1f} x2={zero_x:.1f} y1=2 y2={height - 2} stroke='var(--axis)' stroke-width=1 />"]
     for index, (name, change) in enumerate(points):
         row_top = 8 + index * row_height
@@ -402,6 +402,8 @@ def diverging(rows, key, value="clicks_change_per_day", unit="clicks/day", top=1
                    f"<text x={label_x:.1f} y={row_top + row_height / 2 + 2:.1f} text-anchor={'start' if change >= 0 else 'end'}>{esc(label)}</text>")
     out.append("</svg>")
     more = f". The {top} biggest of {len(rows)}, with all of them in the table." if len(rows) > top else ""
+    if not changes:
+        return f"<div class=legend><span>{esc(unit)}{esc(more)}</span></div>" + "".join(out)
     return (f"<div class=legend><span>change in {esc(unit)}</span><span class=sw style='{RISE}'></span>up"
             f"<span class=sw style='{FALL}'></span>down{esc(more)}</div>" + "".join(out))
 
@@ -730,6 +732,8 @@ def chart_for(report, rows, bands=(), window=None):
         chart = shares(rows, [("named_click_pct", "clicks"), ("named_impression_pct", "impressions")], "share held by the queries Google names")
     elif report == "ctr_gap":
         chart = diverging([dict(row, short=-(num(row.get("missing_clicks")) or 0)) for row in rows if row.get("level") == "page"], "key", "short", "clicks against what the position should bring")
+    elif report == "near_page_one":
+        chart = diverging([dict(row, extra=num(row.get("extra_clicks"))) for row in rows], "query", "extra", "extra clicks at position 8 with the same impressions", changes=False)
     elif report == "fading_pages":
         chart = diverging([dict(row, change=-(num(row.get("lost_per_day")) or 0)) for row in rows], "page", "change", "clicks per day since the best 12 weeks")
     elif report == "ai_share_movers":

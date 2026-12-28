@@ -163,6 +163,47 @@ def derive_ctr_gap(raw, cfg, a, b, excluded, ndays, top=25, least=5, least_gap=.
                  "move up: extra_clicks_at_3 is what the query could gain at position 3 with the impressions it has now. Queries that already fall short of their position are left out, because moving them up might not help"]
 
 
+# ---------- just off page one, and the queries of each page ----------
+
+AIM = 8
+
+
+def derive_near_page_one(raw, cfg, a, b, excluded, ndays, top=100, least=100):
+    """Queries at an average position past 10 and up to 20, and what the same impressions would bring at position 8. A query
+    counts for one page only, the one Google shows most, so that its clicks are never in the list twice."""
+    cells, _rows = ctr_cells(raw)
+    curve, main = never_rising(cells), {}
+    if min(curve) > AIM:
+        raise ValueError(f"no named query is at position {AIM} or better, so there is no click rate of your own to compare with")
+    for row in raw:
+        if row["impressions"] > main.get(row["query"], {"impressions": 0})["impressions"]:
+            main[row["query"]] = row
+    rate, out = expected_rate(cells, curve, AIM), []
+    for row in main.values():
+        clicks, impressions = row["clicks"] or 0, row["impressions"]
+        position = (row["position_sum"] or 0) / impressions + 1
+        extra = impressions * rate - clicks
+        if 10 < position <= 20 and impressions >= least and extra > 0:
+            out.append({"query": row["query"], "page": page_of(row["url"]), "clicks": clicks, "impressions": impressions, "position": round(position, 1), "aim": AIM, "extra_clicks": round(extra, 1)})
+    out.sort(key=lambda row: (-row["extra_clicks"], row["query"]))
+    return out[:top], [brand_note(cfg), NAMED_NOTE,
+                       f"extra_clicks is for the whole period: what the impressions it has now would bring at position {AIM} at your own click rate there ({rate:.2%}), less the clicks it gets",
+                       f"{len(out)} queries with {least} impressions or more are past position 10 and up to 20" + (f", the first {top} are listed" if len(out) > top else "")]
+
+
+def derive_page_queries(raw, cfg, a, b, excluded, ndays, pages=1000, each=3):
+    found, shown = {}, {}
+    for row in raw:
+        page = page_of(row["url"])
+        found.setdefault(page, []).append(row)
+        shown[page] = shown.get(page, 0) + row["impressions"]
+    out = []
+    for page in sorted(found, key=lambda page: (-shown[page], page))[:pages]:
+        for row in sorted(found[page], key=lambda row: (-(row["clicks"] or 0), -row["impressions"], row["query"]))[:each]:
+            out.append({"page": page, "query": row["query"], "clicks": row["clicks"] or 0, "impressions": row["impressions"], "position": round((row["position_sum"] or 0) / row["impressions"] + 1, 1)})
+    return out, [brand_note(cfg), NAMED_NOTE, f"the {each} queries with the most clicks for each page" + (f", for the {pages:,} pages with the most impressions" if len(found) > pages else "")]
+
+
 # ---------- fading pages ----------
 
 def blocks(a):
@@ -698,11 +739,13 @@ def derive_index(raw, cfg, a, b, excluded, ndays, top=100):
 
 MAKE_TOTALS, MAKE_INDEX = "GSC-setup/basic_totals.py", "GSC-setup/basic_index_check.py"
 LOCAL_SCRIPTS = {TOTALS: MAKE_TOTALS, INDEX: MAKE_INDEX}
-CURRENT_ONLY = ("ctr_curve", "ctr_gap", "fading_pages", "page_switching", "new_pages", "forecast", "coverage", "index_status")
+CURRENT_ONLY = ("ctr_curve", "ctr_gap", "near_page_one", "page_queries", "fading_pages", "page_switching", "new_pages", "forecast", "coverage", "index_status")
 
 R.REPORTS.update({
     "ctr_curve": Report(ctr_sql, derive_ctr_curve, "your own click rate at each position, without brand queries", plan=only_current, table=URL),
     "ctr_gap": Report(ctr_sql, derive_ctr_gap, "pages and queries with fewer clicks than your own click rate for their position, and what moving up could bring", plan=only_current, table=URL),
+    "near_page_one": Report(ctr_sql, derive_near_page_one, "queries just off page one, and the clicks they would bring at position 8 at your own click rate", plan=only_current, table=URL),
+    "page_queries": Report(ctr_sql, derive_page_queries, "the queries that bring each page the most clicks", plan=only_current, table=URL),
     "fading_pages": Report(fading_sql, derive_fading, "pages that have been losing clicks for months since their best 12 weeks (give it 15 months or more)", plan=plan_fading, table=URL, days=fading_days),
     "page_switching": Report(switching_sql, derive_switching, "queries where Google keeps changing which of your pages it shows", plan=only_current, table=URL),
     "new_pages": Report(new_pages_sql, derive_new_pages, "how new pages grow, week by week since they were first seen", plan=only_current, table=URL, days=new_pages_days),

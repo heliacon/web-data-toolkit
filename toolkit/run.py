@@ -33,6 +33,7 @@ from .fetch import (break_notes, check_date, check_dates, dry_run_bytes, engine_
                     strip_comments, translate, windows)
 from .files import read_csv, read_text, write_json, write_text
 from .pack import pack
+from .opportunities import start_for
 from .playbooks import PLAYBOOKS, QUESTIONS, STEPS, run_playbook
 from .render import render
 from .reports import REPORTS, periods
@@ -62,7 +63,7 @@ def estimate(playbook, cfg, engine, start, end, compare, st, excl, opts):
         return
     total, lines = 0, []
     for report, step_compare in STEPS[playbook]:
-        for label, sql, days_query, _current, _comparison in windows(report, cfg, engine, start, end, step_compare or compare, st, excl, opts):
+        for label, sql, days_query, _current, _comparison in windows(report, cfg, engine, start_for(report, start, end) if playbook == "opportunities" else start, end, step_compare or compare, st, excl, opts):
             query_bytes = dry_run_bytes(strip_comments(sql), cfg) + dry_run_bytes(strip_comments(days_query), cfg)
             total += query_bytes
             lines.append(f"  {report}{' ' + label if label else ''}: {query_bytes / 1e9:.2f} GB")

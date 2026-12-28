@@ -202,14 +202,13 @@ Add <data/crawl.csv> to page_data in toolkit/config.json. Its URL column is <add
 pages for the last 28 days by <crawl.template> and tell me how many pages did not match.
 ```
 
-**Which pages should we work on?** - leads to `run ctr_gap`, `run fading_pages`, `run page_switching`
+**Which pages should we work on?** - leads to `ask opportunities`
 
 ```
-Run ctr_gap for the last 28 days, page_switching for the last six months and fading_pages
-for all the data we have. Turn the clicks into clicks per day before you compare them.
-Give me the ten pages with the most clicks to win back, which report found each one and
-what to check first. Leave out seasonal pages. Do not tell me to rewrite a title
-before you have said what is above us on the results page.
+Use opportunities for the last 28 days. Give me the first five pages, what was found for
+each one, its queries, the extra clicks a month and what to check next. Do not add up
+the estimates. Do not tell me to rewrite a title before you have said what is above us
+on the results page.
 ```
 
 **What should we expect next month?** - leads to `run forecast`

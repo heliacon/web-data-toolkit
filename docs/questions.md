@@ -84,8 +84,9 @@ buffet](https://medium.com/@petedainty/welcome-to-my-free-all-you-can-eat-sql-bu
 
 | Question | Answer with |
 |---|---|
+| Which pages should I work on first? | `ask opportunities` |
 | Which pages or queries have high impressions but a low click rate? | `run ctr_gap`, or `queries/site/site_ctr_opportunities.sql` for a fixed CTR |
-| Which queries are just outside the first page of results? | `queries/site/site_striking_distance.sql`, `queries/url/url_striking_distance.sql` |
+| Which queries are just outside the first page of results? | `run near_page_one`, or `queries/site/site_striking_distance.sql`, `queries/url/url_striking_distance.sql` |
 | Which previously successful pages have stopped bringing traffic? | `run fading_pages`, then `run page_lifecycle` or `queries/url/url_page_movers.sql` |
 | Which parts of my site are growing in search visibility? | `run reach` and `run contribution` |
 

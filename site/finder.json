@@ -4,7 +4,8 @@
 "traffic_change": ["Why did clicks go up or down?", "What changed", "An explanation", ""],
 "update_impact": ["Did a Google update affect my site?", "Updates and your changes", "An explanation", ""],
 "yoy_health": ["How am I doing against last year?", "Trends and seasons", "An explanation", ""],
-"visibility": ["Am I showing for fewer searches?", "What changed", "An explanation", ""]
+"visibility": ["Am I showing for fewer searches?", "What changed", "An explanation", ""],
+"opportunities": ["Which pages should I work on first?", "Pages", "A list of pages", ""]
 },
 "reports": {
 "overview": ["What are my headline numbers against the period before?", "What changed", "Totals", "", "questions"],
@@ -25,6 +26,8 @@
 "ctr_drivers": ["Did CTR change through position or at the same position?", "Click rate and position", "Totals", "", "questions"],
 "ctr_curve": ["What's my own CTR at each position?", "Click rate and position", "Totals", "", "guides/ctr-by-position-search-console"],
 "ctr_gap": ["Which pages get fewer clicks than their position should bring?", "Click rate and position", "A list of pages", "", "guides/ctr-by-position-search-console"],
+"near_page_one": ["Which queries are just off page one, and what are they worth?", "Click rate and position", "A list of queries", "", "guides/ctr-by-position-search-console"],
+"page_queries": ["Which queries bring each page its clicks?", "Queries", "A list of queries", "", "questions"],
 "fading_pages": ["Which pages have been fading for months?", "Pages", "A list of pages", "", "guides/content-decay-search-console"],
 "new_pages": ["How long do my new pages take to get traffic?", "Pages", "A trend", "", "guides/how-long-does-new-content-take-to-rank"],
 "page_switching": ["Which queries keep swapping between two pages?", "Queries", "A list of queries", "", "guides/keyword-cannibalisation-search-console"],

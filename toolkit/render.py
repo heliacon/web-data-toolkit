@@ -73,6 +73,8 @@ QUESTIONS = {
     "conversational_share": "Are searches getting more conversational?",
     "conversational_queries": "Do the conversational patterns match the right queries?",
     "ctr_curve": "What click rate does each position get on this site?",
+    "near_page_one": "Which queries are just off page one?",
+    "page_queries": "Which queries bring each page its clicks?",
     "ctr_gap": "Which pages get fewer clicks than their position should bring?",
     "fading_pages": "Which pages have been losing clicks for months?",
     "page_switching": "Which queries keep changing page?",
