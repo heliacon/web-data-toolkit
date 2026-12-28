@@ -1,6 +1,9 @@
 // The search box on every page and the filters on the reports page. Everything runs in your browser.
 const base = document.currentScript.src.replace(/find\.js.*$/, "");
 
+// American spellings find the British ones: "cannibalization", "analyze". Both sides go through this.
+const words = (text) => (text.toLowerCase().match(/[a-z0-9_]+/g) || []).map((word) => word.replace(/([a-z]{3})([iy])z(?=[aei])/, "$1$2s"));
+
 // ---- search
 
 const opener = document.querySelector(".search");
@@ -15,8 +18,6 @@ if (opener && window.HTMLDialogElement) {
   document.body.append(box);
   const [input, status, list] = ["input", "p", "ul"].map((name) => box.querySelector(name));
 
-  // American spellings find the British ones: "cannibalization", "analyze".
-  const words = (text) => (text.toLowerCase().match(/[a-z0-9_]+/g) || []).map((word) => word.replace(/([a-z]{3})([iy])z(?=[aei])/, "$1$2s"));
   const starts = (text, word) => words(text).some((found) => found.startsWith(word));
 
   // Every word has to be on the page. A word in the title counts most, then the headings, then the rest.
@@ -32,7 +33,7 @@ if (opener && window.HTMLDialogElement) {
   };
 
   const show = () => {
-    const asked = words(input.value).filter((word) => word.length > 1 && !["the", "of", "to", "is", "my", "in", "do", "how", "why", "what", "and", "for", "a"].includes(word));
+    const asked = words(input.value).filter((word) => word.length > 1 && !["the", "of", "to", "is", "my", "in", "do", "how", "why", "what", "and", "for", "vs", "or", "on", "it", "are", "does", "did"].includes(word));
     list.replaceChildren();
     if (!asked.length || !pages) { status.textContent = ""; return; }
     const found = pages.map((page) => [score(page, asked), page]).filter(([points]) => points)
@@ -57,7 +58,7 @@ if (opener && window.HTMLDialogElement) {
     input.select();
     if (pages) return;
     try {
-      pages = await (await fetch(base + "search.json")).json();
+      pages = (await (await fetch(base + "search.json")).json()).map((page) => ({ ...page, w: words(page.w).join(" ") }));
       show();
     } catch {
       status.textContent = "The search list didn't load. The menu has every page.";
@@ -67,6 +68,8 @@ if (opener && window.HTMLDialogElement) {
   opener.hidden = false;
   opener.onclick = open;
   input.oninput = show;
+  // A search box takes the first Escape to clear itself, so close on that one.
+  input.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.preventDefault(); box.close(); } });
   box.onclick = (event) => { if (event.target === box) box.close(); };
   // "/" opens it. The arrow keys move through the results.
   addEventListener("keydown", (event) => {
@@ -110,10 +113,10 @@ if (finder) {
   const count = document.createElement("p");
   count.setAttribute("role", "status");
   const apply = () => {
-    const asked = typed.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const asked = words(typed.value);
     let left = 0;
     for (const row of rows) {
-      const text = row.textContent.toLowerCase();
+      const text = words(row.textContent).join(" ");
       const fits = asked.every((word) => text.includes(word))
         && chosen.every(([key, select]) => !select.value || (key === "on" ? row.dataset.on.includes(select.value) : row.dataset[key] === select.value));
       row.hidden = !fits;

@@ -331,7 +331,7 @@ class Site:
         self.page("reports", "Find a Search Console report",
                   f"{len(self.finder)} ready to run Search Console reports by the question they answer, for a local SQLite database or the BigQuery bulk export.",
                   "<p>Pick a question. A playbook runs several reports and explains the result, a report or a command goes after <code>python3 -m toolkit.run</code> "
-                  "and an SQL report has a page with the SQL for SQLite and BigQuery, an example and whatever's likely to catch you out.</p>"
+                  "with <code>--start</code> and <code>--end</code> for your dates, and an SQL report has a page with the SQL for SQLite and BigQuery, an example and whatever's likely to catch you out.</p>"
                   + finder.table(self.finder), ["queries", "site/finder.json"], search_title="Search Console reports in SQL, by question")
 
     def sql_report(self, path, title, description, cfg):

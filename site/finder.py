@@ -30,7 +30,7 @@ def entries(url_of, report_slug, sql_files):
         for name, (question, about, gives, *rest) in items.items():
             needs, page = (*rest, "", "")[:2]
             command, address = {"playbooks": (f"ask {name}", url_of("playbooks/" + name.replace("_", "-"))),
-                                "reports": (f"run {name}", url_of(page)), "commands": (name, url_of(page)),
+                                "reports": (f"run {name}" + {"segment_drill": " --segment <name>", "outlier_drivers": " --day <date>"}.get(name, ""), url_of(page)), "commands": (name, url_of(page)),
                                 "sql": (paths.get(name, ""), url_of(report_slug(paths[name])) if name in paths else "")}[group]
             out.append({"name": name, "question": question, "about": about, "gives": gives, "needs": needs or "Just your data",
                         "on": runs_on(name, needs), "kind": KINDS[group], "command": command, "url": address})
@@ -64,6 +64,7 @@ def index_entry(url, kind, title, description, content):
     """What the search box knows about a page: its title, headings with their addresses and each different word once."""
     text = re.sub(r"<(style|script|svg).*?</\1>", " ", content, flags=re.S)
     plain = html.unescape(re.sub(r"<[^>]+>", " ", text)).lower()
-    words = sorted({word for word in re.findall(r"[a-z][a-z0-9_]{2,}", plain)} | {part for word in re.findall(r"[a-z0-9_]+_[a-z0-9_]+", plain) for part in word.split("_") if len(part) > 2})
-    heads = [[anchor, layout.plain(head)] for anchor, head in re.findall(r'<h2 id="([^"]+)"[^>]*>(.*?)</h2>', content, re.S)]
+    words = sorted({word for word in re.findall(r"[a-z][a-z0-9_]+|\b\d{2,4}\b", plain)} | {part for word in re.findall(r"[a-z0-9_]+_[a-z0-9_]+", plain) for part in word.split("_") if len(part) > 2})
+    heads = [[anchor, layout.plain(head)] for anchor, head in re.findall(r'<h2 id="([^"]+)"[^>]*>(.*?)</h2>', content, re.S)
+             if not anchor.startswith("related")]           # a list of links is never the answer
     return {"u": url, "k": kind, "t": title, "d": description, "h": heads, "w": " ".join(words)}

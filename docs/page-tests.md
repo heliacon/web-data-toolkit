@@ -165,7 +165,7 @@ before and after.
 | `no page with impressions in group` | The pattern doesn't match any of your URLs. Compare it with an address from `run movers` |
 | `is in more than one group` | A page can only be in one group, so make the patterns narrower |
 | `have more than one row with different values` | Your file has the same page twice with different values. Keep one row for each page |
-| `it needs a full week or more` | The test hasn't run for long enough. Wait or set an earlier start |
+| `it needs a full week or more` | The test hasn't run for a week yet or your data stops too early. Wait, or pull the latest days. Don't move the start to before your change, because that counts days when nothing had changed |
 | `to group by (columns:` | The column name is wrong. The message lists the ones you can use |
 
 ## How it's worked out

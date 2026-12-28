@@ -63,7 +63,7 @@ they're up to date and go back far enough. The bulk export has them already.
 | What it says | What to do |
 |---|---|
 | `not enough history to test a forecast` | Start from your first day or ask for fewer `--days` |
-| `there were no clicks in the 28 days up to` | Your data stops before `--end`. Pull the latest days or use an earlier end |
+| `there were no clicks in the 28 days up to` | Your site had no clicks at all in the last 28 days of your data, so there's nothing to go on. Check `site_url` and the search type, then see if the days before that look right |
 | `there's too little history to use last year` | It still gives you a forecast but it can't know about your seasons. It needs 15 months or more with no gaps |
 
 ## What this can't tell you

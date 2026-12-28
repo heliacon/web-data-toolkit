@@ -62,7 +62,7 @@ similar ones alone and you'll be able to [test whether it worked](page-tests.md)
 | What it says | What to do |
 |---|---|
 | `fading_pages needs at least` | Start from your first day. If you only have a few months, [pull more](quick-start.md) because Search Console keeps 16 |
-| `four-week blocks have data on half of their days` | There are gaps in your data, so pull the missing dates again |
+| `four-week blocks have data on half of their days` | There are gaps in your data, it stops well before `--end` or you don't have 6 months yet. Pull the missing days or use an earlier end |
 | `there is no data for the same weeks last year` | It still works, but a seasonal page looks the same as a fading one. Check anything seasonal yourself |
 
 ## What this can't tell you

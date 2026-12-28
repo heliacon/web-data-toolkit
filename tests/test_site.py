@@ -121,6 +121,9 @@ class TheSite(unittest.TestCase):
             for anchor, _head in page["h"]:
                 self.assertIn(f'id="{anchor}"', text)
         self.assertIn("ctr_gap", {page.get("n") for page in index})
+        self.assertFalse([head for page in index for head in page["h"] if head[0].startswith("related")])
+        known = {word for page in index for word in page["w"].split()}
+        self.assertLessEqual({"is_anonymized_query", "is_anonymized_discover", "16", "403", "ui", "ai"}, known)
 
     def test_the_home_page_leads_with_the_demo(self):
         page = self.pages["."]
