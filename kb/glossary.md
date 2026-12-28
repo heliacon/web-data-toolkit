@@ -22,5 +22,8 @@
 | **Update window** | The rollout dates of a Google update, from your config, compared with the same number of days before it. It only tells you about timing. |
 | **Seasonality index** | The same weeks in each year with the first full week set to 100. You need three full years. |
 | **Known period** | A past period with its totals saved. `check` runs it again and tells you if anything changed. |
+| **Follow-up query** | A query with no topic in it, such as `yes please` or `show me pictures`. It only makes sense after something else was said, so it's almost always from AI Mode. |
+| **Control** | The pages you didn't change in a test. What happened to them is what would probably have happened to the others. |
+| **url_key** | A page address without the parts that differ between tools, used to join other data to Search Console. |
 | **Known break** | A date when a measure stops being comparable with what came before, such as impressions and position in mid September 2025. The industry reported that one and Google hasn't confirmed it. |
 | **Playbook** | Several reports that run in a fixed order to answer one kind of question. |

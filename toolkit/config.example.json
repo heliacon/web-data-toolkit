@@ -69,7 +69,7 @@
   "query_classes": {
     "brand_regex": "",
     "conversational": {
-      "_note": "Optional. Your own signals for conversational_share, as name: regex on the query (case is ignored). With none, the toolkit uses question, first_person and long (8 words or more). See docs/ai-search.md."
+      "_note": "Optional. Your own signals for conversational_share, as name: regex on the query (case is ignored). With none, the toolkit uses follow_up, question, first_person and long (8 words or more). See docs/ai-search.md."
     }
   },
   "known_breaks": [
@@ -106,6 +106,8 @@
     }
   ],
   "site_events": [],
+  "page_data": [],
+  "tests": [],
   "events": {
     "_note": "Google ranking updates from the Search Status Dashboard (https://status.search.google.com/incidents.json), checked 17 Dec 2026. Refresh with: python3 -m toolkit.run events sync --write",
     "google": [

@@ -16,7 +16,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from test_pull_scripts import fake_google_modules, load  # noqa: E402
 from toolkit import demo, run as R  # noqa: E402
 from toolkit.render import chart_for  # noqa: E402
-from toolkit.reports import AI_ERRORS, CONVERSATIONAL, rank_correlation, ranks  # noqa: E402
+from toolkit.reports import AI_ERRORS, CONVERSATIONAL  # noqa: E402
 
 SITE = "sc-domain:example.com"
 A, B = "https://example.com/a", "https://example.com/b"
@@ -38,6 +38,8 @@ class FakeClient:
         if self.fail_on and body["startDate"] <= self.fail_on <= body["endDate"]:
             raise RuntimeError("quota")
         first, last = dt.date.fromisoformat(body["startDate"]), dt.date.fromisoformat(body["endDate"])
+        if body["type"] == "discover" and "device" in body["dimensions"]:
+            raise RuntimeError("Requests for Discover cannot be grouped by device")          # what Google answers (BUG-1249)
         ai, dimension = body["scope"] == "generativeAi", (body["dimensions"] + [None])[1]
         values = {None: [((), 3, 10) if ai else ((), 20, 100)],
                   "page": [((A,), 3, 10)] if ai else [((A,), 12, 40), ((B,), 8, 60)],
@@ -125,6 +127,15 @@ class AiPull(unittest.TestCase):
         self.assertEqual(len({r["startDate"] for r in requests if "page" in r["dimensions"]}), 24)
         self.assertEqual(self.rows("SELECT site_url, search_type, COUNT(*) FROM ai_search_daily WHERE dimension='total' GROUP BY 1, 2 ORDER BY 1, 2"),
                          [(SITE, "DISCOVER", 24), (SITE, "WEB", 24), ("sc-domain:example.org", "WEB", 24)])
+
+    def test_discover_is_not_asked_for_devices(self):
+        ai = load("basic_ai_pull", fake_google_modules({}, []))
+        ai.settings.SITE_URL, ai.settings.DB_FILE, ai.settings.connect_google = SITE, self.db_file, FakeClient
+        ai.START_DATE, ai.END_DATE, ai.SEARCH_TYPES = "2026-05-18", "2026-05-20", ("web", "discover")
+        with mock.patch("builtins.print"):
+            ai.main()
+        self.assertEqual(self.rows("SELECT search_type, dimension, COUNT(DISTINCT data_date) FROM ai_search_daily GROUP BY 1, 2 ORDER BY 1, 2"),
+                         [("DISCOVER", "country", 3), ("DISCOVER", "page", 3), ("DISCOVER", "total", 3), ("WEB", "country", 3), ("WEB", "device", 3), ("WEB", "page", 3), ("WEB", "total", 3)])
 
     def test_days_are_grouped_with_no_gaps(self):
         ai = load("basic_ai_pull", fake_google_modules({}, []))
@@ -281,21 +292,6 @@ class AiReports(unittest.TestCase):
         self.assertEqual([(r["query"], r["impressions"], r["signals"]) for r in rows],
                          [("how do i wash a jacket", 1400, "question; first_person"), ("where to camp", 700, "question")])
 
-    def test_agreement_finds_a_relation_that_is_there(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path = pathlib.Path(folder) / "match.db"
-            with sqlite3.connect(path) as db:
-                db.executescript(demo.schema() + demo.schema("basic_ai_pull.py"))
-                for n in range(30):         # page n: n in 30 of its queries are questions, and its AI share follows
-                    url = f"https://example.com/{n}"
-                    db.execute("INSERT INTO ai_search_daily VALUES ('2026-06-01',?,'WEB','page',?,0,?,0,300)", (SITE, url, n * 5))
-                    for query, shown in (("how to camp", n * 10), ("tent", 300 - n * 10)):
-                        db.execute("INSERT INTO searchdata_url_impression VALUES ('2026-06-01',?,?,?,0,0,'gbr','WEB','MOBILE',?,0,0)", (SITE, url, query, shown))
-            result = self.run_report("ai_query_match", "2026-06-01", "2026-06-01", cfg=dict(self.cfg, sqlite_db=str(path)))
-        self.assertIn("rank correlation +1.00 (p<0.001)", "\n".join(result["notes"]))
-        self.assertEqual([(r["conversational_share_of_page"], r["pages"]) for r in result["rows"]],
-                         [("none", 1), ("up to 10%", 3), ("10% to 50%", 12), ("over 50%", 14)])
-
     def database(self, folder, ai=(), urls=(), url_table=True):
         """A database with these page rows: ai is (day, url, ai impressions, impressions), urls is (day, url, query, impressions)."""
         path = pathlib.Path(folder) / "small.db"
@@ -306,27 +302,31 @@ class AiReports(unittest.TestCase):
                 db.executemany(f"INSERT INTO searchdata_url_impression VALUES (?,'{SITE}',?,?,0,0,'gbr','WEB','MOBILE',?,0,0)", urls)
         return dict(self.cfg, sqlite_db=str(path))
 
-    def test_agreement_reads_only_the_days_in_both_tables(self):
+    def test_the_signal_check_by_hand(self):
+        """Page A is all AI on day 1 and has none on day 2. Page B is part AI, so it says nothing. Page C has none."""
+        c = "https://example.com/c"
         with tempfile.TemporaryDirectory() as folder:
-            cfg = self.database(folder, ai=[("2026-06-01", A, 10, 200), ("2026-06-02", A, 200, 200), ("2026-06-01", B, 5, 300)],
-                                urls=[("2026-06-01", A, "tent", 200), ("2026-06-03", A, "how to camp", 900)])
-            result = self.run_report("ai_query_match", "2026-06-01", "2026-06-03", cfg=cfg)
+            cfg = self.database(folder, ai=[("2026-06-01", A, 9, 9), ("2026-06-02", A, 0, 9), ("2026-06-01", B, 5, 9), ("2026-06-01", c, 0, 9), ("2026-06-02", c, 0, 0)],
+                                urls=[("2026-06-01", A, "yes please", 5), ("2026-06-01", A, "tent", 4), ("2026-06-02", A, "tent", 6), ("2026-06-02", A, "how to camp", 3),
+                                      ("2026-06-01", B, "show me pictures", 5), ("2026-06-01", c, "how to camp", 9), ("2026-06-03", c, "yes", 1)])
+            result = self.run_report("ai_signal_check", "2026-06-01", "2026-06-03", cfg=cfg)
+            rows = {r["signal"]: r for r in result["rows"]}
+            self.assertEqual([rows["(every query)"][k] for k in ("query_days", "were_ai_pct")], [5, 40.0])
+            columns = ("query_days", "were_ai_pct", "share_of_ai_found_pct", "same_pages_ai_pct", "same_pages_other_queries_ai_pct")
+            self.assertEqual([rows["follow_up"][k] for k in columns], [1, 100.0, 50.0, 100.0, 33.33])
+            self.assertEqual([rows["question"][k] for k in columns], [2, 0.0, 0.0, 0.0, 66.67])      # page C has no other query to compare with
             notes = "\n".join(result["notes"])
-            self.assertEqual([(r["conversational_share_of_page"], r["ai_impressions"], r["impressions"]) for r in result["rows"]], [("none", 10, 200)])
-            self.assertIn("only the 1 days that both tables have are compared, of 3: ai_search_daily has 2 and searchdata_url_impression has 2", notes)
-            self.assertIn("1 pages compared; 1 left out", notes)                  # page B has no named queries and is counted
+            self.assertIn("too few query-days to judge (under 30): follow_up", notes)
+            self.assertIn("only the 2 days that both tables have are used, of 3: ai_search_daily has 2 and searchdata_url_impression has 3", notes)
+            with self.assertRaisesRegex(SystemExit, "nothing to check: 2 query-days can be labelled and 0 of them are AI"):
+                self.run_report("ai_signal_check", "2026-06-02", "2026-06-02", cfg=cfg)
             with self.assertRaisesRegex(SystemExit, "has pages in both tables"):
-                self.run_report("ai_query_match", "2026-06-02", "2026-06-02", cfg=cfg)
+                self.run_report("ai_signal_check", "2026-06-03", "2026-06-03", cfg=cfg)
 
-    def test_agreement_without_the_normal_pull_names_the_script(self):
+    def test_the_signal_check_without_the_normal_pull_names_the_script(self):
         with tempfile.TemporaryDirectory() as folder:
             with self.assertRaisesRegex(SystemExit, "basic_gsc_pull.py"):
-                self.run_report("ai_query_match", cfg=self.database(folder, url_table=False))
-
-    def test_too_few_pages_gives_no_agreement_figure(self):
-        with tempfile.TemporaryDirectory() as folder:
-            cfg = self.database(folder, ai=[("2026-06-01", A, 10, 200)], urls=[("2026-06-01", A, "tent", 200)])
-            self.assertIn("agreement not measured", "\n".join(self.run_report("ai_query_match", "2026-06-01", "2026-06-01", cfg=cfg)["notes"]))
+                self.run_report("ai_signal_check", cfg=self.database(folder, url_table=False))
 
     def test_notes_on_missing_days(self):
         self.assertNotIn("period", "\n".join(self.run_report("conversational_share")["notes"]))         # every day is there
@@ -360,11 +360,6 @@ class AiReports(unittest.TestCase):
             rows = self.run_report("ai_share_movers", "2026-06-02", "2026-06-02", cfg=cfg)["rows"]
             self.assertEqual([(r["key"], r["ai_impression_share_change_points"]) for r in rows], [(A, -25.0)])
 
-    def test_ranks_and_correlation_by_hand(self):
-        self.assertEqual(ranks([5, 1, 5, 9]), [1.5, 0, 1.5, 3])
-        self.assertAlmostEqual(rank_correlation([1, 2, 3, 4], [1, 3, 2, 4]), .8)
-        self.assertIsNone(rank_correlation([1, 1, 1], [1, 2, 3]))
-
     def test_the_list_leaves_out_queries_google_does_not_name(self):
         cfg = copy.deepcopy(self.cfg)
         cfg["query_classes"]["conversational"] = {"everything": "^"}
@@ -388,7 +383,7 @@ class AiReports(unittest.TestCase):
         self.assertIn("impressions 20%", drawn)
         self.assertNotIn("logging error", drawn)
         drawn, _ = chart_for("conversational_share", self.run_report("conversational_share")["rows"])
-        for label in ("any signal 37.5%", "first person 25%", "long 0%"):
+        for label in ("any signal 37.5%", "first person 25%", "follow up 0%"):
             self.assertIn(label, drawn)
         gap = [dict(r) for r in self.run_report("ai_share")["rows"]]
         whole = chart_for("ai_share", gap)[0]
@@ -404,12 +399,13 @@ class ConversationalPatterns(unittest.TestCase):
     def test_what_matches(self):
         for query, expected in (("how to wash a down jacket", ["question"]), ("What's the best tent", ["question"]), ("do i need a permit", ["question", "first_person"]),
                                 ("i'm cold in my tent", ["first_person"]), ("help me choose a tent", ["first_person"]),
-                                ("best tent for a family of four in summer", ["long"])):
+                                ("best tent for a family of four in summer", ["long"]),
+                                ("yes please", ["follow_up"]), ("Show me pictures!", ["follow_up", "first_person"]), ("more", ["follow_up"]), ("yes", ["follow_up"])):
             with self.subTest(query=query):
                 self.assertEqual(self.signals(query), expected)
 
     def test_what_does_not(self):
-        for query in ("can-am spyder", "charles i of england", "dna polymerase i", "uscis i-134", "who", "tent", "tents near me", "seven words is not enough for this"):
+        for query in ("pictures of tents", "yes album", "no money drill", "show jumping", "can-am spyder", "charles i of england", "dna polymerase i", "uscis i-134", "who", "tent", "tents near me", "seven words is not enough for this"):
             with self.subTest(query=query):
                 self.assertEqual(self.signals(query), [])
 

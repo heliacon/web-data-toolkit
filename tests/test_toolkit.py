@@ -183,7 +183,7 @@ class Toolkit(unittest.TestCase):
 
 class BigQuerySQL(unittest.TestCase):
     def test_every_report_builds_bigquery_sql_without_sqlite_constructs(self):
-        self.assertEqual({name for name in REPORTS if REPORTS[name].local}, {"ai_share", "ai_share_movers", "ai_query_match"})
+        self.assertEqual({name for name in REPORTS if REPORTS[name].local}, {"ai_share", "ai_share_movers", "ai_signal_check"})
         for name in REPORTS:
             if REPORTS[name].local:         # the export has no AI search data, so these always read the local copy
                 continue

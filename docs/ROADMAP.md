@@ -53,7 +53,7 @@ Each item has an acceptance criterion and the evidence that meets it. Tests are 
 
 - Commentary or chart choices written by an agent. The toolkit writes fixed findings, tables and charts.
 - A hosted service or a copy of the data anywhere but the user's machine or their own BigQuery.
-- Joins to conversions, revenue or crawler logs. The article says these need other data sources.
+- Connectors to conversions, revenue or crawler logs. `page_data` joins any CSV file that has a URL column.
 - History older than the API's 16 months or the export's start (gap 9): that needs an older export, not code.
 - Hourly data.
 

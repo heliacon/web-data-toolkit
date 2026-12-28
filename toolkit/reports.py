@@ -802,7 +802,11 @@ AI_FIRST_DAY = "2026-05-18"
 AI_FLOOR = 100          # impressions: a share of fewer than this moves too much to rank
 # Logging errors that made AI impressions too low. Source: skills/search-console-data/reference/anomalies.md.
 AI_ERRORS = (("DISCOVER", "2026-06-24", "2026-06-24"), ("DISCOVER", "2026-08-13", "2026-08-13"), ("WEB", "2026-11-09", "2026-11-11"))
+# Words that carry no topic. A query made only of these means nothing without the turn before it, so it is a follow-up in a chat.
+_CHAT = ("yes|yeah|yep|no|ok|okay|sure|please|thanks|thank|you|more|continue|next|go|on|ahead|show|me|give|send|see|a|an|the|some|any|of|it|this|that|them|these|those|can|could|"
+         "would|i|need|want|to|and|with|in|do|like|another|other|again|explain|further|pictures?|pics?|images?|photos?|videos?|diagrams?|examples?")
 CONVERSATIONAL = {
+    "follow_up": rf"^\W*({_CHAT})(\W+({_CHAT}))*\W*$",
     "question": r"^((who|what|when|where|which|why|how)(['’]?s)?|can|could|do|does|did|is|are|was|were|should)\s+\S",
     "first_person": r"(^|\s)(i['’]?(m|ve)|i (am|have|need|want|can|should|do|get|use|was|had|would|could|will|lost|forgot|cannot|don['’]?t|can['’]?t)"
                     r"|(can|could|do|did|should|would|will|am|if|when|what|that|how) i|(tell|give|show|help) me)(\s|$)",
@@ -823,7 +827,7 @@ def ai_days_sql(cfg, d, a, b, excluded, st):
 
 
 def ai_match_days_sql(cfg, d, a, b, excluded, st):
-    """The days with page rows in the AI table, in the URL table and in both. ai_query_match reads only the days in both."""
+    """The days with page rows in the AI table, in the URL table and in both. ai_signal_check reads only the days in both."""
     where, pages = _common(cfg, d, a, a, excluded, st), "dimension = 'page' AND all_impressions IS NOT NULL"
     count = "'now' AS period, COUNT(DISTINCT data_date) AS days"
     return (f"SELECT '{AI}' AS source_table, {count} FROM {d.table(AI)} WHERE {where} AND {pages}"
@@ -1026,76 +1030,54 @@ def derive_conversational_queries(raw, cfg, a, b, excluded, ndays):
             [f"the {len(raw)} matching queries with the most impressions (500 at most): read them before you trust the share, and change query_classes.conversational if they are wrong for your site"])
 
 
-def ai_query_match_sql(cfg, d, a, b, excluded, st):
-    """For each page: Google's AI share, and the share of its named query impressions that are conversational. Both come
-    from the days that the two tables share. A page with no named queries stays in with NULL, so it can be counted."""
-    where = _common(cfg, d, a, a, excluded, st)
-    ai_pages = " AND dimension = 'page' AND all_impressions IS NOT NULL"
-    shared = lambda other, only="": f"data_date IN (SELECT data_date FROM {d.table(other)} WHERE {where}{only})"
-    return (f"SELECT ai.value AS url, ai.search_type, ai.ai_impressions, ai.impressions, q.named_impressions, q.conversational_impressions FROM ("
-            f"SELECT value, search_type, SUM(ai_impressions) AS ai_impressions, SUM(all_impressions) AS impressions FROM {d.table(AI)} "
-            f"WHERE {where} AND dimension = 'page' AND all_impressions IS NOT NULL AND {shared(URL)} GROUP BY 1, 2) ai LEFT JOIN ("
-            f"SELECT url, SUM(impressions) AS named_impressions, SUM(CASE WHEN {conversational_tests(cfg, d)['any']} THEN impressions ELSE 0 END) AS conversational_impressions "
-            f"FROM {d.table(URL)} WHERE {where} AND {named(d)} AND {shared(AI, ai_pages)} GROUP BY 1) q ON q.url = ai.value")
+def ai_signal_check_sql(cfg, d, a, b, excluded, st):
+    """Counts for each page of the query-days that Google's figures can label. When all of a page's impressions on a day
+    were AI, each query it had that day was AI. When none were, none was. Other days cannot be labelled and stay out."""
+    tests, where = conversational_tests(cfg, d), _common(cfg, d, a, a, excluded, st)
+    return (f"SELECT url, ai, COUNT(*) AS query_days" + "".join(f", SUM({name}) AS {name}_days" for name in tests) + " FROM ("
+            f"SELECT labelled.url, labelled.ai, u.query" + "".join(f", MAX(CASE WHEN {test} THEN 1 ELSE 0 END) AS {name}" for name, test in tests.items()) +
+            f" FROM (SELECT data_date AS label_date, value AS url, CASE WHEN ai_impressions > 0 THEN 1 ELSE 0 END AS ai FROM {d.table(AI)} "
+            f"WHERE {where} AND dimension = 'page' AND all_impressions > 0 AND (ai_impressions = 0 OR ai_impressions = all_impressions)) labelled "
+            f"JOIN {d.table(URL)} u ON u.data_date = labelled.label_date AND u.url = labelled.url "
+            f"WHERE {where} AND {named(d)} GROUP BY labelled.label_date, labelled.url, labelled.ai, u.query) query_days GROUP BY 1, 2")
 
 
-def ranks(values):
-    """Average ranks, so equal values get the same rank."""
-    order, out, index = sorted(range(len(values)), key=lambda i: values[i]), [0.0] * len(values), 0
-    while index < len(order):
-        end = index
-        while end + 1 < len(order) and values[order[end + 1]] == values[order[index]]:
-            end += 1
-        for position in range(index, end + 1):
-            out[order[position]] = (index + end) / 2
-        index = end + 1
-    return out
-
-
-def rank_correlation(x, y):
-    """Spearman's rho, or None when one side is all the same value."""
-    rank_x, rank_y = ranks(x), ranks(y)
-    mean = (len(x) - 1) / 2
-    spread_x, spread_y = sum((value - mean) ** 2 for value in rank_x), sum((value - mean) ** 2 for value in rank_y)
-    if not spread_x or not spread_y:
-        return None
-    return sum((one - mean) * (two - mean) for one, two in zip(rank_x, rank_y)) / (spread_x * spread_y) ** .5
-
-
-BANDS = (("none", 0), ("up to 10%", 10), ("10% to 50%", 50), ("over 50%", 100))
-
-
-def derive_ai_query_match(raw, cfg, a, b, excluded, ndays, least=20):
-    """Do pages with more conversational queries also have a higher AI share? If they do not, the wording of a query is
-    not a useful stand-in for AI search on this site."""
+def derive_ai_signal_check(raw, cfg, a, b, excluded, ndays, least=30):
+    """Does each signal pick out AI searches? Two answers: how often its queries were AI against all queries, and against
+    the other queries of the same pages. Only the second one is about the wording, because some pages get more AI anyway."""
     have = {table: ndays.get(table, {}).get("now", 0) for table in (AI, URL, "both")}
     if not have["both"]:
         raise ValueError(f"no day in {a[0]}..{a[1]} has pages in both tables: {AI} has {have[AI]} days and {URL} has {have[URL]}. "
                          "Run GSC-setup/basic_ai_pull.py and basic_gsc_pull.py for the same dates")
-    pages = [row for row in raw if min(row["impressions"], row["named_impressions"] or 0) >= AI_FLOOR]
-    rows, lower = [], -1
-    for label, upper in BANDS:
-        band = [row for row in pages if lower < 100 * row["conversational_impressions"] / row["named_impressions"] <= upper]
-        lower = upper
-        if band:
-            rows.append({"conversational_share_of_page": label, "pages": len(band), "ai_impressions": sum(row["ai_impressions"] for row in band),
-                         "impressions": sum(row["impressions"] for row in band),
-                         "ai_impression_share_pct": pct(sum(row["ai_impressions"] for row in band), sum(row["impressions"] for row in band))})
-    notes = [f"{len(pages)} pages compared; {len(raw) - len(pages)} left out because they have fewer than {AI_FLOOR} impressions, or fewer than {AI_FLOOR} on queries that Google names"]
+    pages = {}
+    for row in raw:
+        pages.setdefault(row["url"], {})[row["ai"]] = row
+    count = lambda sides, ai, column: (sides.get(ai) or {}).get(column) or 0
+    total, total_ai = (sum(count(sides, ai, "query_days") for sides in pages.values() for ai in which) for which in ((0, 1), (1,)))
+    if not total_ai or total_ai == total:
+        raise ValueError(f"nothing to check: {total} query-days can be labelled and {total_ai} of them are AI; it needs pages with days that were all AI and days with none")
+    rows, few = [{"signal": "(every query)", "query_days": total, "were_ai_pct": pct(total_ai, total), "share_of_ai_found_pct": 100.0}], []
+    for name in [*conversational_patterns(cfg), "any"]:
+        column, compared, matched_ai, expected = f"{name}_days", 0, 0, 0.0
+        matched, found = (sum(count(sides, ai, column) for sides in pages.values() for ai in which) for which in ((0, 1), (1,)))
+        for sides in pages.values():
+            match = [count(sides, ai, column) for ai in (0, 1)]
+            other = [count(sides, ai, "query_days") - match[ai] for ai in (0, 1)]
+            if sum(match) and sum(other):
+                compared, matched_ai = compared + sum(match), matched_ai + match[1]
+                expected += sum(match) * other[1] / sum(other)
+        if matched < least:
+            few.append(name)
+        rows.append({"signal": name, "query_days": matched, "were_ai_pct": pct(found, matched), "share_of_ai_found_pct": pct(found, total_ai),
+                     "same_pages_ai_pct": pct(matched_ai, compared), "same_pages_other_queries_ai_pct": pct(expected, compared)})
+    notes = ["a query-day is one query on one page on one day; only days when all or none of a page's impressions were AI can be labelled, and those are mostly quiet pages",
+             "compare were_ai_pct with (every query), then the last two columns with each other: when those two are close, the wording adds nothing beyond which page it is",
+             "queries that Google does not name are not in this check"]
+    if few:
+        notes.insert(0, f"too few query-days to judge (under {least}): {', '.join(few)}")
     if have["both"] < calendar_days(a, excluded):
-        notes.append(f"only the {have['both']} days that both tables have are compared, of {calendar_days(a, excluded)}: {AI} has {have[AI]} and {URL} has {have[URL]}")
-    if len(pages) < least:
-        notes.append(f"agreement not measured: it needs at least {least} pages")
-    else:
-        rho = rank_correlation([row["conversational_impressions"] / row["named_impressions"] for row in pages], [row["ai_impressions"] / row["impressions"] for row in pages])
-        if rho is None:
-            notes.append("agreement not measured: every page has the same share on one side")
-        else:
-            from .stats import p_text
-            p = 2 * (1 - statistics.NormalDist().cdf(abs(rho) * (len(pages) - 1) ** .5))
-            notes.append(f"agreement between the two shares across pages: rank correlation {rho:+.2f} ({p_text(p)}); +1 is the same order, 0 is no relation")
-    notes.append("agreement across pages does not show that conversational queries triggered the AI answers: Google gives no queries for its AI figures")
-    return rows, notes + ai_notes(ndays, [("now", a)], excluded, raw[0]["search_type"] if raw else "")
+        notes.append(f"only the {have['both']} days that both tables have are used, of {calendar_days(a, excluded)}: {AI} has {have[AI]} and {URL} has {have[URL]}")
+    return rows, notes
 
 
 class Report:
@@ -1139,6 +1121,6 @@ REPORTS = {
                                    plan=plan_conversational),
     "conversational_queries": Report(conversational_queries_sql, derive_conversational_queries, "the queries that the conversational patterns match, to check the patterns",
                                      plan=plan_conversational),
-    "ai_query_match": Report(ai_query_match_sql, derive_ai_query_match, "whether pages with more conversational queries also have a higher AI share (local copy; needs basic_ai_pull.py)",
-                             plan=plan_conversational, table=AI, days=ai_match_days_sql, local=True),
+    "ai_signal_check": Report(ai_signal_check_sql, derive_ai_signal_check, "whether each conversational signal picks out AI searches, checked against Google's own figures (local copy; needs basic_ai_pull.py)",
+                              plan=plan_conversational, table=AI, days=ai_match_days_sql, local=True),
 }

@@ -16,6 +16,8 @@
   python3 -m toolkit.run event add --date YYYY-MM-DD --what "..." [--kind site|break]      keep the timeline current
   python3 -m toolkit.run events sync [--write]            Google update dates from the Search Status Dashboard
   python3 -m toolkit.run alerts [--end D] [--alert-drop N]  recent days against same-weekday, seasonally scaled expectations
+  python3 -m toolkit.run pages --start ... --end ... [--by COLUMN]   one row per page with your own page data joined by URL
+  python3 -m toolkit.run test [NAME] [--end D]            groups of pages before and after a date, against a control group
   python3 -m toolkit.run impact --start ... --end ...     each release, test, migration or update: after vs before, tested
 
 SQLite runs in-process. BigQuery runs through the `bq` command line, signed in as the user, read-only: a dry run
@@ -23,7 +25,7 @@ first, a stop above cost_limit_gb, and --maximum_bytes_billed as a second guard.
 runs/ with result.csv, query.sql and manifest.json (parameters, windows, bytes, rows, query hash, notes)."""
 import argparse, csv, datetime as dt, hashlib, io, json, os, re, sqlite3, subprocess, sys, time
 from .dialect import Dialect
-from .reports import AI, REPORTS, SITE, URL
+from .reports import AI, REPORTS, SITE, URL, periods
 
 
 def _read_json(path):
@@ -234,7 +236,7 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
     first_window = window_records[0]
     # These reports read the current period only.
     current_only = report in ("brand_helper", "outlier_days", "weekly", "segment_helper", "ai_share", "conversational_share",
-                              "conversational_queries", "ai_query_match")
+                              "conversational_queries", "ai_signal_check")
     label = f"{report}; search type {search_type.upper()}; " + (
         f"{first_window['current'][0]}..{first_window['current'][1]}" if current_only and len(window_records) == 1 else
         f"current {first_window['current'][0]}..{first_window['current'][1]}; compared with {first_window['comparison'][0]}..{first_window['comparison'][1]} ({compare})"
@@ -444,7 +446,7 @@ def portfolio(a):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="toolkit.run", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("action", choices=["list", "playbooks", "ask", "sql", "run", "sqlfile", "check", "record", "refresh", "render", "dashboard", "pack",
-                                           "portfolio", "event", "events", "alerts", "impact"])
+                                           "portfolio", "event", "events", "alerts", "impact", "pages", "test"])
     parser.add_argument("target", nargs="?", help="report name, .sql file, or run folder")
     parser.add_argument("--config", default=os.path.join(HERE, "config.json"))
     parser.add_argument("--engine")
@@ -476,6 +478,7 @@ def main(argv=None):
     parser.add_argument("--estimate", action="store_true", help="ask: dry-run the playbook's queries and report the total size first")
     parser.add_argument("--recent-days", type=int, default=7, help="alerts: the recent days checked")
     parser.add_argument("--baseline-weeks", type=int, default=8, help="alerts: weeks of same-weekday baseline before them")
+    parser.add_argument("--by", help="pages: group by a column, such as segment, test.NAME or a page_data column")
     parser.add_argument("--impact-days", type=int, default=14, help="impact: days after each event against the same number before")
     parser.add_argument("--alert-min-clicks", type=float, default=0, help="refresh: only alert on segments with at least this many clicks per day before (your floor)")
     parser.add_argument("--out", default=os.path.join(ROOT, "runs"))
@@ -550,6 +553,41 @@ def main(argv=None):
     search_type = (args.search_type or cfg.get("default_search_type", "WEB")).upper()
     excluded = sorted(set(cfg.get("exclude_days", [])) | {day.strip() for day in args.exclude.split(",") if day.strip()})
     opts = {"day": args.day, "years": args.years, "grouping": args.grouping, "query_grouping": args.query_grouping, "segment": args.segment}
+
+    if args.action in ("pages", "test"):
+        from . import pages
+        try:
+            if args.action == "pages":
+                if not (args.start and args.end):
+                    parser.error("pages needs --start and --end")
+                _check_date(args.start, "--start")
+                _check_date(args.end, "--end")
+                current, previous = periods(args.start, args.end, args.compare, cfg)
+                rows, notes, sql = pages.page_table(cfg, engine, current, previous, search_type, excluded, args.by)
+                label = f"pages{' by ' + args.by if args.by else ''}; search type {search_type}; current {current[0]}..{current[1]}; compared with {previous[0]}..{previous[1]} ({args.compare})"
+                listing, period = None, {"current": [str(day) for day in current], "comparison": [str(day) for day in previous]}
+            elif not args.target:
+                tests = [test for test in cfg.get("tests", []) if test.get("name")]
+                print("\n".join(f"{test['name']}: from {test.get('start')}, groups {', '.join(test.get('groups', {}))}" for test in tests) or "no tests in the config: see docs/page-tests.md")
+                return
+            else:
+                if args.end:
+                    _check_date(args.end, "--end")
+                rows, notes, listing, label, sql, spans = pages.page_test(cfg, engine, args.target, args.end, search_type, excluded)
+                period = {"current": [str(day) for day in spans["after"]], "comparison": [str(day) for day in spans["before"]]}
+        except ValueError as error:
+            raise SystemExit(str(error))
+        if excluded:
+            label += f"; excluded days {', '.join(excluded)}"
+        res = {"report": args.action, "label": label, "rows": rows, "notes": notes, "sql": sql, "windows": [dict(period, label="")], "bytes_processed": None}
+        saved_folder = save(res, args.out, args.action + ("_" + re.sub(r"\W+", "-", args.target) if args.target and args.action == "test" else ""), {"engine": engine})
+        if listing:
+            with open(os.path.join(saved_folder, "pages.csv"), "w", newline="") as file:
+                writer = csv.DictWriter(file, fieldnames=list(listing[0]))
+                writer.writeheader()
+                writer.writerows(listing)
+        show(res, saved_folder, args.json)
+        return
 
     if args.action == "sqlfile":
         if not args.target or not os.path.exists(args.target):

@@ -46,7 +46,10 @@ companion article's questions. Use it to pick the playbook or report. All comman
 - **Segments.** Always the config's order. Report each segment's share of the total change, not only its percentage.
 - **Impressions versus click rate.** `contribution` and `query_classes` split each click change into both parts.
 - **AI search.** `ai_share` is Google's own count of AI Overviews and AI Mode together. The overall figures include it, so
-  never add the two. `conversational_share` is the wording of queries. Never call it AI traffic. Both are in `docs/ai-search.md`.
+  never add the two. `conversational_share` is the wording of queries. Never call it AI traffic. Only `follow_up` queries are
+  likely to be AI searches and `ai_signal_check` tests that for the site. Questions and long queries mostly are not. All of it is in `docs/ai-search.md`.
+- **Page tests.** `test <name>` for pages that were changed against pages that were not. `pages` for one row per page and any
+  joined data. Join on `url_key` and never on the raw URL. See `docs/page-tests.md`.
 - **Reach.** Before saying visibility is unchanged, run `reach`. Flat impressions can hide a shrinking footprint.
 
 ## Rules that stop wrong conclusions

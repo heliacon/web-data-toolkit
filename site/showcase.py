@@ -163,6 +163,38 @@ def history(folder):
     return cfg
 
 
+TEST_START = dt.date(2026, 10, 5)
+
+
+def make_test(folder):
+    """80 made-up product pages for the page test guide, with a crawl file to join. From 5 October 2026 the pages with
+    the new title get 25% more clicks from the same impressions. Nothing else changes, so the right answer is known."""
+    out, rng = pathlib.Path(folder).resolve(), random.Random(20261005)
+    (out / "titles.db").unlink(missing_ok=True)
+    db, lines = sqlite3.connect(out / "titles.db"), ["address,title_version,words"]
+    db.executescript(demo.schema())
+    for number in range(80):
+        new, volume, rate = number % 2 == 1, rng.uniform(150, 900), rng.uniform(.02, .05)
+        path = f"/shop/item-{number + 1:02d}/"
+        lines.append(f"http://{HOST.upper()}{path.rstrip('/')},{'new' if new else 'old'},{rng.randint(80, 900)}")
+        for n in range(168):
+            day = TEST_START + dt.timedelta(days=n - 112)
+            shown = round(volume * WEEKDAY[day.weekday()] * (1 - .0015 * n) * rng.gauss(1, .08))
+            expected = shown * rate * (1.25 if new and day >= TEST_START else 1)
+            clicks = min(shown, max(0, round(rng.gauss(expected, expected ** .5))))
+            row = (shown, clicks, round(4.5 * shown, 2))
+            db.execute("INSERT INTO searchdata_url_impression VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (day.isoformat(), SITE, f"https://{HOST}{path}", f"item {number + 1}", 0, 0, "gbr", "WEB", "MOBILE", *row))
+            db.execute("INSERT INTO searchdata_site_impression VALUES (?,?,?,?,?,?,?,?,?,?)", (day.isoformat(), SITE, f"item {number + 1}", 0, "gbr", "WEB", "MOBILE", *row))
+    db.commit()
+    db.close()
+    (out / "crawl.csv").write_text("\n".join(lines) + "\n")
+    cfg = config(out / "titles.db")
+    cfg["page_data"] = [{"name": "crawl", "file": str(out / "crawl.csv"), "url": "address"}]
+    cfg["tests"] = [{"name": "titles", "start": TEST_START.isoformat(), "control": "old",
+                     "groups": {version: {"column": "crawl.title_version", "equals": version} for version in ("old", "new")}}]
+    (out / "titles.json").write_text(json.dumps(cfg, indent=2) + "\n")
+
+
 def config(db_path):
     cfg = demo.demo_config(db_path)
     cfg["host"] = HOST
@@ -178,6 +210,7 @@ def main(folder):
     (out / "shop.db").unlink(missing_ok=True)
     make(str(out / "shop.db"))
     (out / "config.json").write_text(json.dumps(config(out / "shop.db"), indent=2) + "\n")
+    make_test(out)
     return out / "config.json"
 
 

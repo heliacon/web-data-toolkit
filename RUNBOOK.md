@@ -215,6 +215,11 @@ python3 -m toolkit.run alerts --end 2026-11-30 --alert-drop 20
 ```
 python3 -m toolkit.run impact --start 2026-09-01 --end 2026-11-30
 ```
+`test` compares groups of pages before and after a date, such as the ones you changed against the ones you didn't
+([how to set it up](docs/page-tests.md)):
+```
+python3 -m toolkit.run test <name>
+```
 `segment_helper` shows how your URLs are structured and how much of the site your segments cover:
 ```
 python3 -m toolkit.run run segment_helper \
