@@ -18,7 +18,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 from test_stack import schema  # noqa: E402
-from toolkit import run as R  # noqa: E402
+from toolkit import config as C, fetch as F  # noqa: E402
 from toolkit.reports import REPORTS, periods  # noqa: E402
 
 SITE = "sc-domain:example.com"
@@ -48,7 +48,7 @@ def make_db(path, spike_day=None):
 
 
 def run_report(name, cfg, start="2026-11-01", end="2026-11-14", compare="previous", excl=(), **opts):
-    res = R.run_report(name, cfg, "sqlite", start, end, compare, "WEB", list(excl), opts)
+    res = F.run_report(name, cfg, "sqlite", start, end, compare, "WEB", list(excl), opts)
     return res["rows"], res["notes"]
 
 
@@ -128,10 +128,10 @@ class Toolkit(unittest.TestCase):
             db.execute("INSERT INTO searchdata_url_impression VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                        (day, SITE, "https://example.com/a", "", 0, 0, "gbr", "DISCOVER", "MOBILE", 50, 5, 0.0))
         db.commit(); db.close()
-        sql, dsql, a, b = R.build("contribution", self.cfg, "sqlite", "2026-11-01", "2026-11-14", "previous", "DISCOVER", [])
+        sql, dsql, a, b = F.build("contribution", self.cfg, "sqlite", "2026-11-01", "2026-11-14", "previous", "DISCOVER", [])
         nd = {}
-        for r in R.run_sqlite(dsql, self.cfg)[0]: nd.setdefault(r["source_table"], {})[r["period"]] = r["days"]
-        rows, _ = REPORTS["contribution"].derive(R.run_sqlite(sql, self.cfg)[0], self.cfg, a, b, [], nd)
+        for r in F.run_sqlite(dsql, self.cfg)[0]: nd.setdefault(r["source_table"], {})[r["period"]] = r["days"]
+        rows, _ = REPORTS["contribution"].derive(F.run_sqlite(sql, self.cfg)[0], self.cfg, a, b, [], nd)
         self.assertEqual(rows[0]["clicks_per_day_now"], 5)
 
     def test_brand_pattern_with_its_own_flag_is_not_doubled(self):
@@ -139,7 +139,7 @@ class Toolkit(unittest.TestCase):
         self.assertEqual([insensitive(p) for p in ("acme", "(?i)acme", "(?s)acme", "(?si)acme")],
                          ["(?i)acme", "(?i)acme", "(?si)acme", "(?si)acme"])
         cfg = json.loads(json.dumps(self.cfg)); cfg["query_classes"]["brand_regex"] = "(?i)acme"
-        sql = R.build("query_classes", cfg, "sqlite", "2026-11-01", "2026-11-14", "previous", "WEB", [])[0]
+        sql = F.build("query_classes", cfg, "sqlite", "2026-11-01", "2026-11-14", "previous", "WEB", [])[0]
         self.assertNotIn("(?i)(?i)", sql)
         self.assertIn("brand", {r["query_class"] for r in run_report("query_classes", cfg)[0]})
 
@@ -168,12 +168,12 @@ class Toolkit(unittest.TestCase):
             args = dict(report="overview", cfg=self.cfg, engine="sqlite", start="2026-11-01", end="2026-11-14",
                         compare="previous", search_type="WEB", exclude=[]); args.update(kw)
             with self.subTest(kw=kw), self.assertRaises(SystemExit):
-                R.build(**args)
+                F.build(**args)
 
     def test_placeholder_host_is_refused(self):
         p = pathlib.Path(self.tmp.name) / "c.json"; p.write_text(json.dumps(dict(self.cfg, host="<www.example.com>")))
         with self.assertRaises(SystemExit):
-            R.load_config(str(p))
+            C.load_config(str(p))
 
     def test_outlier_day_found_even_when_other_days_are_identical(self):
         make_db(self.cfg["sqlite_db"] + "2", spike_day="2026-11-05")
@@ -189,7 +189,7 @@ class BigQuerySQL(unittest.TestCase):
                 continue
             with self.subTest(report=name):
                 start = "2025-11-01" if name == "fading_pages" else "2026-11-01"           # it refuses a short range
-                sql = "\n".join(w[1] for w in R.windows(name, CFG, "bigquery", start, "2026-11-14", "previous" if name == "fading_pages" else "yoy", "WEB",
+                sql = "\n".join(w[1] for w in F.windows(name, CFG, "bigquery", start, "2026-11-14", "previous" if name == "fading_pages" else "yoy", "WEB",
                                                           ["2026-11-02"], {"day": "2026-11-05", "segment": "depth1"}))
                 self.assertIn("`proj.searchconsole.searchdata_", sql)
                 self.assertRegex(sql, r"DATE '2026-\d\d-\d\d'")
@@ -198,13 +198,13 @@ class BigQuerySQL(unittest.TestCase):
 
     def test_apostrophes_are_escaped_for_bigquery(self):
         cfg = json.loads(json.dumps(CFG)); cfg["query_classes"]["brand_regex"] = "macy's"
-        sql = R.build("query_classes", cfg, "bigquery", "2026-11-01", "2026-11-14", "previous", "WEB", [])[0]
+        sql = F.build("query_classes", cfg, "bigquery", "2026-11-01", "2026-11-14", "previous", "WEB", [])[0]
         self.assertIn("'(?i)macy\\'s'", sql)
         self.assertNotIn("''", sql)
 
     def test_placeholder_config_is_refused(self):
         with self.assertRaises(SystemExit):
-            R.load_config(str(ROOT / "toolkit" / "config.example.json"))
+            C.load_config(str(ROOT / "toolkit" / "config.example.json"))
 
 
 if __name__ == "__main__":

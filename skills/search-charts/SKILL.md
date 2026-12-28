@@ -64,7 +64,7 @@ send it to anyone.
 somewhere else.
 
 ## A dashboard: the worked example
-`python3 -m toolkit.run dashboard --serve` puts all of this on one page and `toolkit/dashboard.py` is the code. If you're building one
+`python3 -m toolkit.run dashboard --serve` puts all of this on one page and `toolkit/dashboard.py` and `toolkit/charts.py` are the code. If you're building one
 somewhere else, this is the order it goes in:
 
 | Row | Panel | What it shows |

@@ -38,8 +38,8 @@ import layout  # noqa: E402
 import showcase  # noqa: E402
 from toolkit.colours import DARK, LIGHT, css  # noqa: E402
 from toolkit.files import read_csv  # noqa: E402
-from toolkit.render import chart_for  # noqa: E402
-from toolkit import demo, run  # noqa: E402
+from toolkit.charts import chart_for  # noqa: E402
+from toolkit import demo, fetch, run  # noqa: E402
 from toolkit.playbooks import PLAYBOOKS  # noqa: E402
 
 MARKER = ".built-by-web-data-toolkit"                  # in the output folder: this script made it and may replace it
@@ -97,6 +97,7 @@ PLAYBOOK_SEARCH_TITLES = {                             # the <title>: the h1 que
 FIRST_PUBLISHED = "2026-12-24"                         # no page is older than the site, whatever its source file says
 GENERATED_TEXT = "2026-12-26"                          # change this when the text this script writes on report and playbook pages changes
 TITLE_LIMIT = 60                                       # search results cut longer titles, so the site name goes first
+PLAYBOOK_CODE = ["toolkit/playbooks.py", "toolkit/diagnose.py", "toolkit/findings.py"]
 GUIDES_FOR = [                                         # part of a report's name -> the guides its page links to
     (("compare", "movers", "new_lost"), ("guides/search-traffic-statistics", "guides/seo-traffic-diagnosis", "guides/search-console-data-anomalies")),
     (("trend",), ("guides/search-data-charts", "guides/search-console-data-anomalies")),
@@ -338,7 +339,7 @@ class Site:
         raw = (ROOT / path).read_text(encoding="utf-8")
         lead, *rest = notes(path)
         bq_only = "url_appearance" in path
-        table = re.search(r"\b(searchdata_\w+)", run.strip_comments(raw))[1]
+        table = re.search(r"\b(searchdata_\w+)", fetch.strip_comments(raw))[1]
         code = lambda sql: highlight(sql.strip() + "\n", SqlLexer(), HtmlFormatter(cssclass="code"))
         out, sql = [f'<p class="lead">{esc(lead)}</p>'], []
         if not bq_only:
@@ -346,7 +347,7 @@ class Site:
             sql.append(f'<details name="sql" id="sqlite" open><summary>SQL for SQLite</summary>{code(plain)}'
                        "<p>For the local database that the pull scripts make. Change the property and the dates, then run it:</p>"
                        f"<pre><code>sqlite3 GSC-setup/gsc.db &lt; {path}</code></pre></details>")
-        bq = run.translate(raw, {**cfg, "project": "your-project", "dataset": "searchconsole"}, "bigquery")
+        bq = fetch.translate(raw, {**cfg, "project": "your-project", "dataset": "searchconsole"}, "bigquery")
         sql.append(f'<details name="sql" id="bigquery"{" open" if bq_only else ""}><summary>SQL for BigQuery</summary>{code(bq)}'
                    "<p>For the Search Console bulk export. Replace <code>your-project</code>" + (", the property" if "site_url" in raw else "") + " and the dates. "
                    "Leave the <code>data_date</code> filter in, because BigQuery charges you for what the query reads.</p></details>")
@@ -388,7 +389,7 @@ class Site:
 
     def example(self, path, raw, cfg):
         """The report's own output for the made-up shop as a chart and a table, or nothing when that data has no row for it."""
-        rows, _ = run.run_sqlite(run.translate(raw, cfg, "sqlite", ["=".join(EXAMPLE_PATTERN)]), cfg)
+        rows, _ = fetch.run_sqlite(fetch.translate(raw, cfg, "sqlite", ["=".join(EXAMPLE_PATTERN)]), cfg)
         if not rows:
             return ""
         number = [all(isinstance(r[k], (int, float, type(None))) for r in rows) for k in rows[0]]         # numbers line up on the right
@@ -497,14 +498,14 @@ class Site:
                        + '</ul><h2 id="example">Example findings</h2><p>This is what it says about the demo data, word for word. The demo is a small site and not the shop on the home page.'
                        f'</p>{picture}<div class="findings">{found}</div>\n'
                        + self.related(["guides/seo-traffic-diagnosis", "guides/search-traffic-statistics", "guides/analysis-mistakes", "glossary"]))
-            self.page(slug, title, description, content, ["toolkit/playbooks.py"], crumbs=[("playbooks", "Playbooks")], source="toolkit/playbooks.py",
+            self.page(slug, title, description, content, PLAYBOOK_CODE, crumbs=[("playbooks", "Playbooks")], source="toolkit/playbooks.py",
                       search_title=PLAYBOOK_SEARCH_TITLES[name], since=GENERATED_TEXT)
             listing += f'<tr><td><a href="{url_of(slug)}">{esc(title)}</a></td><td><code>{name}</code></td><td>{esc(description)}</td></tr>'
         self.page("playbooks", "Playbooks for Search Console analysis",
                   "Five ready made analyses for the questions people ask most about their search traffic. Each one runs several reports for you.",
                   "<p>A playbook runs several reports in order and tells you what it found, so the same data, "
                   'dates, config and version of the toolkit give the same answer.</p><div class="scroll"><table><thead><tr><th>Question</th><th>Playbook</th>'
-                  f"<th>What it does</th></tr></thead><tbody>{listing}</tbody></table></div>", ["toolkit/playbooks.py"])
+                  f"<th>What it does</th></tr></thead><tbody>{listing}</tbody></table></div>", PLAYBOOK_CODE)
 
     def example_shop(self, tmp):
         """The dashboard of the made-up shop as a page of its own, and the numbers the home page quotes from the same run."""
@@ -528,7 +529,7 @@ class Site:
                   "<p>To get one of your own, go through the "
                   f'<a href="{url_of("quick-start")}">quick start</a> and then run:</p><pre>python3 -m toolkit.run dashboard --serve</pre>'
                   + self.related(["playbooks/traffic-change", "google-search-console-ai-agents"], "Related pages", "related-pages"),
-                  ["toolkit/dashboard.py", "site/showcase.py"], search_title="Example SEO dashboard for Google Search Console")
+                  ["toolkit/dashboard.py", "toolkit/charts.py", "site/showcase.py"], search_title="Example SEO dashboard for Google Search Console")
 
         ask = next(runs.glob("*_ask-traffic_change"))
         rows = lambda report: read_csv(next(ask.glob(f"*_{report}")) / "result.csv")

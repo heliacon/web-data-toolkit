@@ -5,8 +5,7 @@ import datetime as dt
 import html
 import re
 
-from toolkit.dashboard import _nice_ceiling, gap
-from toolkit.render import _name_room, diverging, esc
+from toolkit.charts import diverging, esc, gap, name_room, nice_ceiling
 
 WIDTH = 900
 
@@ -17,7 +16,7 @@ def path_of(name):
 
 def bars(points, label, note=lambda row: ""):
     """Horizontal bars from zero for [(name, value, row)], each with its value and a note."""
-    left = _name_room([name for name, _v, _r in points]) + 4
+    left = name_room([name for name, _v, _r in points]) + 4
     room, top = WIDTH - left - 210, max(v for _n, v, _r in points) or 1
     out = f'<svg viewBox="0 0 {WIDTH} {len(points) * 28 + 8}" width="100%" role="img" aria-label="{esc(label)}">'
     for i, (name, value, row) in enumerate(points):
@@ -33,7 +32,7 @@ def lines(series, ticks, label, shade=False):
     """Lines over one zero-based axis. shade fills the gap between the first (before) and the second (now). series: [(name, values, colour, width, dash)], ticks: [(index, text)]."""
     height, left, right, top, bottom = 250, 62, 16, 12, 30
     count = max(len(values) for _n, values, *_ in series)
-    high = _nice_ceiling(max(max(values) for _n, values, *_ in series) * 1.04)
+    high = nice_ceiling(max(max(values) for _n, values, *_ in series) * 1.04)
     x = lambda i: left + (WIDTH - left - right) * i / (count - 1)
     y = lambda v: top + (height - top - bottom) * (1 - v / high)
     out = f'<svg viewBox="0 0 {WIDTH} {height}" width="100%" role="img" aria-label="{esc(label)}">'

@@ -23,8 +23,10 @@ import re
 import sqlite3
 import urllib.parse
 
-from . import run as R, stats
+from . import stats
+from .config import ROOT
 from .dialect import Dialect
+from .fetch import check_date, run_sqlite, runner_for
 from .reports import AI, URL, ai_error_days, pct
 
 METRICS = ("clicks", "impressions", "ctr", "position", "ai_impression_share")
@@ -59,7 +61,7 @@ def load_page_data(cfg):
         name, path = entry.get("name", ""), entry.get("file", "")
         if not re.fullmatch(r"[a-z][a-z0-9_]*", name) or name == "test" or name in {source["name"] for source in sources}:
             raise ValueError(f"page_data: {name!r} must be its own name in lower-case letters, digits and _, and not 'test'")
-        full = os.path.join(R.ROOT, os.path.expanduser(path))
+        full = os.path.join(ROOT, os.path.expanduser(path))
         if not path or not os.path.isfile(full):
             raise ValueError(f"page_data {name}: no file at {full}")
         with open(full, newline="", encoding="utf-8-sig") as file:
@@ -102,9 +104,9 @@ def test_config(cfg, name, sources):
     if len(found) != 1:
         raise ValueError(f"{'no' if not found else 'more than one'} test {name!r} in the config (tests: {', '.join(test.get('name', '?') for test in cfg.get('tests', [])) or 'none'})")
     test, host = found[0], cfg.get("host", "")
-    R._check_date(test.get("start"), f"test {name}: start")
+    check_date(test.get("start"), f"test {name}: start")
     if test.get("end"):
-        R._check_date(test["end"], f"test {name}: end")
+        check_date(test["end"], f"test {name}: end")
     groups = {group: rule for group, rule in (test.get("groups") or {}).items() if not group.startswith("_")}
     if len(groups) < 2:
         raise ValueError(f"test {name}: it needs two groups or more")
@@ -151,12 +153,12 @@ def fetch(cfg, engine, windows, search_type, excluded):
         return f"SELECT {columns}, {period} AS period {source} GROUP BY 1, period", f"SELECT {period} AS period, COUNT(DISTINCT data_date) AS days {source} GROUP BY 1"
 
     sql, days_sql = query(URL, "url, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_position) AS position_sum", Dialect(engine, cfg.get("project"), cfg.get("dataset")))
-    runner = R.runner_for(engine)
+    runner = runner_for(engine)
     rows, days = runner(sql, cfg)[0], {row["period"]: row["days"] for row in runner(days_sql, cfg)[0]}
     ai_sql, ai_days_sql = query(AI, "value AS url, SUM(all_clicks) AS clicks, SUM(all_impressions) AS impressions, SUM(ai_impressions) AS ai", Dialect("sqlite"),
                                 " AND dimension = 'page' AND all_impressions IS NOT NULL")
     try:
-        ai_rows, ai_days = R.run_sqlite(ai_sql, cfg)[0], {row["period"]: row["days"] for row in R.run_sqlite(ai_days_sql, cfg)[0]}
+        ai_rows, ai_days = run_sqlite(ai_sql, cfg)[0], {row["period"]: row["days"] for row in run_sqlite(ai_days_sql, cfg)[0]}
     except (sqlite3.OperationalError, SystemExit):         # no AI pull, or no local database at all
         ai_rows, ai_days = [], {}
     complete = engine == "sqlite" and bool(days) and all(ai_days.get(name, 0) == days.get(name, 0) for name in windows)
@@ -324,7 +326,7 @@ def compare(test, control, n=1000, seed=23):
 
 def latest_page_day(cfg, engine, search_type):
     dialect = Dialect(engine, cfg.get("project"), cfg.get("dataset"))
-    found = R.runner_for(engine)(f"SELECT MAX({dialect.day_text()}) AS day FROM {dialect.table(URL)} WHERE site_url = {dialect.string(cfg['site_url'])} "
+    found = runner_for(engine)(f"SELECT MAX({dialect.day_text()}) AS day FROM {dialect.table(URL)} WHERE site_url = {dialect.string(cfg['site_url'])} "
                                  f"AND search_type = {dialect.string(search_type)} AND data_date >= {dialect.date('2000-01-01')}", cfg)[0][0]["day"]
     if not found:
         raise ValueError(f"no page data for {cfg['site_url']} and search type {search_type}")

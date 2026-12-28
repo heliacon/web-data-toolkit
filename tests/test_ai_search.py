@@ -15,8 +15,8 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from test_pull_scripts import fake_google_modules, load  # noqa: E402
-from toolkit import demo, run as R  # noqa: E402
-from toolkit.render import chart_for  # noqa: E402
+from toolkit import demo, fetch as F  # noqa: E402
+from toolkit.charts import chart_for  # noqa: E402
 from toolkit.reports import AI_ERRORS, CONVERSATIONAL  # noqa: E402
 
 SITE = "sc-domain:example.com"
@@ -203,7 +203,7 @@ class AiReports(unittest.TestCase):
         cls.tmp.cleanup()
 
     def run_report(self, name, start="2026-06-01", end="2026-08-09", cfg=None, excluded=(), engine="sqlite"):
-        return R.run_report(name, cfg or self.cfg, engine, start, end, "previous", "WEB", list(excluded))
+        return F.run_report(name, cfg or self.cfg, engine, start, end, "previous", "WEB", list(excluded))
 
     def test_ai_share_by_week_and_the_change_over_the_range(self):
         result = self.run_report("ai_share")
@@ -216,7 +216,7 @@ class AiReports(unittest.TestCase):
                       "a change of +10.00 percentage points; 20.0% in the week of 2026-08-03", result["notes"])
 
     def test_ai_share_reads_the_local_copy_when_the_engine_is_bigquery(self):
-        with mock.patch.object(R, "run_bigquery", side_effect=AssertionError("BigQuery has no AI table")):
+        with mock.patch.object(F, "run_bigquery", side_effect=AssertionError("BigQuery has no AI table")):
             self.assertEqual(len(self.run_report("ai_share", engine="bigquery")["rows"]), 10)
 
     def test_movers_give_points_and_leave_out_small_pages(self):

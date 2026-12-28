@@ -1,0 +1,287 @@
+"""Gets the rows of a report: checks the dates, builds the SQL and runs it on the local copy or on BigQuery. It prints and saves nothing."""
+import csv
+import datetime as dt
+import io
+import os
+import re
+import sqlite3
+import subprocess
+from contextlib import closing
+
+from . import insights
+from .config import ROOT, did_you_mean
+from .dialect import Dialect
+from .events import breaks_in
+from .playbooks import PLAYBOOKS
+from .reports import AI, REPORTS, SITE, URL
+
+
+TEXT_COLUMNS = {"key", "query", "url", "page", "segment", "query_class", "site_url", "period", "source_table", "level",
+                "week_start", "day", "last_day", "year_month", "year", "week", "country", "device", "search_type", "name"}
+
+
+def check_date(text, what):
+    # The pattern is strict because newer Pythons' fromisoformat also accepts 20261102.
+    valid = re.fullmatch(r"\d{4}-\d{2}-\d{2}", text or "")
+    try:
+        valid = valid and dt.date.fromisoformat(text)
+    except ValueError:
+        valid = None
+    if not valid:
+        raise SystemExit(f"{what} {text!r} is not a YYYY-MM-DD date")
+
+
+# Clicks only, or no dates to compare, or they list the breaks themselves.
+ONE_SEARCH_TYPE = "one search type per result (for example WEB); ALL would mix web, image, video, news and Discover"
+ONE_PERIOD = ("brand_helper", "outlier_days", "weekly", "segment_helper", "ai_share", "conversational_share",
+              "conversational_queries", "ai_signal_check") + insights.CURRENT_ONLY
+NO_BREAK_NOTE = ("forecast", "weekly", "index_status", "segment_helper", "brand_helper", "outlier_days", "outlier_drivers")
+
+
+def break_notes(cfg, result):
+    """A CHECK note for each known break in Google's data that the report's dates touch. The playbooks list these as limits."""
+    if result["report"] in NO_BREAK_NOTE:
+        return []
+    found = []
+    for window in result["windows"]:
+        for known_break in cfg.get("known_breaks", []):
+            try:
+                if known_break not in found and breaks_in({"known_breaks": [known_break]}, [window["current"]] + ([] if result["report"] in ONE_PERIOD else [window["comparison"]])):
+                    found.append(known_break)
+            except ValueError:
+                continue                    # a date that cannot be read; the playbooks name it
+    return [f"CHECK: known break {known_break['date']}{'..' + known_break['end'] if known_break.get('end') else ''}: {known_break['what']}" for known_break in found]
+
+
+def check_dates(cfg, engine, start, end, search_type):
+    """Refuses dates with no data in the local copy and says which dates there are, because an empty report reads like a clean one."""
+    check_date(start, "--start")
+    check_date(end, "--end")
+    if end < start:
+        raise SystemExit("end is before start")
+    path, search_type = os.path.join(ROOT, cfg.get("sqlite_db", "GSC-setup/gsc.db")), search_type.upper()
+    if search_type == "ALL":
+        raise SystemExit(ONE_SEARCH_TYPE)
+    if engine != "sqlite" or not os.path.exists(path):
+        return
+    found, others, sites = [], set(), set()
+    connection = sqlite3.connect(path)
+    for table in ("searchdata_site_impression", "searchdata_url_impression", AI):
+        try:
+            first, last = connection.execute(f"SELECT MIN(data_date), MAX(data_date) FROM {table} WHERE site_url = ? AND search_type = ?", (cfg["site_url"], search_type)).fetchone()
+            if not first:
+                others |= {row[0] for row in connection.execute(f"SELECT DISTINCT search_type FROM {table} WHERE site_url = ?", (cfg["site_url"],))}
+                sites |= {row[0] for row in connection.execute(f"SELECT DISTINCT site_url FROM {table}")}
+        except sqlite3.OperationalError:
+            continue
+        found += [day for day in (first, last) if day]
+    connection.close()
+    if found and (end < min(found) or start > max(found)):
+        raise SystemExit(f"no {search_type} data from {start} to {end}: the local copy has {min(found)} to {max(found)}")
+    if others and not found:
+        raise SystemExit(f"no {search_type} data in the local copy: it has {', '.join(sorted(others))}")
+    if sites and not found and cfg["site_url"] not in sites:
+        raise SystemExit(f"no data for {cfg['site_url']} in the local copy: it has {', '.join(sorted(sites))}. Check site_url in the config")
+
+
+def _known(report):
+    """Refuses an unknown report. When the name is a playbook it says which command to use."""
+    if report not in REPORTS:
+        raise SystemExit(f"{report!r} is a playbook, not a report: use `ask {report}`" if report in PLAYBOOKS
+                         else f"unknown report {report!r}{did_you_mean(report, REPORTS)}; see `list`")
+
+
+def windows(report, cfg, engine, start, end, compare, search_type, exclude, opts=None, shell=False):
+    """Returns a list of (label, report sql, days sql, current, comparison). Ambiguous input is refused up front."""
+    _known(report)
+    if search_type.upper() == "ALL":
+        raise SystemExit(ONE_SEARCH_TYPE)
+    check_date(start, "--start")
+    check_date(end, "--end")
+    for day in exclude:
+        check_date(day, "excluded day")
+    grouping = (opts or {}).get("grouping")
+    if grouping:
+        if grouping.startswith("_") or grouping not in cfg.get("groupings", {}):
+            raise SystemExit(f"no grouping {grouping!r} in the config (groupings: {', '.join(cfg.get('groupings', {})) or 'none'})")
+        cfg = dict(cfg, segments=cfg["groupings"][grouping])
+    spec, dialect, search_type_upper = REPORTS[report], Dialect(engine, cfg.get("project"), cfg.get("dataset"), shell), search_type.upper()
+    if spec.local:
+        # The BigQuery export does not have these tables, so the report always reads the local copy.
+        dialect = Dialect("sqlite", shell=shell)
+    try:
+        plan = spec.plan(cfg, start, end, compare, dict(opts or {}, search_type=search_type_upper))
+    except ValueError as error:
+        raise SystemExit(str(error))
+    if (opts or {}).get("query_grouping"):
+        cfg = dict(cfg, _query_grouping=opts["query_grouping"])
+    if (opts or {}).get("segment"):
+        cfg = dict(cfg, _segment=opts["segment"])
+    return [(label, spec.build(cfg, dialect, current, comparison, exclude, search_type_upper),
+             spec.days(cfg, dialect, current, comparison, exclude, search_type_upper), current, comparison)
+            for label, current, comparison in plan]
+
+
+def build(report, cfg, engine, start, end, compare, search_type, exclude, opts=None):
+    """The single-window form, kept for callers and tests. Returns (sql, days sql, current, comparison)."""
+    _label, sql, days_query, current, comparison = windows(report, cfg, engine, start, end, compare, search_type, exclude, opts)[0]
+    return sql, days_query, current, comparison
+
+
+def strip_comments(sql):
+    return "\n".join(line for line in sql.splitlines() if not line.lstrip().startswith("--"))
+
+
+def translate(sql, cfg, engine, sets=()):
+    """A standard queries/*.sql report for this config and engine. It fills in the property and the table names and
+    turns SQLite date functions into BigQuery ones."""
+    dialect = Dialect(engine, cfg.get("project"), cfg.get("dataset"))
+    sql = strip_comments(sql)
+    for pair in sets:
+        old, new = pair.split("=", 1)
+        sql = sql.replace(old, new)
+    sql = sql.replace("'sc-domain:example.com'", dialect.string(cfg["site_url"]))
+    # Table names with a project and dataset in front, then bare table names.
+    sql = re.sub(r"`?[\w-]+\.[\w-]+\.(searchdata_(?:site|url)_impression)`?", lambda match: dialect.table(match.group(1)), sql)
+    sql = re.sub(r"(?<![.`\w])(searchdata_(?:site|url)_impression)\b(?!`)", lambda match: dialect.table(match.group(1)), sql)
+    if engine == "bigquery":
+        sql = re.sub(r"DATE\(\s*data_date\s*,\s*'-6 days'\s*,\s*'weekday 1'\s*\)", "DATE_TRUNC(data_date, WEEK(MONDAY))", sql)
+        sql = re.sub(r"strftime\(\s*'([^']+)'\s*,\s*data_date\s*\)", r"FORMAT_DATE('\1', data_date)", sql)
+        sql = re.sub(r"\bis_anonymized_query\s*=\s*0\b", "is_anonymized_query = FALSE", sql)
+        sql = re.sub(r"\bis_anonymized_query\s*=\s*1\b", "is_anonymized_query = TRUE", sql)
+        leftover = re.findall(r"strftime|'weekday \d'|julianday|date\(\s*'now'", sql, re.I)
+        if leftover:
+            raise SystemExit(f"SQLite date functions left after translation: {leftover}")
+    return sql
+
+
+def run_sqlite(sql, cfg):
+    path = os.path.join(ROOT, cfg.get("sqlite_db", "GSC-setup/gsc.db"))
+    if not os.path.exists(path):
+        raise SystemExit(f"no database at {path}: run a pull first, or fix sqlite_db in the config")
+    with closing(sqlite3.connect(path)) as connection:
+        connection.create_function("REGEXP", 2, lambda pattern, text: text is not None and re.search(pattern, text) is not None, deterministic=True)
+        connection.row_factory = sqlite3.Row
+        return [dict(row) for row in connection.execute(sql)], None
+
+
+def run_bigquery(sql, cfg):
+    limit_bytes = int(float(cfg.get("cost_limit_gb", 20)) * 1e9)
+    command = ["bq", "--quiet", f"--project_id={cfg['project']}", "query", "--use_legacy_sql=false"]
+    dry_run = subprocess.run(command + ["--dry_run"], input=sql, capture_output=True, text=True)
+    match = re.search(r"process (\d+) bytes", dry_run.stdout + dry_run.stderr)
+    if dry_run.returncode != 0 or not match:
+        raise SystemExit("dry run failed:\n" + (dry_run.stderr or dry_run.stdout)[-1500:])
+    estimated_bytes = int(match.group(1))
+    if estimated_bytes > limit_bytes:
+        raise SystemExit(f"dry run: {estimated_bytes / 1e9:.1f} GB is above cost_limit_gb ({limit_bytes / 1e9:g} GB). Narrow the dates or raise the limit.")
+    result = subprocess.run(command + ["--format=csv", "--max_rows=1000000", f"--maximum_bytes_billed={limit_bytes}"],
+                            input=sql, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise SystemExit("query failed:\n" + result.stderr[-1500:])
+    return coerce(list(csv.DictReader(io.StringIO(result.stdout)))), estimated_bytes
+
+
+def coerce(rows):
+    """bq --format=csv returns text. Numbers become numbers again, except in text columns such as "007" and for nan
+    or inf."""
+    for row in rows:
+        for column, value in row.items():
+            if column in TEXT_COLUMNS or not re.fullmatch(r"-?\d+(\.\d+)?([eE][+-]?\d+)?", value or ""):
+                continue
+            row[column] = int(value) if re.fullmatch(r"-?\d+", value) else float(value)
+    return rows
+
+
+def engine_of(cfg, engine):
+    return engine or cfg.get("engine", "sqlite")
+
+
+def runner_for(engine):
+    return run_bigquery if engine == "bigquery" else run_sqlite
+
+
+def run_report(report, cfg, engine, start, end, compare="previous", search_type="WEB", exclude=(), opts=None):
+    """Returns a dict of label, rows, notes, sql, windows and bytes. Multi-window reports get a 'window' column."""
+    _known(report)
+    exclude = list(exclude)
+    spec = REPORTS[report]
+    engine = "sqlite" if spec.local else engine
+    runner = runner_for(engine)
+    # Notes such as approximate counts describe the engine that ran.
+    cfg = dict(cfg, engine=engine, _ahead=(opts or {}).get("days"), _search_type=search_type.upper())
+    all_rows, notes, queries, window_records, bytes_processed = [], [], [], [], 0
+    for label, sql, days_query, current, comparison in windows(report, cfg, engine, start, end, compare, search_type, exclude, opts):
+        sql, days_query = strip_comments(sql), strip_comments(days_query)
+        try:
+            raw, report_bytes = runner(sql, cfg)
+        except sqlite3.OperationalError as error:
+            if f"no such table: {AI}" in str(error):
+                raise SystemExit("no AI search data in the local database: run GSC-setup/basic_ai_pull.py first")
+            missing = next((script for table, script in insights.LOCAL_SCRIPTS.items() if f"no such table: {table}" in str(error)), None)
+            if missing:
+                raise SystemExit(f"{report} needs data that isn't in the local database: run {missing} first")
+            if spec.local and "no such table" in str(error):
+                raise SystemExit(f"{report} also needs your queries in the local database: run GSC-setup/basic_gsc_pull.py first")
+            raise
+        days_rows, days_bytes = runner(days_query, cfg)
+        bytes_processed = None if report_bytes is None else bytes_processed + report_bytes + (days_bytes or 0)
+        ndays = {}
+        for row in days_rows:
+            ndays.setdefault(row["source_table"], {})[row["period"]] = int(row["days"])
+        error_text = None
+        try:
+            rows, window_notes = spec.derive(raw, cfg, current, comparison, exclude, ndays)
+        except ValueError as error:
+            if not label:
+                raise SystemExit(str(error))
+            rows, window_notes, error_text = [], [f"not measured: {error}"], str(error)
+        if label:
+            rows = [dict(window=label, **row) for row in rows]
+            window_notes = [f"{label}: {note}" for note in window_notes]
+        all_rows += rows
+        notes += window_notes
+        queries.append(sql)
+        window_records.append({"label": label, "current": [str(current[0]), str(current[1])],
+                               "comparison": [str(comparison[0]), str(comparison[1])],
+                               "days_with_data": ndays, "error": error_text})
+    first_window = window_records[0]
+    # These reports read the current period only.
+    current_only = report in ONE_PERIOD
+    label = f"{report}; search type {search_type.upper()}; " + (
+        f"{first_window['current'][0]}..{first_window['current'][1]}" if current_only and len(window_records) == 1 else
+        f"current {first_window['current'][0]}..{first_window['current'][1]}; compared with {first_window['comparison'][0]}..{first_window['comparison'][1]} ({compare})"
+        if len(window_records) == 1 else f"{len(window_records)} windows in {start}..{end}")
+    if exclude:
+        label += f"; excluded days {', '.join(exclude)}"
+    return {"report": report, "label": label, "rows": all_rows, "notes": notes, "sql": "\n;\n".join(queries),
+            "windows": window_records, "bytes_processed": bytes_processed}
+
+
+def period_totals(cfg, engine, start, end, st):
+    """Raw clicks and impressions in both tables, not per day, for the known-period checks."""
+    dialect = Dialect(engine, cfg.get("project"), cfg.get("dataset"))
+    sql = "\n UNION ALL \n".join(
+        f"SELECT '{table}' AS source_table, SUM(clicks) AS clicks, SUM(impressions) AS impressions FROM {dialect.table(table)} "
+        f"WHERE site_url = {dialect.string(cfg['site_url'])} AND search_type = {dialect.string(st)} "
+        f"AND data_date BETWEEN {dialect.date(start)} AND {dialect.date(end)}" for table in (SITE, URL))
+    rows, _ = runner_for(engine)(sql, cfg)
+    return {row["source_table"]: {"clicks": row["clicks"] or 0, "impressions": row["impressions"] or 0} for row in rows}
+
+
+def latest_day(cfg, engine, st):
+    dialect = Dialect(engine, cfg.get("project"), cfg.get("dataset"))
+    rows, _ = runner_for(engine)(f"SELECT {dialect.day_text('MAX(data_date)')} AS last_day FROM {dialect.table(SITE)} "
+                                 f"WHERE site_url = {dialect.string(cfg['site_url'])} AND search_type = {dialect.string(st)}", cfg)
+    if not rows or not rows[0]["last_day"]:
+        raise SystemExit("no data for this property and search type")
+    return str(rows[0]["last_day"])[:10]
+
+
+def dry_run_bytes(sql, cfg):
+    dry_run = subprocess.run(["bq", "--quiet", f"--project_id={cfg['project']}", "query", "--use_legacy_sql=false", "--dry_run"],
+                             input=sql, capture_output=True, text=True)
+    match = re.search(r"process (\d+) bytes", dry_run.stdout + dry_run.stderr)
+    if dry_run.returncode != 0 or not match:
+        raise SystemExit("dry run failed:\n" + (dry_run.stderr or dry_run.stdout)[-800:])
+    return int(match.group(1))

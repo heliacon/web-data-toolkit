@@ -14,7 +14,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "tests"))
 from test_playbooks import make_history  # noqa: E402
 from test_toolkit import CFG  # noqa: E402
-from toolkit import run as R  # noqa: E402
+from toolkit import events, fetch as F  # noqa: E402
 from toolkit.reports import derive_ctr_drivers, derive_brand_helper  # noqa: E402
 
 
@@ -36,7 +36,7 @@ class V12(unittest.TestCase):
         return r
 
     def rows(self, report, start, end, **opts):
-        res = R.run_report(report, self.cfg, "sqlite", start, end, "previous", "WEB", [], opts)
+        res = F.run_report(report, self.cfg, "sqlite", start, end, "previous", "WEB", [], opts)
         return res["rows"], res["notes"]
 
     # ---------- ctr_drivers ----------
@@ -125,12 +125,12 @@ class V12(unittest.TestCase):
         import io as _io, contextlib as _cl
         b2 = _io.StringIO()
         with _cl.redirect_stdout(b2):
-            R.events_sync(cfg2, str(p), False, fetch=lambda: fake)
+            events.events_sync(cfg2, str(p), False, fetch=lambda: fake)
         self.assertIn("dates differ: December 2026 core update: config 2026-12-02..ongoing, dashboard 2026-11-24..2026-12-18", b2.getvalue())
         import io, contextlib
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            R.events_sync(cfg, str(p), True, fetch=lambda: fake)
+            events.events_sync(cfg, str(p), True, fetch=lambda: fake)
         out = buf.getvalue()
         self.assertIn("config matches" if False else "in config, not on the dashboard", out)   # example config already has dashboard dates
         self.assertNotIn("dates differ: December 2026 core update", out)
@@ -165,11 +165,11 @@ class PasteIntoSqliteShell(unittest.TestCase):
         import copy
         cfg = copy.deepcopy(dict(CFG, sqlite_db=str(t / "h.db"))); cfg["query_classes"]["brand_regex"] = "ACME|Acmé"
         for report in ("query_classes", "contribution"):
-            sql = R.strip_comments(R.windows(report, cfg, "sqlite", "2026-11-03", "2026-11-30", "previous", "WEB", [], shell=True)[0][1])
+            sql = F.strip_comments(F.windows(report, cfg, "sqlite", "2026-11-03", "2026-11-30", "previous", "WEB", [], shell=True)[0][1])
             r = subprocess.run(["sqlite3", str(t / "h.db")], input=sql + ";", capture_output=True, text=True)
             self.assertEqual(r.stderr, "", (report, r.stderr)); self.assertTrue(r.stdout.strip())
         self.assertIn("brand|now", subprocess.run(["sqlite3", str(t / "h.db")], capture_output=True, text=True,
-                      input=R.strip_comments(R.windows("query_classes", cfg, "sqlite", "2026-11-03", "2026-11-30", "previous", "WEB", [], shell=True)[0][1]) + ";").stdout)
+                      input=F.strip_comments(F.windows("query_classes", cfg, "sqlite", "2026-11-03", "2026-11-30", "previous", "WEB", [], shell=True)[0][1]) + ";").stdout)
         tmp.cleanup()
 
     def test_lower_literals_keeps_escape_codes(self):
@@ -193,24 +193,24 @@ class Groupings(unittest.TestCase):
         cls.tmp.cleanup()
 
     def test_named_grouping_replaces_the_segments_for_one_run(self):
-        res = R.run_report("contribution", self.cfg, "sqlite", "2026-11-03", "2026-11-30", "previous", "WEB", [], {"grouping": "section"})
+        res = F.run_report("contribution", self.cfg, "sqlite", "2026-11-03", "2026-11-30", "previous", "WEB", [], {"grouping": "section"})
         by = {r["segment"]: r["clicks_change_per_day"] for r in res["rows"]}
         # order main then sub: /a/b matches "/a$"? no; "/a/b$" is "sub". /a -> main (-4.5/day), /a/b -> sub (0), /spike -> rest
         self.assertEqual(by["main"], -4.5); self.assertEqual(by["sub"], 0.0); self.assertIn("rest", by)
 
     def test_unknown_grouping_is_refused(self):
         with self.assertRaises(SystemExit):
-            R.run_report("contribution", self.cfg, "sqlite", "2026-11-03", "2026-11-30", "previous", "WEB", [], {"grouping": "_note"})
+            F.run_report("contribution", self.cfg, "sqlite", "2026-11-03", "2026-11-30", "previous", "WEB", [], {"grouping": "_note"})
 
     def test_query_groups_by_topic(self):
-        res = R.run_report("query_groups", self.cfg, "sqlite", "2026-11-03", "2026-11-30", "previous", "WEB", [], {"query_grouping": "shopping"})
+        res = F.run_report("query_groups", self.cfg, "sqlite", "2026-11-03", "2026-11-30", "previous", "WEB", [], {"query_grouping": "shopping"})
         by = {r["query_group"]: r["clicks_change_per_day"] for r in res["rows"]}
         # "acme shoes" 4/day and "red shoes" 11 -> 5 (Nov 3-9 at 11, 10-30 at 5 = 6.5/day) both "shoes"; spike only in Oct
         self.assertIn("shoes", by); self.assertIn("anonymised", by)
 
     def test_segment_helper_shows_structure_and_other_share(self):
-        rows, notes = R.run_report("segment_helper", self.cfg, "sqlite", "2026-11-03", "2026-11-30", "previous", "WEB", [])["rows"], \
-            R.run_report("segment_helper", self.cfg, "sqlite", "2026-11-03", "2026-11-30", "previous", "WEB", [])["notes"]
+        rows, notes = F.run_report("segment_helper", self.cfg, "sqlite", "2026-11-03", "2026-11-30", "previous", "WEB", [])["rows"], \
+            F.run_report("segment_helper", self.cfg, "sqlite", "2026-11-03", "2026-11-30", "previous", "WEB", [])["notes"]
         top = [r["path_prefix"] for r in rows if r["depth"] == 1]
         self.assertEqual(top[0], "/a")                         # /a (100/day) and /a/b (50/day) share one first-level prefix
         first = next(r for r in rows if r["depth"] == 1 and r["path_prefix"] == "/a")
@@ -242,24 +242,24 @@ class Dimensions(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_device_shift_shows_as_mix_with_each_device_rate_unchanged(self):
-        rows = {r["device"]: r for r in R.run_report("devices", self.cfg, "sqlite", "2026-11-08", "2026-11-14")["rows"]}
+        rows = {r["device"]: r for r in F.run_report("devices", self.cfg, "sqlite", "2026-11-08", "2026-11-14")["rows"]}
         self.assertEqual((rows["DESKTOP"]["ctr_prev"], rows["DESKTOP"]["ctr_now"]), (0.1, 0.1))
         self.assertEqual((rows["MOBILE"]["ctr_prev"], rows["MOBILE"]["ctr_now"]), (0.04, 0.04))
         self.assertEqual((rows["DESKTOP"]["clicks_change_per_day"], rows["MOBILE"]["clicks_change_per_day"]), (-5.0, 2.0))
-        res = R.run_report("devices", self.cfg, "sqlite", "2026-11-08", "2026-11-14")
+        res = F.run_report("devices", self.cfg, "sqlite", "2026-11-08", "2026-11-14")
         self.assertEqual(res["rows"][0]["device"], "DESKTOP")       # largest change first: |-5| > |+2|
 
     def test_countries_report_by_country(self):
-        rows = {r["country"]: r for r in R.run_report("countries", self.cfg, "sqlite", "2026-11-08", "2026-11-14")["rows"]}
+        rows = {r["country"]: r for r in F.run_report("countries", self.cfg, "sqlite", "2026-11-08", "2026-11-14")["rows"]}
         self.assertEqual(set(rows), {"gbr", "usa"}); self.assertEqual(rows["usa"]["impressions_per_day_now"], 150.0)
 
     def test_appearance_is_refused_on_the_local_copy(self):
         with self.assertRaises(SystemExit) as e:
-            R.run_report("appearance", self.cfg, "sqlite", "2026-11-08", "2026-11-14")
+            F.run_report("appearance", self.cfg, "sqlite", "2026-11-08", "2026-11-14")
         self.assertIn("BigQuery export only", str(e.exception))
 
     def test_appearance_sql_reads_the_flags_from_the_row_and_skips_url_and_query(self):
-        sql = R.build("appearance", CFG, "bigquery", "2026-11-08", "2026-11-14", "previous", "WEB", [])[0]
+        sql = F.build("appearance", CFG, "bigquery", "2026-11-08", "2026-11-14", "previous", "WEB", [])[0]
         self.assertIn("TO_JSON_STRING((SELECT AS STRUCT t.* EXCEPT (data_date, site_url, url, query, is_anonymized_query", sql)
         self.assertIn("""REGEXP_EXTRACT_ALL(j, r'"(is_[a-z0-9_]+)":true')""", sql)
         self.assertIn("SELECT '(all)' AS appearance", sql)
@@ -422,7 +422,7 @@ class KnownBreakRule(unittest.TestCase):
     a step change (no end) counts when it falls between the earliest compared start and the latest compared end, so
     a yoy comparison across it is flagged; a month-only date is that whole month."""
     def setUp(self):
-        from toolkit.playbooks import breaks_in
+        from toolkit.events import breaks_in
         self.breaks_in = breaks_in
         self.cfg = {"known_breaks": [
             {"date": "2025-05-13", "end": "2026-04-27", "what": "impressions"},
@@ -468,7 +468,7 @@ class ImpactMeansAgree(unittest.TestCase):
 class UniqueRunFolders(unittest.TestCase):
     def test_two_runs_in_one_second_get_their_own_folders(self):
         # BUG-1231: ask built its folder from the second it started; two asks in one second shared it
-        from toolkit.run import new_folder
+        from toolkit.saved import new_folder
         with tempfile.TemporaryDirectory() as t:
             a = new_folder(t, "20261217-120000_ask-diagnose"); b = new_folder(t, "20261217-120000_ask-diagnose")
             self.assertNotEqual(a, b); self.assertTrue(os.path.isdir(a) and os.path.isdir(b))

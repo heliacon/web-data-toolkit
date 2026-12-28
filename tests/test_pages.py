@@ -16,7 +16,7 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from toolkit import demo, pages as P, run as R  # noqa: E402
+from toolkit import demo, pages as P, run as R, fetch as F  # noqa: E402
 
 SITE, HOST = "sc-domain:example.com", "www.example.com"
 
@@ -230,7 +230,7 @@ class ReleaseReview(unittest.TestCase):
         self.assertEqual(band("20260101"), "under 20260108")
 
     def test_the_fill_changes_colour_when_the_lines_meet_and_then_cross(self):
-        from toolkit.dashboard import gap
+        from toolkit.charts import gap
         draw = lambda now: gap(now, [10] * len(now), lambda day: day, lambda value: value)
         self.assertIn("class=better d='M0.0,12.0 L1.0,10.0 L1.0,10.0 L0.0,10.0 Z'", draw([12, 10, 8, 8]))
         self.assertIn("class=worse d='M1.0,10.0 L2.0,8.0 L3.0,8.0", draw([12, 10, 8, 8]))
@@ -242,7 +242,7 @@ class ReleaseReview(unittest.TestCase):
 
     def test_pages_and_test_say_when_a_known_break_is_in_the_dates(self):
         breaks = {"known_breaks": [{"date": "2026-10-01", "end": "2026-10-25", "what": "x"}]}
-        note = lambda report, now, before: R.break_notes(breaks, {"report": report, "windows": [{"current": now, "comparison": before}]})
+        note = lambda report, now, before: F.break_notes(breaks, {"report": report, "windows": [{"current": now, "comparison": before}]})
         now, before = ("2026-10-26", "2026-11-22"), ("2026-09-28", "2026-10-25")
         for report in ("pages", "test", "overview"):
             self.assertEqual(note(report, now, before), ["CHECK: known break 2026-10-01..2026-10-25: x"])

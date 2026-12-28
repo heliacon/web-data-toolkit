@@ -62,5 +62,35 @@ class Files(unittest.TestCase):
             self.assertNotIn("ResourceWarning", said)
 
 
+class Layers(unittest.TestCase):
+    """Fetching, calculating and drawing stay apart, so one can change without the others."""
+    @classmethod
+    def setUpClass(cls):
+        cls.uses = {}
+        for path in (ROOT / "toolkit").glob("*.py"):
+            found = set()
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                if isinstance(node, ast.ImportFrom) and node.level:
+                    found |= {node.module} if node.module else {name.name for name in node.names}
+            cls.uses[path.stem] = found
+
+    def reached(self, module):
+        seen, left = set(), [module]
+        while left:
+            for name in self.uses.get(left.pop(), ()):
+                if name not in seen:
+                    seen.add(name); left.append(name)
+        return seen
+
+    def test_no_module_needs_itself(self):
+        loops = {name for name in self.uses if name in self.reached(name)}
+        self.assertEqual(loops, {"reports", "insights"})           # insights adds its reports to the list in reports
+
+    def test_calculating_and_drawing_never_fetch(self):
+        for module in ("charts", "measures", "stats", "findings", "playbooks", "diagnose"):
+            self.assertEqual(self.reached(module) & {"fetch", "saved", "run", "serve", "dashboard", "render"}, set(), module)
+        self.assertNotIn("charts", self.reached("measures"))
+
+
 if __name__ == "__main__":
     unittest.main()

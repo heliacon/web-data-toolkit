@@ -184,7 +184,7 @@ class RatioTest(unittest.TestCase):
 
 class DashboardAndPlaybookAgree(unittest.TestCase):
     def test_both_use_one_calculation_and_the_configured_level(self):
-        from toolkit import dashboard
+        from toolkit import measures
         now, before, rng = days("2026-11-02", 28), days("2026-10-05", 28), random.Random(6)
         rows = lambda dates, drop: [{"day": d, "clicks": rng.randint(8, 14), "impressions": 200, "position_sum": 200 * (4 + drop + rng.random())} for d in dates]
         by_period = {"now": rows(now, 1), "prev": rows(before, 0)}
@@ -192,11 +192,11 @@ class DashboardAndPlaybookAgree(unittest.TestCase):
         tests = S.headline_tests(columns("now"), columns("prev"))
         dates = {name: columns(name)[0] for name in by_period}
         for alpha in (0.05, 0.9):
-            words = dashboard._verdicts(dashboard._series(by_period), dates, alpha)
+            words = measures.verdicts_of(measures.series_of(by_period), dates, alpha)
             self.assertEqual(words, {key: "beyond normal variation" if test["p"] < alpha else "within normal variation" for key, test in tests.items()})
         self.assertEqual(words["position"], "beyond normal variation")
         few = {name: period[:3] for name, period in by_period.items()}
-        self.assertEqual(set(dashboard._verdicts(dashboard._series(few), {n: d[:3] for n, d in dates.items()}, 0.05).values()), {"too few days to tell"})
+        self.assertEqual(set(measures.verdicts_of(measures.series_of(few), {n: d[:3] for n, d in dates.items()}, 0.05).values()), {"too few days to tell"})
 
 
 if __name__ == "__main__":

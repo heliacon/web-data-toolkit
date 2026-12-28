@@ -23,447 +23,40 @@
 SQLite runs in-process. BigQuery runs through the `bq` command line, signed in as the user, read-only: a dry run
 first, a stop above cost_limit_gb, and --maximum_bytes_billed as a second guard. Every run writes a folder under
 runs/ with result.csv, query.sql and manifest.json (parameters, windows, bytes, rows, query hash, notes)."""
-import argparse, csv, datetime as dt, difflib, hashlib, io, json, os, re, sqlite3, subprocess, sys, time
-from contextlib import closing
-from .dialect import Dialect
-from .files import read_csv, read_json, read_text, write_json, write_text
-from . import insights
-from .reports import AI, REPORTS, SITE, URL, periods
+import argparse, csv, datetime as dt, json, os, re, shutil, time
 
+from . import monitor, pages
+from .config import HERE, ROOT, did_you_mean, load_config, write_config
+from .dashboard import REPORTS_USED, dashboard
+from .events import events_sync
+from .fetch import (break_notes, check_date, check_dates, dry_run_bytes, engine_of, latest_day, period_totals, run_report, runner_for,
+                    strip_comments, translate, windows)
+from .files import read_csv, read_text, write_json, write_text
+from .pack import pack
+from .playbooks import PLAYBOOKS, QUESTIONS, STEPS, run_playbook
+from .render import render
+from .reports import REPORTS, periods
+from .saved import new_folder, save, show
+from .serve import serve
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
-TEXT_COLUMNS = {"key", "query", "url", "page", "segment", "query_class", "site_url", "period", "source_table", "level",
-                "week_start", "day", "last_day", "year_month", "year", "week", "country", "device", "search_type", "name"}
 STANDARD_SET = ["overview", "contribution", "query_classes", "reach", "outlier_days", "weekly"]
 
 
-def load_config(path):
-    if not os.path.exists(path):
-        raise SystemExit(f"no config at {path}: copy toolkit/config.example.json to toolkit/config.json and fill it in")
-    try:
-        cfg = read_json(path)
-    except json.JSONDecodeError as error:
-        raise SystemExit(f"{path} is not valid JSON: {error.msg} at line {error.lineno}, character {error.colno}. Look there and on the line before for a missing or extra comma, "
-                         "quote or bracket. In a pattern each backslash is written twice, such as \\\\b")
-    for required_key in ("site_url", "segments"):
-        if required_key not in cfg:
-            raise SystemExit(f"config is missing {required_key!r}")
-    if str(cfg["site_url"]).startswith("<"):
-        raise SystemExit("config site_url is still a placeholder: copy toolkit/config.example.json to toolkit/config.json and fill it in")
-    uses_host = any("{host}" in pattern for pattern in cfg["segments"].get("patterns", {}).values())
-    if uses_host and (not cfg.get("host") or str(cfg["host"]).startswith("<")):
-        raise SystemExit("config host is missing or a placeholder, and the segment patterns use {host}")
-    if cfg.get("engine") == "bigquery" and str(cfg.get("project", "<")).startswith("<"):
-        raise SystemExit("config engine is bigquery but project is a placeholder")
-    return cfg
+class Job:
+    """One command: its arguments, the function that reports a wrong one and, once the config is read, what they mean."""
+    def __init__(self, args, error):
+        self.args, self.error = args, error
 
-
-def _check_date(text, what):
-    # The pattern is strict because newer Pythons' fromisoformat also accepts 20261102.
-    valid = re.fullmatch(r"\d{4}-\d{2}-\d{2}", text or "")
-    try:
-        valid = valid and dt.date.fromisoformat(text)
-    except ValueError:
-        valid = None
-    if not valid:
-        raise SystemExit(f"{what} {text!r} is not a YYYY-MM-DD date")
-
-
-# Clicks only, or no dates to compare, or they list the breaks themselves.
-ONE_SEARCH_TYPE = "one search type per result (for example WEB); ALL would mix web, image, video, news and Discover"
-ONE_PERIOD = ("brand_helper", "outlier_days", "weekly", "segment_helper", "ai_share", "conversational_share",
-              "conversational_queries", "ai_signal_check") + insights.CURRENT_ONLY
-NO_BREAK_NOTE = ("forecast", "weekly", "index_status", "segment_helper", "brand_helper", "outlier_days", "outlier_drivers")
-
-
-def did_you_mean(name, known):
-    close = difflib.get_close_matches(name, known, 1)
-    return f", did you mean {close[0]}?" if close else ""
-
-
-def break_notes(cfg, result):
-    """A CHECK note for each known break in Google's data that the report's dates touch. The playbooks list these as limits."""
-    from .playbooks import breaks_in
-    if result["report"] in NO_BREAK_NOTE:
-        return []
-    found = []
-    for window in result["windows"]:
-        for known_break in cfg.get("known_breaks", []):
-            try:
-                if known_break not in found and breaks_in({"known_breaks": [known_break]}, [window["current"]] + ([] if result["report"] in ONE_PERIOD else [window["comparison"]])):
-                    found.append(known_break)
-            except ValueError:
-                continue                    # a date that cannot be read; the playbooks name it
-    return [f"CHECK: known break {known_break['date']}{'..' + known_break['end'] if known_break.get('end') else ''}: {known_break['what']}" for known_break in found]
-
-
-def check_dates(cfg, engine, start, end, search_type):
-    """Refuses dates with no data in the local copy and says which dates there are, because an empty report reads like a clean one."""
-    _check_date(start, "--start")
-    _check_date(end, "--end")
-    if end < start:
-        raise SystemExit("end is before start")
-    path, search_type = os.path.join(ROOT, cfg.get("sqlite_db", "GSC-setup/gsc.db")), search_type.upper()
-    if search_type == "ALL":
-        raise SystemExit(ONE_SEARCH_TYPE)
-    if engine != "sqlite" or not os.path.exists(path):
-        return
-    found, others, sites = [], set(), set()
-    connection = sqlite3.connect(path)
-    for table in ("searchdata_site_impression", "searchdata_url_impression", AI):
-        try:
-            first, last = connection.execute(f"SELECT MIN(data_date), MAX(data_date) FROM {table} WHERE site_url = ? AND search_type = ?", (cfg["site_url"], search_type)).fetchone()
-            if not first:
-                others |= {row[0] for row in connection.execute(f"SELECT DISTINCT search_type FROM {table} WHERE site_url = ?", (cfg["site_url"],))}
-                sites |= {row[0] for row in connection.execute(f"SELECT DISTINCT site_url FROM {table}")}
-        except sqlite3.OperationalError:
-            continue
-        found += [day for day in (first, last) if day]
-    connection.close()
-    if found and (end < min(found) or start > max(found)):
-        raise SystemExit(f"no {search_type} data from {start} to {end}: the local copy has {min(found)} to {max(found)}")
-    if others and not found:
-        raise SystemExit(f"no {search_type} data in the local copy: it has {', '.join(sorted(others))}")
-    if sites and not found and cfg["site_url"] not in sites:
-        raise SystemExit(f"no data for {cfg['site_url']} in the local copy: it has {', '.join(sorted(sites))}. Check site_url in the config")
-
-
-def _known(report):
-    """Refuses an unknown report. When the name is a playbook it says which command to use."""
-    if report not in REPORTS:
-        from .playbooks import PLAYBOOKS
-        raise SystemExit(f"{report!r} is a playbook, not a report: use `ask {report}`" if report in PLAYBOOKS
-                         else f"unknown report {report!r}{did_you_mean(report, REPORTS)}; see `list`")
-
-
-def windows(report, cfg, engine, start, end, compare, search_type, exclude, opts=None, shell=False):
-    """Returns a list of (label, report sql, days sql, current, comparison). Ambiguous input is refused up front."""
-    _known(report)
-    if search_type.upper() == "ALL":
-        raise SystemExit(ONE_SEARCH_TYPE)
-    _check_date(start, "--start")
-    _check_date(end, "--end")
-    for day in exclude:
-        _check_date(day, "excluded day")
-    grouping = (opts or {}).get("grouping")
-    if grouping:
-        if grouping.startswith("_") or grouping not in cfg.get("groupings", {}):
-            raise SystemExit(f"no grouping {grouping!r} in the config (groupings: {', '.join(cfg.get('groupings', {})) or 'none'})")
-        cfg = dict(cfg, segments=cfg["groupings"][grouping])
-    spec, dialect, search_type_upper = REPORTS[report], Dialect(engine, cfg.get("project"), cfg.get("dataset"), shell), search_type.upper()
-    if spec.local:
-        # The BigQuery export does not have these tables, so the report always reads the local copy.
-        dialect = Dialect("sqlite", shell=shell)
-    try:
-        plan = spec.plan(cfg, start, end, compare, dict(opts or {}, search_type=search_type_upper))
-    except ValueError as error:
-        raise SystemExit(str(error))
-    if (opts or {}).get("query_grouping"):
-        cfg = dict(cfg, _query_grouping=opts["query_grouping"])
-    if (opts or {}).get("segment"):
-        cfg = dict(cfg, _segment=opts["segment"])
-    return [(label, spec.build(cfg, dialect, current, comparison, exclude, search_type_upper),
-             spec.days(cfg, dialect, current, comparison, exclude, search_type_upper), current, comparison)
-            for label, current, comparison in plan]
-
-
-def build(report, cfg, engine, start, end, compare, search_type, exclude, opts=None):
-    """The single-window form, kept for callers and tests. Returns (sql, days sql, current, comparison)."""
-    _label, sql, days_query, current, comparison = windows(report, cfg, engine, start, end, compare, search_type, exclude, opts)[0]
-    return sql, days_query, current, comparison
-
-
-def strip_comments(sql):
-    return "\n".join(line for line in sql.splitlines() if not line.lstrip().startswith("--"))
-
-
-def translate(sql, cfg, engine, sets=()):
-    """A standard queries/*.sql report for this config and engine. It fills in the property and the table names and
-    turns SQLite date functions into BigQuery ones."""
-    dialect = Dialect(engine, cfg.get("project"), cfg.get("dataset"))
-    sql = strip_comments(sql)
-    for pair in sets:
-        old, new = pair.split("=", 1)
-        sql = sql.replace(old, new)
-    sql = sql.replace("'sc-domain:example.com'", dialect.string(cfg["site_url"]))
-    # Table names with a project and dataset in front, then bare table names.
-    sql = re.sub(r"`?[\w-]+\.[\w-]+\.(searchdata_(?:site|url)_impression)`?", lambda match: dialect.table(match.group(1)), sql)
-    sql = re.sub(r"(?<![.`\w])(searchdata_(?:site|url)_impression)\b(?!`)", lambda match: dialect.table(match.group(1)), sql)
-    if engine == "bigquery":
-        sql = re.sub(r"DATE\(\s*data_date\s*,\s*'-6 days'\s*,\s*'weekday 1'\s*\)", "DATE_TRUNC(data_date, WEEK(MONDAY))", sql)
-        sql = re.sub(r"strftime\(\s*'([^']+)'\s*,\s*data_date\s*\)", r"FORMAT_DATE('\1', data_date)", sql)
-        sql = re.sub(r"\bis_anonymized_query\s*=\s*0\b", "is_anonymized_query = FALSE", sql)
-        sql = re.sub(r"\bis_anonymized_query\s*=\s*1\b", "is_anonymized_query = TRUE", sql)
-        leftover = re.findall(r"strftime|'weekday \d'|julianday|date\(\s*'now'", sql, re.I)
-        if leftover:
-            raise SystemExit(f"SQLite date functions left after translation: {leftover}")
-    return sql
-
-
-def run_sqlite(sql, cfg):
-    path = os.path.join(ROOT, cfg.get("sqlite_db", "GSC-setup/gsc.db"))
-    if not os.path.exists(path):
-        raise SystemExit(f"no database at {path}: run a pull first, or fix sqlite_db in the config")
-    with closing(sqlite3.connect(path)) as connection:
-        connection.create_function("REGEXP", 2, lambda pattern, text: text is not None and re.search(pattern, text) is not None, deterministic=True)
-        connection.row_factory = sqlite3.Row
-        return [dict(row) for row in connection.execute(sql)], None
-
-
-def run_bigquery(sql, cfg):
-    limit_bytes = int(float(cfg.get("cost_limit_gb", 20)) * 1e9)
-    command = ["bq", "--quiet", f"--project_id={cfg['project']}", "query", "--use_legacy_sql=false"]
-    dry_run = subprocess.run(command + ["--dry_run"], input=sql, capture_output=True, text=True)
-    match = re.search(r"process (\d+) bytes", dry_run.stdout + dry_run.stderr)
-    if dry_run.returncode != 0 or not match:
-        raise SystemExit("dry run failed:\n" + (dry_run.stderr or dry_run.stdout)[-1500:])
-    estimated_bytes = int(match.group(1))
-    if estimated_bytes > limit_bytes:
-        raise SystemExit(f"dry run: {estimated_bytes / 1e9:.1f} GB is above cost_limit_gb ({limit_bytes / 1e9:g} GB). Narrow the dates or raise the limit.")
-    result = subprocess.run(command + ["--format=csv", "--max_rows=1000000", f"--maximum_bytes_billed={limit_bytes}"],
-                            input=sql, capture_output=True, text=True)
-    if result.returncode != 0:
-        raise SystemExit("query failed:\n" + result.stderr[-1500:])
-    return coerce(list(csv.DictReader(io.StringIO(result.stdout)))), estimated_bytes
-
-
-def coerce(rows):
-    """bq --format=csv returns text. Numbers become numbers again, except in text columns such as "007" and for nan
-    or inf."""
-    for row in rows:
-        for column, value in row.items():
-            if column in TEXT_COLUMNS or not re.fullmatch(r"-?\d+(\.\d+)?([eE][+-]?\d+)?", value or ""):
-                continue
-            row[column] = int(value) if re.fullmatch(r"-?\d+", value) else float(value)
-    return rows
-
-
-def engine_of(cfg, engine):
-    return engine or cfg.get("engine", "sqlite")
-
-
-def runner_for(engine):
-    return run_bigquery if engine == "bigquery" else run_sqlite
-
-
-def run_report(report, cfg, engine, start, end, compare="previous", search_type="WEB", exclude=(), opts=None):
-    """Returns a dict of label, rows, notes, sql, windows and bytes. Multi-window reports get a 'window' column."""
-    _known(report)
-    exclude = list(exclude)
-    spec = REPORTS[report]
-    engine = "sqlite" if spec.local else engine
-    runner = runner_for(engine)
-    # Notes such as approximate counts describe the engine that ran.
-    cfg = dict(cfg, engine=engine, _ahead=(opts or {}).get("days"), _search_type=search_type.upper())
-    all_rows, notes, queries, window_records, bytes_processed = [], [], [], [], 0
-    for label, sql, days_query, current, comparison in windows(report, cfg, engine, start, end, compare, search_type, exclude, opts):
-        sql, days_query = strip_comments(sql), strip_comments(days_query)
-        try:
-            raw, report_bytes = runner(sql, cfg)
-        except sqlite3.OperationalError as error:
-            if f"no such table: {AI}" in str(error):
-                raise SystemExit("no AI search data in the local database: run GSC-setup/basic_ai_pull.py first")
-            missing = next((script for table, script in insights.LOCAL_SCRIPTS.items() if f"no such table: {table}" in str(error)), None)
-            if missing:
-                raise SystemExit(f"{report} needs data that isn't in the local database: run {missing} first")
-            if spec.local and "no such table" in str(error):
-                raise SystemExit(f"{report} also needs your queries in the local database: run GSC-setup/basic_gsc_pull.py first")
-            raise
-        days_rows, days_bytes = runner(days_query, cfg)
-        bytes_processed = None if report_bytes is None else bytes_processed + report_bytes + (days_bytes or 0)
-        ndays = {}
-        for row in days_rows:
-            ndays.setdefault(row["source_table"], {})[row["period"]] = int(row["days"])
-        error_text = None
-        try:
-            rows, window_notes = spec.derive(raw, cfg, current, comparison, exclude, ndays)
-        except ValueError as error:
-            if not label:
-                raise SystemExit(str(error))
-            rows, window_notes, error_text = [], [f"not measured: {error}"], str(error)
-        if label:
-            rows = [dict(window=label, **row) for row in rows]
-            window_notes = [f"{label}: {note}" for note in window_notes]
-        all_rows += rows
-        notes += window_notes
-        queries.append(sql)
-        window_records.append({"label": label, "current": [str(current[0]), str(current[1])],
-                               "comparison": [str(comparison[0]), str(comparison[1])],
-                               "days_with_data": ndays, "error": error_text})
-    first_window = window_records[0]
-    # These reports read the current period only.
-    current_only = report in ONE_PERIOD
-    label = f"{report}; search type {search_type.upper()}; " + (
-        f"{first_window['current'][0]}..{first_window['current'][1]}" if current_only and len(window_records) == 1 else
-        f"current {first_window['current'][0]}..{first_window['current'][1]}; compared with {first_window['comparison'][0]}..{first_window['comparison'][1]} ({compare})"
-        if len(window_records) == 1 else f"{len(window_records)} windows in {start}..{end}")
-    if exclude:
-        label += f"; excluded days {', '.join(exclude)}"
-    return {"report": report, "label": label, "rows": all_rows, "notes": notes, "sql": "\n;\n".join(queries),
-            "windows": window_records, "bytes_processed": bytes_processed}
-
-
-def new_folder(out_root, name):
-    """Create and return out_root/name, or name-2, name-3 ... when it exists. Creating the folder is the check, so two
-    runs started in the same second, even at the same moment, never share one."""
-    os.makedirs(out_root, exist_ok=True)
-    base = os.path.join(out_root, name)
-    folder, suffix = base, 1
-    while True:
-        try:
-            os.makedirs(folder)
-            return folder
-        except FileExistsError:
-            suffix += 1
-            folder = f"{base}-{suffix}"
-
-
-def save(res, out_root, name, extra):
-    folder = new_folder(out_root, dt.datetime.now().strftime("%Y%m%d-%H%M%S") + "_" + name)
-    rows = res["rows"]
-    with open(os.path.join(folder, "result.csv"), "w", newline="") as file:
-        if rows:
-            columns = list(dict.fromkeys(column for row in rows for column in row))
-            writer = csv.DictWriter(file, fieldnames=columns)
-            writer.writeheader()
-            writer.writerows(rows)
-    write_text(os.path.join(folder, "query.sql"), res["sql"] + "\n")
-    manifest = {key: res[key] for key in ("report", "label", "notes", "windows", "bytes_processed") if key in res}
-    manifest.update(extra)
-    manifest["rows"] = len(rows)
-    manifest["query_sha256"] = hashlib.sha256(res["sql"].encode()).hexdigest()
-    write_json(os.path.join(folder, "manifest.json"), manifest)
-    return folder
-
-
-def show(res, out, as_json):
-    if as_json:
-        print(json.dumps({"label": res["label"], "notes": res["notes"], "rows": res["rows"], "saved": out}, default=str))
-        return
-    print(res["label"])
-    for note in res["notes"]:
-        print("note:", note)
-    rows = res["rows"]
-    if rows:
-        columns = list(dict.fromkeys(column for row in rows for column in row))
-        print("\t".join(columns))
-        for row in rows[:60]:
-            print("\t".join("" if row.get(column) is None else str(row.get(column)) for column in columns))
-        if len(rows) > 60:
-            print(f"... {len(rows) - 60} more rows in result.csv")
-    print(f"\nsaved: {os.path.relpath(out, ROOT)}")
-
-
-def period_totals(cfg, engine, start, end, st):
-    """Raw clicks and impressions in both tables, not per day, for the known-period checks."""
-    dialect = Dialect(engine, cfg.get("project"), cfg.get("dataset"))
-    sql = "\n UNION ALL \n".join(
-        f"SELECT '{table}' AS source_table, SUM(clicks) AS clicks, SUM(impressions) AS impressions FROM {dialect.table(table)} "
-        f"WHERE site_url = {dialect.string(cfg['site_url'])} AND search_type = {dialect.string(st)} "
-        f"AND data_date BETWEEN {dialect.date(start)} AND {dialect.date(end)}" for table in (SITE, URL))
-    rows, _ = runner_for(engine)(sql, cfg)
-    return {row["source_table"]: {"clicks": row["clicks"] or 0, "impressions": row["impressions"] or 0} for row in rows}
-
-
-def latest_day(cfg, engine, st):
-    dialect = Dialect(engine, cfg.get("project"), cfg.get("dataset"))
-    rows, _ = runner_for(engine)(f"SELECT {dialect.day_text('MAX(data_date)')} AS last_day FROM {dialect.table(SITE)} "
-                                 f"WHERE site_url = {dialect.string(cfg['site_url'])} AND search_type = {dialect.string(st)}", cfg)
-    if not rows or not rows[0]["last_day"]:
-        raise SystemExit("no data for this property and search type")
-    return str(rows[0]["last_day"])[:10]
-
-
-def write_config(cfg, path):
-    """Writes the config to a temporary file and moves it into place, so a crash part way through never leaves a
-    broken config."""
-    temporary_path = path + ".tmp"
-    with open(temporary_path, "w") as file:
-        json.dump(cfg, file, indent=2)
-        file.flush()
-        os.fsync(file.fileno())
-    os.replace(temporary_path, path)
-
-
-DASHBOARD = "https://status.search.google.com/incidents.json"
-
-
-def dashboard_updates(fetch=None):
-    """Ranking updates from Google's Search Status Dashboard as a list of {type, start, end, name}."""
-    import urllib.request
-    if fetch:
-        data = fetch()
-    else:
-        with urllib.request.urlopen(DASHBOARD, timeout=30) as response:
-            data = json.load(response)
-    out = []
-    for incident in data:
-        name = incident.get("external_desc", "")
-        match = re.search(r"\d{4}\s+(.+?)\s+update", name, re.I)
-        if incident.get("service_name") != "Ranking" or not match:
-            continue
-        update_name = match.group(1).lower()
-        # For example "link spam" becomes spam and "product reviews" becomes reviews.
-        update_type = next((label for label, word in (("core", "core"), ("spam", "spam"), ("discover", "discover"),
-                                                      ("helpful", "helpful content"), ("reviews", "review"))
-                            if word in update_name), update_name)
-        out.append({"type": update_type, "start": incident["begin"][:10], "end": (incident.get("end") or "")[:10] or None,
-                    "name": name, "source": "Search Status Dashboard"})
-    return sorted(out, key=lambda update: update["start"])
-
-
-def events_sync(cfg, path, write, fetch=None):
-    """Pairs each dashboard update with the nearest config entry of the same type that starts within 21 days, then
-    reports the differences and optionally writes them. Names and start months can differ: the "December 2026 core
-    update" began on 24 Nov."""
-    dashboard = dashboard_updates(fetch)
-    configured = cfg.get("events", {}).get("google", [])
-    parse_date = dt.date.fromisoformat
-    candidates = sorted((abs((parse_date(config_update["start"]) - parse_date(dashboard_update["start"])).days), dashboard_index, config_index)
-                        for dashboard_index, dashboard_update in enumerate(dashboard)
-                        for config_index, config_update in enumerate(configured)
-                        if config_update.get("type") == dashboard_update["type"]
-                        and abs((parse_date(config_update["start"]) - parse_date(dashboard_update["start"])).days) <= 21)
-    matched, used = {}, set()
-    # The nearest pairs come first and each config entry is used once.
-    for _distance, dashboard_index, config_index in candidates:
-        if dashboard_index not in matched and config_index not in used:
-            matched[dashboard_index] = config_index
-            used.add(config_index)
-    pairs = [(dashboard_update, configured[matched[dashboard_index]] if dashboard_index in matched else None)
-             for dashboard_index, dashboard_update in enumerate(dashboard)]
-    lines = []
-    for dashboard_update, config_update in pairs:
-        if not config_update:
-            lines.append(f"missing in config: {dashboard_update['name']} {dashboard_update['start']}..{dashboard_update['end'] or 'ongoing'}")
-        elif (config_update["start"], config_update.get("end")) != (dashboard_update["start"], dashboard_update["end"]):
-            lines.append(f"dates differ: {dashboard_update['name']}: config {config_update['start']}..{config_update.get('end') or 'ongoing'}, "
-                         f"dashboard {dashboard_update['start']}..{dashboard_update['end'] or 'ongoing'}")
-    unmatched = [config_update for config_index, config_update in enumerate(configured) if config_index not in used]
-    for config_update in unmatched:
-        lines.append(f"in config, not on the dashboard: {config_update['type']} {config_update['start']} (kept; it may predate the dashboard's list)")
-    print("\n".join(lines) or "config matches the dashboard")
-    print(f"source: {DASHBOARD}, read {dt.datetime.now().strftime('%Y-%m-%d %H:%M')}")
-    if write:
-        cfg.setdefault("events", {})["google"] = sorted(unmatched + dashboard, key=lambda update: update["start"])
-        cfg["events"]["_note"] = (f"Google ranking updates from the Search Status Dashboard ({DASHBOARD}), synced {dt.date.today()}; "
-                                  "entries without a source are earlier notes not on the dashboard.")
-        write_config(cfg, path)
-        print(f"wrote {len(dashboard)} dashboard updates to the config")
-
-
-def dry_run_bytes(sql, cfg):
-    dry_run = subprocess.run(["bq", "--quiet", f"--project_id={cfg['project']}", "query", "--use_legacy_sql=false", "--dry_run"],
-                             input=sql, capture_output=True, text=True)
-    match = re.search(r"process (\d+) bytes", dry_run.stdout + dry_run.stderr)
-    if dry_run.returncode != 0 or not match:
-        raise SystemExit("dry run failed:\n" + (dry_run.stderr or dry_run.stdout)[-800:])
-    return int(match.group(1))
+    def read_config(self):
+        args = self.args
+        self.cfg = cfg = load_config(args.config)
+        self.engine = engine_of(cfg, args.engine)
+        self.search_type = (args.search_type or cfg.get("default_search_type", "WEB")).upper()
+        self.excluded = sorted(set(cfg.get("exclude_days", [])) | {day.strip() for day in args.exclude.split(",") if day.strip()})
+        self.opts = {"day": args.day, "years": args.years, "grouping": args.grouping, "query_grouping": args.query_grouping, "segment": args.segment, "days": args.days}
 
 
 def estimate(playbook, cfg, engine, start, end, compare, st, excl, opts):
-    from .playbooks import STEPS
     if engine != "bigquery":
         print("local SQLite copy: no query cost")
         return
@@ -478,8 +71,9 @@ def estimate(playbook, cfg, engine, start, end, compare, st, excl, opts):
           f"(for example an outlier sensitivity re-run); cost_limit_gb {cfg.get('cost_limit_gb', 20)} applies per query")
 
 
-def portfolio(a):
+def portfolio(job):
     """The same report for several sites, one config each, in one table."""
+    a = job.args
     if not (a.target and a.start and a.end and a.configs):
         raise SystemExit("portfolio <report> --configs ... --start ... --end ...")
     paths = sorted(os.path.join(a.configs, name) for name in os.listdir(a.configs) if name.endswith(".json")) if os.path.isdir(a.configs) \
@@ -502,6 +96,311 @@ def portfolio(a):
     res = {"report": f"portfolio_{a.target}", "label": f"portfolio {a.target}; {len(paths)} sites; {a.start}..{a.end} ({a.compare})",
            "rows": rows, "notes": notes, "sql": "-- see each site's run", "bytes_processed": None}
     show(res, save(res, a.out, f"portfolio_{a.target}", {"configs": paths}), a.json)
+
+
+def list_reports(job):
+    """The reports and what each one is for."""
+    for name, report in REPORTS.items():
+        print(f"{name:16} {report.what}")
+
+
+def list_playbooks(job):
+    """The playbooks and the questions they answer."""
+    for name, what in PLAYBOOKS.items():
+        print(f"{name:15} {what}\n{'':15} questions: " + " | ".join(QUESTIONS[name]))
+
+
+def make_pack(job):
+    """One Markdown file of a run, for an agent without data access."""
+    args = job.args
+    if not args.target:
+        job.error("pack needs a run folder, for example runs/<time>_ask-traffic_change")
+    print(pack(args.target, args.redact_queries))
+
+
+def make_page(job):
+    """An HTML page of a run."""
+    args = job.args
+    if not args.target:
+        job.error("render needs a run folder, for example runs/<time>_ask-traffic_change")
+    print(render(args.target, load_config(args.config) if os.path.exists(args.config) else None))
+
+
+def add_event(job):
+    """Adds an event or a known break to the config."""
+    args, cfg = job.args, job.cfg
+    if args.target != "add" or not (args.date and args.what):
+        job.error('event add --date YYYY-MM-DD --what "..." [--kind site|break]')
+    check_date(args.date, "--date")
+    key = "known_breaks" if args.kind == "break" else "site_events"
+    if any(event.get("date") == args.date and event.get("what") == args.what for event in cfg.get(key, [])):
+        print(f"already in {key}: {args.date} {args.what}")
+        return
+    cfg.setdefault(key, []).append({"date": args.date, "what": args.what, "kind": args.kind, "confidence": args.confidence,
+                                    "added": dt.date.today().isoformat()})
+    cfg[key] = sorted((event for event in cfg[key] if not str(event.get("date", "")).startswith("<")), key=lambda event: event["date"])
+    write_config(cfg, args.config)
+    print(f"added to {key}: {args.date} {args.what}")
+
+
+def sync_events(job):
+    """Compares the config's Google updates with Google's own list."""
+    args, cfg = job.args, job.cfg
+    if args.target != "sync":
+        job.error("events sync [--write]")
+    return events_sync(cfg, args.config, args.write)
+
+
+def watch(job):
+    """alerts and impact: recent days or the days after each event against what was expected."""
+    args, cfg, engine, search_type = job.args, job.cfg, job.engine, job.search_type
+    fetch = lambda range_start, range_end: run_report("daily_segments", cfg, engine, range_start, range_end, "previous", search_type,
+                                                      sorted(set(cfg.get("exclude_days", []))), {"grouping": args.grouping})["rows"]
+    if args.action == "alerts":
+        end = args.end or latest_day(cfg, engine, search_type)
+        rows, notes = monitor.alerts(fetch, cfg, end, args.recent_days, args.baseline_weeks, args.alert_drop, args.alert_min_clicks)
+    else:
+        if not (args.start and args.end):
+            job.error("impact needs --start and --end (the range the events fall in)")
+        rows, notes = monitor.event_impact(fetch, cfg, args.start, args.end, args.impact_days)
+    res = {"report": args.action, "label": f"{args.action}; search type {search_type}", "rows": rows, "notes": notes,
+           "sql": "-- daily_segments", "bytes_processed": None}
+    saved_folder = save(res, args.out, args.action, {"engine": engine})
+    show(res, saved_folder, args.json)
+    if args.action == "alerts" and any(row["alert"] for row in rows):
+        raise SystemExit(3)
+
+
+def page_reports(job):
+    """pages and test: one row for each page, or a page test."""
+    args, cfg, engine, search_type, excluded = job.args, job.cfg, job.engine, job.search_type, job.excluded
+    try:
+        if args.action == "pages":
+            if not (args.start and args.end):
+                job.error("pages needs --start and --end")
+            check_dates(cfg, engine, args.start, args.end, search_type)
+            current, previous = periods(args.start, args.end, args.compare, cfg)
+            rows, notes, sql = pages.page_table(cfg, engine, current, previous, search_type, excluded, args.by)
+            label = f"pages{' by ' + args.by if args.by else ''}; search type {search_type}; current {current[0]}..{current[1]}; compared with {previous[0]}..{previous[1]} ({args.compare})"
+            listing, period = None, {"current": [str(day) for day in current], "comparison": [str(day) for day in previous]}
+        elif not args.target:
+            tests = [test for test in cfg.get("tests", []) if test.get("name")]
+            print("\n".join(f"{test['name']}: from {test.get('start')}, groups {', '.join(test.get('groups', {}))}" for test in tests) or "no tests in the config: see docs/page-tests.md")
+            return
+        else:
+            if args.end:
+                check_date(args.end, "--end")
+            rows, notes, listing, label, sql, spans = pages.page_test(cfg, engine, args.target, args.end, search_type, excluded)
+            period = {"current": [str(day) for day in spans["after"]], "comparison": [str(day) for day in spans["before"]]}
+    except ValueError as error:
+        raise SystemExit(str(error))
+    if excluded:
+        label += f"; excluded days {', '.join(excluded)}"
+    res = {"report": args.action, "label": label, "rows": rows, "notes": notes, "sql": sql, "windows": [dict(period, label="")], "bytes_processed": None}
+    res["notes"] += break_notes(cfg, res)
+    saved_folder = save(res, args.out, args.action + ("_" + re.sub(r"\W+", "-", args.target) if args.target and args.action == "test" else ""), {"engine": engine})
+    if listing:
+        with open(os.path.join(saved_folder, "pages.csv"), "w", newline="") as file:
+            writer = csv.DictWriter(file, fieldnames=list(listing[0]))
+            writer.writeheader()
+            writer.writerows(listing)
+    show(res, saved_folder, args.json)
+
+
+def run_sql_file(job):
+    """A standard report from queries/, for this site and engine."""
+    args, cfg, engine = job.args, job.cfg, job.engine
+    if not args.target or not os.path.exists(args.target):
+        job.error("sqlfile needs a path to a .sql report")
+    sql = translate(read_text(args.target), cfg, engine, args.set)
+    rows, bytes_processed = runner_for(engine)(sql, cfg)
+    res = {"report": os.path.basename(args.target), "label": f"{args.target}; engine {engine}; replacements {args.set or 'none'}",
+           "rows": rows, "notes": ["dates and url patterns are the file's own unless replaced with --set"], "sql": sql,
+           "bytes_processed": bytes_processed}
+    show(res, save(res, args.out, "sqlfile_" + os.path.basename(args.target)[:-4], {"engine": engine}), args.json)
+
+
+def check_periods(job):
+    """check and record: totals that must stay the same."""
+    args, cfg, engine, search_type = job.args, job.cfg, job.engine, job.search_type
+    if args.action == "record":
+        if not (args.start and args.end):
+            job.error("record needs --start and --end")
+        check_date(args.start, "--start")
+        check_date(args.end, "--end")
+        if args.end < args.start:
+            raise SystemExit("--end is before --start")
+        totals = period_totals(cfg, engine, args.start, args.end, search_type)
+        cfg.setdefault("known_periods", []).append({"label": args.label or f"{args.start}..{args.end}", "start": args.start, "end": args.end,
+                                                    "search_type": search_type, "engine": engine, "totals": totals,
+                                                    "recorded": dt.date.today().isoformat()})
+        write_config(cfg, args.config)
+        print(f"recorded {args.start}..{args.end} ({search_type}): {totals}")
+        return
+    known_periods = cfg.get("known_periods", [])
+    if not known_periods:
+        raise SystemExit("no known_periods in the config: add one with `record`")
+    changed_count = 0
+    for known in known_periods:
+        current_totals = period_totals(cfg, engine, known["start"], known["end"], known["search_type"])
+        unchanged = current_totals == known["totals"]
+        changed_count += not unchanged
+        same_engine = known.get("engine", engine) == engine
+        print(f"{'ok     ' if unchanged else 'CHANGED'} {known['label']} ({known['search_type']}): recorded {known['totals']} now {current_totals}"
+              + ("" if same_engine else f" [recorded on {known.get('engine')}, checked on {engine}: a difference may be the copy, not the data]"))
+    if changed_count:
+        raise SystemExit(f"{changed_count} known period(s) changed: find out why before reporting new numbers")
+
+
+def refresh(job):
+    """The standard set for the latest days, with what changed since the last one."""
+    args, cfg, engine, search_type, excluded = job.args, job.cfg, job.engine, job.search_type, job.excluded
+    end = latest_day(cfg, engine, search_type)
+    start = (dt.date.fromisoformat(end) - dt.timedelta(days=args.days - 1)).isoformat()
+    tag = f"{search_type}-{args.days}d"
+    earlier_refreshes = sorted(folder for folder in (os.listdir(args.out) if os.path.isdir(args.out) else [])
+                               if re.fullmatch(rf"refresh-\d{{4}}-\d\d-\d\d-{re.escape(tag)}(-\d{{6}})?", folder) and folder < f"refresh-{end}-{tag}")
+    output_folder = os.path.join(args.out, f"refresh-{end}-{tag}")
+    if os.path.exists(output_folder):
+        # A second refresh on the same day gets the time added.
+        output_folder += "-" + dt.datetime.now().strftime("%H%M%S")
+    os.makedirs(output_folder)
+    summary = [f"# Refresh {start}..{end} (search type {search_type}), compared with the previous {args.days} days", ""]
+    alert_lines = []
+    for name in STANDARD_SET:
+        res = run_report(name, cfg, engine, start, end, "previous", search_type, excluded)
+        saved_folder = save(res, output_folder, name, {"engine": engine, "start": start, "end": end})
+        summary.append(f"- {name}: {len(res['rows'])} rows ({os.path.basename(saved_folder)})" + "".join(f"\n  - note: {note}" for note in res["notes"]))
+    if args.alert_drop is not None:
+        fetch = lambda range_start, range_end: run_report("daily_segments", cfg, engine, range_start, range_end, "previous", search_type, excluded)["rows"]
+        alert_rows, alert_notes = monitor.alerts(fetch, cfg, end, args.recent_days, args.baseline_weeks, args.alert_drop, args.alert_min_clicks)
+        save({"report": "alerts", "label": "alerts", "rows": alert_rows, "notes": alert_notes, "sql": "-- daily_segments", "bytes_processed": None},
+             output_folder, "alerts", {"engine": engine})
+        # Segments the previous refresh of the same search type and length already alerted on.
+        alerted_before = set()
+        if earlier_refreshes:
+            previous_folder = os.path.join(args.out, earlier_refreshes[-1])
+            for entry in os.listdir(previous_folder):
+                if entry.endswith("_alerts") and os.path.getsize(os.path.join(previous_folder, entry, "result.csv")):
+                    alerted_before |= {row["segment"] for row in read_csv(os.path.join(previous_folder, entry, "result.csv")) if row["alert"] == "True"}
+        alert_lines = [("ONGOING (also alerted in " + earlier_refreshes[-1] + ") " if row["segment"] in alerted_before else "NEW ")
+                       + f"{row['segment']}: {row['recent_clicks']} clicks in the last {args.recent_days} days against {row['expected_clicks']} expected "
+                       f"({row['deviation_pct']}%, p={row['p']}; seasonal adjustment {row['seasonal_adjustment']})"
+                       + (f"; events near: {row['events_near']}" if row["events_near"] else "") for row in alert_rows if row["alert"]]
+    if earlier_refreshes:
+        summary += ["", f"## Changes since {earlier_refreshes[-1]} (same search type and length)", ""] + _diff_overview(os.path.join(args.out, earlier_refreshes[-1]), output_folder)
+    if args.alert_drop is not None:
+        summary += ["", f"## Alerts (threshold: a fall of {abs(args.alert_drop):g}% or more, set by you)", ""] + ([f"- ALERT {line}" for line in alert_lines] or ["- none"])
+    write_text(os.path.join(output_folder, "SUMMARY.md"), "\n".join(summary) + "\n")
+    print("\n".join(summary))
+    print(f"\nsaved: {os.path.relpath(output_folder, ROOT)}")
+    if alert_lines:
+        # A non-zero exit tells a scheduler there are alerts. Everything is saved before it.
+        raise SystemExit(3)
+
+
+def make_dashboard(job):
+    """The dashboard, as a file or served on this machine."""
+    args, cfg, engine, search_type, excluded, opts = job.args, job.cfg, job.engine, job.search_type, job.excluded, job.opts
+    # The dashboard runs its own fixed set of reports, so every panel has data whatever a playbook would decide.
+    if bool(args.start) != bool(args.end):
+        job.error("dashboard needs both --start and --end, or neither for the latest 28 days")
+    fixed_dates = bool(args.start and args.end)
+
+    def build():
+        # Without dates, every build looks for the latest day again, so a served page follows new data.
+        end = args.end if fixed_dates else latest_day(cfg, engine, search_type)
+        start = args.start if fixed_dates else (dt.date.fromisoformat(end) - dt.timedelta(days=27)).isoformat()
+        # A served page rebuilds often, so it keeps only its latest build, under runs/dashboard_live.
+        root = os.path.join(args.out, "dashboard_live") if args.serve else args.out
+        output_folder = new_folder(root, dt.datetime.now().strftime("%Y%m%d-%H%M%S") + "_dashboard")
+        for report in REPORTS_USED:
+            result = run_report(report, cfg, engine, start, end, args.compare, search_type, excluded, opts)
+            save(result, output_folder, report, {"engine": engine, "start": start, "end": end, "compare": args.compare})
+        page = dashboard(output_folder, cfg)
+        if args.serve:
+            for name in os.listdir(root):
+                if re.search(r"_dashboard(-\d+)?$", name) and os.path.join(root, name) != output_folder:
+                    shutil.rmtree(os.path.join(root, name), ignore_errors=True)
+        return page
+    if args.serve:
+        on_bigquery = engine == "bigquery"
+        return serve(build, port=args.port, max_age_minutes=args.max_age if args.max_age is not None else (60 if on_bigquery else 0),
+                     min_refresh_minutes=5 if on_bigquery else 0)
+    print(build())
+
+
+def ask(job):
+    """Runs a playbook and saves what it found."""
+    args, cfg, engine, search_type, excluded, opts = job.args, job.cfg, job.engine, job.search_type, job.excluded, job.opts
+    if args.target not in PLAYBOOKS:
+        job.error(f"{args.target!r} is a report, not a playbook: use `run {args.target}`" if args.target in REPORTS
+                  else f"unknown playbook {args.target!r}{did_you_mean(args.target, PLAYBOOKS)}; see `playbooks`")
+    if not (args.start and args.end):
+        job.error("ask needs --start and --end")
+    if args.estimate:
+        return estimate(args.target, cfg, engine, args.start, args.end, args.compare, search_type, excluded, opts)
+    check_dates(cfg, engine, args.start, args.end, search_type)
+    output_folder = new_folder(args.out, dt.datetime.now().strftime("%Y%m%d-%H%M%S") + f"_ask-{args.target}")
+
+    def run(report, start, end, compare="previous", exclude=(), **report_opts):
+        res = run_report(report, cfg, engine, start, end, compare, search_type, sorted(set(excluded) | set(exclude)), dict(opts, **report_opts))
+        res["folder"] = os.path.relpath(save(res, output_folder, report, {"engine": engine, "start": start, "end": end, "compare": compare}), ROOT)
+        return res
+    findings = run_playbook(args.target, {"run": run, "start": args.start, "end": args.end, "compare": args.compare, "search_type": search_type,
+                                          "cfg": cfg, "exclude": excluded, "engine": engine})
+    write_text(os.path.join(output_folder, "FINDINGS.md"), findings.markdown())
+    write_json(os.path.join(output_folder, "findings.json"),
+               {"playbook": args.target, "title": findings.title, "findings": findings.as_data(),
+                "limits": findings.limits, "runs": findings.sources})
+    print(json.dumps({"title": findings.title, "findings": findings.items, "data": findings.data, "limits": findings.limits, "saved": output_folder}) if args.json else findings.markdown())
+    if not args.json:
+        page = render(output_folder, cfg)
+        print(f"the same with charts, to open in a browser: {page}")
+        print(f"saved: {os.path.relpath(output_folder, ROOT)}")
+
+
+def print_sql(job):
+    """Prints the SQL of a report and runs nothing."""
+    args, cfg, engine, search_type, excluded, opts = job.args, job.cfg, job.engine, job.search_type, job.excluded, job.opts
+    if not (args.target and args.start and args.end):
+        job.error("report, --start and --end are required")
+    for label, sql, days_query, _current, _comparison in windows(args.target, cfg, engine, args.start, args.end, args.compare, search_type, excluded, opts, shell=True):
+        print((f"-- {label}\n" if label else "") + "-- the report: sums for each period\n" + strip_comments(sql) + ";\n\n"
+              "-- days with data in each period and table: divide the sums by these for per-day values\n" + strip_comments(days_query) + ";\n")
+
+
+def one_report(job):
+    """Runs one report."""
+    args, cfg, engine, search_type, excluded, opts = job.args, job.cfg, job.engine, job.search_type, job.excluded, job.opts
+    if not (args.target and args.start and args.end):
+        job.error("report, --start and --end are required")
+    started = time.time()
+    if args.target in REPORTS:
+        check_dates(cfg, "sqlite" if REPORTS[args.target].local else engine, args.start, args.end, search_type)
+    res = run_report(args.target, cfg, engine, args.start, args.end, args.compare, search_type, excluded, opts)
+    res["notes"] += break_notes(cfg, res)
+    saved_folder = save(res, args.out, args.target, {"engine": "sqlite" if REPORTS[args.target].local else engine, "start": args.start, "end": args.end, "compare": args.compare,
+                                                     "search_type": search_type, "excluded_days": excluded, "options": opts,
+                                                     "seconds": round(time.time() - started, 2)})
+    show(res, saved_folder, args.json)
+
+
+def _diff_overview(old_root, new_root):
+    def load(root):
+        # The newest overview in the folder comes first.
+        for folder in sorted(os.listdir(root), reverse=True):
+            if folder.endswith("_overview"):
+                return {row["source_table"]: row for row in read_csv(os.path.join(root, folder, "result.csv"))}
+        return {}
+    old, new = load(old_root), load(new_root)
+    lines = []
+    for table, row in new.items():
+        if table in old:
+            lines.append(f"- {table}: clicks/day {old[table]['clicks_per_day_now']} -> {row['clicks_per_day_now']}; "
+                         f"impressions/day {old[table]['impressions_per_day_now']} -> {row['impressions_per_day_now']}; "
+                         f"position {old[table]['position_now']} -> {row['position_now']}")
+    return lines or ["- no overview in the previous refresh to compare"]
 
 
 def main(argv=None):
@@ -545,294 +444,21 @@ def main(argv=None):
     parser.add_argument("--out", default=os.path.join(ROOT, "runs"))
     args = parser.parse_args(argv)
 
-    if args.action == "list":
-        for name, report in REPORTS.items():
-            print(f"{name:16} {report.what}")
-        return
-    if args.action == "playbooks":
-        from .playbooks import PLAYBOOKS, QUESTIONS
-        for name, what in PLAYBOOKS.items():
-            print(f"{name:15} {what}\n{'':15} questions: " + " | ".join(QUESTIONS[name]))
-        return
-    if args.action == "pack":
-        if not args.target:
-            parser.error("pack needs a run folder, for example runs/<time>_ask-traffic_change")
-        from .pack import pack
-        print(pack(args.target, args.redact_queries))
-        return
-    if args.action == "render":
-        if not args.target:
-            parser.error("render needs a run folder, for example runs/<time>_ask-traffic_change")
-        from .render import render
-        print(render(args.target, load_config(args.config) if os.path.exists(args.config) else None))
-        return
-    if args.action == "portfolio":
-        return portfolio(args)
+    # These work on a saved run or on several configs, so they come before the config is read.
+    before_config = {"list": list_reports, "playbooks": list_playbooks, "pack": make_pack, "render": make_page, "portfolio": portfolio}
+    job = Job(args, parser.error)
+    if args.action in before_config:
+        return before_config[args.action](job)
     if args.action == "dashboard" and args.target:
-        from .dashboard import dashboard
         print(dashboard(args.target, load_config(args.config) if os.path.exists(args.config) else None))
         return
-    cfg = load_config(args.config)
-    engine = engine_of(cfg, args.engine)
-    if args.action == "event":
-        if args.target != "add" or not (args.date and args.what):
-            parser.error('event add --date YYYY-MM-DD --what "..." [--kind site|break]')
-        _check_date(args.date, "--date")
-        key = "known_breaks" if args.kind == "break" else "site_events"
-        if any(event.get("date") == args.date and event.get("what") == args.what for event in cfg.get(key, [])):
-            print(f"already in {key}: {args.date} {args.what}")
-            return
-        cfg.setdefault(key, []).append({"date": args.date, "what": args.what, "kind": args.kind, "confidence": args.confidence,
-                                        "added": dt.date.today().isoformat()})
-        cfg[key] = sorted((event for event in cfg[key] if not str(event.get("date", "")).startswith("<")), key=lambda event: event["date"])
-        write_config(cfg, args.config)
-        print(f"added to {key}: {args.date} {args.what}")
-        return
-    if args.action == "events":
-        if args.target != "sync":
-            parser.error("events sync [--write]")
-        return events_sync(cfg, args.config, args.write)
-    if args.action in ("alerts", "impact"):
-        from . import monitor
-        monitor_search_type = (args.search_type or cfg.get("default_search_type", "WEB")).upper()
-        fetch = lambda range_start, range_end: run_report("daily_segments", cfg, engine, range_start, range_end, "previous", monitor_search_type,
-                                                          sorted(set(cfg.get("exclude_days", []))), {"grouping": args.grouping})["rows"]
-        if args.action == "alerts":
-            end = args.end or latest_day(cfg, engine, monitor_search_type)
-            rows, notes = monitor.alerts(fetch, cfg, end, args.recent_days, args.baseline_weeks, args.alert_drop, args.alert_min_clicks)
-        else:
-            if not (args.start and args.end):
-                parser.error("impact needs --start and --end (the range the events fall in)")
-            rows, notes = monitor.event_impact(fetch, cfg, args.start, args.end, args.impact_days)
-        res = {"report": args.action, "label": f"{args.action}; search type {monitor_search_type}", "rows": rows, "notes": notes,
-               "sql": "-- daily_segments", "bytes_processed": None}
-        saved_folder = save(res, args.out, args.action, {"engine": engine})
-        show(res, saved_folder, args.json)
-        if args.action == "alerts" and any(row["alert"] for row in rows):
-            raise SystemExit(3)
-        return
-    search_type = (args.search_type or cfg.get("default_search_type", "WEB")).upper()
-    excluded = sorted(set(cfg.get("exclude_days", [])) | {day.strip() for day in args.exclude.split(",") if day.strip()})
-    for excluded_day in excluded:
-        _check_date(excluded_day, "excluded day")
-    opts = {"day": args.day, "years": args.years, "grouping": args.grouping, "query_grouping": args.query_grouping, "segment": args.segment, "days": args.days}
-
-    if args.action in ("pages", "test"):
-        from . import pages
-        try:
-            if args.action == "pages":
-                if not (args.start and args.end):
-                    parser.error("pages needs --start and --end")
-                check_dates(cfg, engine, args.start, args.end, search_type)
-                current, previous = periods(args.start, args.end, args.compare, cfg)
-                rows, notes, sql = pages.page_table(cfg, engine, current, previous, search_type, excluded, args.by)
-                label = f"pages{' by ' + args.by if args.by else ''}; search type {search_type}; current {current[0]}..{current[1]}; compared with {previous[0]}..{previous[1]} ({args.compare})"
-                listing, period = None, {"current": [str(day) for day in current], "comparison": [str(day) for day in previous]}
-            elif not args.target:
-                tests = [test for test in cfg.get("tests", []) if test.get("name")]
-                print("\n".join(f"{test['name']}: from {test.get('start')}, groups {', '.join(test.get('groups', {}))}" for test in tests) or "no tests in the config: see docs/page-tests.md")
-                return
-            else:
-                if args.end:
-                    _check_date(args.end, "--end")
-                rows, notes, listing, label, sql, spans = pages.page_test(cfg, engine, args.target, args.end, search_type, excluded)
-                period = {"current": [str(day) for day in spans["after"]], "comparison": [str(day) for day in spans["before"]]}
-        except ValueError as error:
-            raise SystemExit(str(error))
-        if excluded:
-            label += f"; excluded days {', '.join(excluded)}"
-        res = {"report": args.action, "label": label, "rows": rows, "notes": notes, "sql": sql, "windows": [dict(period, label="")], "bytes_processed": None}
-        res["notes"] += break_notes(cfg, res)
-        saved_folder = save(res, args.out, args.action + ("_" + re.sub(r"\W+", "-", args.target) if args.target and args.action == "test" else ""), {"engine": engine})
-        if listing:
-            with open(os.path.join(saved_folder, "pages.csv"), "w", newline="") as file:
-                writer = csv.DictWriter(file, fieldnames=list(listing[0]))
-                writer.writeheader()
-                writer.writerows(listing)
-        show(res, saved_folder, args.json)
-        return
-
-    if args.action == "sqlfile":
-        if not args.target or not os.path.exists(args.target):
-            parser.error("sqlfile needs a path to a .sql report")
-        sql = translate(read_text(args.target), cfg, engine, args.set)
-        rows, bytes_processed = runner_for(engine)(sql, cfg)
-        res = {"report": os.path.basename(args.target), "label": f"{args.target}; engine {engine}; replacements {args.set or 'none'}",
-               "rows": rows, "notes": ["dates and url patterns are the file's own unless replaced with --set"], "sql": sql,
-               "bytes_processed": bytes_processed}
-        show(res, save(res, args.out, "sqlfile_" + os.path.basename(args.target)[:-4], {"engine": engine}), args.json)
-        return
-
-    if args.action in ("check", "record"):
-        if args.action == "record":
-            if not (args.start and args.end):
-                parser.error("record needs --start and --end")
-            _check_date(args.start, "--start")
-            _check_date(args.end, "--end")
-            if args.end < args.start:
-                raise SystemExit("--end is before --start")
-            totals = period_totals(cfg, engine, args.start, args.end, search_type)
-            cfg.setdefault("known_periods", []).append({"label": args.label or f"{args.start}..{args.end}", "start": args.start, "end": args.end,
-                                                        "search_type": search_type, "engine": engine, "totals": totals,
-                                                        "recorded": dt.date.today().isoformat()})
-            write_config(cfg, args.config)
-            print(f"recorded {args.start}..{args.end} ({search_type}): {totals}")
-            return
-        known_periods = cfg.get("known_periods", [])
-        if not known_periods:
-            raise SystemExit("no known_periods in the config: add one with `record`")
-        changed_count = 0
-        for known in known_periods:
-            current_totals = period_totals(cfg, engine, known["start"], known["end"], known["search_type"])
-            unchanged = current_totals == known["totals"]
-            changed_count += not unchanged
-            same_engine = known.get("engine", engine) == engine
-            print(f"{'ok     ' if unchanged else 'CHANGED'} {known['label']} ({known['search_type']}): recorded {known['totals']} now {current_totals}"
-                  + ("" if same_engine else f" [recorded on {known.get('engine')}, checked on {engine}: a difference may be the copy, not the data]"))
-        if changed_count:
-            raise SystemExit(f"{changed_count} known period(s) changed: find out why before reporting new numbers")
-        return
-
-    if args.action == "refresh":
-        end = latest_day(cfg, engine, search_type)
-        start = (dt.date.fromisoformat(end) - dt.timedelta(days=args.days - 1)).isoformat()
-        tag = f"{search_type}-{args.days}d"
-        earlier_refreshes = sorted(folder for folder in (os.listdir(args.out) if os.path.isdir(args.out) else [])
-                                   if re.fullmatch(rf"refresh-\d{{4}}-\d\d-\d\d-{re.escape(tag)}(-\d{{6}})?", folder) and folder < f"refresh-{end}-{tag}")
-        output_folder = os.path.join(args.out, f"refresh-{end}-{tag}")
-        if os.path.exists(output_folder):
-            # A second refresh on the same day gets the time added.
-            output_folder += "-" + dt.datetime.now().strftime("%H%M%S")
-        os.makedirs(output_folder)
-        summary = [f"# Refresh {start}..{end} (search type {search_type}), compared with the previous {args.days} days", ""]
-        alert_lines = []
-        for name in STANDARD_SET:
-            res = run_report(name, cfg, engine, start, end, "previous", search_type, excluded)
-            saved_folder = save(res, output_folder, name, {"engine": engine, "start": start, "end": end})
-            summary.append(f"- {name}: {len(res['rows'])} rows ({os.path.basename(saved_folder)})" + "".join(f"\n  - note: {note}" for note in res["notes"]))
-        if args.alert_drop is not None:
-            from . import monitor
-            fetch = lambda range_start, range_end: run_report("daily_segments", cfg, engine, range_start, range_end, "previous", search_type, excluded)["rows"]
-            alert_rows, alert_notes = monitor.alerts(fetch, cfg, end, args.recent_days, args.baseline_weeks, args.alert_drop, args.alert_min_clicks)
-            save({"report": "alerts", "label": "alerts", "rows": alert_rows, "notes": alert_notes, "sql": "-- daily_segments", "bytes_processed": None},
-                 output_folder, "alerts", {"engine": engine})
-            # Segments the previous refresh of the same search type and length already alerted on.
-            alerted_before = set()
-            if earlier_refreshes:
-                previous_folder = os.path.join(args.out, earlier_refreshes[-1])
-                for entry in os.listdir(previous_folder):
-                    if entry.endswith("_alerts") and os.path.getsize(os.path.join(previous_folder, entry, "result.csv")):
-                        alerted_before |= {row["segment"] for row in read_csv(os.path.join(previous_folder, entry, "result.csv")) if row["alert"] == "True"}
-            alert_lines = [("ONGOING (also alerted in " + earlier_refreshes[-1] + ") " if row["segment"] in alerted_before else "NEW ")
-                           + f"{row['segment']}: {row['recent_clicks']} clicks in the last {args.recent_days} days against {row['expected_clicks']} expected "
-                           f"({row['deviation_pct']}%, p={row['p']}; seasonal adjustment {row['seasonal_adjustment']})"
-                           + (f"; events near: {row['events_near']}" if row["events_near"] else "") for row in alert_rows if row["alert"]]
-        if earlier_refreshes:
-            summary += ["", f"## Changes since {earlier_refreshes[-1]} (same search type and length)", ""] + _diff_overview(os.path.join(args.out, earlier_refreshes[-1]), output_folder)
-        if args.alert_drop is not None:
-            summary += ["", f"## Alerts (threshold: a fall of {abs(args.alert_drop):g}% or more, set by you)", ""] + ([f"- ALERT {line}" for line in alert_lines] or ["- none"])
-        write_text(os.path.join(output_folder, "SUMMARY.md"), "\n".join(summary) + "\n")
-        print("\n".join(summary))
-        print(f"\nsaved: {os.path.relpath(output_folder, ROOT)}")
-        if alert_lines:
-            # A non-zero exit tells a scheduler there are alerts. Everything is saved before it.
-            raise SystemExit(3)
-        return
-
-    if args.action == "dashboard":
-        # The dashboard runs its own fixed set of reports, so every panel has data whatever a playbook would decide.
-        from .dashboard import dashboard, serve, REPORTS_USED
-        if bool(args.start) != bool(args.end):
-            parser.error("dashboard needs both --start and --end, or neither for the latest 28 days")
-        fixed_dates = bool(args.start and args.end)
-
-        def build():
-            # Without dates, every build looks for the latest day again, so a served page follows new data.
-            end = args.end if fixed_dates else latest_day(cfg, engine, search_type)
-            start = args.start if fixed_dates else (dt.date.fromisoformat(end) - dt.timedelta(days=27)).isoformat()
-            # A served page rebuilds often, so it keeps only its latest build, under runs/dashboard_live.
-            root = os.path.join(args.out, "dashboard_live") if args.serve else args.out
-            output_folder = new_folder(root, dt.datetime.now().strftime("%Y%m%d-%H%M%S") + "_dashboard")
-            for report in REPORTS_USED:
-                result = run_report(report, cfg, engine, start, end, args.compare, search_type, excluded, opts)
-                save(result, output_folder, report, {"engine": engine, "start": start, "end": end, "compare": args.compare})
-            page = dashboard(output_folder, cfg)
-            if args.serve:
-                import shutil
-                for name in os.listdir(root):
-                    if re.search(r"_dashboard(-\d+)?$", name) and os.path.join(root, name) != output_folder:
-                        shutil.rmtree(os.path.join(root, name), ignore_errors=True)
-            return page
-        if args.serve:
-            on_bigquery = engine == "bigquery"
-            return serve(build, port=args.port, max_age_minutes=args.max_age if args.max_age is not None else (60 if on_bigquery else 0),
-                         min_refresh_minutes=5 if on_bigquery else 0)
-        print(build())
-        return
-    if args.action == "ask":
-        from .playbooks import PLAYBOOKS, run_playbook
-        if args.target not in PLAYBOOKS:
-            from .reports import REPORTS as known_reports
-            parser.error(f"{args.target!r} is a report, not a playbook: use `run {args.target}`" if args.target in known_reports
-                         else f"unknown playbook {args.target!r}{did_you_mean(args.target, PLAYBOOKS)}; see `playbooks`")
-        if not (args.start and args.end):
-            parser.error("ask needs --start and --end")
-        if args.estimate:
-            return estimate(args.target, cfg, engine, args.start, args.end, args.compare, search_type, excluded, opts)
-        check_dates(cfg, engine, args.start, args.end, search_type)
-        output_folder = new_folder(args.out, dt.datetime.now().strftime("%Y%m%d-%H%M%S") + f"_ask-{args.target}")
-
-        def run(report, start, end, compare="previous", exclude=(), **report_opts):
-            res = run_report(report, cfg, engine, start, end, compare, search_type, sorted(set(excluded) | set(exclude)), dict(opts, **report_opts))
-            res["folder"] = os.path.relpath(save(res, output_folder, report, {"engine": engine, "start": start, "end": end, "compare": compare}), ROOT)
-            return res
-        findings = run_playbook(args.target, {"run": run, "start": args.start, "end": args.end, "compare": args.compare, "search_type": search_type,
-                                              "cfg": cfg, "exclude": excluded, "engine": engine})
-        write_text(os.path.join(output_folder, "FINDINGS.md"), findings.markdown())
-        write_json(os.path.join(output_folder, "findings.json"),
-                   {"playbook": args.target, "title": findings.title, "findings": findings.as_data(),
-                    "limits": findings.limits, "runs": findings.sources})
-        print(json.dumps({"title": findings.title, "findings": findings.items, "data": findings.data, "limits": findings.limits, "saved": output_folder}) if args.json else findings.markdown())
-        if not args.json:
-            from .render import render
-            page = render(output_folder, cfg)
-            print(f"the same with charts, to open in a browser: {page}")
-            print(f"saved: {os.path.relpath(output_folder, ROOT)}")
-        return
-
-    if not (args.target and args.start and args.end):
-        parser.error("report, --start and --end are required")
-    if args.action == "sql":
-        for label, sql, days_query, _current, _comparison in windows(args.target, cfg, engine, args.start, args.end, args.compare, search_type, excluded, opts, shell=True):
-            print((f"-- {label}\n" if label else "") + "-- the report: sums for each period\n" + strip_comments(sql) + ";\n\n"
-                  "-- days with data in each period and table: divide the sums by these for per-day values\n" + strip_comments(days_query) + ";\n")
-        return
-    started = time.time()
-    if args.target in REPORTS:
-        check_dates(cfg, "sqlite" if REPORTS[args.target].local else engine, args.start, args.end, search_type)
-    res = run_report(args.target, cfg, engine, args.start, args.end, args.compare, search_type, excluded, opts)
-    res["notes"] += break_notes(cfg, res)
-    saved_folder = save(res, args.out, args.target, {"engine": "sqlite" if REPORTS[args.target].local else engine, "start": args.start, "end": args.end, "compare": args.compare,
-                                                     "search_type": search_type, "excluded_days": excluded, "options": opts,
-                                                     "seconds": round(time.time() - started, 2)})
-    show(res, saved_folder, args.json)
-
-
-def _diff_overview(old_root, new_root):
-    def load(root):
-        # The newest overview in the folder comes first.
-        for folder in sorted(os.listdir(root), reverse=True):
-            if folder.endswith("_overview"):
-                return {row["source_table"]: row for row in read_csv(os.path.join(root, folder, "result.csv"))}
-        return {}
-    old, new = load(old_root), load(new_root)
-    lines = []
-    for table, row in new.items():
-        if table in old:
-            lines.append(f"- {table}: clicks/day {old[table]['clicks_per_day_now']} -> {row['clicks_per_day_now']}; "
-                         f"impressions/day {old[table]['impressions_per_day_now']} -> {row['impressions_per_day_now']}; "
-                         f"position {old[table]['position_now']} -> {row['position_now']}")
-    return lines or ["- no overview in the previous refresh to compare"]
+    job.read_config()
+    actions = {"event": add_event, "events": sync_events, "alerts": watch, "impact": watch, "pages": page_reports, "test": page_reports, "sqlfile": run_sql_file,
+               "check": check_periods, "record": check_periods, "refresh": refresh, "dashboard": make_dashboard, "ask": ask, "sql": print_sql, "run": one_report}
+    if args.action not in ("event", "events", "alerts", "impact"):
+        for excluded_day in job.excluded:
+            check_date(excluded_day, "excluded day")
+    return actions[args.action](job)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ before the first analysis. Come back to `mistakes.md` and `answer-contract.md` b
 | `../skills/search-stats/SKILL.md` | before calling a change real: which test, weekday matching, how to read p |
 | `mistakes.md` | the analysis mistakes seen in real sessions and what to do instead |
 | `answer-contract.md` | what every answer about this data must contain, with a checklist to copy |
-| `../skills/search-charts/SKILL.md` | when the answer needs a chart or a dashboard (worked example: `toolkit/dashboard.py`) |
+| `../skills/search-charts/SKILL.md` | when the answer needs a chart or a dashboard (worked example: `toolkit/dashboard.py`, drawn by `toolkit/charts.py`) |
 
 Everything here is brand-neutral. Site-specific values (property, brand pattern, segments, events) live only in the
 user's `toolkit/config.json`, which is never committed.

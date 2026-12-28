@@ -17,8 +17,8 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "site"))
 import showcase  # noqa: E402
-from toolkit import insights as I, reports, run as R  # noqa: E402
-from toolkit.render import chart_for  # noqa: E402
+from toolkit import insights as I, reports, fetch as F, saved  # noqa: E402
+from toolkit.charts import chart_for  # noqa: E402
 
 HOME = "https://www.example.com"
 GUIDES = ("ctr-by-position", "content-decay", "keyword-cannibalisation", "new-content", "traffic-forecast", "index-status", "anonymised-queries", "query-topics-and-types")
@@ -43,7 +43,7 @@ class KnownAnswers(unittest.TestCase):
         cls.tmp.cleanup()
 
     def report(self, name, start="2026-11-02", end="2026-11-29", compare="previous", cfg=None, **opts):
-        return R.run_report(name, cfg or self.cfg, "sqlite", start, end, compare, "WEB", [], opts)
+        return F.run_report(name, cfg or self.cfg, "sqlite", start, end, compare, "WEB", [], opts)
 
     def test_only_the_page_with_the_bad_click_rate_is_listed(self):
         rows = self.report("ctr_gap")["rows"]
@@ -115,7 +115,7 @@ class KnownAnswers(unittest.TestCase):
 
     def test_one_excluded_day_does_not_switch_last_year_off(self):
         usual = self.report("forecast", "2025-08-04")
-        res = R.run_report("forecast", self.cfg, "sqlite", "2025-08-04", "2026-11-29", "previous", "WEB", ["2025-12-05"], {})
+        res = F.run_report("forecast", self.cfg, "sqlite", "2025-08-04", "2026-11-29", "previous", "WEB", ["2025-12-05"], {})
         self.assertIn("last year", res["notes"][0])
         self.assertIn("2025-12-05", " ".join(res["notes"]))
         self.assertAlmostEqual(res["rows"][-1]["clicks"] / usual["rows"][-1]["clicks"], 1, delta=.02)
@@ -131,7 +131,7 @@ class KnownAnswers(unittest.TestCase):
         res = self.report("new_pages", "2026-06-01", cfg=self.changed("DELETE FROM searchdata_url_impression WHERE data_date BETWEEN '2026-09-07' AND '2026-09-27'"))
         self.assertGreater(min(r["still_shown_pct"] for r in res["rows"] if r["segment"] == "(all new pages)"), 85)
         self.assertIn("21 of the 182 days", " ".join(res["notes"]))
-        left_out = R.run_report("new_pages", self.cfg, "sqlite", "2026-06-01", "2026-11-29", "previous", "WEB", ["2026-09-07"], {})
+        left_out = F.run_report("new_pages", self.cfg, "sqlite", "2026-06-01", "2026-11-29", "previous", "WEB", ["2026-09-07"], {})
         self.assertNotEqual(left_out["rows"], self.report("new_pages", "2026-06-01")["rows"])
 
     def test_a_long_period_does_not_fill_the_ctr_list(self):
@@ -206,7 +206,7 @@ class KnownAnswers(unittest.TestCase):
                     result = self.report(name, start, "2026-11-29")
                 except (SystemExit, sqlite3.OperationalError):
                     continue                # a report that needs more data than the example has
-                folder = R.save(result, str(self.folder / "packs"), name, {})
+                folder = saved.save(result, str(self.folder / "packs"), name, {})
                 text = pathlib.Path(pack.pack(folder, redact=True)).read_text()
                 text = re.sub(r"https?://\S+", "", text[text.index("## Reports"):text.index("## Rules for reporting")])
                 shown = [query for query in queries if " " in query and re.search(r"(?<![\w-])" + re.escape(query) + r"(?![\w-])", text)]

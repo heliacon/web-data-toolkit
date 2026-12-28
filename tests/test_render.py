@@ -117,7 +117,7 @@ class Render(unittest.TestCase):
         self.assertIn("Chart data:", self.page)
 
     def test_movers_get_a_dot_for_before_and_for_now(self):
-        from toolkit.render import before_after
+        from toolkit.charts import before_after
         rows = [dict(level="page", key=f"https://example.com/p{n}", clicks_per_day_prev=10, clicks_per_day_now=10 + change,
                      clicks_change_per_day=change) for n, change in enumerate((5, -4, 3, -2))]
         svg = before_after(rows)
@@ -130,7 +130,7 @@ class Render(unittest.TestCase):
     def test_the_gap_between_two_lines_splits_where_they_cross(self):
         # by hand: now 0, 10 and before 10, 0 cross half way at 5, so each side is a triangle that ends at (0.5, 5)
         import re
-        from toolkit.dashboard import gap
+        from toolkit.charts import gap
         same = lambda value: value
         paths = dict(re.findall(r"<path class=(\w+) d='([^']*)'", gap([0, 10], [10, 0], same, same)))
         self.assertEqual(paths["worse"], "M0.0,0.0 L0.5,5.0 L0.5,5.0 L0.0,10.0 Z")
@@ -141,7 +141,7 @@ class Render(unittest.TestCase):
         self.assertEqual(gap([1, None, 1], [2, 2, 2], same, same), "")          # one day each side of a missing day is not an area
 
     def test_reach_months_and_seasons_have_charts(self):
-        from toolkit.render import chart_for
+        from toolkit.charts import chart_for
         svg, _ = chart_for("reach", [dict(segment=s, pages_prev=p, pages_now=n, queries_prev=5, queries_now=5) for s, p, n in (("guides", 8, 6), ("shop", 4, 4))])
         self.assertIn("8 → 6", svg); self.assertEqual(svg.count("fill='var(--down)'"), 1)
         svg, _ = chart_for("yoy_monthly", [dict(window=f"2026-0{m}", clicks_per_day_prev=100, clicks_per_day_now=n) for m, n in ((1, 110), (2, 100), (3, 75))])
@@ -162,7 +162,8 @@ class Render(unittest.TestCase):
         self.assertEqual(set(colours.LIGHT), set(colours.DARK))
         for css in (dashboard.CSS, render.CSS):
             self.assertIn(colours.css(colours.LIGHT), css); self.assertIn(colours.css(colours.DARK), css)
-        used = set(re.findall(r"var\(--([\w]+)\)", "".join((root / p).read_text() for p in ("toolkit/render.py", "toolkit/dashboard.py", "site/figures.py"))))
+        used = set(re.findall(r"var\(--([\w]+)\)", "".join(p.read_text() for p in [*(root / "toolkit").glob("*.py"), root / "site/figures.py"])))
+        self.assertIn("neutral", used)               # the drawing code is in what was read
         self.assertEqual(used - set(colours.LIGHT) - {"ink", "ink2", "surface", "panel", "page", "bg", "border", "ring"}, set())
         skill = (root / "skills/search-charts/SKILL.md").read_text()
         for colour in ("#141413", "#ffd21f", "#f0efec", "#8f8d86"):
@@ -181,7 +182,8 @@ class Render(unittest.TestCase):
 
     def test_a_missing_day_does_not_shift_the_comparison(self):
         # BUG-1236: days are paired by date, so a missing comparison day leaves a gap instead of shifting the rest
-        from toolkit.render import chart_data, daily
+        from toolkit.charts import daily
+        from toolkit.render import chart_data
         import datetime as dt
         day = lambda base, n: (dt.date.fromisoformat(base) + dt.timedelta(days=n)).isoformat()
         rows = [dict(period="now", day=day("2026-11-03", n), clicks=10 + n, impressions=100, position_sum=0) for n in range(28)]
@@ -282,7 +284,7 @@ class DashboardServer(unittest.TestCase):
 
     def test_a_failed_build_is_shown_on_the_page(self):
         import threading, urllib.request
-        from toolkit.dashboard import serve
+        from toolkit.serve import serve
         started = threading.Event()
         holder = {}
 
@@ -342,7 +344,7 @@ class FindingsTitles(unittest.TestCase):
 
 class ChartLabels(unittest.TestCase):
     def test_a_page_group_that_lost_clicks_is_not_called_growing(self):
-        from toolkit.render import chart_for
+        from toolkit.charts import chart_for
         svg, _ = chart_for("page_lifecycle", [{"segment": "guides", "state": "growing", "clicks_change_per_day": "-93.21"},
                                               {"segment": "shop", "state": "new", "clicks_change_per_day": "4"},
                                               {"segment": "help", "state": "flat", "clicks_change_per_day": "1"}])
@@ -350,7 +352,7 @@ class ChartLabels(unittest.TestCase):
 
     def test_the_last_week_label_fits_the_chart(self):
         import re
-        from toolkit.render import trend
+        from toolkit.charts import trend
         svg = trend([{"week_start": f"2026-11-{d:02}", "clicks_per_day": "10"} for d in (2, 9, 16, 23)])
         last = max(float(x) for x in re.findall(r"<text x=([\d.]+) y=\S+ text-anchor=middle>", svg))
         self.assertLessEqual(last + 20, 900)                         # a 5-character label at 13px is under 40 wide
@@ -363,8 +365,8 @@ class SevenDayLines(unittest.TestCase):
             for period, month in (("now", "11"), ("prev", "10")) for day in range(1, 8) for burst in [day == 7 and period == "prev"]]
 
     def chart(self):
-        from toolkit.render import _daily_series
-        return _daily_series(self.ROWS, None)
+        from toolkit.measures import daily_series
+        return daily_series(self.ROWS, None)
 
     def test_a_ratio_is_averaged_from_its_sums(self):
         # BUG-1243: the line drew the mean of the daily figures
@@ -375,7 +377,7 @@ class SevenDayLines(unittest.TestCase):
 
     def test_the_scale_holds_every_average(self):
         import re
-        from toolkit.dashboard import time_chart
+        from toolkit.charts import time_chart
         chart, days = self.chart()
         for key, value in (("clicks", 360 / 7), ("ctr", 30.0)):
             svg = time_chart(key, key, days["now"], days["prev"], chart, [])

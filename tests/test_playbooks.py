@@ -138,16 +138,16 @@ class RunnerActions(unittest.TestCase):
         return r
 
     def test_every_standard_report_translates_for_bigquery(self):
-        from toolkit import run as R
+        from toolkit import fetch as F
         bq = dict(self.cfg, engine="bigquery", project="proj", dataset="searchconsole")
         for path in sorted(p for p in (ROOT / "queries").rglob("*.sql") if p.parent.name != "bing"):   # Bing: local only
             with self.subTest(report=path.name):
-                sql = R.translate(path.read_text(), bq, "bigquery")
+                sql = F.translate(path.read_text(), bq, "bigquery")
                 for bad in ("strftime", "'weekday 1'", "-- "):
                     self.assertNotIn(bad, sql)
                 self.assertIn("`proj.searchconsole.searchdata_", sql)
                 if path.name != "url_appearance_breakdown.sql":   # BigQuery-only columns
-                    R.run_sqlite(R.translate(path.read_text(), self.cfg, "sqlite"), self.cfg)   # still valid on SQLite
+                    F.run_sqlite(F.translate(path.read_text(), self.cfg, "sqlite"), self.cfg)   # still valid on SQLite
 
     def test_sqlfile_replaces_dates_with_set(self):
         r = self.cli("sqlfile", "queries/site/site_overview.sql", "--set", "2026-09-01=2026-11-01", "--set", "2026-09-30=2026-11-30", "--json")
@@ -209,9 +209,9 @@ class ReviewFixes(unittest.TestCase):
         self.assertIn("overlap core 2026-11-24", lab)
 
     def test_qualified_table_names_are_not_qualified_twice(self):
-        from toolkit import run as R
+        from toolkit import fetch as F
         bq = dict(self.cfg, project="p", dataset="d")
-        sql = R.translate((ROOT / "queries/url/url_appearance_breakdown.sql").read_text(), bq, "bigquery")
+        sql = F.translate((ROOT / "queries/url/url_appearance_breakdown.sql").read_text(), bq, "bigquery")
         self.assertIn("`p.d.searchdata_url_impression`", sql)
         self.assertEqual(sql.count("searchdata_url_impression"), sql.count("`p.d.searchdata_url_impression`"))
 
@@ -224,7 +224,7 @@ class ReviewFixes(unittest.TestCase):
         self.assertFalse(any("this year" in x and "missing days" in x for x in res["limits"]), res["limits"])
 
     def test_bq_text_columns_and_nan_stay_text(self):
-        from toolkit.run import coerce
+        from toolkit.fetch import coerce
         rows = coerce([{"key": "007", "query": "nan", "clicks": "12", "position_sum": "3.5", "x": "inf"}])
         self.assertEqual(rows[0], {"key": "007", "query": "nan", "clicks": 12, "position_sum": 3.5, "x": "inf"})
 
@@ -238,10 +238,10 @@ class FindingsAsData(unittest.TestCase):
     """A program reads a finding's figures, so each number in them has to be the one in the sentence."""
 
     def test_every_figure_of_the_headline_is_in_its_sentence(self):
-        from toolkit.playbooks import Findings, _headline
+        from toolkit.findings import Findings, add_headline
         row = {"source_table": "searchdata_site_impression", "clicks_per_day_prev": 1236.14, "clicks_per_day_now": 1030.36, "clicks_change_pct": -16.6,
                "impressions_per_day_prev": 18715.8, "impressions_per_day_now": 18385.6, "ctr_prev": 0.066, "ctr_now": 0.056, "position_prev": 6.48, "position_now": 6.89}
-        findings = Findings("t"); _headline(findings, {"rows": [row], "notes": []}, "overview")
+        findings = Findings("t"); add_headline(findings, {"rows": [row], "notes": []}, "overview")
         self.assertEqual(findings.figures("headline"), {name: value for name, value in row.items() if name != "source_table"})
         for value in findings.figures("headline").values():
             self.assertIn(str(value), findings.items[0][0])
