@@ -431,7 +431,7 @@ class Site:
             "What drove the change": guide("contribution", "The guides lost most of the clicks and the shop gained some."),
             "How did it move over time": guide("weekly", "Clicks per day, with a point for each week.", ("2026-08-31", "2026-11-29")),
             "Which device, country, appearance or page group moved": guide("page_lifecycle", "Page groups by what happened to their pages."),
-            "Ranking or presentation": guide("ctr_drivers", "Nearly all of the change in CTR came from ranking."),
+            "Ranking or presentation": guide("ctr_drivers", "Nearly all of the change in CTR came from a different mix of positions."),
             "How does each month compare with last year": years("yoy_monthly", "Clicks per day in 2026 against the same weekdays in 2025.", ("2026-01-01", "2026-11-30")),
             "Is it seasonal": years("seasonality", "Traffic dropped in autumn 2026 but didn't in the two years before, so it isn't seasonal.", ("2026-08-31", "2026-11-29")),
             "Showing for fewer pages": years("reach", "The first two weeks of September against the two before.", ("2026-08-31", "2026-09-13")),

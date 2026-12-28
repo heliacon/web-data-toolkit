@@ -232,7 +232,7 @@ class Dashboard(unittest.TestCase):
             self.assertIn("2026-11-03 to 2026-11-30", latest)            # the demo ends 2026-11-30: the latest 28 days
             page = pathlib.Path(run("--start", "2026-11-10", "--end", "2026-11-30")).read_text()
             for title in ("Clicks per day", "Impressions per day", "CTR", "Average position", "What drove the change",
-                          "Ranking or presentation", "Top queries", "Pages that gained and lost most", "Queries that gained and lost most", "Top pages"):
+                          "What moved CTR", "Top queries", "Pages that gained and lost most", "Queries that gained and lost most", "Top pages"):
                 self.assertIn(title, page)
             self.assertIn("google core update: 2026-11-10 to 2026-11-24", page)   # an update band and its marker
             self.assertIn("class=outlier", page)                               # the 315-click day sits outside the scale

@@ -13,7 +13,9 @@
 This example shop, on synthetic data, lost {{fall}} of its Google clicks in November. One command breaks the change down:
 
 ```
-python3 -m toolkit.run ask traffic_change --start {{start}} --end {{end}} --config demo/shop/config.json
+python3 -m toolkit.run ask traffic_change \
+  --start {{start}} --end {{end}} \
+  --config demo/shop/config.json
 ```
 
 | Question | Answer |
@@ -48,7 +50,9 @@ You need Python 3.10 or later. This makes the example shop's data on your machin
 git clone https://github.com/heliacon/web-data-toolkit.git
 cd web-data-toolkit
 python3 site/showcase.py demo/shop
-python3 -m toolkit.run ask traffic_change --start {{start}} --end {{end}} --config demo/shop/config.json
+python3 -m toolkit.run ask traffic_change \
+  --start {{start}} --end {{end}} \
+  --config demo/shop/config.json
 python3 -m toolkit.run dashboard --serve --config demo/shop/config.json
 ```
 

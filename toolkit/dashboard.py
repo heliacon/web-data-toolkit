@@ -526,9 +526,9 @@ def dashboard(folder, cfg=None):
     if "ctr_drivers" in runs:
         part_rows = runs["ctr_drivers"][0][1]
         parts = [{"part": label, "pts": sum(num(row.get(column)) or 0 for row in part_rows) * 100} for label, column in
-                 (("position mix: ranking", "from_position_mix"), ("same position: presentation", "from_same_position_ctr"),
+                 (("position mix", "from_position_mix"), ("click rate at the same position", "from_same_position_ctr"),
                   ("anonymised queries", "from_anonymised"))]
-        panels.append("<section class='panel w6'><h2>Ranking or presentation<span class=badge>what moved CTR</span></h2>"
+        panels.append("<section class='panel w6'><h2>What moved CTR<span class=badge>position mix or click rate</span></h2>"
                       + diverging_table(parts, "part", "none", "none", "pts", "in pts of CTR", decimals=3) + "</section>")
     if movers:
         chosen = next(((m, r) for m, r in movers if "excluded days" in m.get("label", "")), movers[0])

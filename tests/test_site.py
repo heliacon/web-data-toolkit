@@ -82,7 +82,7 @@ class TheSite(unittest.TestCase):
         steps = next(b for b in blocks if "git clone" in b)
         with tempfile.TemporaryDirectory() as t:
             printed = ""
-            for line in [line for line in steps.splitlines() if line.startswith("python3 ")]:
+            for line in [line for line in steps.replace("\\\n", " ").splitlines() if line.startswith("python3 ")]:
                 words = [w.replace("demo/shop", f"{t}/shop") for w in shlex.split(line)][1:]
                 if "toolkit.run" in words:
                     words = [w for w in words if w != "--serve"] + ["--out", f"{t}/runs"]

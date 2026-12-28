@@ -104,7 +104,7 @@ QUESTIONS = {
     "update_windows": "What moved inside each Google update window?",
     "yoy_monthly": "How does each month compare with the same weekdays last year?",
     "seasonality": "Is the pattern seasonal?",
-    "ctr_drivers": "Did click rate change because of ranking or presentation?",
+    "ctr_drivers": "Did CTR change through the mix of positions or at the same position?",
     "update_drivers": "Which pages moved inside the update window and not before it?",
     "page_lifecycle": "Which pages are new, lost, growing or shrinking?",
     "brand_helper": "Does the brand pattern catch the brand queries?",
