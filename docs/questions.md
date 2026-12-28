@@ -40,6 +40,15 @@ Once you have the numbers, `skills/seo-diagnosis/SKILL.md` helps you work out wh
 | Which kinds of query are AI searches on my site? | `run ai_signal_check` |
 | Did the pages I changed do better than the ones I didn't? | `test <name>` ([set up the groups](page-tests.md)) |
 | How do my pages compare by template, word count or anything else I know about them? | `pages --by <column>` ([join your data](page-tests.md#join-any-data-by-url)) |
+| Which pages get fewer clicks than their position should bring? What's our own CTR curve? | `run ctr_gap` and `run ctr_curve` ([guide](ctr-by-position.md)) |
+| Which pages are slowly fading? | `run fading_pages` with all your data ([guide](content-decay.md)) |
+| Are two pages competing for the same query? | `run page_switching` ([guide](keyword-cannibalisation.md)) |
+| How long do new pages take to get traffic? | `run new_pages` ([guide](new-content.md)) |
+| What traffic should we expect next month? | `run forecast` with all your data ([guide](traffic-forecast.md)) |
+| Which topics are growing? What kinds of query do we get? | `run topics` and `run query_types` ([guide](query-topics-and-types.md)) |
+| Which pages aren't indexed? Are the sitemaps working? | `run index_status` after `GSC-setup/basic_index_check.py` ([guide](index-status.md)) |
+| How many clicks are missing from the query reports? | `run coverage` after `GSC-setup/basic_totals.py` ([guide](anonymised-queries.md)) |
+| Which pages bring sales? | `pages` with a [GA4 export joined by URL](page-tests.md#google-analytics-which-pages-bring-sales) |
 | I only want one view of the data | `run overview`, `run contribution`, `run query_classes`, `run reach`, `run weekly`, `run yoy_monthly`, `run seasonality`, `run update_windows` |
 | I want one of the SQL reports | `sqlfile <file in queries> [--set OLD=NEW]` (fills in your property and the BigQuery date functions) |
 
@@ -74,9 +83,9 @@ buffet](https://medium.com/@petedainty/welcome-to-my-free-all-you-can-eat-sql-bu
 
 | Question | Answer with |
 |---|---|
-| Which pages or queries have high impressions but a low click rate? | `queries/site/site_ctr_opportunities.sql` |
+| Which pages or queries have high impressions but a low click rate? | `run ctr_gap`, or `queries/site/site_ctr_opportunities.sql` for a fixed CTR |
 | Which queries are just outside the first page of results? | `queries/site/site_striking_distance.sql`, `queries/url/url_striking_distance.sql` |
-| Which previously successful pages have stopped bringing traffic? | `run page_lifecycle` or `queries/url/url_page_movers.sql` |
+| Which previously successful pages have stopped bringing traffic? | `run fading_pages`, then `run page_lifecycle` or `queries/url/url_page_movers.sql` |
 | Which parts of my site are growing in search visibility? | `run reach` and `run contribution` |
 
 ### Long-term analysis

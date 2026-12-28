@@ -295,7 +295,7 @@ class Site:
         for group, items in self.nav:
             for src, slug, _label, title, description, *related in items:
                 lead = note = ""
-                if group == "Guides":
+                if group in ("Guides", "Common questions"):
                     lead = f'<p class="lead">{esc(description)}</p>'
                 if src.startswith("skills/"):
                     note = (f'<p class="note">Your agent can load this page as a skill: '
@@ -450,6 +450,13 @@ class Site:
             ("which-pages-get-traffic-from-ai-overviews", guide("ai_share_movers", "The guides gained the most and the shop pages hardly moved.", ("2026-10-12", "2026-11-08"))),
             ("are-your-search-queries-getting-more-conversational", guide("conversational_share", "The same shop over the same weeks. The wording of the searches didn't change.", since_may)),
         ]
+        grown = lambda report, caption, dates=("2026-11-02", "2026-11-29"): layout.figure(draw(shop_cfg.parent / "growth.json", report, *dates), caption)
+        everything = ("2025-08-04", "2026-11-29")
+        self.figures["docs/ctr-by-position.md"] = [("work-out-your-own-ctr-curve", grown("ctr_curve", "The example site's curve. The grey bars show how far apart queries at the same position are."))]
+        self.figures["docs/content-decay.md"] = [("find-the-pages-that-are-fading", grown("fading_pages", "What each page has lost since its best 12 weeks. The biggest one is only out of season.", everything))]
+        self.figures["docs/new-content.md"] = [("see-how-your-new-pages-grow", grown("new_pages", "Every new page in the example had a click by its second week. Yours will probably be slower.", ("2026-05-04", "2026-11-29")))]
+        self.figures["docs/anonymised-queries.md"] = [("measure-whats-missing", grown("coverage", "The share of clicks and impressions that named queries hold, by week.", ("2026-06-01", "2026-11-29")))]
+        self.figures["docs/query-topics-and-types.md"] = [("let-it-find-the-topics", grown("topics", "Topics against the four weeks before."))]
         lesson = lambda report, caption, dates=month: layout.figure(draw(demo_cfg, report, *dates), caption)
         self.figures["docs/tutorial.md"] = [
             ("step-2-ask-why-clicks-changed", lesson("daily_both", "The tall yellow block is there because 20 October was big enough to lift the average for a week.")),

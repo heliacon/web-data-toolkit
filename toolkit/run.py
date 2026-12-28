@@ -25,6 +25,7 @@ first, a stop above cost_limit_gb, and --maximum_bytes_billed as a second guard.
 runs/ with result.csv, query.sql and manifest.json (parameters, windows, bytes, rows, query hash, notes)."""
 import argparse, csv, datetime as dt, hashlib, io, json, os, re, sqlite3, subprocess, sys, time
 from .dialect import Dialect
+from . import insights
 from .reports import AI, REPORTS, SITE, URL, periods
 
 
@@ -200,7 +201,7 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
     engine = "sqlite" if spec.local else engine
     runner = runner_for(engine)
     # Notes such as approximate counts describe the engine that ran.
-    cfg = dict(cfg, engine=engine)
+    cfg = dict(cfg, engine=engine, _ahead=(opts or {}).get("days"))
     all_rows, notes, queries, window_records, bytes_processed = [], [], [], [], 0
     for label, sql, days_query, current, comparison in windows(report, cfg, engine, start, end, compare, search_type, exclude, opts):
         sql, days_query = strip_comments(sql), strip_comments(days_query)
@@ -209,6 +210,9 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
         except sqlite3.OperationalError as error:
             if f"no such table: {AI}" in str(error):
                 raise SystemExit("no AI search data in the local database: run GSC-setup/basic_ai_pull.py first")
+            missing = next((script for table, script in insights.LOCAL_SCRIPTS.items() if f"no such table: {table}" in str(error)), None)
+            if missing:
+                raise SystemExit(f"{report} needs data that isn't in the local database: run {missing} first")
             if spec.local and "no such table" in str(error):
                 raise SystemExit(f"{report} also needs your queries in the local database: run GSC-setup/basic_gsc_pull.py first")
             raise
@@ -236,7 +240,7 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
     first_window = window_records[0]
     # These reports read the current period only.
     current_only = report in ("brand_helper", "outlier_days", "weekly", "segment_helper", "ai_share", "conversational_share",
-                              "conversational_queries", "ai_signal_check")
+                              "conversational_queries", "ai_signal_check") + insights.CURRENT_ONLY
     label = f"{report}; search type {search_type.upper()}; " + (
         f"{first_window['current'][0]}..{first_window['current'][1]}" if current_only and len(window_records) == 1 else
         f"current {first_window['current'][0]}..{first_window['current'][1]}; compared with {first_window['comparison'][0]}..{first_window['comparison'][1]} ({compare})"
@@ -459,7 +463,7 @@ def main(argv=None):
     parser.add_argument("--segment", help="segment_drill: the segment to look inside")
     parser.add_argument("--grouping", help="a named URL grouping from the config's groupings (default: segments)")
     parser.add_argument("--query-grouping", help="a named query grouping from the config's query_groups (default: the first)")
-    parser.add_argument("--days", type=int, default=28, help="refresh: length of the latest period")
+    parser.add_argument("--days", type=int, default=28, help="refresh: length of the latest period; forecast: days ahead")
     parser.add_argument("--exclude", default="", help="comma-separated YYYY-MM-DD days to leave out (named and justified)")
     parser.add_argument("--set", action="append", default=[], help="sqlfile: replace text OLD=NEW (dates, url pattern)")
     parser.add_argument("--label", default="", help="record: a name for the known period")
@@ -552,7 +556,7 @@ def main(argv=None):
         return
     search_type = (args.search_type or cfg.get("default_search_type", "WEB")).upper()
     excluded = sorted(set(cfg.get("exclude_days", [])) | {day.strip() for day in args.exclude.split(",") if day.strip()})
-    opts = {"day": args.day, "years": args.years, "grouping": args.grouping, "query_grouping": args.query_grouping, "segment": args.segment}
+    opts = {"day": args.day, "years": args.years, "grouping": args.grouping, "query_grouping": args.query_grouping, "segment": args.segment, "days": args.days}
 
     if args.action in ("pages", "test"):
         from . import pages

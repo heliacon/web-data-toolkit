@@ -89,6 +89,9 @@ writes `token.json`.
    On Windows, activate with `.\.venv\Scripts\Activate.ps1`. Use `basic_big_query_pull.py` for BigQuery.
    For questions about AI Overviews or AI Mode, also run `python basic_ai_pull.py`. It uses the same settings and
    credentials. The BigQuery export does not have this data. See `docs/ai-search.md`.
+   `python basic_totals.py` gets the full daily totals for `forecast` and `coverage`. `python basic_index_check.py`
+   checks the sitemaps and the index status. It opens the sitemaps on the user's own site and uses up to `MAX_PAGES` of
+   the 2,000 inspections a day, so say so first.
 3. Report the check's summary to the user: the date range, the row counts and the properties in the database.
    If a table is empty, say so. Do not report success without that summary.
 
@@ -158,6 +161,15 @@ The full map from a question to a command is `docs/questions.md`. The rows below
 |---|---|
 | Is this change real? When did it start? Where exactly did we lose? | `ask diagnose --start --end` (tests each level; goes deeper only where the change is real) |
 | Why did clicks drop or rise? What drove the change? What happened last month? | `ask traffic_change --start --end` (add `--compare yoy` for against last year) |
+| Which pages get fewer clicks than their position should bring? What's our own CTR curve? | `run ctr_gap` and `run ctr_curve` ([guide](docs/ctr-by-position.md)) |
+| Which pages are slowly fading? | `run fading_pages` with all your data ([guide](docs/content-decay.md)) |
+| Are two pages competing for the same query? | `run page_switching` ([guide](docs/keyword-cannibalisation.md)) |
+| How long do new pages take to get traffic? | `run new_pages` ([guide](docs/new-content.md)) |
+| What traffic should we expect next month? | `run forecast` with all your data ([guide](docs/traffic-forecast.md)) |
+| Which topics are growing? What kinds of query do we get? | `run topics` and `run query_types` ([guide](docs/query-topics-and-types.md)) |
+| Which pages aren't indexed? Are the sitemaps working? | `run index_status` after `GSC-setup/basic_index_check.py` ([guide](docs/index-status.md)) |
+| How many clicks are missing from the query reports? | `run coverage` after `GSC-setup/basic_totals.py` ([guide](docs/anonymised-queries.md)) |
+| Which pages bring sales? | `pages` with a [GA4 export joined by URL](docs/page-tests.md#google-analytics-which-pages-bring-sales) |
 | Did the pages we changed do better than the ones we did not? | `test <name>`. The groups are in the config: `docs/page-tests.md`. Give the CHECK note first if there is one |
 | How do pages compare by something Search Console does not have? | `pages --by <column>` with `page_data` in the config |
 | Did a Google update hit us? What changed during the update? | `ask update_impact --start --end` (a range that includes the update and a few weeks before it) |

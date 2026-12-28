@@ -202,6 +202,37 @@ Add <data/crawl.csv> to page_data in toolkit/config.json. Its URL column is <add
 pages for the last 28 days by <crawl.template> and tell me how many pages did not match.
 ```
 
+**Which pages should we work on?** - leads to `run ctr_gap`, `run fading_pages`, `run page_switching`
+
+```
+Run ctr_gap and page_switching for the last 28 days and fading_pages for all the data we
+have. Give me the ten pages with the most clicks to win back, which report found each one
+and what to check first. Leave out seasonal pages. Do not tell me to rewrite a title
+before you have said what is above us on the results page.
+```
+
+**What should we expect next month?** - leads to `run forecast`
+
+```
+Run basic_totals.py, then run forecast from our first day of data. Give me the clicks,
+the range, the average error of the method and what last year did in the same weeks.
+```
+
+**Which pages are not indexed?** - leads to `run index_status`
+
+```
+Read docs/index-status.md, then run basic_index_check.py for 200 pages. Tell me which
+sitemaps have a problem and which pages with traffic or in a sitemap are not indexed.
+Say how many pages you checked out of how many.
+```
+
+**What are people searching for?** - leads to `run topics` and `run query_types`
+
+```
+Run topics and query_types for the last 28 days against last year. Suggest query_groups
+for the config from the topics that make sense and show me before you save them.
+```
+
 **How much of our search traffic is AI?** - leads to `run ai_share` and `run conversational_share`
 
 ```

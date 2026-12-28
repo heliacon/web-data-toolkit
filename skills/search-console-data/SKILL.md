@@ -78,6 +78,10 @@ The API reference also has a few things you only get from the API:
   figures include it (16984139). [docs/ai-search.md](../../docs/ai-search.md) has the pull and the reports.
   Discover can't be split by device. Days with no data can come back as rows of zeros, so a 0% share may only mean there's no data
   (both seen on a live property, 27 Dec 2026)
+- the URL Inspection API for the index status of a page, 2,000 a day for each property. It is what the index holds and not a live
+  test. It can fail with a passing 500, so try again (seen on a live property, 27 Dec 2026)
+- full daily totals, if you ask for `date` and leave `query` out. With `query`, clicks on anonymised queries are missing, which
+  can be most of them ([how to measure it](../../docs/anonymised-queries.md))
 - the `brandedClassification` filter (BRANDED or NON_BRANDED), from 21 February 2026. It only takes `equals`, you can't combine it
   with a `query` filter and it needs a top-level property with enough volume
 

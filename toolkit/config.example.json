@@ -106,6 +106,9 @@
     }
   ],
   "site_events": [],
+  "query_types": {
+    "_note": "Optional. Your own query types for the query_types report, in the same shape as a query_groups entry: order, patterns, other. With none, the toolkit uses follow_up, local, buying, comparison and question."
+  },
   "page_data": [],
   "tests": [],
   "events": {

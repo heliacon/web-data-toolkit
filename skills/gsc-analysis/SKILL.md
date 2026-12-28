@@ -50,6 +50,12 @@ companion article's questions. Use it to pick the playbook or report. All comman
   likely to be AI searches and `ai_signal_check` tests that for the site. Questions and long queries mostly are not. All of it is in `docs/ai-search.md`.
 - **Page tests.** `test <name>` for pages that were changed against pages that were not. `pages` for one row per page and any
   joined data. Join on `url_key` and never on the raw URL. See `docs/page-tests.md`.
+- **Long views.** `fading_pages` and `forecast` need all the data there is. Never call a page fading when `kind` is seasonal or
+  the CHECK note says there is no last year. Give a forecast with its range and its error and never as one number.
+- **Click rate.** Judge a CTR with `ctr_gap` and never against a published curve. It shows a gap and not the reason.
+- **Named queries.** `topics`, `query_types`, `ctr_gap` and `page_switching` only have the queries Google names. `coverage` says how
+  much that is.
+- **Index status.** `index_status` covers the pages that were checked. Say how many that is and when.
 - **Reach.** Before saying visibility is unchanged, run `reach`. Flat impressions can hide a shrinking footprint.
 
 ## Rules that stop wrong conclusions

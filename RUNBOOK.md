@@ -220,6 +220,15 @@ python3 -m toolkit.run impact --start 2026-09-01 --end 2026-11-30
 ```
 python3 -m toolkit.run test <name>
 ```
+These use the longest history you have, so start from your first day of data:
+```
+python3 -m toolkit.run run fading_pages \
+  --start 2025-08-04 --end 2026-11-29
+python3 -m toolkit.run run forecast \
+  --start 2025-08-04 --end 2026-11-29
+```
+[Content decay](docs/content-decay.md) and [forecasting](docs/traffic-forecast.md) explain the results.
+
 `segment_helper` shows how your URLs are structured and how much of the site your segments cover:
 ```
 python3 -m toolkit.run run segment_helper \

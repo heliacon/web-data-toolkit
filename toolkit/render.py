@@ -119,6 +119,16 @@ QUESTIONS = {
     "ai_share_movers": "Where did the AI share move most?",
     "conversational_share": "Are searches getting more conversational?",
     "conversational_queries": "Do the conversational patterns match the right queries?",
+    "ctr_curve": "What click rate does each position get on this site?",
+    "ctr_gap": "Which pages get fewer clicks than their position should bring?",
+    "fading_pages": "Which pages have been losing clicks for months?",
+    "page_switching": "Which queries keep changing page?",
+    "new_pages": "How long do new pages take to get going?",
+    "forecast": "How many clicks should we expect next?",
+    "topics": "Which topics moved?",
+    "query_types": "Which types of query moved?",
+    "coverage": "How much of the traffic do the named queries hold?",
+    "index_status": "Which pages aren't in Google's index?",
     "ai_signal_check": "Do the conversational signals pick out AI searches?",
 }
 
@@ -609,6 +619,50 @@ def seasons(rows):
     return "<div class=legend>clicks per day, where the first full week of each year is 100</div>" + "".join(out) + "</svg>"
 
 
+def curve(rows, along, series, what, spread=None):
+    """Percentages along a numbered axis, such as a position or a week, as lines on an axis from zero. The main one is first.
+    spread is (low column, high column, scale, label) for a bar behind each point."""
+    from .dashboard import _nice_ceiling
+    points = {column: [(num(row.get(along)), num(row.get(column))) for row in rows if num(row.get(column)) is not None] for column, _label, _scale in series}
+    points = {column: [(step, value * scale) for step, value in points[column]] for column, _label, scale in series}
+    everything = [point for found in points.values() for point in found]
+    if len(points[series[0][0]]) < 3:
+        return ""
+    width, height, left, right, bottom, top = 900, 290, 56, 200, 46, 16
+    bars = [(num(row.get(along)), num(row.get(spread[0])) * spread[2], num(row.get(spread[1])) * spread[2]) for row in rows
+            if num(row.get(spread[0])) is not None and num(row.get(spread[1])) is not None] if spread else []
+    most = max([value for _step, value in everything] + [high for _step, _low, high in bars])
+    highest = _nice_ceiling(most * 1.02 or 1)
+    if most <= 100 < highest:              # a share can't be more than 100%
+        highest = 100
+    first, last = min(step for step, _value in everything), max(step for step, _value in everything)
+    x = lambda step: left + (width - left - right) * (step - first) / max(last - first, 1)
+    y = lambda value: top + (height - top - bottom) * (1 - value / highest)
+    out = [f"<svg viewBox='0 0 {width} {height}' width='100%' role='img' aria-label='{esc(what)} by {esc(along)}'>"]
+    for gridline in range(5):
+        value = highest * gridline / 4
+        out.append(f"<line x1={left} x2={width - right} y1={y(value):.1f} y2={y(value):.1f} stroke='var(--grid)' /><text x={left - 6} y={y(value) + 4:.1f} text-anchor=end>{value:,.10g}%</text>")
+    steps = sorted({step for step, _value in everything})
+    out += [f"<text x={x(step):.1f} y={height - 26} text-anchor=middle>{step:g}</text>" for step in steps[::max(1, round(len(steps) / 12))]]
+    out.append(f"<text x={(left + width - right) / 2:.1f} y={height - 6} text-anchor=middle>{esc(along)}</text>")
+    out += [f"<line x1={x(step):.1f} x2={x(step):.1f} y1={y(low):.1f} y2={y(high) - 1:.1f} stroke='var(--before)' stroke-width=12 data-tip='{esc(f'{along} {step:g}: {low:.3g}% to {high:.3g}%')}' />" for step, low, high in bars]
+    ends = []
+    for (column, label, _scale), (colour, thick, dash) in reversed(list(zip(series, LINES))):
+        found = points[column]
+        if not found:
+            continue
+        out.append(f"<path d='{' '.join(('L' if index else 'M') + f'{x(step):.1f},{y(value):.1f}' for index, (step, value) in enumerate(found))}' fill=none stroke='{colour}' stroke-width={thick}{dash} stroke-linejoin=round />")
+        out += [f"<circle cx={x(step):.1f} cy={y(value):.1f} r={3.5 if thick > 3 else 1.5} fill='{colour}' data-tip='{esc(f'{label}, {along} {step:g}: {value:.3g}%')}' />" for step, value in found]
+        ends.append([y(found[-1][1]), label, thick > 3, x(found[-1][0])])
+    ends.sort(key=lambda end: end[0])
+    for upper, lower in zip(ends, ends[1:]):
+        lower[0] = max(lower[0], upper[0] + 16)
+    over = max(max(end[0] for end in ends) - (height - bottom), 0)
+    out += [f"<text x={end_x + 8:.1f} y={end_y - over + 4:.1f} style='font-weight:{700 if main else 400}'>{esc(text)}</text>" for end_y, text, main, end_x in ends]
+    legend = f"<span>{esc(what)}</span>" + (f"<span class=sw style='background:var(--before)'></span>{esc(spread[3])}" if bars else "")
+    return f"<div class=legend>{legend}</div>" + "".join(out) + "</svg>"
+
+
 LINES = [("var(--now)", 3.2, ""), ("var(--prev)", 2, ""), ("var(--prev)", 1.8, " stroke-dasharray='7 4'"), ("var(--neutral)", 1.8, " stroke-dasharray='2 4'")]
 
 
@@ -686,8 +740,8 @@ def chart_for(report, rows, bands=(), window=None):
         chart = trend(rows)
     elif report == "overview":
         chart = tiles(rows)
-    elif report in ("devices", "countries", "query_groups"):
-        chart = diverging(rows, {"devices": "device", "countries": "country"}.get(report, "query_group"))
+    elif report in ("devices", "countries", "query_groups", "topics", "query_types"):
+        chart = diverging(rows, {"devices": "device", "countries": "country", "topics": "topic", "query_types": "query_type"}.get(report, "query_group"))
     elif report == "appearance":
         chart = diverging([row for row in rows if row.get("appearance") != "(all)"], "appearance")
     elif report == "page_lifecycle":
@@ -722,6 +776,17 @@ def chart_for(report, rows, bands=(), window=None):
         left_out = [name.replace("_", " ") for name in names if name not in drawn]
         chart = shares(rows, [("any" + ending, "any signal")] + [(name + ending, name.replace("_", " ")) for name in drawn],
                        "share of named impressions" + (f"; not drawn, smaller: {', '.join(left_out)}" if left_out else ""))
+    elif report == "ctr_curve":
+        chart = curve(rows, "position", [("curve_ctr", "your curve", 100)], "click rate at each position",
+                      ("low_quarter_ctr", "high_quarter_ctr", 100, "the middle half of the queries at that position"))
+    elif report == "new_pages":
+        chart = curve([row for row in rows if row.get("segment") == "(all new pages)"], "week", [("had_a_click_pct", "had a click by then", 1), ("still_shown_pct", "shown that week", 1)], "share of new pages")
+    elif report == "coverage":
+        chart = shares(rows, [("named_click_pct", "clicks"), ("named_impression_pct", "impressions")], "share held by the queries Google names")
+    elif report == "ctr_gap":
+        chart = diverging([dict(row, short=-(num(row.get("missing_clicks")) or 0)) for row in rows if row.get("level") == "page"], "key", "short", "clicks against what the position should bring")
+    elif report == "fading_pages":
+        chart = diverging([dict(row, change=-(num(row.get("lost_per_day")) or 0)) for row in rows], "page", "change", "clicks per day since the best 12 weeks")
     elif report == "ai_share_movers":
         level = "page" if any(row.get("level") == "page" for row in rows) else "country"
         chart = diverging([row for row in rows if row.get("level") == level], "key", "ai_impression_share_change_points", "percentage points of AI share")

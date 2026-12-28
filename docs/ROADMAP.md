@@ -65,4 +65,4 @@ Each item has an acceptance criterion and the evidence that meets it. Tests are 
 | Now | v1.2: publish |
 | v1.2.1 | The rest of the chart pack for `report.html` (ENH-436): sections titled by question, other periods named (last year, the comparison period), a daily line with a strip of every day in place of the box plot, before-and-after arrows for movers, `chart.csv` and `chart.vl.json` beside each chart, CTR in percentage points, a table for one or two rows |
 | Next | Run `appearance` on a real BigQuery export: needs the owner's export. |
-| Later | More sources: GA4 sessions, server logs. A frontier model through `agent_check` for comparison |
+| Later | More sources: server logs and a direct GA4 connection (a GA4 CSV export joins through `page_data`). A frontier model through `agent_check` for comparison |

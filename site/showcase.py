@@ -7,6 +7,7 @@ What happens in the data, in November 2026: the guides lose places, the tents pa
 a burst of visits to one article. From 18 May 2026 a growing share of the impressions comes from AI answers."""
 import datetime as dt
 import json
+import math
 import pathlib
 import random
 import sqlite3
@@ -195,6 +196,73 @@ def make_test(folder):
     (out / "titles.json").write_text(json.dumps(cfg, indent=2) + "\n")
 
 
+GROWTH_FIRST, GROWTH_LAST = dt.date(2025, 8, 4), dt.date(2026, 11, 29)
+KIT = ("tent peg", "sleeping mat", "camping lantern", "dry bag", "walking pole", "gaiter", "bivvy bag", "tarp", "water filter", "camping stool", "base layer", "hiking sock",
+       "fleece jacket", "cool box", "camping table", "headtorch", "compass", "first aid kit", "midge net", "camping pillow", "fire pit", "hammock", "softshell jacket", "sun hat")
+ADVICE = ("clean", "repair", "store", "choose", "pack")
+
+
+def make_growth(folder):
+    """16 months of a made-up site for the guides on click rate, fading pages, swapping pages, new pages and forecasts. The
+    answers are built in: camp coffee gets a fifth of the clicks its position should bring, best tents 2025 fades from January,
+    the knots guide loses its position on 6 July, keeping cool is only seasonal, two pages take turns for camping chair and
+    40 guides are new between June and August."""
+    out, rng = pathlib.Path(folder).resolve(), random.Random(20250804)
+    (out / "growth.db").unlink(missing_ok=True)
+    db = sqlite3.connect(out / "growth.db")
+    db.executescript(demo.schema())
+    for script in ("basic_totals.py", "basic_index_check.py"):
+        db.executescript(demo.schema(script))
+    slug = lambda text: text.replace(" ", "-")
+    steady = [(f"/guides/{ADVICE[n % 5]}-{slug(item)}/", f"how to {ADVICE[n % 5]} a {item}", rng.uniform(80, 420), rng.uniform(1.5, 14)) for n, item in enumerate(KIT)]
+    steady += [(f"/shop/{slug(item)}/", rng.choice(("best {}", "buy {}", "{} sale", "{}", "lightweight {}")).format(item), rng.uniform(100, 600), rng.uniform(2, 16)) for item in KIT]
+    steady += [("/", "fernway", 260, 1.1), ("/guides/camp-coffee/", "how to make coffee when camping", 700, 2.1)]
+    new = [(f"/guides/{advice}-{slug(item)}/", f"how to {advice} a {item}", rng.uniform(150, 500), dt.date(2026, 6, 1) + dt.timedelta(days=rng.randrange(90)))
+           for n, item in enumerate(KIT) for advice in (ADVICE[(n + 1) % 5], ADVICE[(n + 2) % 5])][:40]
+    for n in range((GROWTH_LAST - GROWTH_FIRST).days + 1):
+        day = GROWTH_FIRST + dt.timedelta(days=n)
+        summer = math.cos((day.timetuple().tm_yday - 200) / 365 * 2 * math.pi)         # 1 in July and -1 in January
+        mood = WEEKDAY[day.weekday()] * (1 + .25 * summer)
+        rows = [(path, query, volume, position, .2 if "coffee" in path else 1) for path, query, volume, position in steady]
+        faded = .92 ** (max((day - dt.date(2026, 1, 5)).days, 0) / 28)
+        rows += [("/guides/best-tents-2025/", "best tents 2025", 900 * faded, 3.2, 1), ("/guides/knots/", "knots for camping", 640, 3.1 if day < dt.date(2026, 7, 6) else 9.2, 1),
+                 ("/guides/keeping-cool/", "how to keep a tent cool", 800 * max(.03, summer) ** 2, 3.0, 1)]
+        turn = day >= dt.date(2026, 6, 1) and (day - dt.date(2026, 6, 1)).days // 21 % 2 == 0
+        rows.append(("/guides/best-camping-chairs/", "camping chair", 420, 9.5, 1) if turn else ("/shop/camping-chairs/", "camping chair", 420, 6.2, 1))
+        rows.append(("/shop/trail-shoes/" if day >= dt.date(2026, 8, 17) else "/shop/trail-shoes-old/", "trail running shoes", 380, 7.4, 1))
+        for path, query, volume, first in new:
+            if day >= first:
+                grown = 1 - math.exp(-((day - first).days + 1) / 45)
+                rows.append((path, query, volume * grown, 18 - 11 * grown, 1))
+        clicks_all = shown_all = 0
+        for path, query, volume, position, liked in rows:
+            shown = round(volume * mood * rng.gauss(1, .07))
+            if shown < 1:
+                continue
+            place_now = max(1.0, position + rng.gauss(0, .15))
+            expected = shown * click_rate(place_now) * liked
+            clicks = min(shown, max(0, round(rng.gauss(expected, expected ** .5 * .7))))
+            clicks_all, shown_all = clicks_all + clicks, shown_all + shown
+            row = (shown, clicks, round((place_now - 1) * shown, 2))
+            db.execute("INSERT INTO searchdata_url_impression VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (day.isoformat(), SITE, f"https://{HOST}{path}", query, 0, 0, "gbr", "WEB", "MOBILE", *row))
+            db.execute("INSERT INTO searchdata_site_impression VALUES (?,?,?,?,?,?,?,?,?,?)", (day.isoformat(), SITE, query, 0, "gbr", "WEB", "MOBILE", *row))
+        db.execute("INSERT INTO search_totals_daily VALUES (?,?,?,?,?,?)", (day.isoformat(), SITE, "WEB", round(clicks_all / rng.gauss(.62, .015)), round(shown_all / rng.gauss(.71, .015)), 7.4))
+    good, checked = "Submitted and indexed", "2026-12-01T09:00:00+00:00"
+    pages = [row[0] for row in db.execute("SELECT DISTINCT url FROM searchdata_url_impression ORDER BY url")]
+    home, states = f"https://{HOST}", {}
+    states[f"{home}/shop/trail-shoes-old/"] = ("NEUTRAL", "Page with redirect", "SUCCESSFUL", f"{home}/shop/trail-shoes/", None)
+    states[f"{home}/guides/pack-midge-net/"] = ("NEUTRAL", "Duplicate, Google chose different canonical than user", "SUCCESSFUL", f"{home}/guides/store-midge-net/", f"{home}/guides/pack-midge-net/")
+    states[f"{home}/guides/pitching-in-wind/"] = ("NEUTRAL", "Crawled - currently not indexed", "SUCCESSFUL", None, None)
+    states[f"{home}/guides/solo-camping/"] = ("NEUTRAL", "Discovered - currently not indexed", None, None, None)
+    states[f"{home}/shop/roof-boxes/"] = ("FAIL", "Server error (5xx)", "SERVER_ERROR", None, None)
+    for url in sorted(set(pages) | set(states)):
+        verdict, state, fetched, google, page = states.get(url, ("PASS", good, "SUCCESSFUL", url, url))
+        db.execute("INSERT INTO index_status VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (checked, SITE, url, verdict, state, "ALLOWED", "INDEXING_ALLOWED", fetched, "2026-11-24T06:00:00Z" if fetched else None, google, page, 1))
+    db.commit()
+    db.close()
+    (out / "growth.json").write_text(json.dumps(config(out / "growth.db"), indent=2) + "\n")
+
+
 def config(db_path):
     cfg = demo.demo_config(db_path)
     cfg["host"] = HOST
@@ -211,6 +279,7 @@ def main(folder):
     make(str(out / "shop.db"))
     (out / "config.json").write_text(json.dumps(config(out / "shop.db"), indent=2) + "\n")
     make_test(out)
+    make_growth(out)
     return out / "config.json"
 
 

@@ -97,6 +97,12 @@ class PageReports(unittest.TestCase):
         rows = self.table("--by", "crawl.words")["rows"]
         self.assertEqual([(row["crawl.words"], row["pages"]) for row in rows], [("under 5", 5), ("5 to under 10", 5), ("10 to under 15", 5), ("15 or more", 5), ("(no value)", 10)])
 
+    def test_a_ga4_export_joins_as_it_is(self):
+        self.file(["# ----------------------------------------", "# Landing page", "# Start date: 20260608", "# ----------------------------------------", "", "Landing page,Sessions,Key events", "/new/0,40,3", "(not set),9,0"],
+                  url="Landing page", columns=["Key events"])
+        row = next(row for row in self.table()["rows"] if row["url_key"] == f"{HOST}/new/0")
+        self.assertEqual((row["crawl.Key events"], row["clicks"]), ("3", 140))
+
     def test_a_join_that_is_not_clear_is_refused(self):
         self.file(["url,words", "/new/0,1", f"http://{HOST}/new/0/,2"])
         with self.assertRaisesRegex(SystemExit, "1 pages have more than one row with different values"):
