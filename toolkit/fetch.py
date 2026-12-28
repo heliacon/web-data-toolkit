@@ -103,7 +103,7 @@ def windows(report, cfg, engine, start, end, compare, search_type, exclude, opts
     grouping = (opts or {}).get("grouping")
     if grouping:
         if grouping.startswith("_") or grouping not in cfg.get("groupings", {}):
-            raise SystemExit(f"no grouping {grouping!r} in the config (groupings: {', '.join(cfg.get('groupings', {})) or 'none'})")
+            raise SystemExit(f"no grouping {grouping!r} in the config (groupings: {', '.join(name for name in cfg.get('groupings', {}) if not name.startswith('_')) or 'none'})")
         cfg = dict(cfg, segments=cfg["groupings"][grouping])
     spec, dialect, search_type_upper = REPORTS[report], Dialect(engine, cfg.get("project"), cfg.get("dataset"), shell), search_type.upper()
     if spec.local:

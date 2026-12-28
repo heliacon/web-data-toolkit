@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "tests"))
 from test_playbooks import make_history  # noqa: E402
 from test_toolkit import CFG  # noqa: E402
 from toolkit import events, fetch as F  # noqa: E402
+from toolkit.playbooks import ctr_move  # noqa: E402
 from toolkit.reports import derive_ctr_drivers, derive_brand_helper  # noqa: E402
 
 
@@ -65,6 +66,15 @@ class V12(unittest.TestCase):
         parts = sum(r["from_position_mix"] + r["from_same_position_ctr"] for r in rows) + by["anonymised"]["from_anonymised"]
         self.assertAlmostEqual(parts, total, places=4)
         self.assertEqual((by["anonymised"]["from_position_mix"], by["anonymised"]["from_same_position_ctr"]), (0.0, 0.0))
+
+    def test_ctr_split_leaves_out_a_bucket_with_no_impressions(self):
+        raw = [{"bucket": "3", "period": period, "clicks": clicks, "impressions": 100} for period, clicks in (("prev", 10), ("now", 5))]
+        empty = [{"bucket": "21+", "period": period, "clicks": 0, "impressions": 0} for period in ("prev", "now")]
+        self.assertEqual(derive_ctr_drivers(raw + empty, {}, None, None, [], {}), derive_ctr_drivers(raw, {}, None, None, [], {}))
+
+    def test_a_position_group_shown_in_one_period_only_has_no_click_rate_in_the_other(self):
+        self.assertEqual(ctr_move({"bucket": "2", "ctr_prev": None, "ctr_now": 0.05, "impression_share_prev": 0.0, "impression_share_now": 1.0}),
+                         "2 CTR not shown -> 0.05 (share of impressions 0.0 -> 1.0)")
 
     # ---------- update_drivers ----------
     def test_update_drivers_show_the_mover_did_not_move_before(self):
@@ -313,6 +323,45 @@ class CommandHints(unittest.TestCase):
     def test_ask_with_a_report_name_says_use_run(self):
         r = self.go("ask", "ctr_drivers"); self.assertNotEqual(r.returncode, 0)
         self.assertIn("use `run ctr_drivers`", r.stderr)
+
+    def says(self, message, *command, dates=("2026-11-03", "2026-11-30")):
+        """The command stops with this message, not with a traceback, and saves nothing."""
+        with tempfile.TemporaryDirectory() as out:
+            r = subprocess.run([sys.executable, "-m", "toolkit.run", *command, "--start", dates[0], "--end", dates[1], "--out", out,
+                                "--config", str(pathlib.Path(self.tmp.name) / "config.json")], cwd=ROOT, capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0); self.assertIn(message, r.stderr); self.assertNotIn("Traceback", r.stderr)
+            self.assertEqual(list(pathlib.Path(out).iterdir()), [])
+
+    def test_a_wrong_argument_gets_a_plain_message(self):
+        self.says("ask needs a playbook", "ask")
+        self.says("--start 'yesterday' is not a YYYY-MM-DD date", "impact", dates=("yesterday", "2026-11-30"))
+        self.says("--end 'today' is not a YYYY-MM-DD date", "alerts", dates=("2026-11-03", "today"))
+        self.says("end is before start", "impact", dates=("2026-11-30", "2026-11-03"))
+        self.says("(groupings: section)", "run", "contribution", "--grouping", "nope")
+        for command, option in (("refresh", "--days"), ("impact", "--impact-days"), ("alerts", "--recent-days"), ("alerts", "--baseline-weeks"), ("run", "--years")):
+            self.says(f"{option} needs to be 1 or more", command, *["seasonality"] * (command == "run"), option, "0")
+
+    def test_more_than_a_year_against_last_year_gets_a_plain_message(self):
+        for command in (["yoy_health"], ["diagnose", "--compare", "yoy"], ["traffic_change", "--compare", "yoy"]):
+            self.says("at most 364 days", "ask", *command, dates=("2025-11-30", "2026-11-30"))
+
+    def test_alerts_that_checked_nothing_dont_look_like_all_clear(self):
+        self.says("nothing was checked: no data from 2030-01-22 to 2030-01-28", "alerts", "--alert-drop", "10", dates=("2030-01-01", "2030-01-28"))
+        # the demo data starts on 2024-11-01, so these weeks before it have no clicks
+        self.says("nothing was checked: no clicks from 2024-09-06 to 2024-10-31", "alerts", "--alert-drop", "10", dates=("2024-11-01", "2024-11-07"))
+
+    def test_refresh_says_when_its_alerts_checked_nothing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            subprocess.run([sys.executable, "-m", "toolkit.demo", folder], cwd=ROOT, check=True, capture_output=True)
+            db = sqlite3.connect(f"{folder}/demo.db")
+            for table in ("searchdata_url_impression", "searchdata_site_impression"):
+                db.execute(f"DELETE FROM {table} WHERE data_date < '2026-11-24'")
+            db.commit(); db.close()
+            r = subprocess.run([sys.executable, "-m", "toolkit.run", "refresh", "--days", "3", "--alert-drop", "10", "--out", f"{folder}/runs",
+                                "--config", f"{folder}/config.json"], cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1); self.assertIn("nothing was checked", r.stderr); self.assertNotIn("Traceback", r.stderr)
+            summary = next(pathlib.Path(folder, "runs").glob("*/SUMMARY.md")).read_text()
+            self.assertIn("- nothing was checked: no clicks from", summary); self.assertIn("- overview: ", summary)
 
     def test_run_with_a_playbook_name_says_use_ask(self):
         r = self.go("run", "diagnose"); self.assertNotEqual(r.returncode, 0)

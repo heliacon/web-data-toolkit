@@ -463,6 +463,8 @@ def derive_ctr_drivers(raw, cfg, a, b, excluded, ndays):
     rows, from_mix, from_rate, from_anonymised = [], 0.0, 0.0, 0.0
     for bucket in sorted(buckets, key=lambda bucket: bucket_order.index(bucket) if bucket in bucket_order else 99):
         (clicks_now, impressions_now), (clicks_prev, impressions_prev) = buckets[bucket]["now"], buckets[bucket]["prev"]
+        if not impressions_now and not impressions_prev:
+            continue
         share_now, share_prev = impressions_now / impressions_now_total, impressions_prev / impressions_prev_total
         rate_now = clicks_now / impressions_now if impressions_now else None
         rate_prev = clicks_prev / impressions_prev if impressions_prev else None

@@ -88,9 +88,7 @@ def traffic_change(ctx):
     ctr_drivers = ctx["run"]("ctr_drivers", start, end, compare)
     findings.sources.append(ctr_drivers["folder"])
     if ctr_drivers["notes"]:
-        findings.add(ctr_drivers["notes"][0] + ". By position bucket: " + "; ".join(
-            f"{row['bucket']} CTR {row['ctr_prev']} -> {row['ctr_now']} (share of impressions {row['impression_share_prev']} -> {row['impression_share_now']})"
-            for row in ctr_drivers["rows"]) + ".", "ctr_drivers", "position_buckets", **ctr_parts(ctr_drivers["rows"]), rows=[{column: row[column] for column in (
+        findings.add(ctr_drivers["notes"][0] + ". By position bucket: " + "; ".join(ctr_move(row) for row in ctr_drivers["rows"]) + ".", "ctr_drivers", "position_buckets", **ctr_parts(ctr_drivers["rows"]), rows=[{column: row[column] for column in (
                 "bucket", "ctr_prev", "ctr_now", "impression_share_prev", "impression_share_now", "from_position_mix")} for row in ctr_drivers["rows"]])
     reach = ctx["run"]("reach", start, end, compare)
     findings.sources.append(reach["folder"])
@@ -216,6 +214,12 @@ def update_impact(ctx):
                    "and pages moved, and whether the same pages moved outside the window")
     findings.limit("Google update dates come from the config: run `events sync` to check them against the Search Status Dashboard")
     return findings
+
+
+def ctr_move(row):
+    """One position group in words. It has no click rate in a period when it wasn't shown."""
+    before, now = ("not shown" if row[column] is None else row[column] for column in ("ctr_prev", "ctr_now"))
+    return f"{row['bucket']} CTR {before} -> {now} (share of impressions {row['impression_share_prev']} -> {row['impression_share_now']})"
 
 
 def yoy_health(ctx):

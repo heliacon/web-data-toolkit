@@ -158,11 +158,20 @@ def watch(job):
     fetch = lambda range_start, range_end: run_report("daily_segments", cfg, engine, range_start, range_end, "previous", search_type,
                                                       sorted(set(cfg.get("exclude_days") or [])), {"grouping": args.grouping})["rows"]
     if args.action == "alerts":
+        if args.end:
+            check_date(args.end, "--end")
         end = args.end or latest_day(cfg, engine, search_type)
-        rows, notes = monitor.alerts(fetch, cfg, end, args.recent_days, args.baseline_weeks, args.alert_drop, args.alert_min_clicks)
+        try:
+            rows, notes = monitor.alerts(fetch, cfg, end, args.recent_days, args.baseline_weeks, args.alert_drop, args.alert_min_clicks)
+        except ValueError as error:
+            raise SystemExit(str(error))
     else:
         if not (args.start and args.end):
             job.error("impact needs --start and --end (the range the events fall in)")
+        check_date(args.start, "--start")
+        check_date(args.end, "--end")
+        if args.end < args.start:
+            raise SystemExit("end is before start")
         rows, notes = monitor.event_impact(fetch, cfg, args.start, args.end, args.impact_days)
     res = {"report": args.action, "label": f"{args.action}; search type {search_type}", "rows": rows, "notes": notes,
            "sql": "-- daily_segments", "bytes_processed": None}
@@ -267,14 +276,18 @@ def refresh(job):
         output_folder += "-" + dt.datetime.now().strftime("%H%M%S")
     os.makedirs(output_folder)
     summary = [f"# Refresh {start}..{end} (search type {search_type}), compared with the previous {args.days} days", ""]
-    alert_lines = []
+    alert_lines, unchecked = [], None
     for name in STANDARD_SET:
         res = run_report(name, cfg, engine, start, end, "previous", search_type, excluded)
         saved_folder = save(res, output_folder, name, {"engine": engine, "start": start, "end": end})
         summary.append(f"- {name}: {len(res['rows'])} rows ({os.path.basename(saved_folder)})" + "".join(f"\n  - note: {note}" for note in res["notes"]))
     if args.alert_drop is not None:
         fetch = lambda range_start, range_end: run_report("daily_segments", cfg, engine, range_start, range_end, "previous", search_type, excluded)["rows"]
-        alert_rows, alert_notes = monitor.alerts(fetch, cfg, end, args.recent_days, args.baseline_weeks, args.alert_drop, args.alert_min_clicks)
+        try:
+            alert_rows, alert_notes = monitor.alerts(fetch, cfg, end, args.recent_days, args.baseline_weeks, args.alert_drop, args.alert_min_clicks)
+        except ValueError as error:
+            # The reports are still worth keeping, so the summary says it instead of stopping here.
+            alert_rows, alert_notes, unchecked = [], [str(error)], str(error)
         save({"report": "alerts", "label": "alerts", "rows": alert_rows, "notes": alert_notes, "sql": "-- daily_segments", "bytes_processed": None},
              output_folder, "alerts", {"engine": engine})
         # Segments the previous refresh of the same search type and length already alerted on.
@@ -291,13 +304,15 @@ def refresh(job):
     if earlier_refreshes:
         summary += ["", f"## Changes since {earlier_refreshes[-1]} (same search type and length)", ""] + _diff_overview(os.path.join(args.out, earlier_refreshes[-1]), output_folder)
     if args.alert_drop is not None:
-        summary += ["", f"## Alerts (threshold: a fall of {abs(args.alert_drop):g}% or more, set by you)", ""] + ([f"- ALERT {line}" for line in alert_lines] or ["- none"])
+        summary += ["", f"## Alerts (threshold: a fall of {abs(args.alert_drop):g}% or more, set by you)", ""] + ([f"- ALERT {line}" for line in alert_lines] or [f"- {unchecked or 'none'}"])
     write_text(os.path.join(output_folder, "SUMMARY.md"), "\n".join(summary) + "\n")
     print("\n".join(summary))
     print(f"\nsaved: {os.path.relpath(output_folder, ROOT)}")
     if alert_lines:
         # A non-zero exit tells a scheduler there are alerts. Everything is saved before it.
         raise SystemExit(3)
+    if unchecked:
+        raise SystemExit(unchecked)
 
 
 def make_dashboard(job):
@@ -334,6 +349,8 @@ def make_dashboard(job):
 def ask(job):
     """Runs a playbook and saves what it found."""
     args, cfg, engine, search_type, excluded, opts = job.args, job.cfg, job.engine, job.search_type, job.excluded, job.opts
+    if not args.target:
+        job.error("ask needs a playbook; see `playbooks`")
     if args.target not in PLAYBOOKS:
         job.error(f"{args.target!r} is a report, not a playbook: use `run {args.target}`" if args.target in REPORTS
                   else f"unknown playbook {args.target!r}{did_you_mean(args.target, PLAYBOOKS)}; see `playbooks`")
@@ -342,6 +359,10 @@ def ask(job):
     if args.estimate:
         return estimate(args.target, cfg, engine, args.start, args.end, args.compare, search_type, excluded, opts)
     check_dates(cfg, engine, args.start, args.end, search_type)
+    try:
+        periods(args.start, args.end, "yoy" if args.target == "yoy_health" else args.compare, cfg)
+    except ValueError as error:
+        raise SystemExit(str(error))
     output_folder = new_folder(args.out, dt.datetime.now().strftime("%Y%m%d-%H%M%S") + f"_ask-{args.target}")
 
     def run(report, start, end, compare="previous", exclude=(), **report_opts):
@@ -444,6 +465,9 @@ def main(argv=None):
     parser.add_argument("--alert-min-clicks", type=float, default=0, help="refresh: only alert on segments with at least this many clicks per day before (your floor)")
     parser.add_argument("--out", default=os.path.join(ROOT, "runs"))
     args = parser.parse_args(argv)
+    for option in ("days", "years", "recent_days", "baseline_weeks", "impact_days"):
+        if getattr(args, option) is not None and getattr(args, option) < 1:
+            raise SystemExit(f"--{option.replace('_', '-')} needs to be 1 or more")
 
     # These work on a saved run or on several configs, so they come before the config is read.
     before_config = {"list": list_reports, "playbooks": list_playbooks, "pack": make_pack, "render": make_page, "portfolio": portfolio}

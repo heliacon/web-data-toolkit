@@ -174,6 +174,8 @@ python3 -m toolkit.run refresh \
   --days 28 --alert-drop 20
 ```
 
+If it had nothing to compare, because there are no clicks in the weeks before, it says so in the summary and exits with code 1.
+
 To run it every Monday at 08:00, add this line to `crontab -e`:
 ```
 0 8 * * 1 cd /path/to/web-data-toolkit && python3 -m toolkit.run refresh --days 28 --alert-drop 20

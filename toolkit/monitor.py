@@ -50,9 +50,12 @@ def alerts(fetch, cfg, end, recent_days=7, baseline_weeks=8, drop_pct=None, min_
     rows, notes = [], []
     if len(recent_dates) < recent_days:
         notes.append(f"recent days with data: {len(recent_dates)} of {recent_days}")
+    # No rows would look like a clean check, so it stops when there's nothing to check.
+    if not recent_dates:
+        raise ValueError(f"nothing was checked: no data from {recent_start} to {recent_end}")
+    if not any(this_year["(all)"].get(day) for day in baseline_dates):
+        raise ValueError(f"nothing was checked: no clicks from {baseline_start} to {baseline_end} to compare with")
     for segment, clicks_by_day in sorted(this_year.items()):
-        if not recent_dates:
-            break
         baseline_values = [clicks_by_day.get(day, 0) for day in baseline_dates]
         recent_values = [clicks_by_day.get(day, 0) for day in recent_dates]
         if not any(baseline_values):
