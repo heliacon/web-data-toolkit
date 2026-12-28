@@ -219,8 +219,13 @@ class KnownAnswers(unittest.TestCase):
                 self.report("forecast", "2025-08-04", days=days)
 
     def test_fading_pages_leaves_out_rows_with_no_page(self):
-        cfg = self.changed("INSERT INTO searchdata_url_impression (data_date, site_url, url, query, search_type, impressions, clicks) SELECT DISTINCT data_date, site_url, '', '', 'WEB', 100, 50 FROM searchdata_url_impression")
-        self.assertNotIn("", [row["page"] for row in self.report("fading_pages", "2025-08-04", cfg=cfg)["rows"]])
+        cfg = self.changed("INSERT INTO searchdata_url_impression (data_date, site_url, url, query, search_type, impressions, clicks) SELECT DISTINCT data_date, site_url, NULL, '', 'WEB', 100, 50 FROM searchdata_url_impression")
+        pages = [row["page"] for row in self.report("fading_pages", "2025-08-04", cfg=cfg)["rows"]]
+        self.assertTrue(pages)
+        self.assertTrue(all(pages))
+        from toolkit import pages as P
+        found = P.fetch(cfg, "sqlite", {"now": ("2026-11-02", "2026-11-29")}, "WEB", [])[0]
+        self.assertTrue(found and all(found))
 
     def test_days_ahead(self):
         self.assertEqual(self.report("forecast", "2025-08-04", days=14)["rows"][-1]["to"], "2026-12-13 (total)")
