@@ -84,7 +84,7 @@ def table(rows, limit=200, label="Table"):
     if not rows:
         return "<p class=sub>No rows.</p>"
     columns = list(dict.fromkeys(name for row in rows for name in row))
-    numbers = {column for column in columns if any(num(row.get(column)) is not None for row in rows[:limit])}
+    numbers = {column for column in columns if (filled := [row[column] for row in rows[:limit] if row.get(column) not in (None, "")]) and all(num(value) is not None for value in filled)}
     head = "".join(f"<th{' class=n' if column in numbers else ''}>{esc(column)}</th>" for column in columns)
     body = "".join("<tr>" + "".join(f"<td class={'n' if num(row.get(column)) is not None else ''}>{esc(row.get(column))}</td>"
                                     for column in columns) + "</tr>"

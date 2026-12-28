@@ -255,9 +255,17 @@ class ReleaseReview(unittest.TestCase):
             run = lambda *more: subprocess.run([sys.executable, "-m", "toolkit.run", "pages", *more, "--config", str(config), "--out", folder], cwd=ROOT, capture_output=True, text=True)
             self.assertIn("CHECK: known break 2026-10-01", run("--start", "2026-11-10", "--end", "2026-11-30").stdout)
             for words, args in (("no IMAGE data in the local copy: it has WEB", ("--start", "2026-11-10", "--end", "2026-11-30", "--search-type", "image")),
+                                ("one search type per result", ("--start", "2026-11-10", "--end", "2026-11-30", "--search-type", "ALL")),
                                 ("end is before start", ("--start", "2026-11-10", "--end", "2025-01-01")),
                                 ("'2027-1-1' is not a YYYY-MM-DD date", ("--start", "2027-1-1", "--end", "2027-01-28"))):
                 self.assertIn(words, run(*args).stderr)
+            config.write_text(json.dumps(dict(json.loads(config.read_text()), site_url="sc-domain:exmple.com")))
+            self.assertIn("no data for sc-domain:exmple.com in the local copy: it has sc-domain:example.com", run("--start", "2026-11-10", "--end", "2026-11-30").stderr)
+
+    def test_discover_and_google_news_do_not_blame_queries(self):
+        for search_type in ("DISCOVER", "GOOGLE_NEWS"):
+            self.assertNotIn("queries", P.source_note(False, "sqlite", search_type))
+        self.assertIn("queries", P.source_note(False, "sqlite", "WEB"))
 
     def test_an_excluded_day_must_be_a_date(self):
         with tempfile.TemporaryDirectory() as folder:

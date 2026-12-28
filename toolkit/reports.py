@@ -165,7 +165,7 @@ def derive_overview(raw, cfg, a, b, excluded, ndays):
                         + (" - ok" if abs(gap) <= tolerance else " - CHECK"))
     else:
         notes.insert(0, "cross-check: not possible (a table has no clicks in the current period) - CHECK")
-    if rows and cfg.get("engine") == "sqlite" and cfg.get("_search_type") not in ("DISCOVER", "GOOGLENEWS") and not any(row.get("hidden") for row in raw):
+    if rows and cfg.get("engine") == "sqlite" and cfg.get("_search_type") not in ("DISCOVER", "GOOGLE_NEWS") and not any(row.get("hidden") for row in raw):
         notes.append("only queries that Google names are in here, so clicks and impressions are lower than in Search Console: `run coverage` says by how much")
     return rows, notes
 

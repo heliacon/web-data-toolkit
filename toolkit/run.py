@@ -78,6 +78,7 @@ def _check_date(text, what):
 
 
 # Clicks only, or no dates to compare, or they list the breaks themselves.
+ONE_SEARCH_TYPE = "one search type per result (for example WEB); ALL would mix web, image, video, news and Discover"
 ONE_PERIOD = ("brand_helper", "outlier_days", "weekly", "segment_helper", "ai_share", "conversational_share",
               "conversational_queries", "ai_signal_check") + insights.CURRENT_ONLY
 NO_BREAK_NOTE = ("forecast", "weekly", "index_status", "segment_helper", "brand_helper", "outlier_days", "outlier_drivers")
@@ -111,15 +112,18 @@ def check_dates(cfg, engine, start, end, search_type):
     if end < start:
         raise SystemExit("end is before start")
     path, search_type = os.path.join(ROOT, cfg.get("sqlite_db", "GSC-setup/gsc.db")), search_type.upper()
-    if engine != "sqlite" or search_type == "ALL" or not os.path.exists(path):
+    if search_type == "ALL":
+        raise SystemExit(ONE_SEARCH_TYPE)
+    if engine != "sqlite" or not os.path.exists(path):
         return
-    found, others = [], set()
+    found, others, sites = [], set(), set()
     connection = sqlite3.connect(path)
     for table in ("searchdata_site_impression", "searchdata_url_impression", AI):
         try:
             first, last = connection.execute(f"SELECT MIN(data_date), MAX(data_date) FROM {table} WHERE site_url = ? AND search_type = ?", (cfg["site_url"], search_type)).fetchone()
             if not first:
                 others |= {row[0] for row in connection.execute(f"SELECT DISTINCT search_type FROM {table} WHERE site_url = ?", (cfg["site_url"],))}
+                sites |= {row[0] for row in connection.execute(f"SELECT DISTINCT site_url FROM {table}")}
         except sqlite3.OperationalError:
             continue
         found += [day for day in (first, last) if day]
@@ -128,6 +132,8 @@ def check_dates(cfg, engine, start, end, search_type):
         raise SystemExit(f"no {search_type} data from {start} to {end}: the local copy has {min(found)} to {max(found)}")
     if others and not found:
         raise SystemExit(f"no {search_type} data in the local copy: it has {', '.join(sorted(others))}")
+    if sites and not found and cfg["site_url"] not in sites:
+        raise SystemExit(f"no data for {cfg['site_url']} in the local copy: it has {', '.join(sorted(sites))}. Check site_url in the config")
 
 
 def _known(report):
@@ -142,7 +148,7 @@ def windows(report, cfg, engine, start, end, compare, search_type, exclude, opts
     """Returns a list of (label, report sql, days sql, current, comparison). Ambiguous input is refused up front."""
     _known(report)
     if search_type.upper() == "ALL":
-        raise SystemExit("one search type per result (for example WEB); ALL would mix web, image, video, news and Discover")
+        raise SystemExit(ONE_SEARCH_TYPE)
     _check_date(start, "--start")
     _check_date(end, "--end")
     for day in exclude:

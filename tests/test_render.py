@@ -82,6 +82,7 @@ class Render(unittest.TestCase):
             self.assertIn("<h1>How many clicks should we expect next?</h1>", one)
             self.assertNotIn("<h2>", one)
             self.assertIn("<th>from</th><th class=n>clicks</th>", one)
+            self.assertIn("<th>query</th>", render.table([{"query": "headtorch"}, {"query": "2025"}]))
             two = pathlib.Path(render.render(str(run.parent / "two"))).read_text()
             self.assertIn("<h1>two</h1>", two)
             self.assertEqual(two.count("<h2>"), 2)

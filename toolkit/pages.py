@@ -205,7 +205,7 @@ def figures(values, days):
 
 
 def source_note(complete, engine, search_type="WEB"):
-    if search_type in ("DISCOVER", "GOOGLENEWS") and not complete:          # these have no queries
+    if search_type in ("DISCOVER", "GOOGLE_NEWS") and not complete:          # these have no queries
         return "clicks and impressions are for each page; clicks that Google names no page for are left out"
     if engine == "bigquery":
         return "clicks and impressions are from the BigQuery export, with the queries that Google does not name"
