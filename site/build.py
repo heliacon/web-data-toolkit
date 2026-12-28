@@ -175,7 +175,7 @@ class Site:
         text = re.sub(r"\A\s*# .*\n", "", text)                         # the page template writes the h1
         # the converter knows a fenced block only at the left edge: inside a list it has to be an indented block
         text = re.sub(r"^( +)```\w*\n(.*?)^\1```$", lambda m: re.sub(r"^(?=.)", "   ", m[2], flags=re.M), text, flags=re.S | re.M)
-        out = markdown.markdown(text, extensions=["tables", "fenced_code", "toc", "sane_lists"],
+        out = markdown.markdown(text, extensions=["tables", "fenced_code", "toc", "sane_lists", "md_in_html"],
                                 extension_configs={"toc": {"slugify": slugify}}, tab_length=3)
         out = re.sub(r'href="([^"]+)"', lambda m: f'href="{esc(self.resolve(html.unescape(m[1]), src))}"', out)
         # a bare address in the text becomes a link, except inside code and existing links
@@ -218,11 +218,12 @@ class Site:
         return out
 
     def header(self):
-        return (f'<header><a class="brand" href="{BASE}">{NAME}</a><nav aria-label="Main"><a href="{url_of("quick-start")}">Quick start</a>'
-                f'<a href="{url_of("example-dashboard")}">Example dashboard</a><a href="{url_of("reports")}">SQL reports</a>'
-                f'<a href="{url_of("playbooks")}">Playbooks</a><a href="{REPO}">GitHub</a></nav></header>')
+        return (f'<header><a class="brand" href="{BASE}">{NAME}</a><nav aria-label="Main"><a href="{url_of("example-dashboard")}">Demo</a>'
+                f'<a href="{url_of("quick-start")}">Documentation</a><a href="{url_of("reports")}">Reports</a><a href="{REPO}">GitHub</a></nav></header>')
 
     def frame(self, here, main):
+        if here == "":                                                       # the home page has no sidebar
+            return f'<div class="front">{main}</div>'
         nav = self.sidebar(here)
         return (f'<div class="frame"><details class="menu"><summary>All pages</summary><nav aria-label="All pages">{nav}</nav></details>'
                 f'<nav class="side" aria-label="Documentation">{nav}</nav>{main}</div>')
@@ -257,7 +258,7 @@ class Site:
             f'<a href="{url_of(s)}">{esc(n)}</a>' for s, n in crumbs) + "</nav>")
         foot = f'<p class="source"><a href="{REPO}/blob/main/{source}">This page on GitHub</a></p>' if source else ""
         heading = "" if home else f"{trail}<h1>{esc(title)}</h1>\n"
-        frame = self.frame(slug, f'<main id="main"{' class="home wide"' if home else ' class="wide"' if slug == "example-dashboard" else ""}>{heading}{content}\n{self.pager(slug)}{foot}</main>' + ("" if home else layout.contents(content)))
+        frame = self.frame(slug, f'<main id="main"{' class="home wide"' if home else ' class="wide"' if slug == "example-dashboard" else ""}>{heading}{content}\n{"" if home else self.pager(slug)}{foot}</main>' + ("" if home else layout.contents(content)))
         # code and tables can be wider than the screen, so a keyboard has to be able to scroll them
         frame = re.sub(r"<pre(?![^>]*tabindex)", '<pre tabindex="0"', frame)
         count = itertools.count(1)
@@ -543,13 +544,13 @@ class Site:
     def home(self, facts):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         prompt = re.search(r"paste this:\n\n```\n(.*?)```", readme, re.S)[1]
-        picture = lambda name, alt, eager: (f'<figure><picture><source media="(prefers-color-scheme: dark)" srcset="{BASE}img/{name}-dark.webp">'
-            f'<img src="{BASE}img/{name}-light.webp" width="2560" height="{1520 if name == "dashboard" else 1280}" alt="{esc(alt)}"' + (' fetchpriority="high"' if eager else ' loading="lazy"') + "></picture></figure>")
+        picture = lambda name, alt, eager: (f'<figure><a href="{url_of("example-dashboard")}"><picture><source media="(prefers-color-scheme: dark)" srcset="{BASE}img/{name}-dark.webp">'
+            f'<img src="{BASE}img/{name}-light.webp" width="2560" height="{1520 if name == "dashboard" else 1280}" alt="{esc(alt)}"' + (' fetchpriority="high"' if eager else ' loading="lazy"') + "></picture></a></figure>")
         facts = {**facts, "install_prompt": prompt.strip(), "report_count": len(self.reports), "medium": MEDIUM,
                  "article_buffet": ARTICLES["buffet"][1], "article_ways": ARTICLES["ways"][1],
                  "playbooks": "\n".join(f"- [{t}]({url_of('playbooks/' + p.replace('_', '-'))}) {d}" for p, (t, d) in PLAYBOOK_TITLES.items()),
-                 "picture:dashboard": picture("dashboard", f"Dashboard with clicks per day down {facts['fall']}, impressions, CTR and average position, a daily chart and the top queries", True),
-                 "picture:detail": picture("detail", "Tables of what drove the change: guides down, shop up, with the pages and queries that gained and lost most clicks", False)}
+                 "picture:dashboard": picture("dashboard", f"Open the live demo: clicks per day down {facts['fall']}, impressions, CTR and average position, a daily chart and the top queries", True),
+                 "picture:detail": picture("detail", "Open the live demo: tables of what drove the change, guides down, shop up, with the pages and queries that gained and lost most clicks", False)}
         text = re.sub(r"\{\{(.+?)\}\}", lambda m: str(facts[m[1]]), (HERE / "home.md").read_text(encoding="utf-8"))
         description = ("Free SEO dashboard and reports for your Google organic traffic. Find out why it dropped or grew, "
                        "from your own Search Console data, with or without an AI agent.")

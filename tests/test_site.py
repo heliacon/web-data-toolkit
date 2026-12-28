@@ -89,13 +89,21 @@ class TheSite(unittest.TestCase):
                 done = subprocess.run([sys.executable, *words], cwd=ROOT, capture_output=True, text=True)
                 self.assertEqual(done.returncode, 0, done.stderr)
                 printed += done.stdout
-        fall = re.search(r"lost ([\d.]+%) of its Google clicks", page)[1]
+        fall = re.search(r"It lost ([\d.]+%) of its Google clicks", page)[1]
         self.assertIn(f"(-{fall})", printed)
-        guides, shop = re.search(r"guides lost (\d+) clicks a day while the shop pages gained (\d+)", page).groups()
+        guides, shop = re.search(r"guides lost (\d+) clicks a day</strong> while the shop pages gained (\d+)", page).groups()
         self.assertRegex(printed, rf"guides -{guides[:-1]}\d*\.\d+/day")
         self.assertRegex(printed, rf"shop \+{shop[:-1]}\d*\.\d+/day")
-        command = next(b for b in blocks if "ask traffic_change" in b and "git clone" not in b).strip()
-        self.assertIn(command, steps)
+
+    def test_the_home_page_leads_with_the_demo(self):
+        page = self.pages["."]
+        main = page[page.index("<main"):page.index("</main>")]
+        links = re.findall(r'<a [^>]*href="([^"]+)"', main)
+        self.assertEqual(links[0], "/web-data-toolkit/example-dashboard/")
+        self.assertEqual(len(re.findall(r'<figure><a href="/web-data-toolkit/example-dashboard/">', main)), 2)
+        self.assertRegex(main, r"(?s)<details[^>]*>\s*<summary>Set it up with an AI agent</summary>.*?<pre.*?</details>")
+        seen = re.sub(r"<details.*?</details>", "", main, flags=re.S)
+        self.assertLess(len(re.sub(r"<[^>]+>", " ", seen).split()), 590)     # it was 986 before v1.4, and this is 40% less
 
     def test_a_cell_is_labelled_with_its_own_column(self):
         cells = re.findall(r'<td role="cell" data-label="([^"]*)">', self.pages["credentials"])
@@ -110,6 +118,9 @@ class TheSite(unittest.TestCase):
 
     def test_the_sidebar_of_every_page_lists_every_page_and_marks_the_current_one(self):
         for slug, text in self.pages.items():
+            if slug == ".":
+                self.assertNotIn('class="side"', text)                       # the home page has a layout of its own
+                continue
             side = re.search(r'<nav class="side".*?</nav>', text, re.S)[0]
             listed = [s.strip("/") or "." for s in re.findall(r'href="/web-data-toolkit/([^"]*)"', side)]
             self.assertEqual(sorted(listed), sorted(self.pages), slug)
@@ -161,7 +172,7 @@ class TheSite(unittest.TestCase):
             self.assertNotRegex(text, r"(?i)\bbing\b", name)
 
     def test_next_from_the_first_page_reaches_every_page(self):
-        slug, seen = ".", []
+        slug, seen = "example-dashboard", ["."]
         while slug and slug not in seen:
             seen.append(slug)
             after = re.search(r'rel="next" href="/web-data-toolkit/([^"]*)"', self.pages[slug])
