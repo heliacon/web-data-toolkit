@@ -14,6 +14,14 @@ These live in the repository with the code, so they match the version you have.
 | [Questions it answers](questions.md) | Look up a question and get the command for it |
 | [Track AI Overviews and AI Mode](ai-search.md) | Track the share of your search traffic that comes from AI answers and how conversational your queries are |
 | [Test a change on some of your pages](page-tests.md) | Compare groups of pages before and after a change and join any data by URL |
+| [CTR by position](ctr-by-position.md) | Your own click rate curve and the pages below it |
+| [Content decay](content-decay.md) | Pages that have been fading for months |
+| [Keyword cannibalisation](keyword-cannibalisation.md) | Queries where Google keeps swapping your pages |
+| [New content](new-content.md) | How long your new pages take to get traffic |
+| [Forecast](traffic-forecast.md) | Clicks for the next weeks with a tested range |
+| [Index status](index-status.md) | Check sitemaps and index status in bulk |
+| [Anonymised queries](anonymised-queries.md) | How much the query reports leave out |
+| [Query topics and types](query-topics-and-types.md) | Group and classify queries |
 | [Ways to run it](ways-to-run.md) | Local database, BigQuery with the CLI, BigQuery through MCP, local models |
 
 ## Reference

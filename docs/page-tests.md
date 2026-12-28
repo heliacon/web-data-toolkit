@@ -107,6 +107,24 @@ python3 -m toolkit.run pages --by crawl.words \
 A column of numbers is put into four bands. So you can see whether long pages get a better CTR, or whether the ones with no internal
 links are losing impressions. It only shows that two things go together.
 
+### Google Analytics: which pages bring sales?
+
+Export the Landing page report from GA4 as a CSV file and point the config at it. The notes that GA4 puts above the table are skipped:
+
+```
+"page_data": [
+  {
+    "name": "ga4",
+    "file": "data/landing-pages.csv",
+    "url": "Landing page",
+    "columns": ["Sessions", "Key events"]
+  }
+]
+```
+
+Set `host` in the config because GA4 only gives the path. Export the same dates that you use for `pages`. You'll have clicks and key events
+for each page on one row, but sessions and clicks won't match because they count different things.
+
 ### Matching addresses
 
 Different tools write the same address in different ways, so both sides are turned into a `url_key` first. It drops `http` or

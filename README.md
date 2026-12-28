@@ -352,6 +352,19 @@ Google's AI figures aren't in the bulk export, so run `GSC-setup/basic_ai_pull.p
 To [test a change on some of your pages](docs/page-tests.md), put them into groups and run `test`. `pages` gives you one row for
 each page with any other data you have joined to it by URL.
 
+Some questions need more than two periods next to each other:
+
+| Report | Answers |
+|---|---|
+| `ctr_curve` and `ctr_gap` | [What click rate does each position get here and which pages fall short of it?](docs/ctr-by-position.md) |
+| `fading_pages` | [Which pages have been losing clicks for months?](docs/content-decay.md) |
+| `page_switching` | [Which queries keep swapping between two pages?](docs/keyword-cannibalisation.md) |
+| `new_pages` | [How long do new pages take to get traffic?](docs/new-content.md) |
+| `forecast` | [What should we expect next month?](docs/traffic-forecast.md) |
+| `topics` and `query_types` | [What do people search for and what's growing?](docs/query-topics-and-types.md) |
+| `index_status` | [Which pages aren't indexed?](docs/index-status.md) Run `GSC-setup/basic_index_check.py` first |
+| `coverage` | [How much do the query reports leave out?](docs/anonymised-queries.md) Run `GSC-setup/basic_totals.py` first |
+
 Other commands:
 
 - `sqlfile` runs a standard `queries/` report with the property filled in and the SQLite date functions translated

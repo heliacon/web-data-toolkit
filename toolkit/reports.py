@@ -1124,3 +1124,5 @@ REPORTS = {
     "ai_signal_check": Report(ai_signal_check_sql, derive_ai_signal_check, "whether each conversational signal picks out AI searches, checked against Google's own figures (local copy; needs basic_ai_pull.py)",
                               plan=plan_conversational, table=AI, days=ai_match_days_sql, local=True),
 }
+
+from . import insights  # noqa: E402,F401  (adds its reports to REPORTS)

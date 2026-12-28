@@ -22,6 +22,7 @@ The chart depends on what someone's asked, so the table below goes by question.
 | Which pages and queries gained and lost most? | **Two dots joined by a line**, before and now, for the 10 biggest changes | use the page path so the labels fit |
 | Did a page move only inside the update window? | **Scatter** of the change before the update against the change during it | anything on the vertical line only moved during the update, but that's still only timing |
 | How much of search is AI, or conversational? | **Lines of weekly share** on one percentage axis that starts at zero, with weeks Google under-counted shaded | the parts are shares of the same total but the signals overlap, so don't stack them |
+| What click rate does each position get? How do new pages grow? | **Line along the position or the age in weeks**, from zero | a bar behind each point for the middle half, so people see how widely the queries differ |
 | When did each segment change? | **A small area chart for each segment** | they each have their own scale, so say so; don't stack lots of segments in one chart |
 
 ## Colours

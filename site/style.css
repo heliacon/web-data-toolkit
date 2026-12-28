@@ -42,7 +42,7 @@ main h3{font-size:19px;line-height:1.3;font-weight:700;margin:32px 0 8px}
 .note{background:var(--sunk);padding:10px 14px;font-size:15px}
 code{font:0.9em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 :not(pre)>code{background:var(--sunk);padding:1px 5px;overflow-wrap:anywhere}
-td code{overflow-wrap:normal!important}
+td code,th code{overflow-wrap:normal!important}th code{padding:0;background:none;font-size:.82em}
 pre{background:var(--sunk);border:1px solid var(--line);padding:14px 16px;overflow-x:auto;line-height:1.5;font-size:15px;margin:12px 0}
 pre code{font-size:14px}pre.output{background:none;border-width:0 0 0 1px;border-color:var(--ink2);padding:4px 0 4px 16px;color:var(--ink2)}
 .findings{max-width:76ch}.findings small{color:var(--ink2);white-space:nowrap}

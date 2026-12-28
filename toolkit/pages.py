@@ -62,7 +62,8 @@ def load_page_data(cfg):
         if not path or not os.path.isfile(full):
             raise ValueError(f"page_data {name}: no file at {full}")
         with open(full, newline="", encoding="utf-8-sig") as file:
-            reader = csv.DictReader(file)
+            # A GA4 export has notes that start with # above its header.
+            reader = csv.DictReader(line for line in file if line.strip() and not line.startswith("#"))
             header, column = reader.fieldnames or [], entry.get("url", "url")
             if column not in header:
                 raise ValueError(f"page_data {name}: no column {column!r} in {path} (it has {', '.join(header)})")

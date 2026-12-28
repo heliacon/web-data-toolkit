@@ -1,0 +1,263 @@
+"""The reports in toolkit/insights.py. The example site has known answers built in (site/showcase.py), and the small cases
+are worked out by hand."""
+import datetime as dt
+import json
+import math
+import pathlib
+import random
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "site"))
+import showcase  # noqa: E402
+from toolkit import insights as I, reports, run as R  # noqa: E402
+from toolkit.render import chart_for  # noqa: E402
+
+HOME = "https://www.example.com"
+GUIDES = ("ctr-by-position", "content-decay", "keyword-cannibalisation", "new-content", "traffic-forecast", "index-status", "anonymised-queries", "query-topics-and-types")
+CFG = {"query_classes": {"brand_regex": "acme"}}
+day = dt.date.fromisoformat
+
+
+def row(query, clicks, impressions, position, url="https://a.com/x"):
+    return {"url": url, "query": query, "clicks": clicks, "impressions": impressions, "position_sum": (position - 1) * impressions}
+
+
+class KnownAnswers(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.folder = pathlib.Path(cls.tmp.name)
+        showcase.make_growth(cls.folder)
+        cls.cfg = json.loads((cls.folder / "growth.json").read_text())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def report(self, name, start="2026-11-02", end="2026-11-29", compare="previous", cfg=None, **opts):
+        return R.run_report(name, cfg or self.cfg, "sqlite", start, end, compare, "WEB", [], opts)
+
+    def test_only_the_page_with_the_bad_click_rate_is_listed(self):
+        rows = self.report("ctr_gap")["rows"]
+        self.assertEqual([r["key"] for r in rows if r["level"] == "page"], [f"{HOME}/guides/camp-coffee/"])
+        self.assertAlmostEqual(rows[0]["clicks"] / rows[0]["expected_clicks"], .2, delta=.03)      # built with a fifth
+        self.assertNotIn("how to make coffee when camping", [r["key"] for r in rows if r["level"] == "move up"])
+
+    def test_the_curve_is_close_to_the_one_that_made_the_data(self):
+        for r in self.report("ctr_curve")["rows"]:
+            if 3 <= r["position"] <= 9:
+                self.assertAlmostEqual(r["ctr"], showcase.CTR[r["position"] - 1], delta=.012)
+
+    def test_fading_one_drop_and_seasonal_are_told_apart(self):
+        res = self.report("fading_pages", "2025-08-04")
+        found = {r["page"][len(HOME):]: r for r in res["rows"]}
+        self.assertEqual(set(found), {"/guides/best-tents-2025/", "/guides/knots/", "/shop/trail-shoes-old/", "/shop/camping-chairs/", "/guides/keeping-cool/"})
+        look = lambda page: [found[page][k] for k in ("kind", "shape", "mostly")]
+        self.assertEqual(look("/guides/best-tents-2025/"), ["fading", "gradual", "fewer impressions"])
+        self.assertEqual(look("/guides/knots/"), ["fading", "one drop", "lower CTR"])
+        self.assertEqual(look("/guides/keeping-cool/")[0], "seasonal")
+        first = day(found["/guides/knots/"]["biggest_drop"])
+        self.assertTrue(first <= day("2026-07-06") + dt.timedelta(days=28) and first + dt.timedelta(days=27) >= day("2026-07-06"))
+        self.assertNotIn("CHECK", " ".join(res["notes"]))
+
+    def test_a_short_history_says_it_cannot_see_seasons(self):
+        res = self.report("fading_pages", "2026-05-04")
+        self.assertIn("CHECK: there is no data for the same weeks last year", " ".join(res["notes"]))
+        self.assertTrue(all(r["last_year_pct"] is None for r in res["rows"]))
+        with self.assertRaisesRegex(SystemExit, "at least 168 days"):
+            self.report("fading_pages", "2026-09-01")
+
+    def test_swapping_and_replaced(self):
+        rows = {r["query"]: r for r in self.report("page_switching", "2026-05-04")["rows"]}
+        self.assertEqual({q: (r["kind"], r["switches"]) for q, r in rows.items()}, {"camping chair": ("swapping", 9), "trail running shoes": ("replaced", 1)})
+        self.assertEqual(rows["trail running shoes"]["latest_page"], f"{HOME}/shop/trail-shoes/")
+
+    def test_new_pages_are_the_ones_that_were_added(self):
+        rows = [r for r in self.report("new_pages", "2026-05-04")["rows"] if r["segment"] == "(all new pages)"]
+        self.assertEqual(rows[0]["pages"], 42)             # 40 guides, the new shoes page and the chairs guide
+        self.assertTrue(all(one["pages"] >= two["pages"] for one, two in zip(rows, rows[1:])))
+        self.assertGreater(rows[11]["impressions_per_page"], 4 * rows[0]["impressions_per_page"])
+
+    def test_pages_from_the_start_of_the_data_are_not_new(self):
+        with self.assertRaisesRegex(SystemExit, "0 new pages"):
+            self.report("new_pages", "2025-08-04", "2025-10-01")
+
+    def test_the_forecast_reads_the_full_totals_only_when_they_cover_every_day(self):
+        res = self.report("forecast", "2025-08-04")
+        self.assertIn("Google's full totals", " ".join(res["notes"]))
+        self.assertEqual((len(res["rows"]), res["rows"][0]["from"], res["rows"][-1]["to"]), (5, "2026-11-30", "2026-12-27 (total)"))
+        early = self.report("forecast", "2025-08-01")
+        self.assertIn("only the queries Google names", " ".join(early["notes"]))
+        self.assertLess(early["rows"][-1]["clicks"], res["rows"][-1]["clicks"] * .7)
+
+    def test_days_ahead(self):
+        self.assertEqual(self.report("forecast", "2025-08-04", days=14)["rows"][-1]["to"], "2026-12-13 (total)")
+
+    def test_topics_and_types_add_up_to_the_named_queries(self):
+        total = self.report("query_classes")["rows"]
+        now = sum(r["clicks_per_day_now"] for r in total)
+        for name, key in (("topics", "topic"), ("query_types", "query_type")):
+            rows = self.report(name)["rows"]
+            self.assertAlmostEqual(sum(r["clicks_per_day_now"] for r in rows), now, delta=.2)
+            self.assertIn("brand" if name == "query_types" else "(brand)", [r[key] for r in rows])
+
+    def test_your_own_query_types(self):
+        cfg = dict(self.cfg, query_types={"_note": "x", "order": ["chairs"], "patterns": {"chairs": "chair"}, "other": "rest"})
+        self.assertEqual({r["query_type"] for r in self.report("query_types", cfg=cfg)["rows"]}, {"brand", "chairs", "rest"})
+
+    def test_coverage(self):
+        rows = self.report("coverage")["rows"]
+        self.assertEqual(len(rows), 4)
+        for r in rows:
+            self.assertAlmostEqual(r["named_click_pct"], 62, delta=1.5)
+
+    def test_index_problems(self):
+        rows = {r["key"][len(HOME):]: r for r in self.report("index_status")["rows"] if r["level"] == "page"}
+        self.assertEqual({key: r["problem"] for key, r in rows.items()},
+                         {"/guides/pack-midge-net/": "Google chose another page", "/shop/trail-shoes-old/": "Google chose another page", "/guides/pitching-in-wind/": "not indexed",
+                          "/guides/solo-camping/": "not indexed", "/shop/roof-boxes/": "not indexed"})
+
+    def test_local_reports_name_the_script_to_run(self):
+        cfg = dict(self.cfg, sqlite_db=str(self.folder / "empty.db"))
+        import sqlite3
+        from toolkit import demo
+        with sqlite3.connect(self.folder / "empty.db") as db:
+            db.executescript(demo.schema())
+        for name, script in (("coverage", "basic_totals.py"), ("index_status", "basic_index_check.py")):
+            with self.assertRaisesRegex(SystemExit, script):
+                self.report(name, cfg=cfg)
+
+    def test_the_guides_quote_real_output(self):
+        """Each table whose headings are column names must be what the command above it prints."""
+        checked = 0
+        for guide in GUIDES:
+            text, rows = (ROOT / "docs" / f"{guide}.md").read_text(), None
+            for block in re.findall(r"```\n(?:python3 -m toolkit\.run run [^`]*)```|(?:^\|.*\n?)+", text, re.M):
+                if block.startswith("```"):
+                    args = block.strip("`\n").replace("\\\n", "").split()[3:]
+                    start, end = args[args.index("--start") + 1], args[args.index("--end") + 1]
+                    rows = self.report(args[1], start, end, "yoy" if "yoy" in args else "previous")["rows"]
+                    continue
+                lines = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in block.strip().split("\n")]
+                columns = [cell.strip("`") for cell in lines[0]]
+                if len(columns) < 3 or not all(cell.startswith("`") for cell in lines[0]):
+                    continue
+                real = [["" if r.get(c) is None else str(r.get(c)) for c in columns] for r in rows]
+                for line in lines[2:]:
+                    checked += 1
+                    self.assertIn(line, real, guide)
+        self.assertGreater(checked, 40)
+
+    def test_charts(self):
+        for name, start in (("ctr_curve", "2026-11-02"), ("new_pages", "2026-05-04"), ("fading_pages", "2025-08-04"), ("coverage", "2026-09-07"), ("topics", "2026-11-02"), ("query_types", "2026-11-02")):
+            rows = [{k: "" if v is None else str(v) for k, v in r.items()} for r in self.report(name, start)["rows"]]      # as they come from the CSV file
+            self.assertIn("<svg", chart_for(name, rows)[0], name)
+            self.assertEqual(chart_for(name, [])[0], "", name)
+
+
+class ByHand(unittest.TestCase):
+    def test_a_curve_never_rises(self):
+        # positions 2 and 3 rise from .10 to .20, so they are pooled: 30 clicks of 200
+        self.assertEqual(I.never_rising({1: (30, 100), 2: (10, 100), 3: (20, 100), 4: (5, 100), 5: (0, 0)}), {1: .3, 2: .15, 3: .15, 4: .05})
+
+    def test_the_rate_between_two_positions(self):
+        cells = {2: [0, 100, 100.0], 4: [0, 100, 300.0]}
+        self.assertAlmostEqual(I.expected_rate(cells, {2: .2, 4: .1}, 3), .15)
+        self.assertEqual([I.expected_rate(cells, {2: .2, 4: .1}, at) for at in (1, 9)], [.2, .1])
+
+    def test_a_query_is_not_compared_with_itself(self):
+        raw = [row("big", 0, 10000, 2), row("small", 20, 100, 2), row("other", 5, 100, 6, "https://a.com/y")]
+        found = next(r for r in I.derive_ctr_gap(raw, CFG, None, None, [], {"searchdata_url_impression": {"now": 28}})[0] if r["level"] == "query")
+        self.assertEqual((found["key"], found["expected_ctr"], found["missing_clicks"]), ("big", .2, 2000.0))      # with itself in it: 20 of 10,100
+
+    def test_a_gap_that_chance_explains_is_left_out(self):
+        others = [row(f"q{n}", 10, 100, 2, f"https://a.com/{n}") for n in range(20)]
+        listed = lambda clicks: [r["key"] for r in I.derive_ctr_gap(others + [row("x", clicks, 100, 2)], CFG, None, None, [], {})[0] if r["level"] == "query"]
+        self.assertEqual((listed(4), listed(3)), ([], ["x"]))               # 10 expected, and twice its square root is 6.3
+
+    def test_moving_up_is_only_for_queries_that_get_their_clicks_now(self):
+        others = [row(f"top{n}", 20, 100, 2, f"https://a.com/{n}") for n in range(5)] + [row(f"low{n}", 50, 1000, 6, f"https://a.com/l{n}") for n in range(5)]
+        rows = I.derive_ctr_gap(others + [row("no clicks", 0, 1000, 6)], CFG, None, None, [], {})[0]
+        self.assertEqual({r["key"] for r in rows if r["level"] == "move up"}, {f"low{n}" for n in range(5)})
+        self.assertIn("no clicks", [r["key"] for r in rows if r["level"] == "query"])
+
+    def test_a_page_that_came_back_is_not_fading(self):
+        a, clicks = (day("2025-09-08"), day("2026-11-29")), [300] * 10 + [60, 60, 60, 90, 90, 280]          # the last 12 weeks are half of the best, but it is back
+        raw = [{"url": "https://a.com/x", "period": f"b{n:03d}", "clicks": count, "impressions": 9000, "position_sum": 0} for n, count in enumerate(clicks)]
+        run = lambda rows: I.derive_fading(rows, CFG, a, a, [], {"searchdata_url_impression": {f"b{n:03d}": 28 for n in range(16)}})[0]
+        self.assertEqual(len(run(raw)), 1)                                                                    # 280 is still under every one of its best months
+        self.assertEqual(run(raw[:-1] + [dict(raw[-1], clicks=310)]), [])
+
+    def test_a_week_with_no_clear_leader_is_not_a_switch(self):
+        raw = [{"query": "q", "url": f"https://a.com/{page}", "week_start": f"2026-06-{1 + 7 * (week % 4):02d}" if week < 4 else f"2026-07-{6 + 7 * (week - 4):02d}", "clicks": 1,
+                "impressions": 52 if (week % 2 == 0) == (page == "x") else 48, "position_sum": 0} for week in range(8) for page in "xy"]
+        self.assertEqual(I.derive_switching(raw, CFG, None, None, [], {})[0], [])
+
+    def test_an_indexed_page_can_still_have_a_problem(self):
+        page = dict(url="https://a.com/x", verdict="PASS", user_canonical="https://a.com/x", google_canonical="https://a.com/x/")
+        self.assertEqual([I.problem(page), I.problem(dict(page, google_canonical="https://a.com/y")), I.problem(dict(page, verdict="NEUTRAL", user_canonical="https://a.com/y"))],
+                         ["", "Google chose another page", "its canonical is another page"])
+
+    def test_links_to_a_part_of_a_page_are_one_page(self):
+        raw = [{"query": "q", "url": "https://a.com/x" + ("#part" if week % 2 else ""), "week_start": f"2026-0{1 + week // 4}-{1 + 7 * (week % 4):02d}", "clicks": 1, "impressions": 50, "position_sum": 0} for week in range(12)]
+        self.assertEqual(I.derive_switching(raw, CFG, None, None, [], {})[0], [])
+
+    def test_steady_pages_are_rarely_called_fading(self):
+        """400 pages with no change and small, noisy counts. Picking each page's best 12 weeks must not make them look like they fell."""
+        rng, raw, a = random.Random(3), [], (day("2025-09-08"), day("2026-11-29"))
+        for page in range(400):
+            level = rng.choice((12, 30, 100, 400))
+            raw += [{"url": f"https://a.com/{page}", "period": f"b{n:03d}", "clicks": max(0, round(rng.gauss(level, level ** .5 * 1.3))), "impressions": level * 30, "position_sum": level * 60} for n in range(16)]
+        rows, _notes = I.derive_fading(raw, CFG, a, a, [], {"searchdata_url_impression": {f"b{n:03d}": 28 for n in range(16)}}, top=400)
+        self.assertLessEqual(len(rows), 4)
+
+    def test_a_forecast_only_uses_the_days_before_it(self):
+        start = day("2025-01-06")
+        values = {start + dt.timedelta(days=n): 100 for n in range(500)}
+        last = start + dt.timedelta(days=430)
+        changed = {when: value if when <= last else 9999 for when, value in values.items()}
+        self.assertEqual(I.guesses(values, last, 28), I.guesses(changed, last, 28))
+        self.assertEqual(set(I.guesses(values, last, 28)), {"recent weeks", "last year", "both"})
+
+    def test_a_yearly_season_is_found(self):
+        """Clicks with a strong yearly wave and nothing else: last year is the best method and lands on the truth."""
+        value = lambda when: 1000 + 600 * math.sin(when.toordinal() / 364 * 2 * math.pi)
+        first, last = day("2025-01-06"), day("2026-11-01")
+        raw = [{"day": str(first + dt.timedelta(days=n)), "source": "x", "clicks": value(first + dt.timedelta(days=n))} for n in range((last - first).days + 1)]
+        rows, notes = I.derive_forecast(raw, {}, None, None, [], {})
+        truth = sum(value(last + dt.timedelta(days=n)) for n in range(1, 29))
+        self.assertIn("method: last year", notes[0])
+        self.assertAlmostEqual(rows[-1]["clicks"] / truth, 1, delta=.01)
+
+    def test_a_short_history_gets_no_forecast(self):
+        raw = [{"day": str(day("2026-09-01") + dt.timedelta(days=n)), "source": "x", "clicks": 5} for n in range(80)]
+        with self.assertRaisesRegex(ValueError, "not enough history"):
+            I.derive_forecast(raw, {}, None, None, [], {})
+
+    def test_topics_leave_generic_words_out(self):
+        weights = {f"tent {word}": 100 for word in ("poles", "pegs", "carpet", "fan")} | {f"red boot {word}": 50 for word in ("laces", "polish", "size")} | {"boots": 10}
+        chosen = [written for _phrase, written in I.find_topics(weights)]
+        self.assertNotIn("tent", chosen)                   # in more than a quarter of everything
+        self.assertEqual(chosen[0], "red boot")
+
+    def test_plurals(self):
+        self.assertEqual([I.fold(word) for word in ("boots", "batteries", "press", "gas", "tent")], ["boot", "battery", "press", "gas", "tent"])
+
+    def test_query_types_by_word(self):
+        order, patterns = I.QUERY_TYPES["order"], I.QUERY_TYPES["patterns"]
+        kind = lambda query: next((name for name in order if re.search("(?i)" + patterns[name], query)), "other")
+        self.assertEqual([kind(q) for q in ("yes please", "cheap tents near me", "cheap tents", "msr vs vango", "how to wash a tent", "40l rucksack", "tent for border collies")],
+                         ["follow_up", "local", "buying", "comparison", "question", "other", "other"])
+
+    def test_insights_can_be_imported_first(self):
+        subprocess.run([sys.executable, "-c", "import toolkit.insights; from toolkit.reports import REPORTS; assert 'forecast' in REPORTS"], cwd=ROOT, check=True)
+        self.assertTrue(set(I.CURRENT_ONLY) <= set(reports.REPORTS))
+
+
+if __name__ == "__main__":
+    unittest.main()

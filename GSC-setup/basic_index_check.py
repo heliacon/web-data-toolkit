@@ -1,0 +1,202 @@
+"""Check your sitemaps and ask Google if your pages are indexed.
+
+It uses the property, the credentials and the database file from basic_gsc_pull.py. Set those first.
+
+1. Sitemaps: it lists the ones you submitted in Search Console, with their errors and when Google last read them. Then it
+   reads them from your site to get the page addresses.
+2. Pages: it asks the URL Inspection API about each page. Google allows 2,000 pages a day for each property. So the pages
+   with the most impressions go first, then the rest of the sitemap. A page checked in the last RECHECK_DAYS days is
+   skipped, so run the script each day to work through a bigger site.
+
+It writes two tables, sitemap_status and index_status. This is what Google's index holds. It does not test the live page.
+"""
+import datetime as dt
+import gzip
+import io
+import os
+import sqlite3
+import threading
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ElementTree
+from concurrent.futures import ThreadPoolExecutor
+
+import basic_gsc_pull as settings
+
+# --- Change these settings ---
+# The most pages to check in this run. Google's limit is 2,000 a day.
+MAX_PAGES = 200
+# Do not ask about a page again for this many days.
+RECHECK_DAYS = 28
+# Sitemaps to read when you have not submitted any, for example ("https://www.example.com/sitemap.xml",).
+EXTRA_SITEMAPS = ()
+
+# Requests at one time. Google allows 600 a minute.
+WORKERS = 8
+MAX_SITEMAPS, MAX_BYTES = 500, 60_000_000
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS sitemap_status (
+    checked_at TEXT, site_url TEXT, sitemap TEXT,
+    last_submitted TEXT, last_downloaded TEXT, is_pending INTEGER,
+    errors INTEGER, warnings INTEGER, submitted_urls INTEGER,
+    -- What this script found when it read the sitemap itself.
+    read_urls INTEGER, read_error TEXT,
+    PRIMARY KEY (site_url, sitemap)
+);
+CREATE TABLE IF NOT EXISTS index_status (
+    checked_at TEXT, site_url TEXT, url TEXT,
+    verdict TEXT, coverage_state TEXT, robots_txt_state TEXT, indexing_state TEXT, page_fetch_state TEXT,
+    last_crawl TEXT, google_canonical TEXT, user_canonical TEXT, in_sitemap INTEGER,
+    PRIMARY KEY (site_url, url)
+);
+"""
+
+
+def fetch(address):
+    if urllib.parse.urlsplit(address).scheme not in ("http", "https"):
+        raise ValueError("not an http address")
+    request = urllib.request.Request(address, headers={"User-Agent": "web-data-toolkit sitemap check"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        content = response.read(MAX_BYTES + 1)
+    if content[:2] == b"\x1f\x8b":
+        with gzip.GzipFile(fileobj=io.BytesIO(content)) as file:
+            content = file.read(MAX_BYTES + 1)
+    if len(content) > MAX_BYTES:
+        raise ValueError("bigger than the 50MB that a sitemap can be")
+    return content
+
+
+def read_sitemap(content):
+    """Return (kind, addresses). The kind is 'index' for a list of sitemaps and 'pages' for a list of pages."""
+    if b"<!DOCTYPE" in content[:2000].upper():
+        raise ValueError("not a sitemap (it has a DOCTYPE, like an HTML page)")
+    root = ElementTree.fromstring(content)
+    kind = {"sitemapindex": "index", "urlset": "pages"}.get(root.tag.rpartition("}")[2])
+    if not kind:
+        raise ValueError("not a sitemap or a sitemap index")
+    # Only the <loc> of each entry: an image or a video has a <loc> of its own further in.
+    return kind, [loc.text.strip() for entry in root for loc in entry if loc.tag.rpartition("}")[2] == "loc" and "image" not in loc.tag and loc.text]
+
+
+def all_pages(sitemaps, get=fetch):
+    """Return ({page: True} in the order found, {sitemap: (pages, error)})."""
+    pages, seen, waiting = {}, {}, [(address, address) for address in sitemaps]
+    totals = {address: [0, ""] for address in sitemaps}
+    while waiting and len(seen) < MAX_SITEMAPS:
+        address, top = waiting.pop(0)
+        if address in seen:
+            continue
+        seen[address] = True
+        try:
+            kind, found = read_sitemap(get(address))
+        except Exception as error:         # a sitemap that cannot be read is a finding, not a reason to stop
+            totals[top][1] = totals[top][1] or f"{address}: {error}"
+            continue
+        if kind == "index":
+            waiting += [(child, top) for child in found]
+        else:
+            totals[top][0] += len(found)
+            pages.update(dict.fromkeys(found, True))
+    return pages, {address: tuple(total) for address, total in totals.items()}
+
+
+def submitted(client):
+    """The sitemaps in Search Console, as rows without the last two columns."""
+    now, rows = stamp(), []
+    for item in client.sitemaps().list(siteUrl=settings.SITE_URL).execute().get("sitemap", []):
+        rows.append((now, settings.SITE_URL, item["path"], item.get("lastSubmitted"), item.get("lastDownloaded"), int(bool(item.get("isPending"))),
+                     int(item.get("errors", 0)), int(item.get("warnings", 0)), sum(int(part.get("submitted", 0)) for part in item.get("contents", []) if part.get("type") == "web")))
+    return rows
+
+
+def stamp():
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+
+
+def in_property(url):
+    if settings.SITE_URL.startswith("sc-domain:"):
+        domain, host = settings.SITE_URL[len("sc-domain:"):], urllib.parse.urlsplit(url).hostname or ""
+        return host == domain or host.endswith("." + domain)
+    return url.startswith(settings.SITE_URL)
+
+
+def to_check(db, sitemap_pages):
+    """The pages people see in Google first, then the rest of the sitemap. Pages checked lately are left out."""
+    try:
+        shown = [row[0] for row in db.execute(
+            "SELECT url FROM searchdata_url_impression WHERE site_url=? AND search_type='WEB' AND data_date >= "
+            "(SELECT DATE(MAX(data_date), '-27 days') FROM searchdata_url_impression WHERE site_url=?) AND url NOT LIKE '%#%' GROUP BY url ORDER BY SUM(impressions) DESC, url",
+            (settings.SITE_URL, settings.SITE_URL))]
+    except sqlite3.OperationalError:       # no search data yet
+        shown = []
+    since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=RECHECK_DAYS)).isoformat(timespec="seconds")
+    done = {row[0] for row in db.execute("SELECT url FROM index_status WHERE site_url=? AND checked_at >= ?", (settings.SITE_URL, since))}
+    # Half of the run goes to pages in the sitemap that nobody sees, because those are the ones most likely to be missing.
+    seen = set(shown)
+    first = [url for url in shown if url not in done]
+    unseen = [url for url in sitemap_pages if url not in seen and url not in done and in_property(url)]
+    half = min(len(unseen), max(MAX_PAGES // 2, MAX_PAGES - len(first)))
+    return first[:MAX_PAGES - half] + unseen[:half], len(first) + len(unseen)
+
+
+def inspect(client, url):
+    result = client.urlInspection().index().inspect(body={"inspectionUrl": url, "siteUrl": settings.SITE_URL}).execute(num_retries=2)
+    status = result["inspectionResult"].get("indexStatusResult", {})
+    return tuple(status.get(name) for name in ("verdict", "coverageState", "robotsTxtState", "indexingState", "pageFetchState", "lastCrawlTime", "googleCanonical", "userCanonical"))
+
+
+def main():
+    client = settings.connect_google()
+    with sqlite3.connect(settings.DB_FILE) as db:
+        os.chmod(settings.DB_FILE, 0o600)
+        db.executescript(SCHEMA)
+        rows = submitted(client)
+        pages, read = all_pages([row[2] for row in rows] + [address for address in EXTRA_SITEMAPS if address not in {row[2] for row in rows}])
+        listed = {row[2] for row in rows}
+        rows += [(stamp(), settings.SITE_URL, address, None, None, 0, 0, 0, 0) for address in EXTRA_SITEMAPS if address not in listed]
+        with db:
+            db.execute("DELETE FROM sitemap_status WHERE site_url=?", (settings.SITE_URL,))
+            db.executemany("INSERT INTO sitemap_status VALUES (?,?,?,?,?,?,?,?,?,?,?)", [(*row, *read[row[2]]) for row in rows])
+        for row in rows:
+            count, error = read[row[2]]
+            print(f"{row[2]}: Google last read it {(row[4] or 'never')[:10]}, {row[6]} errors, {row[7]} warnings; {count:,} pages found now" + (f"; COULD NOT READ {error}" if error else ""))
+        if not rows:
+            print("No sitemaps in Search Console. Put yours in EXTRA_SITEMAPS to check its pages too.")
+
+        urls, waiting = to_check(db, pages)
+        print(f"Checking {len(urls)} of the {waiting:,} pages that have no recent check")
+        local = threading.local()
+
+        def one(url):
+            # The Google client is not safe to share between threads, so each thread gets its own.
+            if not hasattr(local, "client"):
+                local.client = settings.connect_google()
+            return inspect(local.client, url)
+        failed = 0
+        with ThreadPoolExecutor(WORKERS) as pool:
+            for start in range(0, len(urls), 50):
+                group = urls[start:start + 50]
+                jobs = [(url, pool.submit(one, url)) for url in group]
+                results, stop = [], None
+                for url, job in jobs:
+                    try:
+                        results.append((stamp(), settings.SITE_URL, url, *job.result(), int(url in pages)))
+                    except Exception as error:
+                        failed += 1
+                        stop = error if getattr(getattr(error, "resp", None), "status", None) in (403, 429, "403", "429") else stop
+                        print(f"  {url}: {error}")
+                with db:
+                    db.executemany(f"INSERT OR REPLACE INTO index_status VALUES ({','.join('?' * 12)})", results)
+                if stop:
+                    print("Stopped: Google refused the request, so the daily limit is used up or the login can't inspect this property.")
+                    break
+        for state, count in db.execute("SELECT coverage_state, COUNT(*) FROM index_status WHERE site_url=? GROUP BY 1 ORDER BY 2 DESC", (settings.SITE_URL,)):
+            print(f"  {count:6,}  {state}")
+        if failed:
+            print(f"{failed} pages could not be checked. They are tried again next time.")
+    print("Done:", settings.DB_FILE)
+
+
+if __name__ == "__main__":
+    main()
