@@ -92,7 +92,7 @@ with a URL column:
 ]
 ```
 
-Leave out `columns` to get all of them. Then this gives you one row for each page with everything on it:
+The path starts from the toolkit's folder. Leave out `columns` to get all of them. Then this gives you one row for each page with everything on it:
 
 ```
 python3 -m toolkit.run pages \

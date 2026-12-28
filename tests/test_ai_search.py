@@ -212,7 +212,7 @@ class AiReports(unittest.TestCase):
                          ["2026-06-01", 7, 70, 700, 10.0, 10.0, .1, .1])
         self.assertEqual(last["ai_impression_share_pct"], 20.0)
         self.assertIn("AI share of impressions: 10.0% in the first 4 full weeks (from 2026-06-01), 20.0% in the last 4 (from 2026-07-13), "
-                      "a change of +10.00 percentage points", result["notes"])
+                      "a change of +10.00 percentage points; 20.0% in the latest full week", result["notes"])
 
     def test_ai_share_reads_the_local_copy_when_the_engine_is_bigquery(self):
         with mock.patch.object(R, "run_bigquery", side_effect=AssertionError("BigQuery has no AI table")):
@@ -250,8 +250,8 @@ class AiReports(unittest.TestCase):
         week = lambda n, ai, errors=0: {"week_start": f"week {n}", "days": 7, "ai": ai, "all": 100, "data_error_days": errors}
         rows = [week(n, 10) for n in range(4)] + [week(n, 20) for n in range(4, 8)] + [week(8, 0, 3)]
         self.assertEqual(ends_note(rows, [("share", "ai", "all")]),
-                         ["share: 10.0% in the first 4 full weeks (from week 0), 20.0% in the last 4 (from week 4), a change of +10.00 percentage points; "
-                          "1 week(s) with a Google logging error left out"])
+                         ["share: 10.0% in the first 4 full weeks (from week 0), 20.0% in the last 4 (from week 4), a change of +10.00 percentage points; 20.0% in the latest full week; "
+                          "weeks with a Google logging error left out: 1"])
 
     def test_the_error_days_are_the_ones_in_the_anomalies_guide(self):
         guide = (ROOT / "skills/search-console-data/reference/anomalies.md").read_text()

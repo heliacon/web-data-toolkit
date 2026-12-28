@@ -23,7 +23,7 @@ python3 -m toolkit.run run fading_pages \
 | `page` | `kind` | `change_pct` | `last_year_pct` | `shape` | `mostly` |
 |---|---|---|---|---|---|
 | https://www.example.com/guides/best-tents-2025/ | fading | -61.3 | -57.0 | gradual | fewer impressions |
-| https://www.example.com/guides/knots/ | fading | -82.1 | -80.1 | one drop | lower CTR |
+| https://www.example.com/guides/knots/ | fading | -82.1 | -80.1 | one drop | lower position |
 | https://www.example.com/shop/trail-shoes-old/ | fading | -100.0 | -100.0 | one drop | fewer impressions |
 | https://www.example.com/shop/camping-chairs/ | fading | -54.6 | -50.2 | one drop | fewer impressions |
 | https://www.example.com/guides/keeping-cool/ | seasonal | -91.2 | 8.3 | gradual | fewer impressions |
@@ -41,9 +41,9 @@ are left out.
 |---|---|---|
 | `kind` is `seasonal` | It's down from its peak but about the same as last year | Nothing's wrong, so get it ready for next season |
 | `gradual` and `fewer impressions` at the same position | Fewer people search for it or another of your pages shows instead | Whether the topic has dated, which a year in the title will do. Run [`page_switching`](keyword-cannibalisation.md) to see if it's one of your own pages |
-| `gradual` with a worse position | Other pages are better or newer | Compare yours with the ones above it |
+| `lower position` | Other pages are better or newer, or something changed on yours | Compare yours with the ones above it |
 | `one drop` | Something happened around `biggest_drop` | A release, a redirect, a lost link or a Google update |
-| `lower CTR` at the same position | The results page changed | Look for an AI Overview or a new feature above you |
+| `lower CTR` | The results page changed | Look for an AI Overview or a new feature above you |
 
 In the example, best tents 2025 lost its searches bit by bit, the knots guide went from position 3 to 9 in July and the trail
 shoes page was replaced by a new address. The camping chairs page looks like it's dying but it's sharing its searches with a

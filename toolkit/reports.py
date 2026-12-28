@@ -141,8 +141,8 @@ def overview(cfg, d, a, b, excluded, st):
     """Headline totals per day for both periods from both tables, so the two can be checked against each other."""
     where = _common(cfg, d, a, b, excluded, st)
     parts = [f"SELECT '{table}' AS source_table, {_period_col(d, a)} AS period, SUM(clicks) AS clicks, "
-             f"SUM(impressions) AS impressions, SUM({position_column}) AS position_sum FROM {d.table(table)} WHERE {where} GROUP BY 2"
-             for table, position_column in TABLES]
+             f"SUM(impressions) AS impressions, SUM({position_column}) AS position_sum, MAX(CASE WHEN is_anonymized_query = {d.true} THEN 1 ELSE 0 END) AS hidden "
+             f"FROM {d.table(table)} WHERE {where} GROUP BY 2" for table, position_column in TABLES]
     return "\n UNION ALL \n".join(parts)
 
 
@@ -165,6 +165,8 @@ def derive_overview(raw, cfg, a, b, excluded, ndays):
                         + (" - ok" if abs(gap) <= tolerance else " - CHECK"))
     else:
         notes.insert(0, "cross-check: not possible (a table has no clicks in the current period) - CHECK")
+    if rows and cfg.get("engine") == "sqlite" and not any(row.get("hidden") for row in raw):
+        notes.append("only queries that Google names are in here, so clicks and impressions are lower than in Search Console: `run coverage` says by how much")
     return rows, notes
 
 
@@ -875,8 +877,8 @@ def ends_note(rows, columns, weeks=4):
         first, last = (pct(sum(row[part] for row in group), sum(row[whole] for row in group)) for group in (full[:weeks], full[-weeks:]))
         if first is not None and last is not None:
             out.append(f"{label}: {first}% in the first {weeks} full weeks (from {full[0]['week_start']}), {last}% in the last {weeks} "
-                       f"(from {full[-weeks]['week_start']}), a change of {last - first:+.2f} percentage points"
-                       + (f"; {skipped} week(s) with a Google logging error left out" if skipped else ""))
+                       f"(from {full[-weeks]['week_start']}), a change of {last - first:+.2f} percentage points; {pct(full[-1][part], full[-1][whole])}% in the latest full week"
+                       + (f"; weeks with a Google logging error left out: {skipped}" if skipped else ""))
     return out
 
 

@@ -23,7 +23,7 @@
 SQLite runs in-process. BigQuery runs through the `bq` command line, signed in as the user, read-only: a dry run
 first, a stop above cost_limit_gb, and --maximum_bytes_billed as a second guard. Every run writes a folder under
 runs/ with result.csv, query.sql and manifest.json (parameters, windows, bytes, rows, query hash, notes)."""
-import argparse, csv, datetime as dt, hashlib, io, json, os, re, sqlite3, subprocess, sys, time
+import argparse, csv, datetime as dt, difflib, hashlib, io, json, os, re, sqlite3, subprocess, sys, time
 from .dialect import Dialect
 from . import insights
 from .reports import AI, REPORTS, SITE, URL, periods
@@ -48,7 +48,11 @@ STANDARD_SET = ["overview", "contribution", "query_classes", "reach", "outlier_d
 def load_config(path):
     if not os.path.exists(path):
         raise SystemExit(f"no config at {path}: copy toolkit/config.example.json to toolkit/config.json and fill it in")
-    cfg = _read_json(path)
+    try:
+        cfg = _read_json(path)
+    except json.JSONDecodeError as error:
+        raise SystemExit(f"{path} is not valid JSON: {error.msg} at line {error.lineno}, character {error.colno}. Look there and on the line before for a missing or extra comma, "
+                         "quote or bracket. In a pattern each backslash is written twice, such as \\\\b")
     for required_key in ("site_url", "segments"):
         if required_key not in cfg:
             raise SystemExit(f"config is missing {required_key!r}")
@@ -73,12 +77,55 @@ def _check_date(text, what):
         raise SystemExit(f"{what} {text!r} is not a YYYY-MM-DD date")
 
 
+# Clicks only, or no dates to compare, or they list the breaks themselves.
+NO_BREAK_NOTE = ("forecast", "weekly", "index_status", "segment_helper", "brand_helper", "outlier_days", "outlier_drivers")
+
+
+def did_you_mean(name, known):
+    close = difflib.get_close_matches(name, known, 1)
+    return f", did you mean {close[0]}?" if close else ""
+
+
+def break_notes(cfg, result):
+    """A CHECK note for each known break in Google's data that the report's dates touch. The playbooks list these as limits."""
+    from .playbooks import breaks_in
+    if result["report"] in NO_BREAK_NOTE:
+        return []
+    found = []
+    for window in result["windows"]:
+        for known_break in cfg.get("known_breaks", []):
+            try:
+                if known_break not in found and breaks_in({"known_breaks": [known_break]}, [window["current"], window["comparison"]]):
+                    found.append(known_break)
+            except ValueError:
+                continue                    # a date that cannot be read; the playbooks name it
+    return [f"CHECK: known break {known_break['date']}{'..' + known_break['end'] if known_break.get('end') else ''}: {known_break['what']}" for known_break in found]
+
+
+def check_dates(cfg, engine, start, end, search_type):
+    """Refuses dates with no data in the local copy and says which dates there are, because an empty report reads like a clean one."""
+    path = os.path.join(ROOT, cfg.get("sqlite_db", "GSC-setup/gsc.db"))
+    if engine != "sqlite" or not os.path.exists(path):
+        return
+    found = []
+    connection = sqlite3.connect(path)
+    for table in ("searchdata_site_impression", "searchdata_url_impression", AI):
+        try:
+            first, last = connection.execute(f"SELECT MIN(data_date), MAX(data_date) FROM {table} WHERE site_url = ? AND search_type = ?", (cfg["site_url"], search_type.upper())).fetchone()
+        except sqlite3.OperationalError:
+            continue
+        found += [day for day in (first, last) if day]
+    connection.close()
+    if found and (end < min(found) or start > max(found)):
+        raise SystemExit(f"no {search_type.upper()} data from {start} to {end}: the local copy has {min(found)} to {max(found)}")
+
+
 def _known(report):
     """Refuses an unknown report. When the name is a playbook it says which command to use."""
     if report not in REPORTS:
         from .playbooks import PLAYBOOKS
         raise SystemExit(f"{report!r} is a playbook, not a report: use `ask {report}`" if report in PLAYBOOKS
-                         else f"unknown report {report!r}; see `list`")
+                         else f"unknown report {report!r}{did_you_mean(report, REPORTS)}; see `list`")
 
 
 def windows(report, cfg, engine, start, end, compare, search_type, exclude, opts=None, shell=False):
@@ -715,11 +762,12 @@ def main(argv=None):
         if args.target not in PLAYBOOKS:
             from .reports import REPORTS as known_reports
             parser.error(f"{args.target!r} is a report, not a playbook: use `run {args.target}`" if args.target in known_reports
-                         else f"unknown playbook {args.target!r}; see `playbooks`")
+                         else f"unknown playbook {args.target!r}{did_you_mean(args.target, PLAYBOOKS)}; see `playbooks`")
         if not (args.start and args.end):
             parser.error("ask needs --start and --end")
         if args.estimate:
             return estimate(args.target, cfg, engine, args.start, args.end, args.compare, search_type, excluded, opts)
+        check_dates(cfg, engine, args.start, args.end, search_type)
         output_folder = new_folder(args.out, dt.datetime.now().strftime("%Y%m%d-%H%M%S") + f"_ask-{args.target}")
 
         def run(report, start, end, compare="previous", exclude=(), **report_opts):
@@ -747,7 +795,10 @@ def main(argv=None):
                   "-- days with data in each period and table: divide the sums by these for per-day values\n" + strip_comments(days_query) + ";\n")
         return
     started = time.time()
+    if args.target in REPORTS:
+        check_dates(cfg, "sqlite" if REPORTS[args.target].local else engine, args.start, args.end, search_type)
     res = run_report(args.target, cfg, engine, args.start, args.end, args.compare, search_type, excluded, opts)
+    res["notes"] += break_notes(cfg, res)
     saved_folder = save(res, args.out, args.target, {"engine": "sqlite" if REPORTS[args.target].local else engine, "start": args.start, "end": args.end, "compare": args.compare,
                                                      "search_type": search_type, "excluded_days": excluded, "options": opts,
                                                      "seconds": round(time.time() - started, 2)})

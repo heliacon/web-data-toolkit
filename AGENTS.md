@@ -59,6 +59,9 @@ python3 -m toolkit.demo
 python3 -m toolkit.run ask diagnose --start 2026-11-10 --end 2026-11-30 --config demo/config.json
 ```
 
+This demo only has a few queries. To show the user topics, CTR by position, fading pages, forecasts or page tests on made-up
+data, run `python3 site/showcase.py demo/shop`. It prints which config goes with which guide.
+
 The diagnosis should find a step on 2026-11-10. The demo data is made up. Never report it as the user's.
 
 ## Step 3: credentials
@@ -229,8 +232,9 @@ update is part of the question.
   `traffic_change` playbook does this).
 - **Impressions versus click rate:** say which part of a click change comes from each (the playbooks split it).
 - **Reach:** before saying visibility is unchanged, check `reach`. Flat impressions can hide a shrinking footprint.
-- **Known breaks:** impressions and average position before mid-September 2025 are not comparable with later dates.
-  The break is reported by industry, not confirmed by Google: say so when you cite it.
+- **Known breaks:** Google misreported impressions from 13 May 2025 to 27 April 2026, so impressions, CTR and position in
+  those dates are not comparable. Clicks are fine. A second break, in mid-September 2025, is reported by industry and not
+  confirmed by Google: say so when you cite it. Reports list the breaks in their dates as CHECK notes. Pass them on.
 - If new data contradicts something you said earlier, say what changed and correct it.
 
 ## Step 6: hand back

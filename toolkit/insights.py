@@ -241,7 +241,7 @@ def derive_fading(raw, cfg, a, b, excluded, ndays, top=50, least_clicks=30, leas
                     "last_year_pct": year_change,
                     "shape": "one drop" if biggest >= .6 * (max(series) - series[-1]) else "gradual", "biggest_drop": str(spans[when][0]),
                     "impressions_change_pct": change(impressions[1], impressions[0]), "position_peak": places[0], "position_now": places[1],
-                    "mostly": "fewer impressions" if from_impressions >= .5 else "lower CTR"})
+                    "mostly": "fewer impressions" if from_impressions >= .5 else "lower position" if None not in places and places[1] - places[0] >= 1 else "lower CTR"})
     out.sort(key=lambda row: (row["kind"] == "seasonal", -row["lost_per_day"]))
     seasonal = sum(row["kind"] == "seasonal" for row in out)
     notes = [f"{len(out) - seasonal} of the {watched} pages with at least {least_clicks} clicks in their best 12 weeks are fading: down {least_fall:.0%} or more from that peak and still down in each of the last three months"
@@ -458,7 +458,7 @@ def derive_forecast(raw, cfg, a, b, excluded, ndays, least=6):
              + ", ".join(f"{name} {error[name]:.1%}" for name in methods) + ")",
              "for the next period they say: " + ", ".join(f"{name} {sum(now[name]):,.0f}" for name in methods),
              "low and high cover the worst miss in those tests and what the other methods say. They're not a promise, and the periods overlap so there are fewer real tests than it looks",
-             (f"the clicks are Google's full totals, from {first}" if raw[0]["source"] == TOTALS else "the clicks are from the site table; from the API that is only the queries Google names, so run GSC-setup/basic_totals.py for the full ones up to the latest day"),
+             (f"the clicks are Google's full totals, from {first}, so they're higher than in reports that only have the queries Google names" if raw[0]["source"] == TOTALS else "the clicks are from the site table; from the API that is only the queries Google names, so run GSC-setup/basic_totals.py for the full ones up to the latest day"),
              "it assumes that things carry on as they are: it can't see an update, a release or a tracking fault coming"]
     if None not in before:
         notes.append(f"the {ahead} days before had {sum(before):,} clicks")

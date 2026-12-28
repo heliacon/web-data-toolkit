@@ -352,7 +352,7 @@ def page_test(cfg, engine, name, end, search_type, excluded):
                             **{f"{key}_{window}": value for window in ("before", "after") for key, value in figures(by_window[window], days[window]).items()}})
     empty = [group for group, found in members.items() if not found]
     if empty:
-        raise ValueError(f"test {name}: no page with impressions in group {', '.join(empty)}")
+        raise ValueError(f"test {name}: no page with impressions in group {', '.join(empty)}. Check its rule in the config against your URLs, or against the values in the column if it uses one")
     for window in ("before", "after"):
         if days[window] < length:
             notes.append(f"the {window} period has data on {days[window]} of {length} days; both groups lose the same days")

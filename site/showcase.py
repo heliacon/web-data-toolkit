@@ -284,4 +284,6 @@ def main(folder):
 
 
 if __name__ == "__main__":
-    print(main(sys.argv[1]))
+    made = main(sys.argv[1])
+    print(made)
+    print(f"{made.with_name('growth.json')} for the guides to CTR, fading pages, forecasts and index status\n{made.with_name('titles.json')} for the guide to page tests")

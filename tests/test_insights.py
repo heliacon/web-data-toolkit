@@ -61,7 +61,7 @@ class KnownAnswers(unittest.TestCase):
         self.assertEqual(set(found), {"/guides/best-tents-2025/", "/guides/knots/", "/shop/trail-shoes-old/", "/shop/camping-chairs/", "/guides/keeping-cool/"})
         look = lambda page: [found[page][k] for k in ("kind", "shape", "mostly")]
         self.assertEqual(look("/guides/best-tents-2025/"), ["fading", "gradual", "fewer impressions"])
-        self.assertEqual(look("/guides/knots/"), ["fading", "one drop", "lower CTR"])
+        self.assertEqual(look("/guides/knots/"), ["fading", "one drop", "lower position"])
         self.assertEqual(look("/guides/keeping-cool/")[0], "seasonal")
         first = day(found["/guides/knots/"]["biggest_drop"])
         self.assertTrue(first <= day("2026-07-06") + dt.timedelta(days=28) and first + dt.timedelta(days=27) >= day("2026-07-06"))
@@ -158,6 +158,40 @@ class KnownAnswers(unittest.TestCase):
     def test_query_types_without_an_order_says_what_is_missing(self):
         with self.assertRaisesRegex(ValueError, '"order"'):
             I.query_types({"query_types": {"patterns": {"a": "b"}}})
+
+    def command(self, *args, cfg=None):
+        """Run the command line and return (exit code, everything it printed)."""
+        path = self.folder / "command.json"
+        path.write_text(cfg if isinstance(cfg, str) else json.dumps(cfg or self.cfg))
+        done = subprocess.run([sys.executable, "-m", "toolkit.run", *args, "--config", str(path), "--out", str(self.folder / "runs")], cwd=ROOT, capture_output=True, text=True)
+        self.assertNotIn("Traceback", done.stderr)
+        return done.returncode, done.stdout + done.stderr
+
+    def test_a_known_break_in_the_dates_is_said(self):
+        now, year = ("--start", "2026-11-02", "--end", "2026-11-29"), ("--compare", "yoy")
+        for name in ("topics", "query_types", "overview"):
+            self.assertNotIn("known break 2025-05-13", self.command("run", name, *now)[1], name)
+            self.assertIn("CHECK: known break 2025-05-13..2026-04-27", self.command("run", name, *now, *year)[1], name)
+        for name in ("fading_pages", "yoy_monthly"):
+            self.assertIn("CHECK: known break 2025-05-13..2026-04-27", self.command("run", name, "--start", "2025-08-04", "--end", "2026-11-29")[1], name)
+        self.assertNotIn("known break", self.command("run", "forecast", "--start", "2025-08-04", "--end", "2026-11-29")[1])          # clicks only
+
+    def test_dates_with_no_data_are_refused_with_the_dates_there_are(self):
+        for args in (("run", "page_switching"), ("run", "overview"), ("run", "index_status"), ("ask", "traffic_change")):
+            code, text = self.command(*args, "--start", "2027-03-01", "--end", "2027-03-28")
+            self.assertNotEqual(code, 0, args)
+            self.assertRegex(text, r"no WEB data from 2027-03-01 to 2027-03-28: the local copy has 202\d-\d\d-\d\d to 2026-11-\d\d")
+
+    def test_a_typo_in_the_config_or_a_name_says_what_to_do(self):
+        code, text = self.command("run", "topics", "--start", "2026-11-02", "--end", "2026-11-29", cfg='{"site_url": "x",\n "tests": [,]}')
+        self.assertNotEqual(code, 0)
+        self.assertRegex(text, "command.json is not valid JSON: .* at line 2")
+        self.assertIn("did you mean fading_pages?", self.command("run", "fading_page", "--start", "2026-11-02", "--end", "2026-11-29")[1])
+
+    def test_overview_says_when_queries_are_missing(self):
+        self.assertIn("only queries that Google names", " ".join(self.report("overview")["notes"]))
+        hidden = self.changed("INSERT INTO searchdata_site_impression SELECT data_date, site_url, '', 1, country, search_type, device, impressions, clicks, sum_top_position FROM searchdata_site_impression WHERE data_date = '2026-11-20' LIMIT 1")
+        self.assertNotIn("only queries that Google names", " ".join(self.report("overview", cfg=hidden)["notes"]))
 
     def test_days_ahead(self):
         self.assertEqual(self.report("forecast", "2025-08-04", days=14)["rows"][-1]["to"], "2026-12-13 (total)")
