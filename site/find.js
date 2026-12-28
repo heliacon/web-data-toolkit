@@ -2,7 +2,7 @@
 const base = document.currentScript.src.replace(/find\.js.*$/, "");
 
 // American spellings find the British ones: "cannibalization", "analyze". Both sides go through this.
-const words = (text) => (text.toLowerCase().match(/[a-z0-9_]+/g) || []).map((word) => word.replace(/([a-z]{3})([iy])z(?=[aei])/, "$1$2s"));
+const words = (text) => (text.toLowerCase().match(/[a-z0-9_]+/g) || []).map((word) => word.replace(/([a-z]{3})([iy])z(?=[aei]|$)/, "$1$2s"));
 
 // ---- search
 

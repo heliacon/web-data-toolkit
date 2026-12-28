@@ -99,7 +99,7 @@ def call(cfg, name, a):
         short = ["In short:"] + [f"- {line}" for line in result["summary"]] + ["", "Findings:"] if result.get("summary") else []
         lines = [result["title"], ""] + short + [f"{number}. {text} (source: {source})"
                                          for number, (text, source) in enumerate(result["findings"], 1)]
-        return "\n".join(lines + ["", "Limits:"] + [f"- {limit}" for limit in result["limits"]] + ["", f"Saved: {result['saved']} (findings.json in there has every figure by name)"])
+        return "\n".join(lines + ["", "Limits:"] + [f"- {limit}" for limit in result["limits"]] + ["", f"Saved: {result['saved']} (findings.json in there has the main figures by name)"])
     if name == "run_report":
         extra = [part for option in ("day", "segment") if a.get(option) for part in (f"--{option}", a[option])]
         result = json.loads(cli(cfg, "run", str(a.get("report", "")), *_dates(a), *extra).strip().splitlines()[-1])

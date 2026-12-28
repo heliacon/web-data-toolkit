@@ -200,7 +200,8 @@ update is part of the question.
 - `ask` writes `runs/<time>_ask-<playbook>/FINDINGS.md` and `findings.json`: a short summary (`In short`), then
   numbered findings, each with its source report, then the limits. Lead with the summary, then the findings in that
   order. The summary rounds, so take a precise number from the finding. Keep the numbers and units exactly as written.
-- If a program needs a number, `findings.json` has each finding's `name` and `figures`. Never take it out of the sentence.
+- If a program needs a number, `findings.json` has each finding's `name` and `figures`. Never take it out of the
+  sentence. If a figure is not there, it is in the `result.csv` of the report the finding names.
 - Do not compute new percentages, shares or differences from the findings. If the user needs a number the findings do
   not give, run the report that gives it. When a finding gives a figure with and without outlier days, give both.
 - Every answer meets the answer contract (`kb/answer-contract.md`): the headline per day with both periods' dates, the

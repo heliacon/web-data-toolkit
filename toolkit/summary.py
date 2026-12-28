@@ -3,6 +3,7 @@ what changed, whether it's real, where, through what and what else is in the dat
 import datetime as dt
 
 TIMING = "That's timing and doesn't show a cause."
+NO_UPDATE = "No Google update in the config overlaps these dates."
 WORK = {"low_ctr": "It gets fewer clicks than its position should bring", "near_page_one": "It's just off page one", "fading": "It has been losing clicks for months",
         "competing": "It takes turns with another of your pages"}
 
@@ -12,9 +13,19 @@ def size(value):
     return "0" if not value else f"{value:,.0f}" if abs(value) >= 1000 else f"{value:,.1f}"
 
 
+def sizes(before, now):
+    """Two figures with the same number of decimals, and as many as it takes to see that they differ."""
+    start = 0 if max(abs(before), abs(now)) >= 1000 else 1
+    for decimals in range(start, 5):
+        texts = [f"{value:,.{decimals}f}" for value in (before, now)]
+        if texts[0] != texts[1]:
+            return ["0" if not value else text for value, text in zip((before, now), texts)]
+    return [size(before), size(now)]
+
+
 def signed(value):
-    text = f"{value:+,.0f}" if abs(value) >= 1000 else f"{value:+,.1f}"
-    return "0.0" if text in ("+0.0", "-0.0") else text
+    text = f"{value:+,.0f}" if abs(value) >= 1000 else f"{value:+,.1f}" if abs(value) >= .05 else f"{value:+,.2f}"
+    return "0.0" if text in ("+0.00", "-0.00") else text
 
 
 def long_day(iso):
@@ -23,19 +34,50 @@ def long_day(iso):
 
 
 def clicks(before, now, pct=None):
-    if size(before) == size(now):
+    first, last = sizes(before, now)
+    if first == last:
         return f"Clicks stayed at {size(now)} a day."
-    return f"Clicks {'fell' if now < before else 'rose'} from {size(before)} to {size(now)} a day" + (f" ({pct:+}%)." if pct is not None else ".")
+    return f"Clicks {'fell' if now < before else 'rose'} from {first} to {last} a day" + (f" ({pct:+}%)." if pct else ".")
 
 
-def largest(rows):
-    """The group that moved most and the runner-up when it moved the other way. The rows come largest first."""
-    rows = [(row["segment"], row["clicks_change_per_day"]) for row in rows if row["clicks_change_per_day"]]
-    if not rows:
+def verdict(figures):
+    """What the test of the change says, for the sentence after it."""
+    if figures["beyond_normal_variation"]:
+        return "That's more than normal day-to-day variation."
+    if figures.get("smallest_p", 0) >= figures.get("alpha", .05):
+        return "There are too few days to tell whether that's a real change."
+    return "That's within normal day-to-day variation."
+
+
+def largest(rows, tested=None):
+    """The group that moved most and the runner-up when it moved the other way. The rows come largest first. With tested,
+    only groups whose own change is beyond normal variation at that level count."""
+    moved = [row for row in rows if signed(row["clicks_change_per_day"] or 0) != "0.0"]
+    real = moved if tested is None else [row for row in moved if row.get("adjusted_p") is not None and row["adjusted_p"] < tested]
+    if not real:
         return None
-    (name, change), other = rows[0], rows[1] if len(rows) > 1 else None
-    text = f"The biggest change is in {name} ({signed(change)} a day)"
-    return text + (f", while {other[0]} went the other way ({signed(other[1])} a day)." if other and (other[1] > 0) != (change > 0) else ".")
+    first, other = real[0], real[1] if len(real) > 1 else None
+    what = "The biggest change" if first is moved[0] else "The biggest change that's more than normal variation"
+    text = f"{what} is in {first['segment']} ({signed(first['clicks_change_per_day'])} a day)"
+    opposite = other and (other["clicks_change_per_day"] > 0) != (first["clicks_change_per_day"] > 0)
+    return text + (f", while {other['segment']} went the other way ({signed(other['clicks_change_per_day'])} a day)." if opposite else ".")
+
+
+def updates(found, most=5):
+    """The change in each update window with the days it was measured against, in date order."""
+    ranked = sorted(found, key=lambda figures: -abs(figures["clicks_change_per_day"]))[:most]
+    out = [f"{figures['update'].split(' [')[0]}: {signed(figures['clicks_change_per_day'])} clicks a day against {' to '.join(figures['comparison'])}."
+           for figures in found if figures in ranked]
+    if len(found) > most:
+        out.append(f"{len(found) - most} more updates with a smaller change are in the findings.")
+    labels = [figures["update"] for figures in ranked]
+    if any("cannot be separated" in label for label in labels):
+        out.append("It overlaps another update, so what each one did can't be told apart." if len(ranked) == 1 else "Some of these updates overlap, so what each one did can't be told apart.")
+    if any("the days before overlap" in label for label in labels):
+        out.append(("The" if len(ranked) == 1 else "For some of them the") + " days before were in another update too, so the comparison isn't a clean one.")
+    if any((dt.date.fromisoformat(last) - dt.date.fromisoformat(first)).days < 6 for first, last in (figures["comparison"] for figures in ranked)):
+        out.append("Less than a week was measured for " + ("it" if len(ranked) == 1 else "some of them") + ", so the weekdays don't match.")
+    return out
 
 
 def routes(figures):
@@ -59,9 +101,13 @@ def months(rows):
     return f"Clicks were down on last year in {down} of {len(known)} months." if len(known) > 1 else None          # one month is the headline again
 
 
+def without(days, figures):
+    return f"Without {odd_days(days)} it's {' to '.join(sizes(figures['clicks_per_day_prev'], figures['clicks_per_day_now']))} a day"
+
+
 def summary(data):
     """data is Findings.as_data() or the "findings" of a findings.json. A finding this doesn't know adds nothing."""
-    out, missing, listed = [], 0, 0
+    out, missing, windows, listed, change = [], [], [], 0, None
     names = {entry["name"] for entry in data}
     alpha = next((entry["figures"].get("alpha") for entry in data if entry["name"] == "clicks_test"), None) or .05
     for entry in data:
@@ -69,31 +115,42 @@ def summary(data):
         line = None
         if name == "headline":
             line = clicks(figures["clicks_per_day_prev"], figures["clicks_per_day_now"], figures["clicks_change_pct"])
+            change = figures["clicks_per_day_now"] - figures["clicks_per_day_prev"]
+        elif name == "cross_check" and not figures["ok"]:
+            line = ("The site and page tables can't be compared, so check the data before you rely on the page groups." if figures["gap_pct"] is None else
+                    f"The page table has {size(figures['page_clicks_per_day'])} clicks a day where the site table has {size(figures['site_clicks_per_day'])}, "
+                    "so check the data before you rely on the page groups.")
+        elif name == "no_test":
+            line = "There isn't enough data in these dates to test the change."
         elif name == "clicks_test":
             out.append(clicks(figures["clicks_per_day_prev"], figures["clicks_per_day_now"]))
-            line = "That's more than normal day-to-day variation." if figures["beyond_normal_variation"] else None
-        elif name == "stopped":
-            line = ("There are too few days to tell whether that's a real change." if figures["too_few_days"]
-                    else "That's within normal day-to-day variation, so there's nothing to explain yet.")
-        elif name == "by_segment" or name == "segments" and "no_single_segment" not in names:
+            change = figures["clicks_per_day_now"] - figures["clicks_per_day_prev"]
+            line = verdict(figures)
+        elif name == "stopped" and not figures["too_few_days"]:
+            line = ("So the change only shows without the odd days. Find out what caused them first." if figures["hidden_by_outlier_days"]
+                    else "So there's nothing to explain yet.")
+        elif name == "by_segment":
             line = largest(figures["rows"])
+        elif name == "segments" and "no_single_segment" not in names:
+            line = largest(figures["rows"], alpha)
         elif name == "no_single_segment":
             line = "No single page group stands out: the change is spread."
         elif name == "routes":
+            if change and change * figures["clicks_change_per_day"] < 0:
+                out.append("The page table says clicks went the other way, so the page groups don't explain this change.")
             line = routes(figures)
         elif name == "without_outlier_days":
-            line = f"Without {odd_days(figures['days'])} the change is {figures['clicks_change_pct']}%."
-        elif name == "outlier_days" and "clicks_per_day_now" in figures:
-            line = f"Without {odd_days([row['day'] for row in figures['days']])} it's {size(figures['clicks_per_day_prev'])} to {size(figures['clicks_per_day_now'])} a day."
+            line = (without(figures["days"], figures) + "." if figures["clicks_change_pct"] is None
+                    else f"Without {odd_days(figures['days'])} the change is {figures['clicks_change_pct']}%.")
+        elif name == "outlier_days" and "beyond_normal_variation" in figures:
+            line = without([row["day"] for row in figures["days"]], figures) + f", which is {'more than' if figures['beyond_normal_variation'] else 'within'} normal variation."
         elif name == "google_updates":
             count = len(figures["updates"])
             line = f"{count} Google update{'' if count == 1 else 's'} overlap{'s' if count == 1 else ''} these dates. {TIMING}"
-        elif name == "no_test":
-            line = "There isn't enough data in these dates to test the change."
         elif name == "step" and figures["p"] is not None and figures["p"] < alpha:
             line = f"The clearest step is on {long_day(figures['day'])}" + (f", within 3 days of: {'; '.join(figures['events'])}. {TIMING}" if figures["events"] else ".")
         elif name == "update_window":
-            line = f"{figures['update'].split(' [')[0]}: {signed(figures['clicks_change_per_day'])} clicks a day against the days before it."
+            windows.append(figures)
         elif name == "by_month":
             line = months(figures["months"])
         elif name in ("reach_previous", "reach_yoy"):
@@ -107,11 +164,13 @@ def summary(data):
         elif name == "nothing_to_work_on":
             line = "No page stands out in these dates."
         elif name == "not_measured":
-            missing += 1
+            if "no Google update" in figures["why"]:
+                line = None if NO_UPDATE in out else NO_UPDATE
+            elif figures["what"] not in missing:                 # two reports can fail for the same update
+                missing.append(figures["what"])
         if line:
             out.append(line)
-    if any("cannot be separated" in entry["figures"]["update"] for entry in data if entry["name"] == "update_window"):
-        out.append("Some of these updates overlap, so what each one did can't be told apart.")
+    out += updates(windows)
     if missing:
-        out.append(f"{missing} comparison{'' if missing == 1 else 's'} couldn't be made. The findings say why.")
+        out.append(f"{len(missing)} comparison{'' if len(missing) == 1 else 's'} couldn't be made. The findings say why.")
     return out

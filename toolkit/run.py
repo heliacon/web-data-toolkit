@@ -52,8 +52,8 @@ class Job:
         args = self.args
         self.cfg = cfg = load_config(args.config)
         self.engine = engine_of(cfg, args.engine)
-        self.search_type = (args.search_type or cfg.get("default_search_type", "WEB")).upper()
-        self.excluded = sorted(set(cfg.get("exclude_days", [])) | {day.strip() for day in args.exclude.split(",") if day.strip()})
+        self.search_type = (args.search_type or cfg.get("default_search_type") or "WEB").upper()
+        self.excluded = sorted(set(cfg.get("exclude_days") or []) | {day.strip() for day in args.exclude.split(",") if day.strip()})
         self.opts = {"day": args.day, "years": args.years, "grouping": args.grouping, "query_grouping": args.query_grouping, "segment": args.segment, "days": args.days}
 
 
@@ -86,8 +86,8 @@ def portfolio(job):
         try:
             cfg = load_config(path)
             engine = engine_of(cfg, a.engine)
-            search_type = (a.search_type or cfg.get("default_search_type", "WEB")).upper()
-            res = run_report(a.target, cfg, engine, a.start, a.end, a.compare, search_type, sorted(set(cfg.get("exclude_days", [])) | extra_excluded), opts)
+            search_type = (a.search_type or cfg.get("default_search_type") or "WEB").upper()
+            res = run_report(a.target, cfg, engine, a.start, a.end, a.compare, search_type, sorted(set(cfg.get("exclude_days") or []) | extra_excluded), opts)
         except (SystemExit, Exception) as error:
             # One bad site never stops the others.
             notes.append(f"{path}: not measured ({error})")
@@ -156,7 +156,7 @@ def watch(job):
     """alerts and impact: recent days or the days after each event against what was expected."""
     args, cfg, engine, search_type = job.args, job.cfg, job.engine, job.search_type
     fetch = lambda range_start, range_end: run_report("daily_segments", cfg, engine, range_start, range_end, "previous", search_type,
-                                                      sorted(set(cfg.get("exclude_days", []))), {"grouping": args.grouping})["rows"]
+                                                      sorted(set(cfg.get("exclude_days") or [])), {"grouping": args.grouping})["rows"]
     if args.action == "alerts":
         end = args.end or latest_day(cfg, engine, search_type)
         rows, notes = monitor.alerts(fetch, cfg, end, args.recent_days, args.baseline_weeks, args.alert_drop, args.alert_min_clicks)

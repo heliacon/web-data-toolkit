@@ -3,7 +3,7 @@ import datetime as dt
 
 from . import stats as S
 from .events import break_day, breaks_in
-from .findings import Findings, add_ranked, against_dates, known_p, moves, pct_change, reach_figures
+from .findings import Findings, add_ranked, against_dates, ctr_parts, known_p, moves, pct_change, percent, reach_figures
 from .reports import derive_outliers, events_between
 
 
@@ -72,7 +72,8 @@ def diagnose(ctx):
     findings.add(f"Level 0 - did clicks change? {clicks_interval['base']:.1f} -> {clicks_interval['now']:.1f} clicks/day "
                  f"({S.percent_change(clicks_interval)}): {S.describe(clicks_test['p'], alpha, lowest)}; weekdays compared with the same weekdays.", "daily_both",
                  "clicks_test", clicks_per_day_prev=clicks_interval["base"], clicks_per_day_now=clicks_interval["now"], p=known_p(clicks_test["p"]), alpha=alpha,
-                 smallest_p=lowest, beyond_normal_variation=clicks_test["p"] < alpha)
+                 smallest_p=lowest, beyond_normal_variation=clicks_test["p"] < alpha,
+                 clicks_change_pct=clicks_interval["pct"], clicks_change_pct_interval=list(clicks_interval["pct_ci"]) if clicks_interval["pct"] is not None else None)
     ctr_test, position_test, impressions_test = tests["ctr"], tests["position"], tests["impressions"]
     ctr_range = "too few days for an interval" if ctr_test["ci"][0] is None else f"interval of the change {ctr_test['ci'][0]:+.4f} to {ctr_test['ci'][1]:+.4f}"
     if round(ctr_test["mix"], 4):
@@ -85,6 +86,7 @@ def diagnose(ctx):
                  ctr={"prev": sum(clicks_prev) / sum(impressions_prev), "now": sum(clicks_now) / sum(impressions_now), "interval": list(ctr_test["ci"]), "p": known_p(ctr_test["p"])},
                  position={"prev": sum(position_sums_prev) / sum(impressions_prev) + 1, "now": sum(position_sums_now) / sum(impressions_now) + 1, "p": known_p(position_test["p"])})
     outlier_days = _outlier_days(daily["rows"], ctx["cfg"])
+    hidden = False          # a change that only shows without the outlier days
     if outlier_days:
         skipped = {row["day"] for row in outlier_days}
         kept_now = [(day, clicks) for day, clicks in zip(days_now, clicks_now) if day not in skipped]
@@ -94,18 +96,23 @@ def diagnose(ctx):
         if len(kept_now) >= 7 and len(kept_prev) >= 7:
             without_test = S.permutation_test([c for _d, c in kept_now], [c for _d, c in kept_prev], [d for d, _c in kept_now], [d for d, _c in kept_prev], n=10000)
             without = S.bootstrap_diff([c for _d, c in kept_now], [c for _d, c in kept_prev], [d for d, _c in kept_now], [d for d, _c in kept_prev])
+            hidden = clicks_test["p"] >= alpha > without_test["p"]
             findings.add(f"Level 0 - outlier days: {listing}. Without them: {without['base']:.1f} -> {without['now']:.1f} clicks/day "
                          f"({S.percent_change(without)}): {S.describe(without_test['p'], alpha, S.smallest_p([d for d, _c in kept_now], [d for d, _c in kept_prev]))}. "
                          "The levels below include them; level 3 also lists the pages without them.", "outlier days",
-                         "outlier_days", days=odd, clicks_per_day_prev=without["base"], clicks_per_day_now=without["now"], p=known_p(without_test["p"]))
+                         "outlier_days", days=odd, clicks_per_day_prev=without["base"], clicks_per_day_now=without["now"], p=known_p(without_test["p"]),
+                         beyond_normal_variation=without_test["p"] < alpha, clicks_change_pct=without["pct"],
+                         clicks_change_pct_interval=list(without["pct_ci"]) if without["pct"] is not None else None)
         else:
             findings.add(f"Level 0 - outlier days: {listing}. Too few days remain without them for a test.", "outlier days", "outlier_days", days=odd)
     comparison_start, comparison_end = daily["windows"][0]["comparison"]
     if clicks_test["p"] >= alpha:
         _known_breaks(findings, ctx["cfg"], start, end, comparison_start, comparison_end, compare)
         findings.add("Stopped at level 0: " + ("there are too few days to tell whether clicks changed. " if lowest >= alpha else
+                     "the change in clicks is within normal day-to-day variation, but not without the outlier days. " if hidden else
                      "the change in clicks is within normal day-to-day variation, so there is nothing to explain yet. ") +
-                     "Run again with a longer range, or `--compare yoy`.", "decision", "stopped", too_few_days=lowest >= alpha)
+                     (f"To look at that change, find out what caused those days and run again with `--exclude {','.join(sorted({row['day'] for row in outlier_days}))}`." if hidden
+                      else "Run again with a longer range, or `--compare yoy`."), "decision", "stopped", too_few_days=lowest >= alpha, hidden_by_outlier_days=hidden)
         findings.limit("not significant is not the same as no change: a real but small change can need a longer range to show")
         return findings
     contribution = ctx["run"]("contribution", start, end, compare)
@@ -125,14 +132,14 @@ def diagnose(ctx):
         findings.sources.append(reach["folder"])
         pages_now = sum(int(row["pages_now"]) for row in reach["rows"])
         pages_prev = sum(int(row["pages_prev"]) for row in reach["rows"])
-        findings.add(f"Level 2a - demand or visibility? Pages with impressions {pages_prev} -> {pages_now} ({pct_change(pages_now, pages_prev)}%). Brand moving with non-brand points "
+        findings.add(f"Level 2a - demand or visibility? Pages with impressions {pages_prev} -> {pages_now} ({percent(pct_change(pages_now, pages_prev))}). Brand moving with non-brand points "
                      "to demand or tracking; non-brand alone and fewer pages point to visibility.", "reach", "reach", **reach_figures(reach, pages_prev, pages_now))
     else:
         ctr_drivers = ctx["run"]("ctr_drivers", start, end, compare)
         findings.sources.append(ctr_drivers["folder"])
         if ctr_drivers["notes"]:
             findings.add("Level 2b - ranking or presentation? " + ctr_drivers["notes"][0] + ".", "ctr_drivers", "position_buckets",
-                         rows=[{column: row[column] for column in ("bucket", "ctr_prev", "ctr_now", "from_position_mix")} for row in ctr_drivers["rows"]])
+                         **ctr_parts(ctr_drivers["rows"]), rows=[{column: row[column] for column in ("bucket", "ctr_prev", "ctr_now", "from_position_mix")} for row in ctr_drivers["rows"]])
         devices = ctx["run"]("devices", start, end, compare)
         findings.sources.append(devices["folder"])
         findings.add("Level 2b - by device (a shift towards a device with a lower click rate lowers site CTR with no change on any device): " + "; ".join(
@@ -213,8 +220,9 @@ def diagnose(ctx):
             findings.sources.append(last_year["folder"])
             last_year_site = next((row for row in last_year["rows"] if row.get("source_table") == "searchdata_site_impression"), None)
             if last_year_site:
-                findings.add(f"Level 5 - seasonal? The same two periods last year changed by {last_year_site['clicks_change_pct']}% (this year: {S.percent_change(clicks_interval).split(', ')[0]}). "
-                             "Three complete years are needed to call it seasonal (run yoy_health).", "overview (last year)", "last_year", clicks_change_pct=last_year_site["clicks_change_pct"])
+                findings.add(f"Level 5 - seasonal? The same two periods last year changed by {percent(last_year_site['clicks_change_pct'])} (this year: {S.percent_change(clicks_interval).split(', ')[0]}). "
+                             "Three complete years are needed to call it seasonal (run yoy_health).", "overview (last year)", "last_year", clicks_change_pct=last_year_site["clicks_change_pct"],
+                             this_year_pct=clicks_interval["pct"])
         except SystemExit as error:
             findings.add(f"Level 5 - no comparison with last year: {error}", "overview (last year)", "not_measured", what="last_year", why=str(error))
     findings.limit(f"tests compare days, weekday-matched; p-values are at the {alpha} level and stated; segment p-values are Holm-adjusted")

@@ -12,7 +12,7 @@ invented thresholds and it never claims a cause from timing.
 import datetime as dt
 
 from .diagnose import diagnose
-from .findings import Findings, add_headline, add_ranked, against_dates, as_number, moves, pct_change, reach_figures
+from .findings import Findings, add_headline, add_ranked, against_dates, as_number, ctr_parts, moves, pct_change, percent, reach_figures
 from .opportunities import opportunities
 from .reports import calendar_days
 
@@ -83,20 +83,21 @@ def traffic_change(ctx):
     if total_change:
         findings.add(f"Of the click change ({total_change:+.2f}/day), {from_impressions:+.2f} comes from impressions and {from_click_rate:+.2f} from click rate "
                      f"({round(100 * from_impressions / total_change)}% / {round(100 * from_click_rate / total_change)}%).", "contribution", "routes",
-                     clicks_change_per_day=total_change, from_impressions=from_impressions, from_click_rate=from_click_rate)
+                     clicks_change_per_day=total_change, from_impressions=from_impressions, from_click_rate=from_click_rate,
+                     from_impressions_pct=round(100 * from_impressions / total_change), from_click_rate_pct=round(100 * from_click_rate / total_change))
     ctr_drivers = ctx["run"]("ctr_drivers", start, end, compare)
     findings.sources.append(ctr_drivers["folder"])
     if ctr_drivers["notes"]:
         findings.add(ctr_drivers["notes"][0] + ". By position bucket: " + "; ".join(
             f"{row['bucket']} CTR {row['ctr_prev']} -> {row['ctr_now']} (share of impressions {row['impression_share_prev']} -> {row['impression_share_now']})"
-            for row in ctr_drivers["rows"]) + ".", "ctr_drivers", "position_buckets", rows=[{column: row[column] for column in (
+            for row in ctr_drivers["rows"]) + ".", "ctr_drivers", "position_buckets", **ctr_parts(ctr_drivers["rows"]), rows=[{column: row[column] for column in (
                 "bucket", "ctr_prev", "ctr_now", "impression_share_prev", "impression_share_now", "from_position_mix")} for row in ctr_drivers["rows"]])
     reach = ctx["run"]("reach", start, end, compare)
     findings.sources.append(reach["folder"])
     pages_now = sum(int(row["pages_now"]) for row in reach["rows"])
     pages_prev = sum(int(row["pages_prev"]) for row in reach["rows"])
-    findings.add(f"Distinct pages with impressions: {pages_prev} -> {pages_now} ({pct_change(pages_now, pages_prev)}%). Per segment: " +
-                 "; ".join(f"{row['segment']} pages {row['pages_change_pct']}%, queries {row['queries_change_pct']}%" for row in reach["rows"]) + ".", "reach",
+    findings.add(f"Distinct pages with impressions: {pages_prev} -> {pages_now} ({percent(pct_change(pages_now, pages_prev))}). Per segment: " +
+                 "; ".join(f"{row['segment']} pages {percent(row['pages_change_pct'])}, queries {percent(row['queries_change_pct'])}" for row in reach["rows"]) + ".", "reach",
                  "reach", **reach_figures(reach, pages_prev, pages_now))
     findings.limit("reach compares distinct counts; a period with fewer days of data shows fewer distinct pages and queries")
     outlier_days = []
@@ -114,13 +115,15 @@ def traffic_change(ctx):
         findings.sources.append(sensitivity["folder"])
         site_without_outliers = next((row for row in sensitivity["rows"] if row.get("source_table") == "searchdata_site_impression"), None)
         if site_without_outliers:
-            findings.add(f"Sensitivity: without those outlier days the change is {site_without_outliers['clicks_change_pct']}% (with them "
-                         f"{site['clicks_change_pct']}%). Exclude them in the final figures only if the cause is named.", "overview --exclude", "without_outlier_days",
-                         clicks_change_pct=site_without_outliers["clicks_change_pct"], with_them_pct=site["clicks_change_pct"], days=outlier_days)
+            findings.add(f"Sensitivity: without those outlier days the change is {percent(site_without_outliers['clicks_change_pct'])} (with them "
+                         f"{percent(site['clicks_change_pct'])}). Exclude them in the final figures only if the cause is named. "
+                         f"Clicks per day without them: {site_without_outliers['clicks_per_day_prev']} -> {site_without_outliers['clicks_per_day_now']}.", "overview --exclude", "without_outlier_days",
+                         clicks_change_pct=site_without_outliers["clicks_change_pct"], with_them_pct=site["clicks_change_pct"], days=outlier_days,
+                         clicks_per_day_prev=site_without_outliers["clicks_per_day_prev"], clicks_per_day_now=site_without_outliers["clicks_per_day_now"])
     else:
         findings.add("No outlier days in either period.", "outlier_days", "no_outlier_days")
     updates = [update for update in ctx["cfg"].get("events", {}).get("google", [])
-               if update["start"] <= end and (update.get("end") or "9999") >= overview["windows"][0]["comparison"][0]
+               if any(update["start"] <= last and (update.get("end") or "9999") >= first for first, last in ((start, end), overview["windows"][0]["comparison"]))
                and (update.get("type") == "discover") == (ctx["search_type"] == "DISCOVER")]
     if updates:
         findings.add("Google updates overlapping the two periods: " + "; ".join(f"{update['type']} {update['start']}..{update.get('end') or 'ongoing'}" for update in updates)
@@ -134,8 +137,8 @@ def traffic_change(ctx):
             findings.sources.append(last_year["folder"])
             last_year_site = next((row for row in last_year["rows"] if row.get("source_table") == "searchdata_site_impression"), None)
             if last_year_site:
-                findings.add(f"The same two periods last year changed by {last_year_site['clicks_change_pct']}% (this year "
-                             f"{site['clicks_change_pct']}%). One earlier year cannot settle seasonality; run yoy_health with 3 years.", "overview (last year)",
+                findings.add(f"The same two periods last year changed by {percent(last_year_site['clicks_change_pct'])} (this year "
+                             f"{percent(site['clicks_change_pct'])}). One earlier year cannot settle seasonality; run yoy_health with 3 years.", "overview (last year)",
                              "last_year", clicks_change_pct=last_year_site["clicks_change_pct"], this_year_pct=site["clicks_change_pct"])
         except SystemExit as error:
             findings.add(f"No comparison with last year: {error}", "overview (last year)", "not_measured", what="last_year", why=str(error))
@@ -223,7 +226,7 @@ def yoy_health(ctx):
     add_headline(findings, overview, "overview --compare yoy")
     monthly = ctx["run"]("yoy_monthly", start, end)
     findings.sources.append(monthly["folder"])
-    findings.add("By month: " + ("; ".join(f"{row['window']} {row['clicks_change_pct']}%" for row in monthly["rows"]) or "none measured") + ".", "yoy_monthly",
+    findings.add("By month: " + ("; ".join(f"{row['window']} {percent(row['clicks_change_pct'])}" for row in monthly["rows"]) or "none measured") + ".", "yoy_monthly",
                  "by_month", months=[{"month": row["window"], "clicks_change_pct": row["clicks_change_pct"]} for row in monthly["rows"]])
     for window in monthly["windows"]:
         if window.get("error"):
@@ -276,11 +279,16 @@ def visibility(ctx):
         except SystemExit as error:
             findings.add(f"No {compare} comparison: {error}", "reach", "not_measured", what=f"reach_{compare}", why=str(error))
             continue
+        before = "previous period" if compare == "previous" else "same weekdays last year"
+        if not reach["windows"][0]["days_with_data"].get("searchdata_url_impression", {}).get("prev"):
+            findings.add(f"No comparison with the {before}: there is no data for {' to '.join(reach['windows'][0]['comparison'])}.", f"reach --compare {compare}", "not_measured",
+                         what=f"reach_{compare}", why="no data in the comparison period")
+            continue
         pages_now = sum(int(row["pages_now"]) for row in reach["rows"])
         pages_prev = sum(int(row["pages_prev"]) for row in reach["rows"])
-        findings.add(f"Against the {'previous period' if compare == 'previous' else 'same weekdays last year'}: pages with impressions "
-                     f"{pages_prev} -> {pages_now} ({pct_change(pages_now, pages_prev)}%); by segment: " +
-                     "; ".join(f"{row['segment']} pages {row['pages_change_pct']}%, queries {row['queries_change_pct']}%" for row in reach["rows"]) + ".", f"reach --compare {compare}",
+        findings.add(f"Against the {before}: pages with impressions "
+                     f"{pages_prev} -> {pages_now} ({percent(pct_change(pages_now, pages_prev))}); by segment: " +
+                     "; ".join(f"{row['segment']} pages {percent(row['pages_change_pct'])}, queries {percent(row['queries_change_pct'])}" for row in reach["rows"]) + ".", f"reach --compare {compare}",
                      f"reach_{compare}", **reach_figures(reach, pages_prev, pages_now))
     lifecycle = ctx["run"]("page_lifecycle", start, end, "previous")
     findings.sources.append(lifecycle["folder"])

@@ -35,6 +35,7 @@ It starts with a short summary:
 - The biggest change is in depth1 (-15.2 a day).
 - Click rate accounts for -11.6 clicks a day and impressions for -3.7.
 - Without the odd day (20 October 2026) the change is -30.0%.
+- 3 Google updates overlap these dates. That's timing and doesn't show a cause.
 ```
 
 The full findings come after it, with every number and the report each one came from:

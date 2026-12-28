@@ -14,6 +14,11 @@ def pct_change(now, before):
     return round(100 * (now - before) / before, 1) if before else None
 
 
+def percent(value):
+    """A percentage for a sentence. There is none when the earlier figure is zero."""
+    return "no percentage, because it was zero before" if value is None else f"{value}%"
+
+
 def as_number(value):
     return None if value in (None, "") else float(value)
 
@@ -68,20 +73,29 @@ def reach_figures(reach, pages_prev, pages_now):
             "segments": [{column: row[column] for column in ("segment", "pages_change_pct", "queries_change_pct")} for row in reach["rows"]]}
 
 
+def ctr_parts(rows):
+    """The three parts of a change in click rate, from the rows of ctr_drivers."""
+    parts = {name: round(sum(as_number(row[column]) for row in rows), 5) for name, column in (
+        ("from_position_mix", "from_position_mix"), ("from_same_position", "from_same_position_ctr"), ("from_anonymised", "from_anonymised"))}
+    return dict(parts, ctr_change=round(sum(parts.values()), 5))
+
+
 def add_headline(findings, result, source):
-    site = next((row for row in result["rows"] if row.get("source_table") == "searchdata_site_impression"), None)
+    site, pages = (next((row for row in result["rows"] if row.get("source_table") == table), None) for table in ("searchdata_site_impression", "searchdata_url_impression"))
     if not site:
         findings.add("no site-table data in this window", source, "no_data")
         return None
     findings.add(f"Clicks per day {site['clicks_per_day_prev']} -> {site['clicks_per_day_now']} "
-                 f"({site['clicks_change_pct']}%); impressions per day {site['impressions_per_day_prev']} -> "
+                 f"({percent(site['clicks_change_pct'])}); impressions per day {site['impressions_per_day_prev']} -> "
                  f"{site['impressions_per_day_now']}; CTR {site['ctr_prev']} -> {site['ctr_now']}; average position "
                  f"{site['position_prev']} -> {site['position_now']} (lower is higher on the page).", source, "headline",
                  **{column: site[column] for column in ("clicks_per_day_prev", "clicks_per_day_now", "clicks_change_pct", "impressions_per_day_prev",
                                                         "impressions_per_day_now", "ctr_prev", "ctr_now", "position_prev", "position_now")})
     for note in result["notes"]:
         if note.startswith("cross-check"):
-            findings.add(note, source, "cross_check")
+            now = [as_number(row["clicks_per_day_now"]) if row else None for row in (site, pages)]
+            findings.add(note, source, "cross_check", ok=note.endswith("- ok"), site_clicks_per_day=now[0], page_clicks_per_day=now[1],
+                         gap_pct=round(100 * (now[1] - now[0]) / now[0], 2) if now[0] and now[1] is not None else None)
     return site
 
 

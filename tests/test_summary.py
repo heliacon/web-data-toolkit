@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT))
 from toolkit.summary import summary  # noqa: E402
 
 found = lambda name, **figures: {"name": name, "figures": figures}
-moved = lambda **by: [{"segment": name, "clicks_change_per_day": change} for name, change in by.items()]
+moved = lambda **by: [{"segment": name, "clicks_change_per_day": change, "adjusted_p": .001} for name, change in by.items()]
 HEADLINE = found("headline", clicks_per_day_prev=1236.14, clicks_per_day_now=1030.36, clicks_change_pct=-16.6)
 
 
@@ -21,12 +21,36 @@ class Sentences(unittest.TestCase):
         self.assertEqual(summary([found("headline", clicks_per_day_prev=0, clicks_per_day_now=4.25, clicks_change_pct=None)]), ["Clicks rose from 0 to 4.2 a day."])
         self.assertEqual(summary([found("headline", clicks_per_day_prev=5.0, clicks_per_day_now=5.0, clicks_change_pct=0.0)]), ["Clicks stayed at 5.0 a day."])
 
-    def test_a_change_inside_normal_variation_is_not_explained(self):
-        test = found("clicks_test", clicks_per_day_prev=20.0, clicks_per_day_now=19.0, beyond_normal_variation=False)
-        self.assertEqual(summary([test, found("stopped", too_few_days=False)]),
-                         ["Clicks fell from 20.0 to 19.0 a day.", "That's within normal day-to-day variation, so there's nothing to explain yet."])
-        self.assertIn("too few days", summary([test, found("stopped", too_few_days=True)])[1])
-        self.assertIn("more than normal", summary([found("clicks_test", clicks_per_day_prev=20.0, clicks_per_day_now=9.0, beyond_normal_variation=True)])[1])
+    def test_the_verdict_belongs_to_the_change_before_it(self):
+        tested = lambda **more: found("clicks_test", **{**dict(clicks_per_day_prev=20.0, clicks_per_day_now=19.0, alpha=.05, smallest_p=.001, beyond_normal_variation=False), **more})
+        stopped = lambda **more: found("stopped", **{**dict(too_few_days=False, hidden_by_outlier_days=False), **more})
+        odd = found("outlier_days", days=[{"day": "2026-10-20"}], clicks_per_day_prev=24.9, clicks_per_day_now=28.9, beyond_normal_variation=True)
+        self.assertEqual(summary([tested(), stopped()]), ["Clicks fell from 20.0 to 19.0 a day.", "That's within normal day-to-day variation.", "So there's nothing to explain yet."])
+        self.assertEqual(summary([tested(), odd, stopped(hidden_by_outlier_days=True)])[1:],
+                         ["That's within normal day-to-day variation.", "Without the odd day (20 October 2026) it's 24.9 to 28.9 a day, which is more than normal variation.",
+                          "So the change only shows without the odd days. Find out what caused them first."])
+        same = found("outlier_days", days=[{"day": "2026-10-20"}], clicks_per_day_prev=15.0, clicks_per_day_now=15.0, beyond_normal_variation=False)
+        self.assertEqual(summary([same]), ["Without the odd day (20 October 2026) it's 15.0 to 15.0 a day, which is within normal variation."])
+        self.assertEqual(summary([tested(smallest_p=.2), stopped(too_few_days=True)])[1:], ["There are too few days to tell whether that's a real change."])
+        self.assertIn("more than normal", summary([tested(beyond_normal_variation=True)])[1])
+
+    def test_a_small_change_is_not_called_no_change(self):
+        head = lambda before, now, pct: summary([found("headline", clicks_per_day_prev=before, clicks_per_day_now=now, clicks_change_pct=pct)])[0]
+        self.assertEqual(head(.14, .07, -50.0), "Clicks fell from 0.14 to 0.07 a day (-50.0%).")
+        self.assertEqual(head(10000, 10000.6, 0.0), "Clicks rose from 10,000 to 10,001 a day.")
+        self.assertEqual(head(10000, 10000.2, 0.0), "Clicks rose from 10,000.0 to 10,000.2 a day.")
+        self.assertEqual(head(999.96, 1000.0, 0.0), "Clicks rose from 999.96 to 1,000.00 a day.")
+
+    def test_only_a_group_with_a_real_change_is_named(self):
+        rows = [{"segment": "guides", "clicks_change_per_day": -48.4, "adjusted_p": .14}, {"segment": "shop", "clicks_change_per_day": -33.04, "adjusted_p": .0004}]
+        self.assertEqual(summary([found("segments", rows=rows)]), ["The biggest change that's more than normal variation is in shop (-33.0 a day)."])
+
+    def test_tables_that_disagree_are_said_first(self):
+        said = summary([HEADLINE, found("cross_check", ok=False, gap_pct=33.3, site_clicks_per_day=9.0, page_clicks_per_day=12.0),
+                        found("routes", clicks_change_per_day=2.0, from_impressions=0.0, from_click_rate=2.0)])
+        self.assertIn("The page table has 12.0 clicks a day where the site table has 9.0", said[1])
+        self.assertIn("went the other way", said[2])
+        self.assertEqual(len(summary([HEADLINE, found("cross_check", ok=True, gap_pct=0.0)])), 1)
 
     def test_the_largest_group_and_one_that_went_the_other_way(self):
         self.assertEqual(summary([found("by_segment", rows=moved(guides=-252.57, shop=48.25, home=-1.5))]),
@@ -39,22 +63,33 @@ class Sentences(unittest.TestCase):
         self.assertEqual(summary([found("routes", clicks_change_per_day=-205.8, from_impressions=-30.58, from_click_rate=-175.21)]),
                          ["Click rate accounts for -175.2 clicks a day and impressions for -30.6."])
         self.assertEqual(summary([found("without_outlier_days", clicks_change_pct=-14.9, days=["2026-10-21"])]), ["Without the odd day (21 October 2026) the change is -14.9%."])
+        self.assertEqual(summary([found("without_outlier_days", clicks_change_pct=None, clicks_per_day_prev=0.0, clicks_per_day_now=3.0, days=["2026-10-20"])]),
+                         ["Without the odd day (20 October 2026) it's 0 to 3.0 a day."])
+        self.assertEqual(summary([found("google_updates", updates=[{}])]), ["1 Google update overlaps these dates. That's timing and doesn't show a cause."])
+        self.assertEqual(summary([found("reach_yoy", pages_prev=4, pages_now=3, change_pct=-25.0)]), ["Pages with impressions against the same weekdays last year: 4 before and 3 now (-25.0%)."])
+        self.assertIn("three complete years", summary([found("too_few_years", complete_years=2)])[0])
         self.assertEqual(summary([found("without_outlier_days", clicks_change_pct=-14.9, days=["2026-10-21", "2026-10-22", "2026-10-23", "2026-10-24"])]),
                          ["Without the 4 odd days the change is -14.9%."])
         self.assertEqual(summary([found("google_updates", updates=[{}, {}])]), ["2 Google updates overlap these dates. That's timing and doesn't show a cause."])
         self.assertEqual(summary([found("step", day="2026-11-10", p=.001, alpha=.05, events=["google core update"])]),
                          ["The clearest step is on 10 November 2026, within 3 days of: google core update. That's timing and doesn't show a cause."])
 
-    def test_each_update_and_what_could_not_be_measured(self):
-        windows = [found("update_window", update="core update A", clicks_change_per_day=-6.0), found("update_window", update="spam update B", clicks_change_per_day=0.0)]
-        self.assertEqual(summary(windows + [found("not_measured", what="core update C", why="no days before it")]),
-                         ["core update A: -6.0 clicks a day against the days before it.", "spam update B: 0.0 clicks a day against the days before it.",
-                          "1 comparison couldn't be made. The findings say why."])
+    def test_each_update_says_what_it_was_measured_against(self):
+        window = lambda name, change, first="2026-10-27", last="2026-11-09": found("update_window", update=name, clicks_change_per_day=change, comparison=[first, last])
+        self.assertEqual(summary([window("core update A", -6.0)]), ["core update A: -6.0 clicks a day against 2026-10-27 to 2026-11-09."])
+        said = summary([window("spam update B [the days before overlap core 2026-11-10]", 0.0, "2026-03-22", "2026-03-23"), window("core C [overlaps spam: the two cannot be separated]", 1.0)])
+        alone = summary([window("core C [overlaps spam: the two cannot be separated]", 1.0)])
+        self.assertEqual(alone[1:], ["It overlaps another update, so what each one did can't be told apart."])
+        self.assertEqual(said[0], "spam update B: 0.0 clicks a day against 2026-03-22 to 2026-03-23.")
+        self.assertEqual([part in " ".join(said[2:]) for part in ("can't be told apart", "isn't a clean one", "weekdays don't match")], [True] * 3)
+        many = summary([window(f"update {n}", float(n)) for n in range(1, 8)])
+        self.assertEqual((many[0].split(":")[0], len(many), many[-1]), ("update 3", 6, "2 more updates with a smaller change are in the findings."))
 
-    def test_updates_that_overlap_are_named_simply_and_said_to_overlap(self):
-        label = "core update 2026-11-10..2026-11-24 [overlaps core 2026-11-24: the two cannot be separated]"
-        self.assertEqual(summary([found("update_window", update=label, clicks_change_per_day=-6.0)]),
-                         ["core update 2026-11-10..2026-11-24: -6.0 clicks a day against the days before it.", "Some of these updates overlap, so what each one did can't be told apart."])
+    def test_what_could_not_be_measured_is_counted_once(self):
+        failed = lambda what, why="no days before it": found("not_measured", what=what, why=why)
+        self.assertEqual(summary([failed("core C"), failed("core C")]), ["1 comparison couldn't be made. The findings say why."])
+        none = "no Google update in the config overlaps this range"
+        self.assertEqual(summary([failed("update_windows", none), failed("update_drivers", none)]), ["No Google update in the config overlaps these dates."])
 
     def test_a_step_that_could_be_chance_is_left_out(self):
         tested = found("clicks_test", clicks_per_day_prev=20.0, clicks_per_day_now=9.0, beyond_normal_variation=True, alpha=.05)
