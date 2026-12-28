@@ -53,7 +53,7 @@ def labelled(table):
     def row(m):
         names = iter(head)
         return re.sub(r"<td([^>]*)>", lambda c: f'<td{c[1]} role="cell" data-label="{html.escape(next(names, ""))}">', m[0])
-    table = re.sub(r"<tr>.*?</tr>", row, table, flags=re.S)
+    table = re.sub(r"<tr[^>]*>.*?</tr>", row, table, flags=re.S)
     for tag, role in (("table", "table"), ("thead", "rowgroup"), ("tbody", "rowgroup"), ("tr", "row"), ("th", "columnheader")):
         table = re.sub(rf"<{tag}(?=[ >])", f'<{tag} role="{role}"', table)
     return table.replace("<table ", '<table class="stack" ')

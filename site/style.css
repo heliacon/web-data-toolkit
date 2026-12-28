@@ -46,6 +46,15 @@ td code,th code{overflow-wrap:normal!important}th code{padding:0;background:none
 pre{background:var(--sunk);border:1px solid var(--line);padding:14px 16px;overflow-x:auto;line-height:1.5;font-size:15px;margin:12px 0}
 pre code{font-size:14px}pre.output{background:none;border-width:0 0 0 1px;border-color:var(--ink2);padding:4px 0 4px 16px;color:var(--ink2)}
 .findings{max-width:76ch}.findings small{color:var(--ink2);white-space:nowrap}
+.search{margin-left:auto;font:500 15px system-ui,sans-serif;padding:5px 12px;border:1px solid var(--on);background:transparent;color:var(--on);cursor:pointer}.search[hidden]{display:none}.search kbd{font:12px ui-monospace,monospace;border:1px solid;padding:0 5px;margin-left:6px}
+.finding{width:min(680px,calc(100vw - 32px));max-height:80vh;margin:8vh auto auto;padding:20px;border:2px solid var(--ink);background:var(--page);color:var(--ink);overflow:auto}.finding::backdrop{background:rgb(0 0 0/.5)}
+.finding form{display:flex;gap:10px}.finding input{flex:1;min-width:0}.finding button{font:inherit;font-size:15px;padding:6px 14px;border:1px solid var(--line);background:var(--page);color:var(--ink);cursor:pointer}
+.finding input,.filters input,.filters select{font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--ink);border-radius:0;background:var(--page);color:var(--ink)}
+.finding p{margin:12px 0 4px;font-size:14px}.finding ul{list-style:none;margin:0;padding:0}.finding li{margin:0;border-top:1px solid var(--line)}.finding li a{display:block;padding:10px 6px;color:var(--ink);text-decoration:none}.finding li a:hover,.finding li a:focus{background:var(--yellow);color:var(--on)}.finding small{font-size:13px;margin-left:6px}.finding li span{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;margin:20px 0 4px}.filters label{font-size:14px;font-weight:600}.filters :is(input,select){display:block;width:100%;box-sizing:border-box;margin-top:4px;font-weight:400}.finder tr[hidden]{display:none!important}.finder code{overflow-wrap:anywhere;font-size:13px}
+@media(min-width:761px){.finder table{table-layout:fixed;width:100%}.finder th:first-child{width:34%}.finder th:nth-child(2){width:27%}header nav{flex:1}}
+@media(max-width:760px){header{position:relative}.search{position:absolute;top:9px;right:20px}.search kbd{display:none}}
+.facts{display:flex;flex-wrap:wrap;gap:4px 24px;font-size:15px}
 .copybox{position:relative}
 .copy{position:absolute;top:8px;right:8px;font:13px system-ui,sans-serif;padding:3px 10px;border:1px solid var(--line);background:var(--page);color:var(--ink);cursor:pointer}
 .scroll{overflow-x:auto;margin:14px 0}

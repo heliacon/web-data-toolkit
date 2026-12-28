@@ -95,6 +95,33 @@ class TheSite(unittest.TestCase):
         self.assertRegex(printed, rf"guides -{guides[:-1]}\d*\.\d+/day")
         self.assertRegex(printed, rf"shop \+{shop[:-1]}\d*\.\d+/day")
 
+    def test_the_finder_has_every_report(self):
+        sys.path[:0] = [str(ROOT / "site"), str(ROOT)]
+        import finder
+        from toolkit import playbooks, reports
+        data = json.loads((ROOT / "site" / "finder.json").read_text())
+        self.assertEqual(set(data["reports"]) | finder.INPUTS_ONLY, set(reports.REPORTS))
+        self.assertEqual(set(data["playbooks"]), set(playbooks.PLAYBOOKS))
+        self.assertEqual(set(data["sql"]), {path.stem for folder in ("site", "url") for path in (ROOT / "queries" / folder).rglob("*.sql")})
+        page = (self.out / "reports" / "index.html").read_text()
+        self.assertEqual(page.count("<tr role=\"row\" data-about="), sum(map(len, data.values())))
+        # the ones that need another pull say so, and that pull only goes into the local database
+        self.assertEqual({name for name, entry in data["reports"].items() if entry[3] == "An extra pull"},
+                         {"ai_share", "ai_share_movers", "ai_signal_check", "coverage", "index_status"})
+        self.assertEqual([finder.runs_on(*pair) for pair in (("appearance", ""), ("coverage", "An extra pull"), ("overview", ""))],
+                         [finder.BIGQUERY, finder.LOCAL, finder.BOTH])
+
+    def test_search_knows_every_page_and_heading(self):
+        index = json.loads((self.out / "search.json").read_text())
+        found = {page["u"] for page in index}
+        made = {"/web-data-toolkit/" + str(path.parent.relative_to(self.out)) + "/" for path in self.out.rglob("index.html") if path.parent != self.out}
+        self.assertEqual(found, made)
+        for page in index:
+            text = (self.out / page["u"].replace("/web-data-toolkit/", "") / "index.html").read_text()
+            for anchor, _head in page["h"]:
+                self.assertIn(f'id="{anchor}"', text)
+        self.assertIn("ctr_gap", {page.get("n") for page in index})
+
     def test_the_home_page_leads_with_the_demo(self):
         page = self.pages["."]
         main = page[page.index("<main"):page.index("</main>")]

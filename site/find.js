@@ -1,0 +1,127 @@
+// The search box on every page and the filters on the reports page. Everything runs in your browser.
+const base = document.currentScript.src.replace(/find\.js.*$/, "");
+
+// ---- search
+
+const opener = document.querySelector(".search");
+if (opener && window.HTMLDialogElement) {
+  let pages = null;
+  const box = document.createElement("dialog");
+  box.className = "finding";
+  box.setAttribute("aria-label", "Search this site");
+  box.innerHTML = `<form method="dialog"><input type="search" aria-label="Search guides, reports and playbooks"
+    placeholder="Search guides, reports and playbooks" autocomplete="off"><button>Close</button></form>
+    <p role="status"></p><ul></ul>`;
+  document.body.append(box);
+  const [input, status, list] = ["input", "p", "ul"].map((name) => box.querySelector(name));
+
+  // American spellings find the British ones: "cannibalization", "analyze".
+  const words = (text) => (text.toLowerCase().match(/[a-z0-9_]+/g) || []).map((word) => word.replace(/([a-z]{3})([iy])z(?=[aei])/, "$1$2s"));
+  const starts = (text, word) => words(text).some((found) => found.startsWith(word));
+
+  // Every word has to be on the page. A word in the title counts most, then the headings, then the rest.
+  const score = (page, asked) => {
+    let total = asked.length === 1 && page.n === asked[0] ? 50 : 0;
+    for (const word of asked) {
+      const points = (starts(page.t, word) ? 12 : 0) + (page.h.some(([, head]) => starts(head, word)) ? 5 : 0)
+        + (starts(page.d, word) ? 3 : 0) + ((" " + page.w).includes(" " + word) ? 1 : 0);
+      if (!points) return 0;
+      total += points;
+    }
+    return total;
+  };
+
+  const show = () => {
+    const asked = words(input.value).filter((word) => word.length > 1 && !["the", "of", "to", "is", "my", "in", "do", "how", "why", "what", "and", "for", "a"].includes(word));
+    list.replaceChildren();
+    if (!asked.length || !pages) { status.textContent = ""; return; }
+    const found = pages.map((page) => [score(page, asked), page]).filter(([points]) => points)
+      .sort((a, b) => b[0] - a[0]).slice(0, 12);
+    status.textContent = found.length ? `${found.length === 12 ? "The best 12" : found.length} ${found.length === 1 ? "page" : "pages"}` : "Nothing found. Try fewer words.";
+    for (const [, page] of found) {
+      const head = page.h.find(([, text]) => asked.some((word) => starts(text, word)) && !asked.every((word) => starts(page.t, word)));
+      const item = document.createElement("li"), link = document.createElement("a");
+      const title = document.createElement("strong"), kind = document.createElement("small"), about = document.createElement("span");
+      link.href = page.u + (head ? "#" + head[0] : "");
+      title.textContent = page.t;
+      kind.textContent = page.k;
+      about.textContent = head ? head[1] : page.d;
+      link.append(title, " ", kind, about);
+      item.append(link);
+      list.append(item);
+    }
+  };
+
+  const open = async () => {
+    box.showModal();
+    input.select();
+    if (pages) return;
+    try {
+      pages = await (await fetch(base + "search.json")).json();
+      show();
+    } catch {
+      status.textContent = "The search list didn't load. The menu has every page.";
+    }
+  };
+
+  opener.hidden = false;
+  opener.onclick = open;
+  input.oninput = show;
+  box.onclick = (event) => { if (event.target === box) box.close(); };
+  // "/" opens it. The arrow keys move through the results.
+  addEventListener("keydown", (event) => {
+    const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !box.open) { event.preventDefault(); open(); }
+    if (!box.open || !["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
+    const stops = [input, ...list.querySelectorAll("a")], at = stops.indexOf(document.activeElement);
+    if (event.key === "Enter") {
+      if (at === 0) { event.preventDefault(); if (stops[1]) stops[1].click(); }
+      return;
+    }
+    event.preventDefault();
+    stops[Math.min(stops.length - 1, Math.max(0, at + (event.key === "ArrowDown" ? 1 : -1)))].focus();
+  });
+  box.addEventListener("click", (event) => { if (event.target.closest("a")) box.close(); });
+}
+
+// ---- the report finder
+
+const finder = document.querySelector(".finder");
+if (finder) {
+  const rows = [...finder.querySelectorAll("tbody tr")];
+  const filters = [["about", "About"], ["gives", "Gives you"], ["on", "I have"], ["needs", "Needs"]];
+  const form = document.createElement("form");
+  form.className = "filters";
+  form.onsubmit = (event) => event.preventDefault();
+  const label = (text, control) => {
+    const wrap = document.createElement("label");
+    wrap.append(text, control);
+    form.append(wrap);
+    return control;
+  };
+  const typed = label("Words", Object.assign(document.createElement("input"), { type: "search", autocomplete: "off" }));
+  const chosen = filters.map(([key, name]) => {
+    const select = document.createElement("select");
+    // A report that runs on both suits either, so "both" isn't a choice.
+    const values = key === "on" ? ["Local database", "BigQuery"] : [...new Set(rows.map((row) => row.dataset[key]))].sort();
+    select.append(new Option("Any", ""), ...values.map((value) => new Option(value, value)));
+    return [key, label(name, select)];
+  });
+  const count = document.createElement("p");
+  count.setAttribute("role", "status");
+  const apply = () => {
+    const asked = typed.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let left = 0;
+    for (const row of rows) {
+      const text = row.textContent.toLowerCase();
+      const fits = asked.every((word) => text.includes(word))
+        && chosen.every(([key, select]) => !select.value || (key === "on" ? row.dataset.on.includes(select.value) : row.dataset[key] === select.value));
+      row.hidden = !fits;
+      left += fits;
+    }
+    count.textContent = left ? `${left} of ${rows.length} reports` : "No report fits all of that. Set one of them back to Any.";
+  };
+  form.oninput = apply;
+  finder.before(form, count);
+  apply();
+}

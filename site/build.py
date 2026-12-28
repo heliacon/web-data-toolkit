@@ -34,6 +34,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path[:0] = [str(ROOT), str(HERE)]
 import figures  # noqa: E402
+import finder  # noqa: E402
 import layout  # noqa: E402
 import showcase  # noqa: E402
 from toolkit.colours import DARK, LIGHT, css  # noqa: E402
@@ -137,16 +138,17 @@ class Site:
         self.names.update({report_slug(p): t for p, (t, _d) in self.reports.items()})
         self.names.update({f"playbooks/{p.replace('_', '-')}": t for p, (t, _d) in PLAYBOOK_TITLES.items()})
         self.pictures, self.figures = {}, {}                      # charts by source file: inside its cards, and at the end of a section
-        self.names.update({"reports": "SQL reports", "playbooks": "Playbooks", "example-dashboard": "Example dashboard"})
+        self.names.update({"reports": "Find a report", "playbooks": "Playbooks", "example-dashboard": "Example dashboard"})
         self.sections = [(group, [(slug, label, []) for _src, slug, label, *_ in items]) for group, items in self.nav]
         self.sections[0][1][:0] = [("", "Overview", []), ("example-dashboard", "Example dashboard", [])]
         self.sections.insert(1, ("Analyse", [
             ("playbooks", "Playbooks", [("", [(f"playbooks/{p.replace('_', '-')}", PLAYBOOK_TITLES[p][0]) for p in PLAYBOOKS])]),
-            ("reports", "SQL reports", [(name, [(report_slug(p), title) for p, (title, _d) in self.reports.items() if p.startswith(folder)])
+            ("reports", "Find a report", [(name, [(report_slug(p), title) for p, (title, _d) in self.reports.items() if p.startswith(folder)])
                                         for folder, name in FOLDERS])]))
         self.order = [entry for _group, items in self.sections for slug, label, children in items
                       for entry in [(slug, label), *(page for _name, pages in children for page in pages)]]
-        self.made, self.links = [], []
+        self.made, self.links, self.index = [], [], []
+        self.finder = finder.entries(url_of, report_slug, self.reports)
 
     def related(self, slugs, heading="Related guides", anchor="related-guides"):
         return f'<h2 id="{anchor}">{heading}</h2><ul class="related">' + "".join(
@@ -219,7 +221,7 @@ class Site:
 
     def header(self):
         return (f'<header><a class="brand" href="{BASE}">{NAME}</a><nav aria-label="Main"><a href="{url_of("example-dashboard")}">Demo</a>'
-                f'<a href="{url_of("quick-start")}">Documentation</a><a href="{url_of("reports")}">Reports</a><a href="{REPO}">GitHub</a></nav></header>')
+                f'<a href="{url_of("quick-start")}">Documentation</a><a href="{url_of("reports")}">Reports</a><a href="{REPO}">GitHub</a><button type="button" class="search" hidden>Search <kbd>/</kbd></button></nav></header>')
 
     def frame(self, here, main):
         if here == "":                                                       # the home page has no sidebar
@@ -281,9 +283,12 @@ class Site:
 <footer><div><p>{NAME} is open source under the MIT licence.</p>
 <p>Made by <a rel="author" href="{ORIGIN}/">Pete Dainty</a>. Find me on <a rel="me" href="{MEDIUM}">Medium</a>, <a rel="me" href="https://www.linkedin.com/in/petedainty/">LinkedIn</a> and <a rel="me" href="https://github.com/heliacon">GitHub</a>.</p></div>
 <div><p>I wrote about this on Medium:</p><ul>{"".join(f'<li><a href="{u}">{esc(t)}</a></li>' for t, u in ARTICLES.values())}</ul></div></footer>
-<script src="{BASE}copy.js" defer></script></body></html>
+<script src="{BASE}copy.js" defer></script><script src="{BASE}find.js" defer></script></body></html>
 """)
         self.made.append((address, date))
+        kind = next((word for start, word in (("reports/", "SQL report"), ("playbooks/", "Playbook")) if slug.startswith(start)), "Guide" if "/" in slug else "Page")
+        if not home:
+            self.index.append(finder.index_entry(url_of(slug), kind, short or title, description, content))
 
     def write(self, slug, text):
         path = self.out / slug / "index.html"
@@ -317,15 +322,11 @@ class Site:
             raise SystemExit(f"site/reports.json and queries/ differ: {sorted(found ^ set(self.reports))}")
         for path, (title, description) in self.reports.items():
             self.sql_report(path, title, description, cfg)
-        rows = ""
-        for folder, name in FOLDERS:
-            rows += f'<h2 id="{slugify(name)}">{name}</h2><div class="scroll"><table><thead><tr><th>Report</th><th>What it shows</th></tr></thead><tbody>'
-            rows += "".join(f'<tr><td><a href="{self.urls[p]}">{esc(t)}</a></td><td>{esc(notes(p)[0])}</td></tr>'
-                            for p, (t, _d) in self.reports.items() if p.startswith(folder)) + "</tbody></table></div>"
-        self.page("reports", "SQL reports for Google Search Console",
-                  f"{len(self.reports)} ready to run SQL reports for Search Console data, for a local SQLite database, the BigQuery bulk export or both.",
-                  "<p>Copy the SQL and run it on your local database or straight on the BigQuery bulk export. The only one that needs BigQuery is the search appearance report. "
-                  "Each page also has an example and whatever's likely to catch you out.</p>" + rows, ["queries"])
+        self.page("reports", "Find a Search Console report",
+                  f"{len(self.finder)} ready to run Search Console reports by the question they answer, for a local SQLite database or the BigQuery bulk export.",
+                  "<p>Pick a question. A playbook runs several reports and explains the result, a report or a command goes after <code>python3 -m toolkit.run</code> "
+                  "and an SQL report has a page with the SQL for SQLite and BigQuery, an example and whatever's likely to catch you out.</p>"
+                  + finder.table(self.finder), ["queries", "site/finder.json"], search_title="Search Console reports in SQL, by question")
 
     def sql_report(self, path, title, description, cfg):
         raw = (ROOT / path).read_text(encoding="utf-8")
@@ -343,6 +344,7 @@ class Site:
         sql.append(f'<details name="sql" id="bigquery"{" open" if bq_only else ""}><summary>SQL for BigQuery</summary>{code(bq)}'
                    "<p>For the Search Console bulk export. Replace <code>your-project</code>" + (", the property" if "site_url" in raw else "") + " and the dates. "
                    "Leave the <code>data_date</code> filter in, because BigQuery charges you for what the query reads.</p></details>")
+        out.append(finder.facts(next(e for e in self.finder if e["command"] == path)))
         if not bq_only:
             out.append(self.example(path, raw, cfg))
         out += ['<h2 id="sql">The SQL</h2>', *sql]
@@ -375,7 +377,7 @@ class Site:
         out.append(self.related([*guides, "glossary"]))
         heading = f"{title}: Search Console report"
         longer = f"{heading} in SQL"
-        self.page(report_slug(path), heading, description, "\n".join(out), [path], crumbs=[("reports", "SQL reports")], source=path,
+        self.page(report_slug(path), heading, description, "\n".join(out), [path], crumbs=[("reports", "Reports")], source=path,
                   search_title=longer if len(longer) <= TITLE_LIMIT else heading, short=title, since=GENERATED_TEXT)
 
     def example(self, path, raw, cfg):
@@ -561,7 +563,8 @@ class Site:
             "author": AUTHOR, "isPartOf": {"@type": "WebSite", "@id": f"{ORIGIN}{BASE}#site", "name": NAME, "url": ORIGIN + BASE}})
 
     def finish(self):
-        for name in ("copy.js", "icon.svg"):
+        (self.out / "search.json").write_text(json.dumps(self.index + finder.commands(self.finder), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        for name in ("copy.js", "find.js", "icon.svg"):
             shutil.copy(HERE / name, self.out / name)
         style = (HERE / "style.css").read_text(encoding="utf-8")
         for mark, colours in (("/*chart colours light*/", LIGHT), ("/*chart colours dark*/", DARK)):
