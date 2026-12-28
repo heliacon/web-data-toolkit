@@ -165,7 +165,7 @@ def derive_overview(raw, cfg, a, b, excluded, ndays):
                         + (" - ok" if abs(gap) <= tolerance else " - CHECK"))
     else:
         notes.insert(0, "cross-check: not possible (a table has no clicks in the current period) - CHECK")
-    if rows and cfg.get("engine") == "sqlite" and not any(row.get("hidden") for row in raw):
+    if rows and cfg.get("engine") == "sqlite" and cfg.get("_search_type") not in ("DISCOVER", "GOOGLENEWS") and not any(row.get("hidden") for row in raw):
         notes.append("only queries that Google names are in here, so clicks and impressions are lower than in Search Console: `run coverage` says by how much")
     return rows, notes
 
@@ -380,7 +380,7 @@ def derive_update_window(raw, cfg, a, b, excluded, ndays, top=15):
     pages = change_rows([dict(row, key=row["url"]) for row in raw], "key", url_days)
     movers = sorted(pages, key=lambda row: abs(row["clicks_change_per_day"]), reverse=True)[:top]
     total_change = sum(row["clicks_change_per_day"] for row in pages)
-    share = round(100 * sum(row["clicks_change_per_day"] for row in movers) / total_change, 1) if total_change else None
+    share = round(100 * sum(row["clicks_change_per_day"] for row in movers) / total_change, 1) if abs(total_change) >= .005 else None
     rows += [dict(level="page", **row) for row in movers]
     return rows, day_notes(ndays, a, b, excluded, URL) + [
         (f"top {top} page movers explain {share}% of the change (a small share means the change is spread)" if share is not None
@@ -877,7 +877,7 @@ def ends_note(rows, columns, weeks=4):
         first, last = (pct(sum(row[part] for row in group), sum(row[whole] for row in group)) for group in (full[:weeks], full[-weeks:]))
         if first is not None and last is not None:
             out.append(f"{label}: {first}% in the first {weeks} full weeks (from {full[0]['week_start']}), {last}% in the last {weeks} "
-                       f"(from {full[-weeks]['week_start']}), a change of {last - first:+.2f} percentage points; {pct(full[-1][part], full[-1][whole])}% in the latest full week"
+                       f"(from {full[-weeks]['week_start']}), a change of {last - first:+.2f} percentage points; {pct(full[-1][part], full[-1][whole])}% in the week of {full[-1]['week_start']}"
                        + (f"; weeks with a Google logging error left out: {skipped}" if skipped else ""))
     return out
 

@@ -69,6 +69,23 @@ class Render(unittest.TestCase):
         one = {"windows": [{"current": ["2026-11-02", "2026-11-29"], "comparison": ["2026-11-02", "2026-11-29"]}], "label": ""}
         self.assertEqual(_period_note(one, ("2026-11-02", "2026-11-29"), ("2026-11-02", "2026-11-29")), "")
 
+    def test_one_report_has_its_question_as_the_title(self):
+        """BUG-1254: the title was the folder's name, and the headings of numbers were on the left."""
+        from toolkit import render
+        with tempfile.TemporaryDirectory() as folder:
+            run = pathlib.Path(folder) / "20261227-1_forecast"
+            for place in (run, pathlib.Path(folder) / "two" / "1_forecast", pathlib.Path(folder) / "two" / "2_topics"):
+                place.mkdir(parents=True)
+                (place / "manifest.json").write_text(json.dumps({"report": place.name.split("_")[1], "label": "", "notes": []}))
+                (place / "result.csv").write_text("from,clicks\n2026-11-30,120\n")
+            one = pathlib.Path(render.render(str(run))).read_text()
+            self.assertIn("<h1>How many clicks should we expect next?</h1>", one)
+            self.assertNotIn("<h2>", one)
+            self.assertIn("<th>from</th><th class=n>clicks</th>", one)
+            two = pathlib.Path(render.render(str(run.parent / "two"))).read_text()
+            self.assertIn("<h1>two</h1>", two)
+            self.assertEqual(two.count("<h2>"), 2)
+
     def test_phone_sizes_come_after_the_normal_ones(self):
         """The later of two equal CSS rules wins, so a phone size above the normal size does nothing."""
         source = (ROOT / "toolkit" / "dashboard.py").read_text()

@@ -246,7 +246,7 @@ def gap(now, before, x, y, lower_better=False):
     run, side = [], None
 
     def close():
-        if len(run) > 1:
+        if len(run) > 1 and side is not None:          # with no side the lines are the same
             points = [(px, a) for px, a, _b in run] + [(px, b) for px, _a, b in reversed(run)]
             paths[side].append("M" + " L".join(f"{px:.1f},{py:.1f}" for px, py in points) + " Z")
     last = None

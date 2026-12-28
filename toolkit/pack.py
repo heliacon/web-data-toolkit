@@ -7,7 +7,8 @@ The pack holds what the run produced and nothing else: the findings and limits, 
 rows up to ROWS per report and SQL, the reporting rules from AGENTS.md and the glossary. It never holds the database
 or credentials. Results can hold your search queries and page URLs. --redact-queries replaces each query with a
 stable label such as query-001 in the rows, the findings and the notes. It also leaves the SQL out, because brand
-patterns and query groups can hold query words. Page URLs are kept, because they are your own pages. One case cannot
+patterns and query groups can hold query words. Names you wrote in the config, such as those of query groups, are
+kept. Page URLs are kept, because they are your own pages. One case cannot
 be told apart. In the findings' free text a page URL that is exactly the text of a search query is labelled as the
 query. The tables keep every page URL whole."""
 import csv
@@ -37,10 +38,11 @@ def _rows(run):
 # The columns that hold query text, or words taken from queries by brand_helper and topics. examples holds several queries.
 QUERY_COLS = ("query", "word", "close_to", "topic", "examples")
 QUERY_LEVELS = ("query", "move up")        # the levels whose key is a query
+TOPIC_ROWS = ("(brand)", "(no topic)")     # the toolkit's own names in the topic column
 
 
 def _is_query_cell(row, col):
-    return (col in QUERY_COLS and not str(row[col]).startswith("(")) or (col == "key" and row.get("level") in QUERY_LEVELS)
+    return (col in QUERY_COLS and not (col == "topic" and row[col] in TOPIC_ROWS)) or (col == "key" and row.get("level") in QUERY_LEVELS)
 
 
 def _is_page_cell(row, col):

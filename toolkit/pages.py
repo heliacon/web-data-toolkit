@@ -205,8 +205,8 @@ def figures(values, days):
 
 
 def source_note(complete, engine, search_type="WEB"):
-    if search_type == "DISCOVER":
-        return source_note(complete, engine) + "; clicks that Google names no page for are left out"
+    if search_type in ("DISCOVER", "GOOGLENEWS") and not complete:          # these have no queries
+        return "clicks and impressions are for each page; clicks that Google names no page for are left out"
     if engine == "bigquery":
         return "clicks and impressions are from the BigQuery export, with the queries that Google does not name"
     return ("clicks and impressions are Google's full figures for each page (from basic_ai_pull.py); position is from the queries that Google names" if complete else
@@ -275,7 +275,7 @@ def bands(values):
     if not numeric:
         return (lambda value: value if value != "" else none), {}
     cuts = [numbers[len(numbers) * quarter // 4] for quarter in (1, 2, 3)]
-    first, second, third = (f"{cut:.10g}" for cut in cuts)
+    first, second, third = (f"{cut:.15g}" for cut in cuts)
     labels = [f"under {first}", f"{first} to under {second}", f"{second} to under {third}", f"{third} or more"]
     return (lambda value: none if value == "" else labels[sum(float(value) >= cut for cut in cuts)]), {name: index for index, name in enumerate(labels)}
 

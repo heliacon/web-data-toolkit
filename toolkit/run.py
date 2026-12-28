@@ -78,6 +78,8 @@ def _check_date(text, what):
 
 
 # Clicks only, or no dates to compare, or they list the breaks themselves.
+ONE_PERIOD = ("brand_helper", "outlier_days", "weekly", "segment_helper", "ai_share", "conversational_share",
+              "conversational_queries", "ai_signal_check") + insights.CURRENT_ONLY
 NO_BREAK_NOTE = ("forecast", "weekly", "index_status", "segment_helper", "brand_helper", "outlier_days", "outlier_drivers")
 
 
@@ -95,7 +97,7 @@ def break_notes(cfg, result):
     for window in result["windows"]:
         for known_break in cfg.get("known_breaks", []):
             try:
-                if known_break not in found and breaks_in({"known_breaks": [known_break]}, [window["current"], window["comparison"]]):
+                if known_break not in found and breaks_in({"known_breaks": [known_break]}, [window["current"]] + ([] if result["report"] in ONE_PERIOD else [window["comparison"]])):
                     found.append(known_break)
             except ValueError:
                 continue                    # a date that cannot be read; the playbooks name it
@@ -104,20 +106,28 @@ def break_notes(cfg, result):
 
 def check_dates(cfg, engine, start, end, search_type):
     """Refuses dates with no data in the local copy and says which dates there are, because an empty report reads like a clean one."""
-    path = os.path.join(ROOT, cfg.get("sqlite_db", "GSC-setup/gsc.db"))
-    if engine != "sqlite" or not os.path.exists(path):
+    _check_date(start, "--start")
+    _check_date(end, "--end")
+    if end < start:
+        raise SystemExit("end is before start")
+    path, search_type = os.path.join(ROOT, cfg.get("sqlite_db", "GSC-setup/gsc.db")), search_type.upper()
+    if engine != "sqlite" or search_type == "ALL" or not os.path.exists(path):
         return
-    found = []
+    found, others = [], set()
     connection = sqlite3.connect(path)
     for table in ("searchdata_site_impression", "searchdata_url_impression", AI):
         try:
-            first, last = connection.execute(f"SELECT MIN(data_date), MAX(data_date) FROM {table} WHERE site_url = ? AND search_type = ?", (cfg["site_url"], search_type.upper())).fetchone()
+            first, last = connection.execute(f"SELECT MIN(data_date), MAX(data_date) FROM {table} WHERE site_url = ? AND search_type = ?", (cfg["site_url"], search_type)).fetchone()
+            if not first:
+                others |= {row[0] for row in connection.execute(f"SELECT DISTINCT search_type FROM {table} WHERE site_url = ?", (cfg["site_url"],))}
         except sqlite3.OperationalError:
             continue
         found += [day for day in (first, last) if day]
     connection.close()
     if found and (end < min(found) or start > max(found)):
-        raise SystemExit(f"no {search_type.upper()} data from {start} to {end}: the local copy has {min(found)} to {max(found)}")
+        raise SystemExit(f"no {search_type} data from {start} to {end}: the local copy has {min(found)} to {max(found)}")
+    if others and not found:
+        raise SystemExit(f"no {search_type} data in the local copy: it has {', '.join(sorted(others))}")
 
 
 def _known(report):
@@ -248,7 +258,7 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
     engine = "sqlite" if spec.local else engine
     runner = runner_for(engine)
     # Notes such as approximate counts describe the engine that ran.
-    cfg = dict(cfg, engine=engine, _ahead=(opts or {}).get("days"))
+    cfg = dict(cfg, engine=engine, _ahead=(opts or {}).get("days"), _search_type=search_type.upper())
     all_rows, notes, queries, window_records, bytes_processed = [], [], [], [], 0
     for label, sql, days_query, current, comparison in windows(report, cfg, engine, start, end, compare, search_type, exclude, opts):
         sql, days_query = strip_comments(sql), strip_comments(days_query)
@@ -286,8 +296,7 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
                                "days_with_data": ndays, "error": error_text})
     first_window = window_records[0]
     # These reports read the current period only.
-    current_only = report in ("brand_helper", "outlier_days", "weekly", "segment_helper", "ai_share", "conversational_share",
-                              "conversational_queries", "ai_signal_check") + insights.CURRENT_ONLY
+    current_only = report in ONE_PERIOD
     label = f"{report}; search type {search_type.upper()}; " + (
         f"{first_window['current'][0]}..{first_window['current'][1]}" if current_only and len(window_records) == 1 else
         f"current {first_window['current'][0]}..{first_window['current'][1]}; compared with {first_window['comparison'][0]}..{first_window['comparison'][1]} ({compare})"
@@ -613,8 +622,7 @@ def main(argv=None):
             if args.action == "pages":
                 if not (args.start and args.end):
                     parser.error("pages needs --start and --end")
-                _check_date(args.start, "--start")
-                _check_date(args.end, "--end")
+                check_dates(cfg, engine, args.start, args.end, search_type)
                 current, previous = periods(args.start, args.end, args.compare, cfg)
                 rows, notes, sql = pages.page_table(cfg, engine, current, previous, search_type, excluded, args.by)
                 label = f"pages{' by ' + args.by if args.by else ''}; search type {search_type}; current {current[0]}..{current[1]}; compared with {previous[0]}..{previous[1]} ({args.compare})"
@@ -633,6 +641,7 @@ def main(argv=None):
         if excluded:
             label += f"; excluded days {', '.join(excluded)}"
         res = {"report": args.action, "label": label, "rows": rows, "notes": notes, "sql": sql, "windows": [dict(period, label="")], "bytes_processed": None}
+        res["notes"] += break_notes(cfg, res)
         saved_folder = save(res, args.out, args.action + ("_" + re.sub(r"\W+", "-", args.target) if args.target and args.action == "test" else ""), {"engine": engine})
         if listing:
             with open(os.path.join(saved_folder, "pages.csv"), "w", newline="") as file:

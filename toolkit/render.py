@@ -39,12 +39,12 @@ svg{max-width:100%;height:auto}figure{max-width:100%}li,p,.sub,figcaption{overfl
 """ + f"""
 :root{{--surface:#fff;--page:#f4f4f2;--ink:#141413;--ink2:#53524e;--ring:#d6d5d0;--panel:var(--surface);{css(LIGHT)}}}
 @media (prefers-color-scheme:dark){{:root{{--surface:#1f1f1e;--page:#161615;--ink:#f0efec;--ink2:#b5b3ab;--ring:#393835;color-scheme:dark;{css(DARK)}}}}}
-""" + """body{background:var(--page);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;margin:0;padding:0 24px 24px;max-width:1080px}
+""" + """body{background:var(--page);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;margin:0;padding:0 24px 24px}main>:not(h1){max-width:1080px}
 h1{font-size:24px;font-weight:800;margin:0 -24px 8px;padding:14px 24px;background:#ffd21f;color:#141413}h2{font-size:17px;margin:28px 0 8px}h3{font-size:15px;margin:20px 0 6px}
 .sub{color:var(--ink2);margin:0 0 16px}.card{background:var(--surface);border:1px solid var(--ring);padding:16px;margin:12px 0}
 ol li{margin:0 0 8px}.src{color:var(--muted);font-size:13px}ul.limits li{color:var(--ink2)}
 table{border-collapse:collapse;font-size:13px;width:100%}th,td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--grid)}
-th{color:var(--ink2);font-weight:600}td.n{text-align:right;font-variant-numeric:tabular-nums}td:first-child{white-space:nowrap}
+th{color:var(--ink2);font-weight:600}th.n,td.n{text-align:right}td.n{font-variant-numeric:tabular-nums}td:first-child{white-space:nowrap}
 h2 .rid{color:var(--muted);font-size:13px;font-weight:400;margin-left:8px}
 details summary{cursor:pointer;color:var(--ink2)}svg text{fill:var(--ink2);font-size:13px}
 .tip{position:fixed;pointer-events:none;background:var(--surface);color:var(--ink);border:1px solid var(--ring);
@@ -52,6 +52,7 @@ padding:6px 8px;font-size:12px;display:none;box-shadow:0 2px 8px rgba(0,0,0,.12)
 .tiles{display:flex;flex-wrap:wrap;gap:12px}.tile{flex:1 1 180px;background:var(--page);padding:10px 12px}
 .tl{color:var(--ink2);font-size:13px}.tv{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
 .sw{display:inline-block;width:12px;height:12px;margin:0 5px 0 12px;vertical-align:-2px}
+.chart{overflow-x:auto}@media (max-width:640px){.chart svg[width="100%"]{min-width:620px}}
 """
 JS = """
 const tip=document.querySelector('.tip');
@@ -83,7 +84,8 @@ def table(rows, limit=200, label="Table"):
     if not rows:
         return "<p class=sub>No rows.</p>"
     columns = list(dict.fromkeys(name for row in rows for name in row))
-    head = "".join(f"<th>{esc(column)}</th>" for column in columns)
+    numbers = {column for column in columns if any(num(row.get(column)) is not None for row in rows[:limit])}
+    head = "".join(f"<th{' class=n' if column in numbers else ''}>{esc(column)}</th>" for column in columns)
     body = "".join("<tr>" + "".join(f"<td class={'n' if num(row.get(column)) is not None else ''}>{esc(row.get(column))}</td>"
                                     for column in columns) + "</tr>"
                    for row in rows[:limit])
@@ -832,7 +834,13 @@ def render(folder, cfg=None):
         data_files = chart_data(run, report, rows, (manifest.get("windows") or [{}])[0] or {}) if chart else []
         data_note = (f"<p class=src>Chart data: {esc(os.path.basename(run))}/chart.csv, Vega-Lite spec chart.vl.json</p>" if data_files else "")
         question = _period_note(manifest, main_window, main_comparison) + QUESTIONS.get(report, report)
-        parts.append(f"<div class=card><h2>{esc(question)}<span class=rid>{esc(report)}</span></h2><p class=sub>{esc(manifest.get('label', ''))}</p>{chart}{data_note}"
+        if len(runs) == 1 and not parts:            # one report by itself: its question is the page's title
+            title, heading = question, ""
+        else:
+            heading = f"<h2>{esc(question)}<span class=rid>{esc(report)}</span></h2>"
+        if chart:
+            chart = f"<div class=chart tabindex=0 role=region aria-label='Chart: {esc(report)}, {esc(os.path.basename(run))}'>{chart}</div>"
+        parts.append(f"<div class=card>{heading}<p class=sub>{esc(manifest.get('label', ''))}</p>{chart}{data_note}"
                      + (f"<ul class=limits>{notes}</ul>" if notes else "")
                      + f"<details{' open' if not chart else ''}><summary>Table</summary>{table(rows, label=f'Table: {report}, {os.path.basename(run)}')}</details>"
                      f"<p class=src>{esc(os.path.basename(run))}</p></div>")

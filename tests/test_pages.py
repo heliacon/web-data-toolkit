@@ -236,6 +236,28 @@ class ReleaseReview(unittest.TestCase):
         self.assertIn("class=worse d='M0.0,8.0 L1.0,10.0 L1.0", draw([8, 10, 12, 12]))
         self.assertNotIn("class=worse", draw([12, 10, 12]))
         self.assertNotIn("class=better", draw([10, 10, 8]))
+        self.assertEqual(draw([10, 10, 10, None, None]), "")          # BUG-1255: this stopped the dashboard
+        self.assertIn("class=worse", draw([10, 10, None, 9, 8]))
+
+    def test_pages_and_test_say_when_a_known_break_is_in_the_dates(self):
+        breaks = {"known_breaks": [{"date": "2026-10-01", "end": "2026-10-25", "what": "x"}]}
+        note = lambda report, now, before: R.break_notes(breaks, {"report": report, "windows": [{"current": now, "comparison": before}]})
+        now, before = ("2026-10-26", "2026-11-22"), ("2026-09-28", "2026-10-25")
+        for report in ("pages", "test", "overview"):
+            self.assertEqual(note(report, now, before), ["CHECK: known break 2026-10-01..2026-10-25: x"])
+        for report in ("ai_share", "conversational_share", "ctr_curve"):
+            self.assertEqual(note(report, now, before), [], report)          # they don't read the period before
+            self.assertEqual(len(note(report, before, before)), 1)
+        with tempfile.TemporaryDirectory() as folder:
+            demo.make_history(f"{folder}/demo.db")
+            config = pathlib.Path(folder) / "config.json"
+            config.write_text(json.dumps(dict(demo.demo_config(f"{folder}/demo.db"), **breaks)))
+            run = lambda *more: subprocess.run([sys.executable, "-m", "toolkit.run", "pages", *more, "--config", str(config), "--out", folder], cwd=ROOT, capture_output=True, text=True)
+            self.assertIn("CHECK: known break 2026-10-01", run("--start", "2026-11-10", "--end", "2026-11-30").stdout)
+            for words, args in (("no IMAGE data in the local copy: it has WEB", ("--start", "2026-11-10", "--end", "2026-11-30", "--search-type", "image")),
+                                ("end is before start", ("--start", "2026-11-10", "--end", "2025-01-01")),
+                                ("'2027-1-1' is not a YYYY-MM-DD date", ("--start", "2027-1-1", "--end", "2027-01-28"))):
+                self.assertIn(words, run(*args).stderr)
 
     def test_an_excluded_day_must_be_a_date(self):
         with tempfile.TemporaryDirectory() as folder:

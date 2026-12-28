@@ -85,8 +85,9 @@ def allowed(address):
         found = {entry[4][0].split("%")[0] for entry in socket.getaddrinfo(host, None)}
     except (OSError, UnicodeError):
         found = set()
-    if any(not _public(ipaddress.ip_address(address)) for address in found):
-        raise ValueError("a private network address")
+    private = sorted(address for address in found if not _public(ipaddress.ip_address(address)))
+    if private:
+        raise ValueError(f"{host} is at {private[0]}, a private network address (a VPN or an office network can cause this)")
 
 
 class SafeRedirects(urllib.request.HTTPRedirectHandler):

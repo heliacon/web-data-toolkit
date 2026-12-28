@@ -61,6 +61,21 @@ class Pack(unittest.TestCase):
 
 
 class QuotedURLQuery(unittest.TestCase):
+    def test_a_query_that_starts_with_a_bracket_is_redacted(self):
+        """BUG-1252: only the toolkit's own (brand) and (no topic) stay, and only as a topic."""
+        from toolkit.pack import pack
+        with tempfile.TemporaryDirectory() as folder:
+            run = pathlib.Path(folder) / "1_topics"
+            run.mkdir()
+            (run / "manifest.json").write_text(json.dumps({"report": "topics", "label": "", "notes": []}))
+            (run / "result.csv").write_text('topic,examples,query\n(no topic),(how to) clean a tent | tent pegs,tent pegs\n(brand),acme | acme tents,(best) stove\n')
+            text = pathlib.Path(pack(str(run), redact=True)).read_text()
+            text = text[text.index("## Reports"):text.index("## Rules for reporting")]
+        for query in ("clean a tent", "tent pegs", "acme", "stove"):
+            self.assertNotIn(query, text)
+        self.assertIn("| (no topic) | query-", text)
+        self.assertEqual(text.count("(brand)"), 1)
+
     def test_a_url_shaped_query_in_quotes_or_brackets_is_redacted(self):
         # BUG-1220 re-check edge case: a finding that quotes or brackets a URL-shaped query key
         import csv
