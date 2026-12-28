@@ -54,6 +54,35 @@ class DocsMatchOutput(unittest.TestCase):
                 self.assertIn(" ".join(piece.split()), self.flat)
 
 
+class AiSearchGuide(unittest.TestCase):
+    """docs/ai-search.md quotes the example shop, and shows the default signals and an example config that must load."""
+    TEXT = (ROOT / "docs" / "ai-search.md").read_text()
+
+    def test_the_quoted_output_is_real(self):
+        import re
+        with tempfile.TemporaryDirectory() as folder:
+            subprocess.run([sys.executable, "site/showcase.py", f"{folder}/shop"], cwd=ROOT, check=True, capture_output=True)
+            out = subprocess.run([sys.executable, "-m", "toolkit.run", "run", "ai_share", "--start", "2026-05-18", "--end", "2026-11-29",
+                                  "--config", f"{folder}/shop/config.json", "--out", f"{folder}/runs"], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+        quoted = re.findall(r"^AI share of .*$", self.TEXT, re.M)
+        self.assertEqual(len(quoted), 2)
+        for line in quoted:
+            self.assertIn(line, out)
+
+    def test_the_signals_and_the_config_example_work(self):
+        import json, re
+        sys.path.insert(0, str(ROOT))
+        from toolkit.reports import CONVERSATIONAL, conversational_patterns
+        rows = re.findall(r"^\| `(\w+)` \| .*? \| `(.*?)` \|$", self.TEXT, re.M)
+        self.assertEqual([name for name, _example in rows], list(CONVERSATIONAL))
+        for name, example in rows:
+            self.assertRegex(example, "(?i)" + CONVERSATIONAL[name])
+        for pattern in CONVERSATIONAL.values():             # the regex to paste into Search Console is the one the report uses
+            self.assertIn(f"```\n{pattern}\n```", self.TEXT)
+        block = re.search(r'^"query_classes": \{.*?^\}', self.TEXT, re.M | re.S).group(0)
+        self.assertEqual(list(conversational_patterns(json.loads("{" + block + "}"))), ["question", "compare", "long"])
+
+
 class QuestionsPage(unittest.TestCase):
     """docs/questions.md answers each question from the companion article with a playbook, report or SQL file:
     every one it names must exist (ROADMAP S21)."""

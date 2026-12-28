@@ -67,7 +67,10 @@
     }
   },
   "query_classes": {
-    "brand_regex": ""
+    "brand_regex": "",
+    "conversational": {
+      "_note": "Optional. Your own signals for conversational_share, as name: regex on the query (case is ignored). With none, the toolkit uses question, first_person and long (8 words or more). See docs/ai-search.md."
+    }
   },
   "known_breaks": [
     {

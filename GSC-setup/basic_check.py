@@ -20,6 +20,26 @@ TABLES = {
 }
 
 
+def ai_summary(db):
+    """The AI search table from basic_ai_pull.py, when the database has it."""
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ai_search_daily'").fetchone():
+        return
+    print("\n=== ai_search_daily ===")
+    for row in db.execute(
+        """SELECT site_url, search_type, MIN(data_date) AS first_day, MAX(data_date) AS last_day,
+                  COUNT(DISTINCT data_date) AS days, SUM(ai_clicks) AS ai_clicks,
+                  SUM(ai_impressions) AS ai_impressions, SUM(all_clicks) AS all_clicks,
+                  SUM(all_impressions) AS all_impressions
+           FROM ai_search_daily WHERE dimension='total' GROUP BY site_url, search_type
+           ORDER BY site_url, search_type"""
+    ):
+        print(f"  {row['site_url']} {row['search_type']} {row['first_day']} -> {row['last_day']} ({row['days']} days)")
+        print(f"    AI clicks {row['ai_clicks']:,} of {row['all_clicks'] or 0:,}, "
+              f"AI impressions {row['ai_impressions']:,} of {row['all_impressions'] or 0:,}")
+        if not row["ai_impressions"]:
+            print("    Google gave no AI impressions. This is not a 0% share: see docs/ai-search.md")
+
+
 def main():
     db = sqlite3.connect(DB_FILE)
     db.row_factory = sqlite3.Row
@@ -93,6 +113,7 @@ def main():
                 print(f"    {row['source']:<9} {row['days']:>5} days  "
                       f"{row['first_day']} -> {row['last_day']}")
 
+    ai_summary(db)
     db.close()
 
 

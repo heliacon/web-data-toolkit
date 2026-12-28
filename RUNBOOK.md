@@ -72,6 +72,23 @@ python3 -m toolkit.run run outlier_drivers \
   --start 2026-11-01 --end 2026-11-30 --day 2026-11-14
 ```
 
+**How much of our traffic is AI Overviews and AI Mode?** Google's figures start on 18 May 2026 and you have to
+[pull them first](docs/ai-search.md#get-the-generative-ai-data-from-the-api).
+```
+python3 -m toolkit.run run ai_share \
+  --start 2026-05-18 --end 2026-11-29
+python3 -m toolkit.run run ai_share_movers \
+  --start 2026-10-12 --end 2026-11-08
+```
+
+**Are searches getting more conversational?** The second command shows the queries it matched.
+```
+python3 -m toolkit.run run conversational_share \
+  --start 2026-05-18 --end 2026-11-29
+python3 -m toolkit.run run conversational_queries \
+  --start 2026-10-12 --end 2026-11-08
+```
+
 **Is the brand pattern missing variants?**
 ```
 python3 -m toolkit.run run brand_helper \

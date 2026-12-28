@@ -23,7 +23,7 @@ first, a stop above cost_limit_gb, and --maximum_bytes_billed as a second guard.
 runs/ with result.csv, query.sql and manifest.json (parameters, windows, bytes, rows, query hash, notes)."""
 import argparse, csv, datetime as dt, hashlib, io, json, os, re, sqlite3, subprocess, sys, time
 from .dialect import Dialect
-from .reports import REPORTS, days_sql, SITE, URL
+from .reports import AI, REPORTS, SITE, URL
 
 
 def _read_json(path):
@@ -93,6 +93,9 @@ def windows(report, cfg, engine, start, end, compare, search_type, exclude, opts
             raise SystemExit(f"no grouping {grouping!r} in the config (groupings: {', '.join(cfg.get('groupings', {})) or 'none'})")
         cfg = dict(cfg, segments=cfg["groupings"][grouping])
     spec, dialect, search_type_upper = REPORTS[report], Dialect(engine, cfg.get("project"), cfg.get("dataset"), shell), search_type.upper()
+    if spec.local:
+        # The BigQuery export does not have these tables, so the report always reads the local copy.
+        dialect = Dialect("sqlite", shell=shell)
     try:
         plan = spec.plan(cfg, start, end, compare, dict(opts or {}, search_type=search_type_upper))
     except ValueError as error:
@@ -102,7 +105,7 @@ def windows(report, cfg, engine, start, end, compare, search_type, exclude, opts
     if (opts or {}).get("segment"):
         cfg = dict(cfg, _segment=opts["segment"])
     return [(label, spec.build(cfg, dialect, current, comparison, exclude, search_type_upper),
-             days_sql(cfg, dialect, current, comparison, exclude, search_type_upper), current, comparison)
+             spec.days(cfg, dialect, current, comparison, exclude, search_type_upper), current, comparison)
             for label, current, comparison in plan]
 
 
@@ -191,14 +194,22 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
     """Returns a dict of label, rows, notes, sql, windows and bytes. Multi-window reports get a 'window' column."""
     _known(report)
     exclude = list(exclude)
-    runner = runner_for(engine)
     spec = REPORTS[report]
+    engine = "sqlite" if spec.local else engine
+    runner = runner_for(engine)
     # Notes such as approximate counts describe the engine that ran.
     cfg = dict(cfg, engine=engine)
     all_rows, notes, queries, window_records, bytes_processed = [], [], [], [], 0
     for label, sql, days_query, current, comparison in windows(report, cfg, engine, start, end, compare, search_type, exclude, opts):
         sql, days_query = strip_comments(sql), strip_comments(days_query)
-        raw, report_bytes = runner(sql, cfg)
+        try:
+            raw, report_bytes = runner(sql, cfg)
+        except sqlite3.OperationalError as error:
+            if f"no such table: {AI}" in str(error):
+                raise SystemExit("no AI search data in the local database: run GSC-setup/basic_ai_pull.py first")
+            if spec.local and "no such table" in str(error):
+                raise SystemExit(f"{report} also needs your queries in the local database: run GSC-setup/basic_gsc_pull.py first")
+            raise
         days_rows, days_bytes = runner(days_query, cfg)
         bytes_processed = None if report_bytes is None else bytes_processed + report_bytes + (days_bytes or 0)
         ndays = {}
@@ -222,7 +233,8 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
                                "days_with_data": ndays, "error": error_text})
     first_window = window_records[0]
     # These reports read the current period only.
-    current_only = report in ("brand_helper", "outlier_days", "weekly", "segment_helper")
+    current_only = report in ("brand_helper", "outlier_days", "weekly", "segment_helper", "ai_share", "conversational_share",
+                              "conversational_queries", "ai_query_match")
     label = f"{report}; search type {search_type.upper()}; " + (
         f"{first_window['current'][0]}..{first_window['current'][1]}" if current_only and len(window_records) == 1 else
         f"current {first_window['current'][0]}..{first_window['current'][1]}; compared with {first_window['comparison'][0]}..{first_window['comparison'][1]} ({compare})"
@@ -694,7 +706,7 @@ def main(argv=None):
         return
     started = time.time()
     res = run_report(args.target, cfg, engine, args.start, args.end, args.compare, search_type, excluded, opts)
-    saved_folder = save(res, args.out, args.target, {"engine": engine, "start": args.start, "end": args.end, "compare": args.compare,
+    saved_folder = save(res, args.out, args.target, {"engine": "sqlite" if REPORTS[args.target].local else engine, "start": args.start, "end": args.end, "compare": args.compare,
                                                      "search_type": search_type, "excluded_days": excluded, "options": opts,
                                                      "seconds": round(time.time() - started, 2)})
     show(res, saved_folder, args.json)

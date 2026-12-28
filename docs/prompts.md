@@ -50,6 +50,13 @@ Set up the BigQuery-to-local path from AGENTS.md for project <my-project> and da
 show me basic_check.py. Tell me how to run it every day. Do not schedule it yourself.
 ```
 
+**Get the AI Overviews and AI Mode data**
+
+```
+Run GSC-setup/basic_ai_pull.py with the property and credentials we already use, then
+run basic_check.py and show me the days and totals for ai_search_daily.
+```
+
 **Make the config**
 
 ```
@@ -178,6 +185,14 @@ Add an event: on <2026-11-12> we <released a new product page template>. Use the
 Run impact for <2026-09-01> to <2026-11-30> and tell me, for each release, test,
 migration or update in the timeline, the change after it against the same days before,
 with the test result.
+```
+
+**How much of our search traffic is AI?** - leads to `run ai_share` and `run conversational_share`
+
+```
+Run ai_share and conversational_share from <2026-05-18> to <2026-11-29> and show me both by
+week. Then run conversational_queries for the last 28 days and tell me which matches look
+wrong. Do not add the two shares together or call conversational queries AI traffic.
 ```
 
 ## Show the results

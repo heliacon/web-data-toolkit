@@ -183,7 +183,10 @@ class Toolkit(unittest.TestCase):
 
 class BigQuerySQL(unittest.TestCase):
     def test_every_report_builds_bigquery_sql_without_sqlite_constructs(self):
+        self.assertEqual({name for name in REPORTS if REPORTS[name].local}, {"ai_share", "ai_share_movers", "ai_query_match"})
         for name in REPORTS:
+            if REPORTS[name].local:         # the export has no AI search data, so these always read the local copy
+                continue
             with self.subTest(report=name):
                 sql = "\n".join(w[1] for w in R.windows(name, CFG, "bigquery", "2026-11-01", "2026-11-14", "yoy", "WEB",
                                                           ["2026-11-02"], {"day": "2026-11-05", "segment": "depth1"}))

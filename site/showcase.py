@@ -4,7 +4,7 @@ The tutorial uses toolkit/demo.py instead: two pages and round numbers that can 
 from a real site. The numbers come from a fixed seed, so each build gives the same pictures.
 
 What happens in the data, in November 2026: the guides lose places, the tents page gains and one day in October has
-a burst of visits to one article."""
+a burst of visits to one article. From 18 May 2026 a growing share of the impressions comes from AI answers."""
 import datetime as dt
 import json
 import pathlib
@@ -84,11 +84,36 @@ def add_day(db, rng, day, pages, kind="WEB"):
                                (day.isoformat(), SITE, query, 0, country, kind, device, *row))
 
 
+def add_ai(db):
+    """Google's AI figures for the shop: a share of each page's web impressions that grows most for the guides. It has
+    its own random numbers, so the rest of the shop does not change."""
+    rng, start = random.Random(20260518), dt.date(2026, 5, 18)
+    db.executescript(demo.schema("basic_ai_pull.py"))
+    ai = {}
+    for day, url, country, device, shown, clicks in db.execute(
+            "SELECT data_date, url, country, device, SUM(impressions), SUM(clicks) FROM searchdata_url_impression "
+            "WHERE search_type = 'WEB' AND data_date >= ? GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4", (start.isoformat(),)).fetchall():
+        grown = (dt.date.fromisoformat(day) - start).days / (LAST - start).days
+        low, high = (.07, .24) if "/guides/" in url else (.02, .05) if "/shop/" in url else (.005, .01)
+        share = (low + (high - low) * grown) * max(rng.gauss(1, .08), 0) * (.4 if "2026-11-09" <= day <= "2026-11-11" else 1)
+        seen = min(shown, round(shown * share + rng.random() - .5))
+        clicked = min(clicks, seen, round(seen * clicks / shown * .45 + rng.random() - .5)) if seen > 0 else 0
+        for key in (("total", ""), ("page", url), ("country", country), ("device", device)):
+            totals = ai.setdefault((day, *key), [0, 0])
+            totals[0] += max(clicked, 0)
+            totals[1] += max(seen, 0)
+    for dimension, table, column in (("total", "site", "''"), ("country", "site", "country"), ("device", "site", "device"), ("page", "url", "url")):
+        for day, value, clicks, shown in db.execute(f"SELECT data_date, {column}, SUM(clicks), SUM(impressions) FROM searchdata_{table}_impression "
+                                                    "WHERE search_type = 'WEB' AND data_date >= ? GROUP BY 1, 2", (start.isoformat(),)).fetchall():
+            db.execute("INSERT INTO ai_search_daily VALUES (?,?,?,?,?,?,?,?,?)", (day, SITE, "WEB", dimension, value, *ai.get((day, dimension, value), (0, 0)), clicks, shown))
+
+
 def make(path):
     rng, db = random.Random(20261130), sqlite3.connect(path)
     db.executescript(demo.schema())
     for n in range((LAST - FIRST).days + 1):
         add_day(db, rng, FIRST + dt.timedelta(days=n), PAGES)
+    add_ai(db)
     db.commit()
     db.close()
 

@@ -87,6 +87,8 @@ writes `token.json`.
    ```
 
    On Windows, activate with `.\.venv\Scripts\Activate.ps1`. Use `basic_big_query_pull.py` for BigQuery.
+   For questions about AI Overviews or AI Mode, also run `python basic_ai_pull.py`. It uses the same settings and
+   credentials. The BigQuery export does not have this data. See `docs/ai-search.md`.
 3. Report the check's summary to the user: the date range, the row counts and the properties in the database.
    If a table is empty, say so. Do not report success without that summary.
 

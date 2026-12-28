@@ -34,6 +34,10 @@ Once you have the numbers, `skills/seo-diagnosis/SKILL.md` helps you work out wh
 | Are the latest days unusual for this time of year? | `alerts --end <latest day> --alert-drop N` (N is how big a fall, in percent, you want to hear about) |
 | Are the Google update dates right? | `events sync` checks them and `--write` saves the changes |
 | How are we doing right now? | `dashboard --serve` (the latest 28 days against the 28 before) |
+| How much of my search traffic is AI Overviews and AI Mode? Is it growing? | `run ai_share` (needs the [AI pull](ai-search.md#get-the-generative-ai-data-from-the-api)) |
+| Which pages, countries or devices are getting more AI impressions? | `run ai_share_movers` |
+| Are people searching in a more conversational way? | `run conversational_share`, then `run conversational_queries` to see what it matched |
+| Do conversational searches go with AI answers on my site? | `run ai_query_match` |
 | I only want one view of the data | `run overview`, `run contribution`, `run query_classes`, `run reach`, `run weekly`, `run yoy_monthly`, `run seasonality`, `run update_windows` |
 | I want one of the SQL reports | `sqlfile <file in queries> [--set OLD=NEW]` (fills in your property and the BigQuery date functions) |
 

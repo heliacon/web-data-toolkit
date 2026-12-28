@@ -1,0 +1,216 @@
+# How to track AI Overviews in Google Search Console
+
+Google Search Console now has clicks and impressions for AI Overviews and AI Mode, both in its generative AI performance report and
+in the API. It doesn't tell you which searches they came from. So this page covers how to track AI traffic as a share of your
+total, with a regex for conversational queries that you can look at next to it.
+
+## What Search Console shows for AI Overviews and AI Mode
+
+| | AI share | Conversational share |
+|---|---|---|
+| Where it comes from | Google's own count, through the Search Console API | The wording of your queries, matched by a pattern |
+| Reports | `ai_share`, `ai_share_movers` | `conversational_share`, `conversational_queries` |
+| Clicks, impressions and CTR | Yes | Yes |
+| Split by query | No, because Google leaves it out | Yes |
+| Split by page, country and device | Yes | Not in these reports |
+| Goes back to | 18 May 2026 | The start of your data |
+| Works on BigQuery | You need the API pull, because the export doesn't have it | Yes |
+
+They're two different measures, so put them side by side and never add them together. A search like `how to wash a down jacket`
+might not have had an AI answer and `down jacket` might have had one.
+
+AI Overviews and AI Mode come as one figure. Google doesn't split them in the report or the API, so nobody can give you a number
+for AI Overviews by itself from this data.
+
+## Get the generative AI data from the API
+
+Set up the [API pull](quick-start.md#part-2-connect-your-own-data) first because this uses the same property, credentials and
+database. Then run:
+
+```
+source .venv/bin/activate
+cd GSC-setup
+python basic_ai_pull.py
+python basic_check.py
+cd ..
+```
+
+The first run gets everything since 18 May 2026. After that it only gets the new days and the last week again, in case Google has
+changed them. If you use the bulk export then you still need this, as well as a local database for it to go in.
+
+For Google Lens and Circle to Search or for Discover, add `webMultimodal` or `discover` to `SEARCH_TYPES` at the top of the
+script. Then add `--search-type WEB_MULTIMODAL` or `--search-type DISCOVER` to the `ai_share` and `ai_share_movers` commands below.
+
+You can try the reports on a made-up shop before you connect anything:
+
+```
+python3 site/showcase.py demo/shop
+```
+
+Add `--config demo/shop/config.json` to any command on this page to use it. The numbers below are all from that shop, so please
+don't read them as a benchmark.
+
+## How much traffic comes from AI Overviews and AI Mode?
+
+```
+python3 -m toolkit.run run ai_share \
+  --start 2026-05-18 --end 2026-11-29
+```
+
+You get a row for each week and a line that compares the start with the end:
+
+```
+AI share of impressions: 4.54% in the first 4 full weeks (from 2026-05-18), 11.77% in the last 4 (from 2026-10-26)
+AI share of clicks: 2.41% in the first 4 full weeks (from 2026-05-18), 5.45% in the last 4 (from 2026-10-26)
+```
+
+The overall figures already include the AI ones, so the share is AI divided by the total. Both halves come from the same kind of
+API request. The totals in your main tables would make the share too high, since the API leaves out
+[anonymised queries](../skills/search-console-data/SKILL.md#anonymised-queries) when you ask for queries.
+
+If the share goes up, look at `ai_impressions` and `impressions` before you say why. You could be getting more AI impressions, or
+the same number while everything else fell.
+
+### Days when Google under-counted
+
+Google under-counted AI impressions from 9 to 11 November 2026. The report marks that week in `data_error_days`, shades it on the
+chart and leaves it out of the comparison. To take the days out altogether, add
+`--exclude 2026-11-09,2026-11-10,2026-11-11`.
+
+## Click-through rate from AI Overviews
+
+`ai_ctr` is the click rate on your AI impressions and `ctr` is the rate on everything, AI included. In the example shop that's 3.4%
+against 6.7% in the first week. Don't read the gap as clicks that AI took from you, because the two cover different pages and
+searches. What's worth watching is whether `ctr` falls in the weeks when the AI share goes up.
+
+## Which pages get traffic from AI Overviews?
+
+```
+python3 -m toolkit.run run ai_share_movers \
+  --start 2026-10-12 --end 2026-11-08
+```
+
+You can't see the searches but you can see the pages. This compares your dates with the same number of days before and lists the pages, countries and devices where the share moved
+most. The change is in percentage points, so 20% to 22% is +2. Anything with fewer than 100 impressions in either period is left
+out, because one or two impressions would swing it.
+
+These dates stop before the days that Google under-counted. If yours take them in then the report tells you which days to leave
+out with `--exclude`, because they'd make every share look smaller than it was.
+
+## Are your search queries getting more conversational?
+
+```
+python3 -m toolkit.run run conversational_share \
+  --start 2026-05-18 --end 2026-11-29
+```
+
+It looks for three signals and gives each one its own column, so you can see which one is moving:
+
+| Signal | Matches | Example |
+|---|---|---|
+| `question` | Starts with a question word such as how, what, can or is | `how to waterproof boots` |
+| `first_person` | Someone talking about themselves or asking for help | `what size tent do i need` |
+| `long` | 8 words or more | `best tent for a family of four in summer` |
+
+A query can match more than one, so they don't add up to the `any` column.
+
+**Look at the movement and not the level.** People typed questions into Google long before it had AI answers, so a site full of
+guides starts high and that tells you nothing about AI. In the example shop it stays at about 18% while the AI share more than
+doubles, which is why you want both lines.
+
+The share is out of the queries that Google names. On the bulk export the report also shows how many impressions had no name. The
+API doesn't return those at all, so there the size of the gap isn't known.
+
+## Google Search Console regex for conversational queries
+
+You don't need the toolkit for a quick look. In the Performance report add a query filter, choose **Custom (regex)** and paste in
+one of these. They're the same patterns the report uses:
+
+**Questions**
+
+```
+^((who|what|when|where|which|why|how)(['’]?s)?|can|could|do|does|did|is|are|was|were|should)\s+\S
+```
+
+**First person and asking for help**
+
+```
+(^|\s)(i['’]?(m|ve)|i (am|have|need|want|can|should|do|get|use|was|had|would|could|will|lost|forgot|cannot|don['’]?t|can['’]?t)|(can|could|do|did|should|would|will|am|if|when|what|that|how) i|(tell|give|show|help) me)(\s|$)
+```
+
+**8 words or more**
+
+```
+^(\S+\s+){7,}\S
+```
+
+The filter hides queries that Google doesn't name, so compare it with a filter that matches every named query and not with the
+total at the top of the chart. You can use `.*` for that.
+
+### Check the patterns on your own queries
+
+No pattern gets everything right. Product names can run past 8 words and a song title can look like a question, so read what it
+matched before you use the number:
+
+```
+python3 -m toolkit.run run conversational_queries \
+  --start 2026-10-12 --end 2026-11-08
+```
+
+If it's wrong for your site, or your site isn't in English, put your own signals in `query_classes` in `toolkit/config.json`.
+They replace all three defaults:
+
+```
+"query_classes": {
+  "brand_regex": "acme",
+  "conversational": {
+    "question": "^(how|what|why|when|where|who|which)\\s",
+    "compare": "\\b(vs|versus|or)\\b",
+    "long": "^(\\S+\\s+){9,}\\S"
+  }
+}
+```
+
+Names can only have lower-case letters, digits and `_` and you can't use `any`, `all`, `named` or `not_named`. Changing a pattern
+changes the whole history, so don't compare the new numbers with ones you've already reported.
+
+## Do the two agree?
+
+```
+python3 -m toolkit.run run ai_query_match \
+  --start 2026-10-12 --end 2026-11-08
+```
+
+This checks whether your pages with more conversational queries also have a higher AI share. It needs the
+[normal API pull](quick-start.md#part-2-connect-your-own-data) in the same local database, even if you use BigQuery for everything
+else. It also needs at least 20 pages with 100 impressions each.
+
+You get a rank correlation, where +1 means the pages come out in the same order on both and 0 means there's no relation. Only the
+days that are in both tables count and it tells you when that's fewer than you asked for.
+
+If they agree then conversational queries are a rough stand-in on your site, which helps with dates before May 2026. If they
+don't, stick to `ai_share`. Either way it only compares pages, so it can't show that a conversational query is what triggered an
+AI answer.
+
+## What this can't tell you
+
+- **Which queries showed an AI answer.** Google leaves queries out of the AI figures.
+- **AI Overviews against AI Mode.** They're one number.
+- **Your position in an AI answer.** The API doesn't return one.
+- **Whether AI answers took your clicks.** A higher AI share with fewer clicks means the two happened together. Run
+  `ctr_drivers` to see whether click rate fell at the same position, then [work through the causes](../skills/seo-diagnosis/SKILL.md).
+- **Gemini, ChatGPT or anything outside Google Search.** None of it is in Search Console.
+
+If you've opted out of Search generative AI features, or you don't have enough AI impressions for Google to report, then the AI
+figures come back empty. The pull and the reports tell you when that happens, so don't read it as a 0% share.
+
+## Sources
+
+Read on 27 Dec 2026.
+
+- [Generative AI performance report for Search](https://support.google.com/webmasters/answer/16984139): what counts, the dimensions
+  and how the figures are added up.
+- [Generative AI data in the Search Console API](https://developers.google.com/search/blog/2026/12/search-console-api-ai-platforms):
+  the 18 May 2026 start and no queries or position.
+- [Search Analytics API reference](https://developers.google.com/webmaster-tools/v1/searchanalytics/query): the `scope` parameter.
+- [Data anomalies in Search Console](https://support.google.com/webmasters/answer/6211453): the days Google under-counted.

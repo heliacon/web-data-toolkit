@@ -45,6 +45,8 @@ companion article's questions. Use it to pick the playbook or report. All comman
 - **Anonymised queries.** Kept in totals. A separate class in query breakdowns. Dropped only for distinct counts.
 - **Segments.** Always the config's order. Report each segment's share of the total change, not only its percentage.
 - **Impressions versus click rate.** `contribution` and `query_classes` split each click change into both parts.
+- **AI search.** `ai_share` is Google's own count of AI Overviews and AI Mode together. The overall figures include it, so
+  never add the two. `conversational_share` is the wording of queries. Never call it AI traffic. Both are in `docs/ai-search.md`.
 - **Reach.** Before saying visibility is unchanged, run `reach`. Flat impressions can hide a shrinking footprint.
 
 ## Rules that stop wrong conclusions
