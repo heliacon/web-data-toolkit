@@ -27,7 +27,7 @@ SKILL-milestone-gate (no project override).
 | A3 Dependency audit | PASS | pip-audit on both requirements files: no known vulnerabilities |
 | A3 Input validation re-reviewed | PASS | Markup in queries, URLs, CSV names, group names and events is escaped; excluded days are checked before they reach the SQL |
 | A3 No Critical or High security findings open | PASS | None |
-| A4 Full suite green in a fresh copy | PASS | Fresh clone at b2d2db5: 346 passed on Python 3.12 and 3.9. After the last commit: 347 on 3.12 |
+| A4 Full suite green in a fresh copy | PASS | Fresh clone at b2d2db5: 346 green on Python 3.12. After the last commit, 314af2d in the working copy: 347 passed on 3.12. On 3.9, 318 passed and the 29 website tests were skipped, because they need the packages in site/requirements.txt |
 | A4 New behaviour has tests | PASS | The new tests for BUG-1252 and BUG-1253 fail on the code before the fixes. A test packs nearly every report and searches it for queries |
 | A4 Flaky tests quarantined, not deleted | PASS | None seen, none deleted |
 | A5 No new WCAG 2.2 AA violations | PASS | accesslint: dashboard 0. Reports, guide and home page: only "focus-order" on scrolling regions, a false alarm, because a region that scrolls needs keyboard focus and has a role and a label |
@@ -44,7 +44,7 @@ SKILL-milestone-gate (no project override).
 | B3 Persona missions unaided | PASS | 5 of 5: SEO manager, SEO specialist, analyst, site owner, coding agent, on c3a3488 |
 | B3 Friction and defects filed | PASS | BUG-1251: config typo, known breaks not said, dates with no data. Fixed |
 | B4 Rendered at narrow and wide widths | PASS | Dashboard and 12 reports at 1280 and 390 px: no overflow, no script errors. Faults seen and fixed: BUG-1250, BUG-1254 |
-| B4 Pete's sign-off on the visuals | OPEN | Preview: https://claude.ai/artifact/XX41czpNysoKp8SSYUUFCt |
+| B4 Pete's sign-off on the visuals | PASS | Asked on 28 December 2026 whether the dashboard and reports look right and whether to merge and publish, with a preview of the dashboard and 12 reports. Pete: "yes" |
 | B5 Docs match | PASS | Ten guides, README, AGENTS.md; tests/test_docs.py checks the quoted output |
 | B5 Tracker clean, fixes closed with learning | PASS | ENH-444, ENH-445, BUG-1250 to 1255 closed with a green check; BUG-1252 with an independent verdict. Open: BUG-1248 (Low, not in this version) |
 | B5 Copy follows the writing voice | PASS | Docs edited for voice on 27 December |
@@ -53,4 +53,4 @@ Not tested: BigQuery, a real GA4 export.
 
 ## Verdict
 
-**BLOCKED** on one item: B4, Pete's sign-off on the visuals.
+**PASSED** on 28 December 2026.
