@@ -4,7 +4,7 @@ Find your question, put `python3 -m toolkit.run` in front of the command next to
 dates.
 
 `ask` runs a playbook, which is several reports in a fixed order. `run` runs one report. The files in `queries/` are plain SQL
-that you can paste anywhere or run with `sqlfile`. Go for a playbook if there's one that fits, and only write your own SQL if
+that you can paste anywhere or run with `sqlfile`. Go for a playbook if there's one that fits and only write your own SQL if
 nothing here does. Agents should save theirs in the `custom` folder under `queries/`, say they've done it and check their answer against
 `kb/answer-contract.md`.
 

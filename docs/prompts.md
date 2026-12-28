@@ -206,8 +206,9 @@ pages for the last 28 days by <crawl.template> and tell me how many pages did no
 
 ```
 Run ctr_gap for the last 28 days, page_switching for the last six months and fading_pages
-for all the data we have. Turn the clicks into clicks per day before you compare them. Give me the ten pages with the most clicks to win back, which report found each one
-and what to check first. Leave out seasonal pages. Do not tell me to rewrite a title
+for all the data we have. Turn the clicks into clicks per day before you compare them.
+Give me the ten pages with the most clicks to win back, which report found each one and
+what to check first. Leave out seasonal pages. Do not tell me to rewrite a title
 before you have said what is above us on the results page.
 ```
 
@@ -237,7 +238,8 @@ for the config from the topics that make sense and show me before you save them.
 
 ```
 Run ai_share and conversational_share from <2026-05-18> to <2026-11-29> and show me both by
-week. Then run ai_signal_check and tell me which signals find AI searches on our site. Do not add the two shares together or call conversational queries AI traffic.
+week. Then run ai_signal_check and tell me which signals find AI searches on our site.
+Do not add the two shares together or call conversational queries AI traffic.
 ```
 
 ## Show the results

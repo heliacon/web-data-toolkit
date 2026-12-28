@@ -38,8 +38,9 @@ cd ..
 The first run gets everything since 18 May 2026. After that it only gets the new days and the last week again, in case Google has
 changed them. If you use the bulk export then you still need this, as well as a local database for it to go in.
 
-For Google Lens and Circle to Search or for Discover (which Google doesn't split by device), add `webMultimodal` or `discover` to `SEARCH_TYPES` at the top of the
-script. Then add `--search-type WEB_MULTIMODAL` or `--search-type DISCOVER` to the `ai_share` and `ai_share_movers` commands below.
+If you want Google Lens and Circle to Search or Discover as well, add `webMultimodal` or `discover` to `SEARCH_TYPES` at the
+top of the script. Then add `--search-type WEB_MULTIMODAL` or `--search-type DISCOVER` to the `ai_share` and
+`ai_share_movers` commands below. Google doesn't split Discover by device.
 
 You can try the reports on a made-up shop before you connect anything:
 
@@ -81,7 +82,7 @@ chart and leaves it out of the comparison. To take the days out altogether, add
 
 `ai_ctr` is the click rate on your AI impressions and `ctr` is the rate on everything, AI included. In the example shop that's 3.4%
 against 6.7% in the first week. Don't read the gap as clicks that AI took from you, because the two cover different pages and
-searches. What's worth watching is whether `ctr` falls in the weeks when the AI share goes up.
+searches. The thing to watch is whether `ctr` falls in the weeks when the AI share goes up.
 
 ## Which pages get traffic from AI Overviews?
 
@@ -90,9 +91,10 @@ python3 -m toolkit.run run ai_share_movers \
   --start 2026-10-12 --end 2026-11-08
 ```
 
-You can't see the searches but you can see the pages. This compares your dates with the same number of days before and lists the pages, countries and devices where the share moved
-most. The change is in percentage points, so 20% to 22% is +2. Anything with fewer than 100 impressions in either period is left
-out, because one or two impressions would swing it.
+Google won't show you the searches but it does show you the pages, so this compares your dates with the same number of days
+before and lists the pages, countries and devices where the share moved most. The change is in percentage points, so 20% to
+22% is +2. Anything with fewer than 100 impressions in either period is left out, because one or two impressions would swing
+it.
 
 These dates stop before the days that Google under-counted. If yours take them in then the report tells you which days to leave
 out with `--exclude`, because they'd make every share look smaller than it was.
@@ -115,8 +117,8 @@ It looks for four signals and gives each one its own column, so you can see whic
 
 A query can match more than one, so they don't add up to the `any` column.
 
-**Follow-ups are the one to watch.** Nobody opens Google and types `yes please` or `show me pictures`. If your pages are getting
-impressions for them, someone's talking to AI Mode and it's using your page to answer.
+Follow-ups are the most useful of the four. Nobody opens Google and types `yes please` or `show me pictures`, so if your
+pages are getting impressions for them then someone's talking to AI Mode and it's using your page to answer.
 
 I checked all four against Google's own AI figures on a site with about 5,000 pages:
 
@@ -128,12 +130,13 @@ I checked all four against Google's own AI figures on a site with about 5,000 pa
 | `question` | 2.8% |
 | `long` | 2.1% |
 
-So a question on its own tells you very little. Even on the same pages, questions were hardly more likely to be AI than the other
-queries. That's one site and most of those searches were on quiet pages, so [check it on yours](#do-the-signals-find-ai-searches).
+So you can't tell much from a question. Even on the same pages, questions were hardly more likely to be AI than the other
+queries. That's only one site and most of those searches were on quiet pages, so [check it on
+yours](#do-the-signals-find-ai-searches).
 
-**Look at the movement and not the level.** People typed questions into Google long before it had AI answers, so a site full of
-guides starts high and that tells you nothing about AI. In the example shop it stays at about 18% while the AI share more than
-doubles, which is why you want both lines.
+People typed questions into Google long before it had AI answers, so a site full of guides starts high anyway and it's the
+change over time that you're looking for. In the example shop it stays at about 18% while the AI share more than doubles,
+which is why you want both lines.
 
 The share is out of the queries that Google names. On the bulk export the report also shows how many impressions had no name. The
 API doesn't return those at all, so there the size of the gap isn't known.
@@ -172,8 +175,8 @@ total at the top of the chart. You can use `.*` for that.
 
 ### Check the patterns on your own queries
 
-No pattern gets everything right. Product names can run past 8 words and a song title can look like a question, so read what it
-matched before you use the number:
+The patterns won't get everything right, since product names can run past 8 words and a song title can look like a question.
+Read what they matched before you use the number:
 
 ```
 python3 -m toolkit.run run conversational_queries \
@@ -217,17 +220,18 @@ python3 -m toolkit.run run ai_signal_check \
 It needs the [normal API pull](quick-start.md#part-2-connect-your-own-data) in the same local database, even if you use BigQuery
 for everything else. The example shop can't show you this one because its pages are never all AI or all not.
 
-Only some days can be labelled and they're mostly on quiet pages. Treat it as a way to choose between signals and not as a count
-of your AI searches, which is what `ai_share` is for.
+Only some days can be labelled and they're mostly on quiet pages, so use this to choose between signals. If you want to know
+how much AI traffic you get, that's what `ai_share` is for.
 
 ## What this can't tell you
 
-- **Which queries showed an AI answer.** Google leaves queries out of the AI figures.
-- **AI Overviews against AI Mode.** They're one number.
-- **Your position in an AI answer.** The API doesn't return one.
-- **Whether AI answers took your clicks.** A higher AI share with fewer clicks means the two happened together. Run
-  `ctr_drivers` to see whether click rate fell at the same position, then [work through the causes](../skills/seo-diagnosis/SKILL.md).
-- **Gemini, ChatGPT or anything outside Google Search.** None of it is in Search Console.
+- Which queries showed an AI answer, because Google leaves queries out of the AI figures.
+- How much is AI Overviews and how much is AI Mode, because they come as one number.
+- Your position in an AI answer, because the API doesn't return one.
+- Whether AI answers took your clicks. If the AI share goes up and clicks go down then all you know is that they happened
+  together. Run `ctr_drivers` to see whether click rate fell at the same position, then [work through the
+  causes](../skills/seo-diagnosis/SKILL.md).
+- Anything from Gemini, ChatGPT or elsewhere outside Google Search.
 
 If you've opted out of Search generative AI features, or you don't have enough AI impressions for Google to report, then the AI
 figures come back empty or as zeros. The pull and the reports tell you when that happens, so don't read it as a 0% share.

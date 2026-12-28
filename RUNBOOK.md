@@ -129,7 +129,7 @@ Then open `report.html` from that folder.
 python3 -m toolkit.run pack runs/<the folder printed above> --redact-queries
 ```
 
-Upload `PACK-redacted.md` from that folder. It has the results and the rules for reporting them, and your database stays where it
+Upload `PACK-redacted.md` from that folder. It has the results and the rules for reporting them, while your database stays where it
 is. Leave out `--redact-queries` if you don't mind the queries being in there.
 
 ## Catch numbers that change later

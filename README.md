@@ -332,7 +332,7 @@ To try these on the demo data first, run `python3 -m toolkit.demo` and add `--co
 | `diagnose` | Is the change real, where is it and when did it start? |
 | `traffic_change` | Why did clicks go up or down? Splits it by brand, segment, impressions and click rate, then looks at reach, odd days, Google updates and last year |
 | `update_impact` | Did anything change during a Google update that wasn't already changing before it? |
-| `yoy_health` | How are we doing against the same weekdays last year, and is it seasonal? |
+| `yoy_health` | How are we doing against the same weekdays last year? Is it seasonal? |
 | `visibility` | Are we showing up for fewer pages and searches? |
 
 The named reports behind them (`python3 -m toolkit.run list`) run on their own too: `overview` (cross-checks both
@@ -343,11 +343,16 @@ the same position), `reach`, `page_lifecycle`, `outlier_days`, `outlier_drivers`
 only and its rows overlap. It reads the export's `is_*` columns as they are on the day, so new appearance types are
 included without a code change.
 
-For [AI Overviews and AI Mode](docs/ai-search.md) there's `ai_share` (their share of your clicks and impressions by week),
-`ai_share_movers` (the pages, countries and devices where it moved), `conversational_share` (how many of your queries are worded
-like a conversation), `conversational_queries` (the queries that matched) and `ai_signal_check` (which
-kinds of query really are AI searches on your site).
-Google's AI figures aren't in the bulk export, so run `GSC-setup/basic_ai_pull.py` to get them from the API.
+These are for [AI Overviews and AI Mode](docs/ai-search.md). Google's AI figures aren't in the bulk export, so run
+`GSC-setup/basic_ai_pull.py` to get them from the API:
+
+| Report | Answers |
+|---|---|
+| `ai_share` | How much of your traffic is AI each week? |
+| `ai_share_movers` | Which pages, countries and devices did the AI share move on? |
+| `conversational_share` | How many of your queries are worded like a conversation? |
+| `conversational_queries` | Which queries matched? |
+| `ai_signal_check` | Which kinds of query really are AI searches on your site? |
 
 To [test a change on some of your pages](docs/page-tests.md), put them into groups and run `test`. `pages` gives you one row for
 each page with any other data you have joined to it by URL.
