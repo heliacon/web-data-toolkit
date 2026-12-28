@@ -102,7 +102,7 @@ class Shop(unittest.TestCase):
 
 class Words(unittest.TestCase):
     def test_there_is_no_percentage_from_zero(self):
-        self.assertEqual((percent(None), percent(-3.5), percent(0.0)), ("no percentage, because it was zero before", "-3.5%", "0.0%"))
+        self.assertEqual((percent(None), percent(-3.5), percent(0.0)), ("n/a, zero before", "-3.5%", "0.0%"))
 
     def test_a_p_value_that_cannot_be_worked_out_is_none(self):
         self.assertEqual((known_p(float("nan")), known_p(None), known_p(.04)), (None, None, .04))

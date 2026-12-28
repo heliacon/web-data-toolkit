@@ -16,7 +16,12 @@ def pct_change(now, before):
 
 def percent(value):
     """A percentage for a sentence. There is none when the earlier figure is zero."""
-    return "no percentage, because it was zero before" if value is None else f"{value}%"
+    return "n/a, zero before" if value is None else f"{value}%"
+
+
+def changed(value):
+    """How a whole period changed, for the middle of a sentence."""
+    return "had no clicks to compare with" if value is None else f"changed by {value}%"
 
 
 def as_number(value):
@@ -101,7 +106,7 @@ def add_headline(findings, result, source):
 
 def add_ranked(findings, result, key, label, source):
     rows = sorted(result["rows"], key=lambda row: abs(as_number(row["clicks_change_per_day"]) or 0), reverse=True)
-    parts = [f"{row[key]} {row['clicks_change_per_day']:+g}/day ({row['share_of_total_change_pct']}% of the change)" for row in rows]
+    parts = [f"{row[key]} {row['clicks_change_per_day']:+g}/day" + (f" ({row['share_of_total_change_pct']}% of the change)" if row["share_of_total_change_pct"] is not None else "") for row in rows]
     if parts:
         findings.add(f"By {label}, largest first: " + "; ".join(parts) + ".", source, f"by_{key}", rows=moves(rows, key, "share_of_total_change_pct"))
     return rows

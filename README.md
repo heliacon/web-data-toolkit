@@ -363,7 +363,7 @@ Some questions need more than two periods next to each other:
 | Report | Answers |
 |---|---|
 | `ctr_curve` and `ctr_gap` | [What click rate does each position get here and which pages fall short of it?](docs/ctr-by-position.md) |
-| `near_page_one` | Which queries are just off page one and what would they bring at position 8? |
+| `near_page_one` | Which queries are just off page one and what would they bring around position 8? |
 | `page_queries` | Which queries bring each page its clicks? |
 | `fading_pages` | [Which pages have been losing clicks for months?](docs/content-decay.md) |
 | `page_switching` | [Which queries keep swapping between two pages?](docs/keyword-cannibalisation.md) |

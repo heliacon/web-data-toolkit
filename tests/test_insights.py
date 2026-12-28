@@ -64,6 +64,11 @@ class KnownAnswers(unittest.TestCase):
         self.assertEqual(look("/guides/best-tents-2025/"), ["fading", "gradual", "fewer impressions"])
         self.assertEqual(look("/guides/knots/"), ["fading", "one drop", "lower position"])
         self.assertEqual(look("/guides/keeping-cool/")[0], "seasonal")
+        shown = {page: found[page]["shown_last_4_weeks_pct"] for page in found}
+        self.assertEqual(shown["/shop/trail-shoes-old/"], 0.0)
+        self.assertTrue(80 < shown["/guides/knots/"] < 100, shown)
+        # the season ends within these 12 weeks, so only the last four show how little is left
+        self.assertLess(shown["/guides/keeping-cool/"], 5)
         first = day(found["/guides/knots/"]["biggest_drop"])
         self.assertTrue(first <= day("2026-07-06") + dt.timedelta(days=28) and first + dt.timedelta(days=27) >= day("2026-07-06"))
         self.assertNotIn("CHECK", " ".join(res["notes"]))
@@ -336,6 +341,13 @@ class ByHand(unittest.TestCase):
         rows = I.derive_ctr_gap(others + [row("no clicks", 0, 1000, 6)], CFG, None, None, [], {})[0]
         self.assertEqual({r["key"] for r in rows if r["level"] == "move up"}, {f"low{n}" for n in range(5)})
         self.assertIn("no clicks", [r["key"] for r in rows if r["level"] == "query"])
+
+    def test_the_last_four_weeks_are_the_last_four_weeks(self):
+        a = (day("2025-08-11"), day("2025-08-11") + dt.timedelta(days=16 * 28 - 1))
+        raw = [{"url": page, "period": f"b{n:03d}", "clicks": clicks, "impressions": 10 * clicks, "position_sum": 0.0, "placed": 10 * clicks}
+               for page, late in (("https://a.com/x", [40, 30, 2]), ("https://a.com/steady", [400] * 3)) for n, clicks in enumerate([400] * 13 + late)]
+        rows = I.derive_fading(raw, CFG, a, a, [], {"searchdata_url_impression": {f"b{n:03d}": 28 for n in range(16)}})[0]
+        self.assertEqual([(r["page"], r["shown_last_4_weeks_pct"]) for r in rows], [("https://a.com/x", .5)])
 
     def test_a_page_that_came_back_is_not_fading(self):
         a, clicks = (day("2025-09-08"), day("2026-11-29")), [300] * 10 + [60, 60, 60, 90, 90, 280]          # the last 12 weeks are half of the best, but it is back

@@ -3,7 +3,7 @@ import datetime as dt
 
 from . import stats as S
 from .events import break_day, breaks_in
-from .findings import Findings, add_ranked, against_dates, ctr_parts, known_p, moves, pct_change, percent, reach_figures
+from .findings import Findings, add_ranked, against_dates, changed, ctr_parts, known_p, moves, pct_change, percent, reach_figures
 from .reports import derive_outliers, events_between
 
 
@@ -176,7 +176,7 @@ def diagnose(ctx):
     adjusted_p = dict(zip([segment for segment, _p in tests], S.holm([p for _segment, p in tests])))
     ranked = sorted(contribution["rows"], key=lambda row: abs(row["clicks_change_per_day"]), reverse=True)
     findings.add("Level 3 - where? Segments, largest change first, with p adjusted for testing several (Holm): " + "; ".join(
-        f"{row['segment']} {row['clicks_change_per_day']:+g}/day ({row['share_of_total_change_pct']}% of the change, adj. "
+        f"{row['segment']} {row['clicks_change_per_day']:+g}/day ({'' if row['share_of_total_change_pct'] is None else str(row['share_of_total_change_pct']) + '% of the change, '}adj. "
         f"{S.p_text(adjusted_p.get(row['segment'], float('nan')))})" for row in ranked) + ".", "contribution + daily_segments",
         "segments", rows=[{**moved, "adjusted_p": known_p(adjusted_p.get(moved["segment"]))} for moved in moves(ranked, "segment", "share_of_total_change_pct")])
     top_segment = next((row for row in ranked if adjusted_p.get(row["segment"], 1) < alpha), None)
@@ -220,7 +220,7 @@ def diagnose(ctx):
             findings.sources.append(last_year["folder"])
             last_year_site = next((row for row in last_year["rows"] if row.get("source_table") == "searchdata_site_impression"), None)
             if last_year_site:
-                findings.add(f"Level 5 - seasonal? The same two periods last year changed by {percent(last_year_site['clicks_change_pct'])} (this year: {S.percent_change(clicks_interval).split(', ')[0]}). "
+                findings.add(f"Level 5 - seasonal? The same two periods last year {changed(last_year_site['clicks_change_pct'])} (this year: {S.percent_change(clicks_interval).split(', ')[0]}). "
                              "Three complete years are needed to call it seasonal (run yoy_health).", "overview (last year)", "last_year", clicks_change_pct=last_year_site["clicks_change_pct"],
                              this_year_pct=clicks_interval["pct"])
         except SystemExit as error:

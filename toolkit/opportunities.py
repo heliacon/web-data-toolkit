@@ -10,8 +10,11 @@ from .findings import Findings, as_number
 MONTH = 365 / 12
 # These two look for things that take months to show, so they read further back than the dates that were asked for.
 HISTORY = {"fading_pages": 17 * 28, "page_switching": 26 * 7}
+BY_QUERY = ("ctr_gap", "near_page_one", "page_queries", "page_switching")
+HARDLY = 5                                      # a page shown for less than this % of the impressions it had at its best has gone from Google
 LOCAL = ("index_status",)                       # only in the local copy, and only after its own pull
-WHAT = {"low_ctr": "Fewer clicks than its position should bring", "near_page_one": "Just off page one", "fading": "Losing clicks", "competing": "Takes turns with another page"}
+NO_QUERIES = ("DISCOVER", "GOOGLE_NEWS")
+WHAT = {"low_ctr": "Fewer clicks than its position should bring", "near_page_one": "Just off page one", "fading": "Losing clicks", "down": "Down from its best", "competing": "Takes turns with another page"}
 
 
 def start_for(report, start, end):
@@ -40,7 +43,8 @@ def low_ctr(rows, days):
         used = found.get("page") or queries
         clicks, expected = (sum(as_number(row[column]) for row in used) for column in ("clicks", "expected_clicks"))
         yield page, {"what": "low_ctr", "extra_clicks_a_month": a_month(expected - clicks, days), "queries": [row["key"] for row in queries],
-                     "clicks": clicks, "expected_clicks": round(expected, 1)}, f"{clicks:,.0f} clicks in {days} days where your own click rate for the position gives {expected:,.0f}"
+                     "of": "page" if "page" in found else "queries", "clicks": clicks, "expected_clicks": round(expected, 1)}, \
+            ("" if "page" in found else f"{len(queries)} of its queries got " if len(queries) > 1 else "one of its queries got ") + f"{clicks:,.0f} clicks in {days} days where your own click rate for the position gives {expected:,.0f}"
 
 
 def near_page_one(rows, days):
@@ -51,7 +55,7 @@ def near_page_one(rows, days):
         first, aim = queries[0], queries[0]["aim"]
         places = f"position {first['position']}" if len(queries) == 1 else f"{len(queries)} queries, the largest at position {first['position']}"
         yield page, {"what": "near_page_one", "extra_clicks_a_month": a_month(sum(as_number(row["extra_clicks"]) for row in queries), days), "queries": [row["query"] for row in queries],
-                     "position": first["position"], "aim": aim}, f"{places}, estimated at position {aim} with the impressions it has now"
+                     "position": first["position"], "aim": aim}, f"{places}, estimated around position {aim} with the impressions it has now"
 
 
 def fading(rows):
@@ -59,7 +63,10 @@ def fading(rows):
         if row["kind"] == "fading":
             text = (f"{row['clicks_per_day_peak']} clicks a day at its best ({row['peak']}) and {row['clicks_per_day_now']} now, mostly through {row['mostly']}; "
                     f"the largest fall started around {row['biggest_drop']}")
-            yield row["page"], {"what": "fading", "extra_clicks_a_month": round(as_number(row["lost_per_day"]) * MONTH), "queries": [], "mostly": row["mostly"],
+            known = row["last_year_pct"] is not None
+            if not known:
+                text += "; there's no last year to compare with, so it may only be the season"
+            yield row["page"], {"what": "fading" if known else "down", "extra_clicks_a_month": round(as_number(row["lost_per_day"]) * MONTH) if known else None, "queries": [], "mostly": row["mostly"],
                                 "biggest_drop": row["biggest_drop"], "last_year_pct": row["last_year_pct"]}, text
 
 
@@ -71,10 +78,14 @@ def competing(rows):
                     f"Google changed between it and {other} {row['switches']} times in {row['weeks']} weeks for \"{row['query']}\""
 
 
-def next_check(items):
+def next_check(items, search_type="WEB"):
     """What to look at first. Two pages that take turns can be why both lose clicks, so that comes before the rest."""
     found = next((figures for figures in items if figures["what"] == "competing"), items[0])
     kind = found["what"]
+    if kind == "down":
+        return "run this again when you have 16 months of data, or look at Google Trends for its season"
+    if search_type in NO_QUERIES:
+        return f"see what changed on the page around {found['biggest_drop']} and whether its subject is still news"
     if kind == "low_ctr":
         return "search for it and look at what's above you, then at your title and snippet"
     if kind == "near_page_one":
@@ -98,11 +109,51 @@ def by_page(found, moved):
     return sorted(pages.items(), key=lambda entry: (-size(entry[1][0]), entry[0]))
 
 
+def replacements(rows):
+    """{(query, old page): the page that shows for it now} from page_switching. In a chain both older pages have been replaced."""
+    return {(row["query"], page): row["latest_page"] for row in rows if row["kind"] == "replaced" for page in (row["page"], row["other_page"]) if page != row["latest_page"]}
+
+
+def gone_pages(fading_rows, replaced, problems):
+    """{page: the page that took over, or None} for pages that redirect and pages Google hardly shows any more. There's
+    nothing to improve on those, so they don't go in the list."""
+    latest = {page: now for (_query, page), now in replaced.items()}
+    gone = {row["page"]: latest.get(row["page"]) for row in fading_rows if as_number(row["shown_last_4_weeks_pct"]) < HARDLY}
+    for page, row in problems.items():
+        if row["state"] == "Page with redirect":
+            gone[page] = row["google_canonical"] or latest.get(page)
+    return gone
+
+
+def describe(page, items, queries, problem, handed_over, search_type):
+    """The sentence of one page, and what to check first."""
+    largest = items[0][0]
+    extra = largest["extra_clicks_a_month"]
+    parts = [f"{page}: " + (f"about {extra:,} more clicks a month. " if extra else "no estimate. ")]
+    for figures, text in items:
+        own = f" (about {figures['extra_clicks_a_month']:,} a month)" if len(items) > 1 and figures["extra_clicks_a_month"] else ""
+        parts.append(f"{WHAT[figures['what']]}{own}: {text}. ")
+    parts += [f"{latest} now shows for \"{query}\" instead. " for query, latest in handed_over]
+    if problem:
+        parts.append(f"Index problem: {problem['problem']} ({problem['state']}). ")
+    if search_type not in NO_QUERIES:
+        parts.append(f"Queries: {shown_queries(queries)}. " if queries else "Queries: none to show, because brand, rare and anonymised ones are left out. ")
+    if problem:
+        check = "inspect the page in Search Console, because the index problem comes first"
+    elif handed_over:
+        check = f"see whether {handed_over[0][1]} was meant to take over from it"
+    else:
+        check = next_check([figures for figures, _text in items], search_type)
+    return "".join(parts) + f"Next: {check}.", check
+
+
 def opportunities(ctx, top=10):
-    start, end = ctx["start"], ctx["end"]
-    findings = Findings(f"Which pages to work on first: {start}..{end} (search type {ctx['search_type']})")
+    start, end, search_type = ctx["start"], ctx["end"], ctx["search_type"]
+    findings = Findings(f"Which pages to work on first: {start}..{end} (search type {search_type})")
     results = {}
     for report in ("ctr_gap", "near_page_one", "page_queries", "fading_pages", "page_switching", *LOCAL):
+        if report in BY_QUERY and search_type in NO_QUERIES:
+            continue
         try:
             results[report] = ctx["run"](report, start_for(report, start, end), end)
             findings.sources.append(results[report]["folder"])
@@ -114,49 +165,52 @@ def opportunities(ctx, top=10):
     rows = lambda report: results[report]["rows"] if report in results else []
     days = lambda report: results[report]["windows"][0]["days_with_data"].get("searchdata_url_impression", {}).get("now", 0) if report in results else 0
 
-    replaced = {row["page"] if row["latest_page"] != row["page"] else row["other_page"]: row["latest_page"] for row in rows("page_switching") if row["kind"] == "replaced"}
-    gone = {row["page"] for row in rows("fading_pages") if as_number(row["clicks_per_day_now"]) < .05 * as_number(row["clicks_per_day_peak"])}
-    moved = {page: latest for page, latest in replaced.items() if page in gone}
     problems = {row["key"]: row for row in rows("index_status") if row["level"] == "page"}
+    replaced = replacements(rows("page_switching"))
+    gone = gone_pages(rows("fading_pages"), replaced, problems)
     top_queries = {}
     for row in rows("page_queries"):
         top_queries.setdefault(row["page"], []).append(row["query"])
 
-    found = [*low_ctr(rows("ctr_gap"), days("ctr_gap")), *near_page_one(rows("near_page_one"), days("near_page_one")), *fading(rows("fading_pages")), *competing(rows("page_switching"))]
-    sources = {"low_ctr": "ctr_gap", "near_page_one": "near_page_one", "fading": "fading_pages", "competing": "page_switching"}
-    pages = by_page(found, moved)
+    near = [row for row in rows("near_page_one") if (row["query"], row["page"]) not in replaced]
+    found = [*low_ctr(rows("ctr_gap"), days("ctr_gap")), *near_page_one(near, days("near_page_one")), *fading(rows("fading_pages")), *competing(rows("page_switching"))]
+    came_from = {"low_ctr": "ctr_gap", "near_page_one": "near_page_one", "fading": "fading_pages", "down": "fading_pages", "competing": "page_switching"}
+    looked_at = ", ".join(report for report in results if report in came_from.values()) or "none"
+    pages = by_page(found, gone)
     for page, items in pages[:top]:
-        largest = items[0][0]
-        extra = largest["extra_clicks_a_month"]
-        queries = list(dict.fromkeys(query for figures, _text in items for query in figures["queries"])) or top_queries.get(page, [])
-        parts = [f"{page}: " + (f"about {extra:,} more clicks a month. " if extra else "no estimate. ")]
-        for figures, text in items:
-            own = f" (about {figures['extra_clicks_a_month']:,} a month)" if len(items) > 1 and figures["extra_clicks_a_month"] else ""
-            parts.append(f"{WHAT[figures['what']]}{own}: {text}. ")
-        problem = problems.get(page)
-        if problem:
-            parts.append(f"Index problem: {problem['problem']} ({problem['state']}). ")
-        parts.append(f"Queries: {shown_queries(queries)}. " if queries else "Google names no queries for it in these dates. ")
-        check = "inspect the page in Search Console, because the index problem comes first" if problem else next_check([figures for figures, _text in items])
-        findings.add("".join(parts) + f"Next: {check}.", ", ".join(dict.fromkeys(sources[figures["what"]] for figures, _text in items)), "page_to_work_on",
-                     page=page, extra_clicks_a_month=extra, found=[figures for figures, _text in items], queries=queries,
-                     index_problem=problem["problem"] if problem else None, next_check=check)
+        queries = list(dict.fromkeys(query for figures, _text in items for query in figures["queries"]))
+        problem, handed_over = problems.get(page), [(query, latest) for (query, old), latest in replaced.items() if old == page]
+        sources = [came_from[figures["what"]] for figures, _text in items]
+        if not queries and page in top_queries:
+            queries = top_queries[page]
+            sources.append("page_queries")
+        sources += ["page_switching"] * bool(handed_over) + ["index_status"] * bool(problem)
+        text, check = describe(page, items, queries, problem, handed_over, search_type)
+        findings.add(text, ", ".join(dict.fromkeys(sources)), "page_to_work_on", page=page, extra_clicks_a_month=items[0][0]["extra_clicks_a_month"],
+                     found=[figures for figures, _text in items], queries=queries, index_problem=problem["problem"] if problem else None, next_check=check)
     if not pages:
-        findings.add("No page stands out in these reports.", ", ".join(sources.values()), "nothing_to_work_on")
+        findings.add("No page stands out in these reports.", looked_at, "nothing_to_work_on")
     if len(pages) > top:
-        findings.add(f"{len(pages) - top} more pages have something smaller. They're in the reports.", ", ".join(sources.values()), "more_pages", pages=len(pages) - top)
-    if moved:
-        findings.add("Left out because another page has taken over: " + "; ".join(f"{page} (now {latest})" for page, latest in moved.items()) + ".", "page_switching", "moved", pages=moved)
+        left = len(pages) - top
+        findings.add(f"{left} more page{' is' if left == 1 else 's are'} in the reports, with a smaller estimate or none.", looked_at, "more_pages", pages=left)
+    listed_as_gone = {page: latest for page, latest in gone.items() if any(page == other for other, _figures, _text in found)}
+    if listed_as_gone:
+        findings.add("Left out because Google hardly shows them any more: " + "; ".join(page + (f" (now {latest})" if latest else "") for page, latest in listed_as_gone.items())
+                     + ". That's right for a page you redirected or removed, or one that's out of season. If it's neither, inspect it in Search Console first.", "fading_pages, page_switching" + ", index_status" * bool(problems), "gone", pages=listed_as_gone)
     findings.limit("extra clicks are what the page would get if the one thing named were put right and searches stayed as they are. They aren't a forecast")
     findings.limit("a page's estimates can be for the same clicks, so the largest is used and they're never added up. Don't add up the pages either")
-    if "ctr_gap" in results or "near_page_one" in results:
-        findings.limit("the click rates are your own at each position, from the queries Google names and without brand queries")
+    if search_type in NO_QUERIES:
+        findings.limit("this search type has no queries or positions, so only pages that have been losing clicks can be found")
+    elif "ctr_gap" in results or "near_page_one" in results:
+        branded = "without brand queries" if ctx["cfg"].get("query_classes", {}).get("brand_regex") else "with brand queries in them, because the config has no brand_regex"
+        findings.limit(f"the click rates are your own at each position, from the queries Google names and {branded}")
     if any(figures["what"] == "fading" for _page, figures, _text in found):
         findings.limit("losing clicks is measured against the page's best 12 weeks in the last 16 months, so its estimate is a full recovery to that")
-    for report in results:
-        for note in results[report]["notes"]:
-            if note.startswith("CHECK"):
-                findings.limit(f"{report}: {note[len('CHECK: '):]}")
+    for result in results.values():
+        for note in result["notes"]:
+            if note.startswith("CHECK") and "brand_regex" not in note:
+                findings.limit(note[len("CHECK: "):])
     for known_break in ctx["cfg"].get("known_breaks", []):
-        findings.limit(f"known break {known_break['date']}{'..' + known_break['end'] if known_break.get('end') else ''}: {known_break['what']}")
+        if known_break["date"] <= end:
+            findings.limit(f"known break {known_break['date']}{'..' + known_break['end'] if known_break.get('end') else ''}: {known_break['what']}")
     return findings

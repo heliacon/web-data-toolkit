@@ -12,7 +12,7 @@ invented thresholds and it never claims a cause from timing.
 import datetime as dt
 
 from .diagnose import diagnose
-from .findings import Findings, add_headline, add_ranked, against_dates, as_number, ctr_parts, moves, pct_change, percent, reach_figures
+from .findings import Findings, add_headline, add_ranked, against_dates, as_number, changed, ctr_parts, moves, pct_change, percent, reach_figures
 from .opportunities import opportunities
 from .reports import calendar_days
 
@@ -137,7 +137,7 @@ def traffic_change(ctx):
             findings.sources.append(last_year["folder"])
             last_year_site = next((row for row in last_year["rows"] if row.get("source_table") == "searchdata_site_impression"), None)
             if last_year_site:
-                findings.add(f"The same two periods last year changed by {percent(last_year_site['clicks_change_pct'])} (this year "
+                findings.add(f"The same two periods last year {changed(last_year_site['clicks_change_pct'])} (this year "
                              f"{percent(site['clicks_change_pct'])}). One earlier year cannot settle seasonality; run yoy_health with 3 years.", "overview (last year)",
                              "last_year", clicks_change_pct=last_year_site["clicks_change_pct"], this_year_pct=site["clicks_change_pct"])
         except SystemExit as error:
@@ -256,7 +256,7 @@ def yoy_health(ctx):
         last_week = {year: [row for row in seasonality["rows"] if row["window"] == year][-1] for year in complete_years}
         if complete_years:
             findings.add("Seasonality (each year indexed to its first full week = 100, last week shown): " +
-                         "; ".join(f"{year} {last_week[year]['index_to_first_full_week']}" for year in complete_years) + ".", "seasonality",
+                         "; ".join(f"{year} {'n/a' if last_week[year]['index_to_first_full_week'] is None else last_week[year]['index_to_first_full_week']}" for year in complete_years) + ".", "seasonality",
                          "seasonality", years={year: last_week[year]["index_to_first_full_week"] for year in complete_years})
         if len(complete_years) < 3:
             findings.add(f"Only {len(complete_years)} year(s) with complete data in this window: seasonality cannot be settled (needs three).", "seasonality",
@@ -290,7 +290,11 @@ def visibility(ctx):
                      f"{pages_prev} -> {pages_now} ({percent(pct_change(pages_now, pages_prev))}); by segment: " +
                      "; ".join(f"{row['segment']} pages {percent(row['pages_change_pct'])}, queries {percent(row['queries_change_pct'])}" for row in reach["rows"]) + ".", f"reach --compare {compare}",
                      f"reach_{compare}", **reach_figures(reach, pages_prev, pages_now))
-    lifecycle = ctx["run"]("page_lifecycle", start, end, "previous")
+    try:
+        lifecycle = ctx["run"]("page_lifecycle", start, end, "previous")
+    except SystemExit as error:
+        findings.add(f"No new and lost pages: {error}", "page_lifecycle", "not_measured", what="reach_previous", why=str(error))
+        return findings
     findings.sources.append(lifecycle["folder"])
     findings.add("Pages by state against the previous period: " + "; ".join(
         f"{row['segment']} {row['state']} {row['pages']} ({row['clicks_change_per_day']:+g} clicks/day)" for row in lifecycle["rows"]) + ".", "page_lifecycle",

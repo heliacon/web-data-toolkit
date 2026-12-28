@@ -35,6 +35,10 @@ blocks of 28 days and the fall is more than chance.
 It's marked `seasonal` if it's less than 15% down on last year. Pages that got fewer than 30 clicks in their best 12 weeks
 are left out.
 
+`shown_last_4_weeks_pct` compares the impressions of the last four weeks with the page's best 12 weeks. If it's close to 0 then
+Google hardly shows the page any more, which is what you'd expect after a redirect. [`ask opportunities`](questions.md) leaves
+those pages out of its list.
+
 ## Work out why
 
 | What you see | What it usually means | What to look at |

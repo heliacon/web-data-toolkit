@@ -4,7 +4,7 @@ import datetime as dt
 
 TIMING = "That's timing and doesn't show a cause."
 NO_UPDATE = "No Google update in the config overlaps these dates."
-WORK = {"low_ctr": "It gets fewer clicks than its position should bring", "near_page_one": "It's just off page one", "fading": "It has been losing clicks for months",
+WORK = {"low_ctr": "It gets fewer clicks than its position should bring", "near_page_one": "It's just off page one", "fading": "It has been losing clicks for months", "down": "It's down from its best, which may only be the season",
         "competing": "It takes turns with another of your pages"}
 
 
@@ -20,7 +20,7 @@ def sizes(before, now):
         texts = [f"{value:,.{decimals}f}" for value in (before, now)]
         if texts[0] != texts[1]:
             return ["0" if not value else text for value, text in zip((before, now), texts)]
-    return [size(before), size(now)]
+    return [size(now)] * 2
 
 
 def signed(value):
@@ -72,7 +72,7 @@ def updates(found, most=5):
         out.append(f"{len(found) - most} more updates with a smaller change are in the findings.")
     labels = [figures["update"] for figures in ranked]
     if any("cannot be separated" in label for label in labels):
-        out.append("It overlaps another update, so what each one did can't be told apart." if len(ranked) == 1 else "Some of these updates overlap, so what each one did can't be told apart.")
+        out.append("It overlaps another update, so what each one did can't be told apart." if len(ranked) == 1 else "Some of these overlap another update, so what each one did can't be told apart.")
     if any("the days before overlap" in label for label in labels):
         out.append(("The" if len(ranked) == 1 else "For some of them the") + " days before were in another update too, so the comparison isn't a clean one.")
     if any((dt.date.fromisoformat(last) - dt.date.fromisoformat(first)).days < 6 for first, last in (figures["comparison"] for figures in ranked)):
@@ -116,7 +116,7 @@ def summary(data):
         if name == "headline":
             line = clicks(figures["clicks_per_day_prev"], figures["clicks_per_day_now"], figures["clicks_change_pct"])
             change = figures["clicks_per_day_now"] - figures["clicks_per_day_prev"]
-        elif name == "cross_check" and not figures["ok"]:
+        elif name == "cross_check" and figures.get("ok") is False:
             line = ("The site and page tables can't be compared, so check the data before you rely on the page groups." if figures["gap_pct"] is None else
                     f"The page table has {size(figures['page_clicks_per_day'])} clicks a day where the site table has {size(figures['site_clicks_per_day'])}, "
                     "so check the data before you rely on the page groups.")
@@ -127,7 +127,7 @@ def summary(data):
             change = figures["clicks_per_day_now"] - figures["clicks_per_day_prev"]
             line = verdict(figures)
         elif name == "stopped" and not figures["too_few_days"]:
-            line = ("So the change only shows without the odd days. Find out what caused them first." if figures["hidden_by_outlier_days"]
+            line = ("So there's a change that only shows without the odd days. Find out what caused them first." if figures.get("hidden_by_outlier_days")
                     else "So there's nothing to explain yet.")
         elif name == "by_segment":
             line = largest(figures["rows"])
@@ -140,7 +140,7 @@ def summary(data):
                 out.append("The page table says clicks went the other way, so the page groups don't explain this change.")
             line = routes(figures)
         elif name == "without_outlier_days":
-            line = (without(figures["days"], figures) + "." if figures["clicks_change_pct"] is None
+            line = (without(figures["days"], figures) + "." if figures["clicks_change_pct"] is None and "clicks_per_day_prev" in figures
                     else f"Without {odd_days(figures['days'])} the change is {figures['clicks_change_pct']}%.")
         elif name == "outlier_days" and "beyond_normal_variation" in figures:
             line = without([row["day"] for row in figures["days"]], figures) + f", which is {'more than' if figures['beyond_normal_variation'] else 'within'} normal variation."

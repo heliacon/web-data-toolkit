@@ -28,7 +28,7 @@ class Sentences(unittest.TestCase):
         self.assertEqual(summary([tested(), stopped()]), ["Clicks fell from 20.0 to 19.0 a day.", "That's within normal day-to-day variation.", "So there's nothing to explain yet."])
         self.assertEqual(summary([tested(), odd, stopped(hidden_by_outlier_days=True)])[1:],
                          ["That's within normal day-to-day variation.", "Without the odd day (20 October 2026) it's 24.9 to 28.9 a day, which is more than normal variation.",
-                          "So the change only shows without the odd days. Find out what caused them first."])
+                          "So there's a change that only shows without the odd days. Find out what caused them first."])
         same = found("outlier_days", days=[{"day": "2026-10-20"}], clicks_per_day_prev=15.0, clicks_per_day_now=15.0, beyond_normal_variation=False)
         self.assertEqual(summary([same]), ["Without the odd day (20 October 2026) it's 15.0 to 15.0 a day, which is within normal variation."])
         self.assertEqual(summary([tested(smallest_p=.2), stopped(too_few_days=True)])[1:], ["There are too few days to tell whether that's a real change."])
@@ -100,6 +100,27 @@ class Sentences(unittest.TestCase):
         month = lambda change: {"month": "x", "clicks_change_pct": change}
         self.assertEqual(summary([found("by_month", months=[month(-3.0)])]), [])
         self.assertEqual(summary([found("by_month", months=[month(-3.0), month(2.0), month(None)])]), ["Clicks were down on last year in 1 of 2 months."])
+
+    def test_the_small_print_of_each_sentence(self):
+        window = lambda name, change, first="2026-10-27", last="2026-11-09": found("update_window", update=name, clicks_change_per_day=change, comparison=[first, last])
+        self.assertEqual(len(summary([window("A", 1.0, "2026-10-27", "2026-11-02")])), 1)            # seven days hold every weekday
+        self.assertIn("weekdays don't match", summary([window("A", 1.0, "2026-10-28", "2026-11-02")])[1])
+        falls = summary([window(f"update {n}", float(n)) for n in range(1, 6)] + [window("the fall", -90.0)])
+        self.assertIn("the fall: -90.0 clicks a day", " ".join(falls))
+        self.assertEqual(summary([found("routes", clicks_change_per_day=-9.0, from_impressions=-8.0, from_click_rate=-1.0)]), ["Impressions account for -8.0 clicks a day and click rate for -1.0."])
+        self.assertEqual(summary([found("by_month", months=[{"clicks_change_pct": pct} for pct in (0.0, -1.0, 2.0)])]), ["Clicks were down on last year in 1 of 3 months."])
+        self.assertIn("can't be compared", summary([found("cross_check", ok=False, gap_pct=None, site_clicks_per_day=None, page_clicks_per_day=3.0)])[0])
+        tested = found("clicks_test", clicks_per_day_prev=10.0, clicks_per_day_now=9.0, beyond_normal_variation=True, alpha=.05)
+        self.assertIn("went the other way", summary([tested, found("routes", clicks_change_per_day=2.0, from_impressions=0.0, from_click_rate=2.0)])[2])
+        both = found("page_to_work_on", page="A", extra_clicks_a_month=9, found=[{"what": "fading"}, {"what": "competing"}])
+        self.assertEqual(summary([both]), ["A: about 9 more clicks a month. It has been losing clicks for months. It takes turns with another of your pages."])
+
+    def test_an_older_findings_file_still_works(self):
+        self.assertEqual(summary([found("cross_check"), found("stopped", too_few_days=False)]), ["So there's nothing to explain yet."])
+        self.assertEqual(summary([found("without_outlier_days", clicks_change_pct=-3.0, days=["2026-10-20"])]), ["Without the odd day (20 October 2026) the change is -3.0%."])
+
+    def test_a_change_too_small_to_write_is_no_change(self):
+        self.assertEqual(summary([found("headline", clicks_per_day_prev=0, clicks_per_day_now=.00001, clicks_change_pct=None)]), ["Clicks stayed at 0.0 a day."])
 
     def test_too_little_data_is_said(self):
         self.assertEqual(summary([found("no_test")]), ["There isn't enough data in these dates to test the change."])

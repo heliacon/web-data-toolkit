@@ -165,20 +165,34 @@ def derive_ctr_gap(raw, cfg, a, b, excluded, ndays, top=25, least=5, least_gap=.
 
 # ---------- just off page one, and the queries of each page ----------
 
-AIM = 8
+AIM, AROUND, LEAST_AROUND = 8, (7, 8, 9), (3, 500)          # the position aimed at, the ones its click rate comes from, and the fewest queries and impressions for it
+
+
+def by_page_and_query(raw):
+    """One row for each page and query. Links to a part of a page are the same page."""
+    merged = {}
+    for row in raw:
+        cell = merged.setdefault((page_of(row["url"]), row["query"]), dict(row, url=page_of(row["url"]), clicks=0, impressions=0, position_sum=0.0))
+        for name in ("clicks", "impressions", "position_sum"):
+            cell[name] += row[name] or 0
+    return list(merged.values())
 
 
 def derive_near_page_one(raw, cfg, a, b, excluded, ndays, top=100, least=100):
     """Queries at an average position past 10 and up to 20, and what the same impressions would bring at position 8. A query
     counts for one page only, the one Google shows most, so that its clicks are never in the list twice."""
-    cells, _rows = ctr_cells(raw)
-    curve, main = never_rising(cells), {}
-    if min(curve) > AIM:
-        raise ValueError(f"no named query is at position {AIM} or better, so there is no click rate of your own to compare with")
+    raw = by_page_and_query(raw)
+    _cells, rows = ctr_cells(raw)
+    near = [row for row in rows if place(row) in AROUND]
+    shown = sum(row["impressions"] for row in near)
+    if len(near) < LEAST_AROUND[0] or shown < LEAST_AROUND[1]:
+        raise ValueError(f"your own click rate around position {AIM} can't be told: it takes {LEAST_AROUND[0]} queries with {LEAST_AROUND[1]} impressions at positions {AROUND[0]} to {AROUND[-1]}, "
+                         f"and there are {len(near)} with {shown}")
+    main = {}
     for row in raw:
         if row["impressions"] > main.get(row["query"], {"impressions": 0})["impressions"]:
             main[row["query"]] = row
-    rate, out = expected_rate(cells, curve, AIM), []
+    rate, out = sum(row["clicks"] for row in near) / shown, []
     for row in main.values():
         clicks, impressions = row["clicks"] or 0, row["impressions"]
         position = (row["position_sum"] or 0) / impressions + 1
@@ -187,14 +201,14 @@ def derive_near_page_one(raw, cfg, a, b, excluded, ndays, top=100, least=100):
             out.append({"query": row["query"], "page": page_of(row["url"]), "clicks": clicks, "impressions": impressions, "position": round(position, 1), "aim": AIM, "extra_clicks": round(extra, 1)})
     out.sort(key=lambda row: (-row["extra_clicks"], row["query"]))
     return out[:top], [brand_note(cfg), NAMED_NOTE,
-                       f"extra_clicks is for the whole period: what the impressions it has now would bring at position {AIM} at your own click rate there ({rate:.2%}), less the clicks it gets",
+                       f"extra_clicks is for the whole period: what the impressions it has now would bring around position {AIM}, at your own click rate for positions {AROUND[0]} to {AROUND[-1]} ({rate:.2%}), less the clicks it gets",
                        f"{len(out)} queries with {least} impressions or more are past position 10 and up to 20" + (f", the first {top} are listed" if len(out) > top else "")]
 
 
 def derive_page_queries(raw, cfg, a, b, excluded, ndays, pages=1000, each=3):
     found, shown = {}, {}
-    for row in raw:
-        page = page_of(row["url"])
+    for row in by_page_and_query(raw):
+        page = row["url"]
         found.setdefault(page, []).append(row)
         shown[page] = shown.get(page, 0) + row["impressions"]
     out = []
@@ -282,6 +296,7 @@ def derive_fading(raw, cfg, a, b, excluded, ndays, top=50, least_clicks=30, leas
                     "last_year_pct": year_change,
                     "shape": "one drop" if biggest >= .6 * (max(series) - series[-1]) else "gradual", "biggest_drop": str(spans[when][0]),
                     "impressions_change_pct": change(impressions[1], impressions[0]), "position_peak": places[0], "position_now": places[1],
+                    "shown_last_4_weeks": cells.get(used[-1], (0, 0))[1], "shown_last_4_weeks_pct": round(100 * mean(cells, used[-1:], 1) / impressions[0], 1),
                     "mostly": "fewer impressions" if from_impressions >= .5 else "lower position" if None not in places and round(places[1] - places[0], 2) >= 1 else "lower CTR"})
     out.sort(key=lambda row: (row["kind"] == "seasonal", -row["lost_per_day"]))
     seasonal = sum(row["kind"] == "seasonal" for row in out)
