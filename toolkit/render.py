@@ -119,7 +119,7 @@ QUESTIONS = {
     "ai_share_movers": "Where did the AI share move most?",
     "conversational_share": "Are searches getting more conversational?",
     "conversational_queries": "Do the conversational patterns match the right queries?",
-    "ai_query_match": "Do pages with conversational queries get more AI impressions?",
+    "ai_signal_check": "Do the conversational signals pick out AI searches?",
 }
 
 

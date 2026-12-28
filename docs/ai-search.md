@@ -38,7 +38,7 @@ cd ..
 The first run gets everything since 18 May 2026. After that it only gets the new days and the last week again, in case Google has
 changed them. If you use the bulk export then you still need this, as well as a local database for it to go in.
 
-For Google Lens and Circle to Search or for Discover, add `webMultimodal` or `discover` to `SEARCH_TYPES` at the top of the
+For Google Lens and Circle to Search or for Discover (which Google doesn't split by device), add `webMultimodal` or `discover` to `SEARCH_TYPES` at the top of the
 script. Then add `--search-type WEB_MULTIMODAL` or `--search-type DISCOVER` to the `ai_share` and `ai_share_movers` commands below.
 
 You can try the reports on a made-up shop before you connect anything:
@@ -104,15 +104,32 @@ python3 -m toolkit.run run conversational_share \
   --start 2026-05-18 --end 2026-11-29
 ```
 
-It looks for three signals and gives each one its own column, so you can see which one is moving:
+It looks for four signals and gives each one its own column, so you can see which one is moving:
 
 | Signal | Matches | Example |
 |---|---|---|
+| `follow_up` | A reply with no topic in it, which only makes sense after something else was said | `yes please` |
 | `question` | Starts with a question word such as how, what, can or is | `how to waterproof boots` |
 | `first_person` | Someone talking about themselves or asking for help | `what size tent do i need` |
 | `long` | 8 words or more | `best tent for a family of four in summer` |
 
 A query can match more than one, so they don't add up to the `any` column.
+
+**Follow-ups are the one to watch.** Nobody opens Google and types `yes please` or `show me pictures`. If your pages are getting
+impressions for them, someone's talking to AI Mode and it's using your page to answer.
+
+I checked all four against Google's own AI figures on a site with about 5,000 pages:
+
+| Queries | How often they were AI searches |
+|---|---|
+| Every query | 0.5% |
+| `follow_up` | 97% |
+| `first_person` | 70% |
+| `question` | 2.8% |
+| `long` | 2.1% |
+
+So a question on its own tells you very little. Even on the same pages, questions were hardly more likely to be AI than the other
+queries. That's one site and most of those searches were on quiet pages, so [check it on yours](#do-the-signals-find-ai-searches).
 
 **Look at the movement and not the level.** People typed questions into Google long before it had AI answers, so a site full of
 guides starts high and that tells you nothing about AI. In the example shop it stays at about 18% while the AI share more than
@@ -125,6 +142,12 @@ API doesn't return those at all, so there the size of the gap isn't known.
 
 You don't need the toolkit for a quick look. In the Performance report add a query filter, choose **Custom (regex)** and paste in
 one of these. They're the same patterns the report uses:
+
+**Follow-ups**
+
+```
+^\W*(yes|yeah|yep|no|ok|okay|sure|please|thanks|thank|you|more|continue|next|go|on|ahead|show|me|give|send|see|a|an|the|some|any|of|it|this|that|them|these|those|can|could|would|i|need|want|to|and|with|in|do|like|another|other|again|explain|further|pictures?|pics?|images?|photos?|videos?|diagrams?|examples?)(\W+(yes|yeah|yep|no|ok|okay|sure|please|thanks|thank|you|more|continue|next|go|on|ahead|show|me|give|send|see|a|an|the|some|any|of|it|this|that|them|these|those|can|could|would|i|need|want|to|and|with|in|do|like|another|other|again|explain|further|pictures?|pics?|images?|photos?|videos?|diagrams?|examples?))*\W*$
+```
 
 **Questions**
 
@@ -158,7 +181,7 @@ python3 -m toolkit.run run conversational_queries \
 ```
 
 If it's wrong for your site, or your site isn't in English, put your own signals in `query_classes` in `toolkit/config.json`.
-They replace all three defaults:
+They replace all four defaults:
 
 ```
 "query_classes": {
@@ -174,23 +197,28 @@ They replace all three defaults:
 Names can only have lower-case letters, digits and `_` and you can't use `any`, `all`, `named` or `not_named`. Changing a pattern
 changes the whole history, so don't compare the new numbers with ones you've already reported.
 
-## Do the two agree?
+## Do the signals find AI searches?
+
+Google won't tell you which queries were AI searches, but sometimes you can work it out. If all of a page's impressions on a day
+came from AI, then so did every query it had that day. If none of them did, none of the queries did either. This report uses those
+days to score each signal:
 
 ```
-python3 -m toolkit.run run ai_query_match \
-  --start 2026-10-12 --end 2026-11-08
+python3 -m toolkit.run run ai_signal_check \
+  --start 2026-05-18 --end 2026-11-29
 ```
 
-This checks whether your pages with more conversational queries also have a higher AI share. It needs the
-[normal API pull](quick-start.md#part-2-connect-your-own-data) in the same local database, even if you use BigQuery for everything
-else. It also needs at least 20 pages with 100 impressions each.
+| Column | What it tells you |
+|---|---|
+| `were_ai_pct` | How often the signal's queries were AI searches. Compare it with the `(every query)` row |
+| `share_of_ai_found_pct` | How many of the AI searches the signal picked up |
+| `same_pages_ai_pct` and `same_pages_other_queries_ai_pct` | The signal against the other queries on the same pages. If they're close then you're seeing which pages get AI traffic and not how people word things |
 
-You get a rank correlation, where +1 means the pages come out in the same order on both and 0 means there's no relation. Only the
-days that are in both tables count and it tells you when that's fewer than you asked for.
+It needs the [normal API pull](quick-start.md#part-2-connect-your-own-data) in the same local database, even if you use BigQuery
+for everything else. The example shop can't show you this one because its pages are never all AI or all not.
 
-If they agree then conversational queries are a rough stand-in on your site, which helps with dates before May 2026. If they
-don't, stick to `ai_share`. Either way it only compares pages, so it can't show that a conversational query is what triggered an
-AI answer.
+Only some days can be labelled and they're mostly on quiet pages. Treat it as a way to choose between signals and not as a count
+of your AI searches, which is what `ai_share` is for.
 
 ## What this can't tell you
 
@@ -202,7 +230,7 @@ AI answer.
 - **Gemini, ChatGPT or anything outside Google Search.** None of it is in Search Console.
 
 If you've opted out of Search generative AI features, or you don't have enough AI impressions for Google to report, then the AI
-figures come back empty. The pull and the reports tell you when that happens, so don't read it as a 0% share.
+figures come back empty or as zeros. The pull and the reports tell you when that happens, so don't read it as a 0% share.
 
 ## Sources
 

@@ -75,7 +75,9 @@ The API reference also has a few things you only get from the API:
 - `dataState=hourly_all` with the `hour` dimension, for partial data by the hour
 - `type=webMultimodal` for Google Lens, Circle to Search and image uploads
 - `scope=generativeAi` for AI Overviews and AI Mode as one figure, from 18 May 2026 and without queries or a position. The overall
-  figures include it (16984139). [docs/ai-search.md](../../docs/ai-search.md) has the pull and the reports
+  figures include it (16984139). [docs/ai-search.md](../../docs/ai-search.md) has the pull and the reports.
+  Discover can't be split by device. Days with no data can come back as rows of zeros, so a 0% share may only mean there's no data
+  (both seen on a live property, 27 Dec 2026)
 - the `brandedClassification` filter (BRANDED or NON_BRANDED), from 21 February 2026. It only takes `equals`, you can't combine it
   with a `query` filter and it needs a top-level property with enough volume
 

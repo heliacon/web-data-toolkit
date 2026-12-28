@@ -36,6 +36,7 @@ standard library and it uses a fixed seed, so the same data gives the same answe
 | When did it start? | A split scored on ranks (Pettitt) with a permutation p-value that keeps the weekdays. The levels are medians | `change_point(values, days)` |
 | Which of these segments changed? | Test each one, then adjust with Holm and report the adjusted p-value | `holm(pvals)` |
 | Are the last few days unusual for this time of year? | Expected clicks from the same weekdays in recent weeks, scaled by how those weeks moved a year ago. It alerts when the fall passes the user's threshold and a test | `toolkit/monitor.py` `alerts` |
+| Did the pages that were changed do better than the ones that weren't? | Each group's change against the control's, with pages shuffled between the groups and resampled. The unit is the page and not the day | `test <name>` ([page tests](../../docs/page-tests.md)) |
 | Did a release, test or update change anything? | The days after against the same number of days before, matched by weekday and tested. It flags events that overlap | `toolkit/monitor.py` `event_impact` |
 
 ## Methods to avoid and why

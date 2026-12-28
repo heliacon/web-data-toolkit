@@ -37,7 +37,9 @@ Once you have the numbers, `skills/seo-diagnosis/SKILL.md` helps you work out wh
 | How much of my search traffic is AI Overviews and AI Mode? Is it growing? | `run ai_share` (needs the [AI pull](ai-search.md#get-the-generative-ai-data-from-the-api)) |
 | Which pages, countries or devices are getting more AI impressions? | `run ai_share_movers` |
 | Are people searching in a more conversational way? | `run conversational_share`, then `run conversational_queries` to see what it matched |
-| Do conversational searches go with AI answers on my site? | `run ai_query_match` |
+| Which kinds of query are AI searches on my site? | `run ai_signal_check` |
+| Did the pages I changed do better than the ones I didn't? | `test <name>` ([set up the groups](page-tests.md)) |
+| How do my pages compare by template, word count or anything else I know about them? | `pages --by <column>` ([join your data](page-tests.md#join-any-data-by-url)) |
 | I only want one view of the data | `run overview`, `run contribution`, `run query_classes`, `run reach`, `run weekly`, `run yoy_monthly`, `run seasonality`, `run update_windows` |
 | I want one of the SQL reports | `sqlfile <file in queries> [--set OLD=NEW]` (fills in your property and the BigQuery date functions) |
 
@@ -84,6 +86,6 @@ buffet](https://medium.com/@petedainty/welcome-to-my-free-all-you-can-eat-sql-bu
 | How has my search footprint changed over the last five years? | `queries/url/trends/url_footprint_trend.sql` |
 | Is this growth seasonal? | `ask yoy_health`, although you need three complete years to be sure |
 | What happened after a site migration or redesign? | `event add` to save the date, then `impact` |
-| How does search performance relate to conversions, revenue or crawler activity? | It can't tell you that yet because you'd need to join your other data to it |
+| How does search performance relate to conversions, revenue or crawler activity? | Export the other data with a URL column and [join it by page](page-tests.md#join-any-data-by-url) |
 
 `python3 -m toolkit.run playbooks` lists the playbooks and `python3 -m toolkit.run list` lists every report.

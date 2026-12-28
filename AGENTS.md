@@ -158,6 +158,8 @@ The full map from a question to a command is `docs/questions.md`. The rows below
 |---|---|
 | Is this change real? When did it start? Where exactly did we lose? | `ask diagnose --start --end` (tests each level; goes deeper only where the change is real) |
 | Why did clicks drop or rise? What drove the change? What happened last month? | `ask traffic_change --start --end` (add `--compare yoy` for against last year) |
+| Did the pages we changed do better than the ones we did not? | `test <name>`. The groups are in the config: `docs/page-tests.md`. Give the CHECK note first if there is one |
+| How do pages compare by something Search Console does not have? | `pages --by <column>` with `page_data` in the config |
 | Did a Google update hit us? What changed during the update? | `ask update_impact --start --end` (a range that includes the update and a few weeks before it) |
 | How are we doing against last year? Is it seasonal? | `ask yoy_health --start --end` |
 | Are we showing for fewer pages or searches? | `ask visibility --start --end` |

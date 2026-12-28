@@ -13,6 +13,7 @@ These live in the repository with the code, so they match the version you have.
 | [Credentials](credentials.md) | Google access with OAuth, a service account, the bulk export or `gcloud` |
 | [Questions it answers](questions.md) | Look up a question and get the command for it |
 | [Track AI Overviews and AI Mode](ai-search.md) | Track the share of your search traffic that comes from AI answers and how conversational your queries are |
+| [Test a change on some of your pages](page-tests.md) | Compare groups of pages before and after a change and join any data by URL |
 | [Ways to run it](ways-to-run.md) | Local database, BigQuery with the CLI, BigQuery through MCP, local models |
 
 ## Reference

@@ -37,6 +37,8 @@ FIRST_DAY = "2026-05-18"
 TABLE = "ai_search_daily"
 SEARCH_TYPE_NATIVE = {"web": "WEB", "webMultimodal": "WEB_MULTIMODAL", "discover": "DISCOVER"}
 DIMENSIONS = ("total", "country", "device", "page")
+# Google refuses these, so the script does not ask for them.
+NOT_AVAILABLE = {("discover", "device")}
 # The number of days in one request. Pages use one day for each request, because the API
 # has a limit on the rows for a day.
 CHUNK_DAYS = 10
@@ -140,6 +142,8 @@ def main():
                 # stored data in place.
                 rows = []
                 for dimension in DIMENSIONS:
+                    if (api_search_type, dimension) in NOT_AVAILABLE:
+                        continue
                     spans = [(day.isoformat(), day.isoformat()) for day in group] if dimension == "page" else [(first, last)]
                     for span in spans:
                         rows += download_share(client, *span, api_search_type, dimension)

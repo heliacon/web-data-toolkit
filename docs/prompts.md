@@ -187,12 +187,26 @@ migration or update in the timeline, the change after it against the same days b
 with the test result.
 ```
 
+**Did the pages we changed do better?** - leads to `test`
+
+```
+Add a page test to toolkit/config.json. The pages we changed on <2026-10-05> are <URL
+pattern or file> and the control is <URL pattern or file>. Read docs/page-tests.md first
+and show me the groups before you run it. Then run it and give me the CHECK note if there is one.
+```
+
+**Join our own page data** - leads to `pages --by`
+
+```
+Add <data/crawl.csv> to page_data in toolkit/config.json. Its URL column is <address>. Run
+pages for the last 28 days by <crawl.template> and tell me how many pages did not match.
+```
+
 **How much of our search traffic is AI?** - leads to `run ai_share` and `run conversational_share`
 
 ```
 Run ai_share and conversational_share from <2026-05-18> to <2026-11-29> and show me both by
-week. Then run conversational_queries for the last 28 days and tell me which matches look
-wrong. Do not add the two shares together or call conversational queries AI traffic.
+week. Then run ai_signal_check and tell me which signals find AI searches on our site. Do not add the two shares together or call conversational queries AI traffic.
 ```
 
 ## Show the results

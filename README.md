@@ -345,8 +345,12 @@ included without a code change.
 
 For [AI Overviews and AI Mode](docs/ai-search.md) there's `ai_share` (their share of your clicks and impressions by week),
 `ai_share_movers` (the pages, countries and devices where it moved), `conversational_share` (how many of your queries are worded
-like a conversation), `conversational_queries` (the queries that matched) and `ai_query_match` (whether the two go together).
+like a conversation), `conversational_queries` (the queries that matched) and `ai_signal_check` (which
+kinds of query really are AI searches on your site).
 Google's AI figures aren't in the bulk export, so run `GSC-setup/basic_ai_pull.py` to get them from the API.
+
+To [test a change on some of your pages](docs/page-tests.md), put them into groups and run `test`. `pages` gives you one row for
+each page with any other data you have joined to it by URL.
 
 Other commands:
 
