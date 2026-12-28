@@ -758,7 +758,7 @@ def chart_for(report, rows, bands=(), window=None):
         chart = before_after(rows)
     elif report == "ctr_drivers":
         components = [{"part": label, "v": round(sum(num(row.get(column)) or 0 for row in rows), 5)} for label, column in
-                      (("position mix (ranking)", "from_position_mix"), ("same position (presentation)", "from_same_position_ctr"),
+                      (("position mix", "from_position_mix"), ("same position (presentation)", "from_same_position_ctr"),
                        ("anonymised", "from_anonymised"))]
         chart = diverging([dict(row, v=round(row["v"] * 100, 3)) for row in components], "part", "v", "percentage points of CTR")
     elif report == "update_drivers":

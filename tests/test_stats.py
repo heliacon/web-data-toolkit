@@ -163,6 +163,10 @@ class RatioTest(unittest.TestCase):
         self.assertGreater(abs(r["mix"]), 0.002); self.assertLess(abs(r["diff"]), 0.002)
         self.assertTrue(r["ci"][0] <= 0 <= r["ci"][1]); self.assertGreater(r["p"], 0.05)
 
+    def test_whole_weeks_have_no_weekday_mix_whatever_their_number(self):
+        r = S.ratio_test([5, 6] * 14, [100] * 28, [6, 5] * 7, [100] * 14, days("2026-11-02", 28), days("2026-10-19", 14), n=200)
+        self.assertEqual(r["mix"], 0.0)
+
     def test_less_than_a_full_week_has_no_interval(self):
         now, before = days("2026-11-09", 5), days("2026-11-02", 5)
         self.assertEqual(S.bootstrap_diff([4, 5, 6, 5, 4], [7, 8, 7, 9, 8], now, before, n=50)["pct_ci"], (None, None))

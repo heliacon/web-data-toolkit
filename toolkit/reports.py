@@ -1100,7 +1100,7 @@ REPORTS = {
     "update_windows": Report(page_segments, derive_update_window, "what moved inside each Google update window vs the days just before (segments and top pages)", plan=plan_update_windows, table=URL),
     "yoy_monthly": Report(site_totals, derive_totals, "each month against the same weekdays a year earlier", plan=plan_yoy_monthly),
     "seasonality": Report(weekly_window, derive_seasonality, "the same window this year and earlier years, each indexed to its first full week", plan=plan_seasonality),
-    "ctr_drivers": Report(ctr_drivers, derive_ctr_drivers, "why click rate changed: position mix (ranking) vs click rate at the same position (presentation)"),
+    "ctr_drivers": Report(ctr_drivers, derive_ctr_drivers, "why click rate changed: position mix vs click rate at the same position (presentation)"),
     "update_drivers": Report(outlier_drivers, derive_update_drivers, "pages and queries that moved inside each update window, with a control (did they move before it?)", plan=plan_update_drivers),
     "page_lifecycle": Report(page_lifecycle, derive_page_lifecycle, "new, lost, growing and shrinking pages per segment, with the clicks each group accounts for", table=URL),
     "brand_helper": Report(brand_queries, derive_brand_helper, "top queries the brand pattern misses that look like brand variants or misspellings, for review"),

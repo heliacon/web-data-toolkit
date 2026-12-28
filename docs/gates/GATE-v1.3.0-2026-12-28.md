@@ -54,3 +54,24 @@ Not tested: BigQuery, a real GA4 export.
 ## Verdict
 
 **PASSED** on 28 December 2026.
+
+## Addendum: v1.3.1 (28 December 2026)
+
+Fixes from an outside review of v1.3.0 at 4f2137f. No new features. Re-run for that change:
+
+| Item | Result | Evidence |
+|---|---|---|
+| A1 Decisions and debt | PASS | docs/decisions.md D4: whole days are swapped to test a ratio. One calculation for the dashboard and `diagnose` |
+| A2 Code review | PASS | Independent review of v1.3.0..3847016 (2 Medium, 4 Low) and a recheck of 59546c0 (PASS, 4 Low). All fixed except two limits that the search-stats skill states: days that depend on each other, and a period that is both shorter and much lower in impressions. The last commit has tests and no separate review |
+| A3 Security | PASS | No new input and no new dependency. gitleaks: no leaks |
+| A4 Regression | PASS | 361 passed on Python 3.12. On 3.9, 331 passed and the 30 website tests were skipped |
+| A4 The fault is gone | PASS | False alarms on simulated data with no change, by the reviewer: 98% before and 3.5% now at 7 days, 19% and 3.8% at 14, 9.8% and 4.5% at 28 |
+| B1, B2 Roadmap and traceability | PASS | ROADMAP v1.3.1 row; BUG-1256 to 1259 |
+| B3 First use | PASS | The home page's own commands give its numbers. A test runs them |
+| B4 Renders | PASS | Home page at 1280 and 375 px: no overflow and no script errors |
+| B4 Pete's sign-off on the visuals | OPEN | Home page wording and commands, and the dashboard panel now called "What moved CTR" |
+| B5 Docs and tracker | PASS | search-stats skill, quick start, home page |
+
+Not tested: real Search Console data, BigQuery.
+
+Verdict for v1.3.1: **BLOCKED** on Pete's sign-off.

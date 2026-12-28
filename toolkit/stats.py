@@ -196,7 +196,7 @@ def ratio_test(num_a, den_a, num_b, den_b, days_a=None, days_b=None, n=5000, see
         if den and all_den - den:
             shuffled.append(num / den - (all_num - num) / (all_den - den))
     # The centre is zero when both periods hold the same weekdays. If they don't, the weekday mix alone moves the ratio.
-    same_mix = strata_a is None or sorted(strata_a) == sorted(strata_b)
+    same_mix = strata_a is None or all(strata_a.count(day) * len(strata_b) == strata_b.count(day) * len(strata_a) for day in range(7))
     centre = 0.0 if same_mix else _mean(shuffled)
     hits = sum(1 for difference in shuffled if abs(difference - centre) >= abs(observed - centre) - 1e-12)
     differences = []
