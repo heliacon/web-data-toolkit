@@ -172,7 +172,10 @@ def dashboard(folder, cfg=None):
         bands = [(str(start), str(end) if end else None, label) for start, end, label in all_events(cfg) if label.startswith("google")]
 
     verdicts = verdicts_of(series, days, (cfg or {}).get("stats", {}).get("alpha", 0.05))
-    panels = [tile(key, label, value_format, change_format, lower, series, verdicts.get(key, "no test"), key == "clicks", chart)
+    panels = []
+    if findings and findings.get("summary"):
+        panels.append("<section class='panel w12 short'><h2>In short</h2><ul>" + "".join(f"<li>{esc(line)}</li>" for line in findings["summary"]) + "</ul></section>")
+    panels += [tile(key, label, value_format, change_format, lower, series, verdicts.get(key, "no test"), key == "clicks", chart)
               for key, label, value_format, change_format, lower in METRICS]
     heroes = []
     for key, label, value_format, _change, lower in METRICS:

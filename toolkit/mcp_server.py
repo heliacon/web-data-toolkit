@@ -23,7 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROTOCOL = "2025-06-18"
 SUPPORTED = ("2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = ("Search Console analysis with fixed, tested reports. For a question, call list_playbooks and ask the "
-                "playbook that matches; use run_report for narrower questions. Report the findings in order with the "
+                "playbook that matches; use run_report for narrower questions. Lead with the short summary, then the findings in order with the "
                 "numbers exactly as written: do not compute new percentages, shares or differences, give figures with "
                 "and without outlier days when both are given, put the limits next to the headline, and treat a Google "
                 "update in the window as timing, not cause. Dates are YYYY-MM-DD.")
@@ -35,7 +35,7 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "list_reports", "description": "The named reports and what each one gives.",
      "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "ask", "description": "Run a playbook. Returns numbered findings with their sources, then the limits.",
+    {"name": "ask", "description": "Run a playbook. Returns a short summary, numbered findings with their sources, then the limits.",
      "inputSchema": {"type": "object", "required": ["playbook", "start", "end"],
                      "properties": {"playbook": {"type": "string"}, **DATES}}},
     {"name": "run_report", "description": "Run one named report. Returns its label, notes and rows (up to 200).",
@@ -96,7 +96,8 @@ def call(cfg, name, a):
         return cli(cfg, "list", json_out=False)
     if name == "ask":
         result = json.loads(cli(cfg, "ask", str(a.get("playbook", "")), *_dates(a)).strip().splitlines()[-1])
-        lines = [result["title"], ""] + [f"{number}. {text} (source: {source})"
+        short = ["In short:"] + [f"- {line}" for line in result["summary"]] + ["", "Findings:"] if result.get("summary") else []
+        lines = [result["title"], ""] + short + [f"{number}. {text} (source: {source})"
                                          for number, (text, source) in enumerate(result["findings"], 1)]
         return "\n".join(lines + ["", "Limits:"] + [f"- {limit}" for limit in result["limits"]] + ["", f"Saved: {result['saved']} (findings.json in there has every figure by name)"])
     if name == "run_report":

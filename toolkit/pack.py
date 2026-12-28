@@ -132,6 +132,8 @@ def pack(folder, redact=False):
             "percentages, shares or differences, and do not state a cause the findings do not support. If the answer "
             "needs a number that is not here, say which report would give it (the toolkit's `python3 -m toolkit.run list`).", ""]
     if findings:
+        if findings.get("summary"):
+            out += ["## In short", ""] + [f"- {hide(line)}" for line in findings["summary"]] + [""]
         out += ["## Findings", ""] + [f"{number}. {hide(finding['text'])} _(source: {finding['source']})_"
                                       for number, finding in enumerate(findings["findings"], 1)]
         out += ["", "## Limits", ""] + [f"- {hide(limit)}" for limit in findings["limits"]] + [""]

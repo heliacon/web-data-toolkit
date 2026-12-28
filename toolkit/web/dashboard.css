@@ -239,6 +239,11 @@ body.no-updates .update,body.no-outliers .outlier { display: none; }
   white-space: pre;
 }
 ol.findings li { margin: 0 0 4px; }
+.short ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 15px;
+}
 :focus-visible {
   outline: 2px solid var(--now);
   outline-offset: 2px;

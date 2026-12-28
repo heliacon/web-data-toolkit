@@ -27,7 +27,7 @@ custom SQL only when nothing fits. Say so and save it under `queries/custom/` wi
 The question-to-command map is `docs/questions.md` in the repository: one table for every question, then the
 companion article's questions. Use it to pick the playbook or report. All commands are `python3 -m toolkit.run ...`.
 
-- Playbooks write `FINDINGS.md` and `findings.json` (numbered findings with sources, then limits). Report them in order,
+- Playbooks write `FINDINGS.md` and `findings.json` (a short summary, numbered findings with sources, then limits). Report them in order,
   with numbers and units as written, limits next to the headline. `--json` gives machine-readable output. Every answer
   follows `kb/answer-contract.md`.
 - `render <run folder>` makes `report.html` (charts follow the `search-charts` skill). Offer it.

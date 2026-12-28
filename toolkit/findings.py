@@ -1,5 +1,6 @@
 """What a playbook found: each sentence with its source, a name and its figures. The parts that several playbooks share are here too."""
 from .reports import periods
+from .summary import summary
 
 
 def against_dates(start, end, compare, cfg):
@@ -35,12 +36,17 @@ class Findings:
     def as_data(self):
         return [{"text": text, "source": source, **entry} for (text, source), entry in zip(self.items, self.data)]
 
+    def summary(self):
+        return summary(self.as_data())
+
     def limit(self, text):
         if text not in self.limits:
             self.limits.append(text)
 
     def markdown(self):
-        lines = [f"# {self.title}", ""]
+        lines, short = [f"# {self.title}", ""], self.summary()
+        if short:
+            lines += ["## In short", ""] + [f"- {line}" for line in short] + ["", "## Findings", ""]
         lines += [f"{number}. {text}  \n   _source: {source}_" for number, (text, source) in enumerate(self.items, 1)]
         lines += ["", "## Limits", ""] + [f"- {limit}" for limit in self.limits]
         lines += ["", "## Runs", ""] + [f"- {folder}" for folder in self.sources]

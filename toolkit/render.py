@@ -1,6 +1,6 @@
 """One HTML page from a run folder. The folder holds a single report, an `ask` playbook or a `refresh`.
 
-The page puts the findings and limits first. Then it draws a chart for each run that has one:
+The page puts the summary, the findings and the limits first. Then it draws a chart for each run that has one:
   - waterfall: contribution, query_classes
   - weekly trend with Google update bands: weekly
   - stat tiles: overview
@@ -172,6 +172,8 @@ def render(folder, cfg=None):
     if os.path.exists(findings_path):
         findings = read_json(findings_path)
         title = findings["title"]
+        if findings.get("summary"):                  # a folder from before v1.4 has none
+            parts.append("<div class=card><h2>In short</h2><ul>" + "".join(f"<li>{esc(line)}</li>" for line in findings["summary"]) + "</ul></div>")
         parts.append("<div class=card><h2>Findings</h2><ol>" + "".join(
             f"<li>{esc(finding['text'])} <span class=src>({esc(finding['source'])})</span></li>" for finding in findings["findings"]) + "</ol>"
             "<h3>Limits</h3><ul class=limits>" + "".join(f"<li>{esc(limit)}</li>" for limit in findings["limits"]) + "</ul></div>")

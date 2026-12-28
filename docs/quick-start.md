@@ -28,16 +28,25 @@ python3 -m toolkit.run ask traffic_change \
   --config demo/config.json
 ```
 
-You get a numbered list of findings, starting with the headline:
+It starts with a short summary:
+
+```
+- Clicks fell from 25.7 to 10.5 a day (-59.2%).
+- The biggest change is in depth1 (-15.2 a day).
+- Click rate accounts for -11.6 clicks a day and impressions for -3.7.
+- Without the odd day (20 October 2026) the change is -30.0%.
+```
+
+The full findings come after it, with every number and the report each one came from:
 
 ```
 1. Clicks per day 25.71 -> 10.5 (-59.2%); impressions per day 171.4 -> 150.0;
    CTR 0.15 -> 0.07; average position 4.0 -> 4.0 (lower is higher on the page).
 ```
 
-Further down it spots the spike and tells you the fall is -30.0% without it. Each run is saved under `runs/` with its SQL,
-the results and a `report.html` that has the charts. The path is printed at the end, so open that in a browser. The
-[tutorial](tutorial.md) carries on from here with the same data.
+`depth1` is the group of pages one folder deep, because the demo has no page groups of its own. Each run is
+saved under `runs/` with its SQL, the results and a `report.html` that has the charts. The path is printed at the end, so
+open that in a browser. The [tutorial](tutorial.md) carries on from here with the same data.
 
 There's a dashboard as well:
 

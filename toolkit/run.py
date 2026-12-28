@@ -351,9 +351,9 @@ def ask(job):
                                           "cfg": cfg, "exclude": excluded, "engine": engine})
     write_text(os.path.join(output_folder, "FINDINGS.md"), findings.markdown())
     write_json(os.path.join(output_folder, "findings.json"),
-               {"playbook": args.target, "title": findings.title, "findings": findings.as_data(),
+               {"playbook": args.target, "title": findings.title, "summary": findings.summary(), "findings": findings.as_data(),
                 "limits": findings.limits, "runs": findings.sources})
-    print(json.dumps({"title": findings.title, "findings": findings.items, "data": findings.data, "limits": findings.limits, "saved": output_folder}) if args.json else findings.markdown())
+    print(json.dumps({"title": findings.title, "summary": findings.summary(), "findings": findings.items, "data": findings.data, "limits": findings.limits, "saved": output_folder}) if args.json else findings.markdown())
     if not args.json:
         page = render(output_folder, cfg)
         print(f"the same with charts, to open in a browser: {page}")

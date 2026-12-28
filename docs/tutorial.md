@@ -47,7 +47,8 @@ before you go any further.
 python3 -m toolkit.run ask traffic_change --start 2026-11-03 --end 2026-11-30
 ```
 
-It compares against the 28 days before, which are 6 October to 2 November. These are the findings we care about:
+It compares against the 28 days before, which are 6 October to 2 November. There's a short summary at the top and
+the full findings are below it. These are the ones we care about:
 
 ```
 1. Clicks per day 25.71 -> 10.5 (-59.2%) ...
