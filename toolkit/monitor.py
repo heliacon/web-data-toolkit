@@ -109,6 +109,9 @@ def event_impact(fetch, cfg, start, end, days=14, alpha=None):
         if len(before_dates) < 3 or len(after_dates) < 3:
             notes.append(f"{own}: not measured, {len(after_dates)} days with data after and {len(before_dates)} before (3 needed)")
             continue
+        if S.smallest_p(after_dates, before_dates) >= alpha:
+            notes.append(f"{own}: not tested, {len(after_dates)} days after and {len(before_dates)} before are too few to tell a change from chance")
+            continue
         for segment, clicks_by_day in sorted(clicks_by_segment.items()):
             before_values = [clicks_by_day.get(day, 0) for day in before_dates]
             after_values = [clicks_by_day.get(day, 0) for day in after_dates]

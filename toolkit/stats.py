@@ -101,7 +101,7 @@ def _draws(strata_a, strata_b, size_a, size_b, rng):
     if all(len(groups[weekday]) > 1 for groups in (groups_a, groups_b) for weekday in shared):
         return ([pair for weekday in shared for pair in draw(groups_a[weekday])],
                 [pair for weekday in shared for pair in draw(groups_b[weekday])])
-    if len(shared) < 3:
+    if len(shared) < 7:                                     # with fewer, the interval is much too narrow
         return None
     drawn = draw(shared)
     return ([(index, weight) for weekday, weight in drawn for index in groups_a[weekday]],
@@ -174,7 +174,9 @@ def bootstrap_diff(a, b, days_a=None, days_b=None, n=5000, seed=11, level=0.95):
 def ratio_test(num_a, den_a, num_b, den_b, days_a=None, days_b=None, n=5000, seed=13, level=0.95):
     """A change in a ratio of sums between two periods, for example CTR = clicks / impressions. Whole days are moved, so
     the clicks and impressions of a day stay together. The p-value comes from shuffling the days between the periods
-    within weekdays, so swapping the periods gives the same answer. The interval comes from resampled days (_draws)."""
+    within weekdays, so swapping the periods gives the same answer. The interval comes from resampled days (_draws). When the
+    periods hold different weekdays, 'mix' is the part of the raw change that comes from that alone. It's taken out of
+    'diff' and the interval."""
     rng = random.Random(seed)
     strata_a, strata_b = _strata(days_a), _strata(days_b)
     if not sum(den_a) or not sum(den_b):
@@ -206,7 +208,8 @@ def ratio_test(num_a, den_a, num_b, den_b, days_a=None, days_b=None, n=5000, see
         # A resample with no impressions has no ratio, so it is left out rather than scored as zero.
         if below_a and below_b:
             differences.append(sum(num_a[i] * weight for i, weight in drawn[0]) / below_a - sum(num_b[i] * weight for i, weight in drawn[1]) / below_b)
-    return {"diff": observed, "ci": _interval(differences, level), "p": (hits + 1) / (len(shuffled) + 1),
+    low, high = _interval(differences, level)
+    return {"diff": observed - centre, "mix": centre, "ci": (low, high) if low is None else (low - centre, high - centre), "p": (hits + 1) / (len(shuffled) + 1),
             "level": level, "dropped": n - len(differences)}
 
 

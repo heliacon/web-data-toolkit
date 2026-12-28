@@ -47,9 +47,14 @@ standard library and it uses a fixed seed, so the same data gives the same answe
   `two_proportion` for reference but use `ratio_test` when you have to decide something.
 - **Taking the p-value from a bootstrap of only a few days.** The toolkit did this for CTR and average position up to v1.3.0. On simulated
   data with no change it gave a false alarm every time for one week against one week and about 10% of the time for 28 days, when
-  it should be 5%. Swapping days between the periods gives 3% to 7%.
+  it should be 5%. Swapping days between the periods gives 3% to 7% when the periods are the same length and each day stands
+  alone.
+- **Treating a result just under the level as settled.** Real days aren't fully independent, because a good day is often followed by
+  another. On simulated data with a day-to-day correlation of 0.3 the false alarms were 8% to 11% and at 0.5 they were 15% to 20%,
+  for clicks as well as CTR. They also rise when one period is both shorter and has far fewer impressions a day. If p is close to
+  the level, check it on another pair of periods.
 - **Reading a one week interval as exact.** With seven days a period the 95% interval holds the true change about 90% of the time,
-  so use a longer range if the decision is close.
+  so use a longer range if the decision is close. With less than a full week there's no interval at all.
 - **A t-test on daily clicks without matching weekdays.** The weekly pattern adds variance and moves the mean when the two periods
   start on different days.
 - **A change point based on means.** One extreme day can drag it off, so on the demo data a day with 300 clicks put the start a week

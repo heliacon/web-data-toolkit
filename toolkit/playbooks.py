@@ -427,6 +427,8 @@ def diagnose(ctx):
                  f"({S.percent_change(clicks_interval)}): {S.describe(clicks_test['p'], alpha, lowest)}; weekdays compared with the same weekdays.", "daily_both")
     ctr_test, position_test, impressions_test = tests["ctr"], tests["position"], tests["impressions"]
     ctr_range = "too few days for an interval" if ctr_test["ci"][0] is None else f"interval of the change {ctr_test['ci'][0]:+.4f} to {ctr_test['ci'][1]:+.4f}"
+    if ctr_test["mix"]:
+        ctr_range += f", after taking out {ctr_test['mix']:+.4f} because the periods hold different weekdays"
     impressions_adjusted, impressions_base, _weights = S._adjusted(impressions_now, impressions_prev, S._strata(days_now), S._strata(days_prev))
     findings.add(f"Level 0 - the other headline measures: impressions {impressions_base:.0f} -> {impressions_adjusted:.0f}/day ({S.describe(impressions_test['p'], alpha, lowest)}); "
                  f"CTR {sum(clicks_prev) / sum(impressions_prev):.4f} -> {sum(clicks_now) / sum(impressions_now):.4f} ({ctr_range}, {S.p_text(ctr_test['p'])}); "

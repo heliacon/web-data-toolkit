@@ -345,6 +345,13 @@ class MonitorMissingDays(unittest.TestCase):
         self.assertFalse(r["beyond_normal_variation"])
         self.assertEqual(r["days_after"], 7)
 
+    def test_too_few_days_are_not_tested(self):
+        # BUG-1259: 3 days before and after an update share no weekday, which crashed
+        for length in ("3", "5"):
+            res = self.rows("impact", "--start", "2026-11-01", "--end", "2026-11-30", "--impact-days", length)
+            self.assertEqual(res["rows"], [])
+            self.assertTrue(any("too few to tell a change from chance" in note for note in res["notes"]), res["notes"])
+
     def test_an_overlapping_update_of_the_same_type_is_flagged(self):
         res = self.rows("impact", "--start", "2026-11-01", "--end", "2026-11-30")
         r = next(x for x in res["rows"] if x["event"] == "google core update (2026-11-24)" and x["segment"] == "(all)")

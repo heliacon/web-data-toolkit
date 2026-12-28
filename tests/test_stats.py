@@ -155,6 +155,18 @@ class RatioTest(unittest.TestCase):
         clicks = lambda dates: [5 if dt.date.fromisoformat(d).weekday() >= 5 else 10 for d in dates]
         self.assertGreater(S.ratio_test(clicks(now), [100] * 10, clicks(before), [100] * 10, now, before, n=1000)["p"], 0.5)
 
+    def test_the_interval_agrees_with_the_p_value_when_the_weekdays_differ(self):
+        now, before = days("2026-11-09", 17), days("2026-10-23", 17)      # the same 17 days long, other weekdays twice
+        rng = random.Random(9)
+        clicks = lambda dates: [(50 if dt.date.fromisoformat(d).weekday() >= 5 else 100) + rng.randint(-3, 3) for d in dates]
+        r = S.ratio_test(clicks(now), [1000] * 17, clicks(before), [1000] * 17, now, before, n=2000)
+        self.assertGreater(abs(r["mix"]), 0.002); self.assertLess(abs(r["diff"]), 0.002)
+        self.assertTrue(r["ci"][0] <= 0 <= r["ci"][1]); self.assertGreater(r["p"], 0.05)
+
+    def test_less_than_a_full_week_has_no_interval(self):
+        now, before = days("2026-11-09", 5), days("2026-11-02", 5)
+        self.assertEqual(S.bootstrap_diff([4, 5, 6, 5, 4], [7, 8, 7, 9, 8], now, before, n=50)["pct_ci"], (None, None))
+
     def test_too_few_days_say_so(self):
         week, week_before = days("2026-11-09", 7), days("2026-11-02", 7)
         self.assertAlmostEqual(S.smallest_p(week, week_before), 2 / 2 ** 7)
