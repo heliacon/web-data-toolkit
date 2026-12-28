@@ -65,7 +65,7 @@ Each item has an acceptance criterion and the evidence that meets it. Tests are 
 | v1.2.1 | The rest of the chart pack for `report.html` (ENH-436): sections titled by question, other periods named (last year, the comparison period), a daily line with a strip of every day in place of the box plot, before-and-after arrows for movers, `chart.csv` and `chart.vl.json` beside each chart, CTR in percentage points, a table for one or two rows |
 | v1.3.0 | AI search share, conversational queries, page tests, joins by URL, ten reports for common questions and the documentation website (S25 to S30). Gate: docs/gates/GATE-v1.3.0-2026-12-28.md |
 | v1.3.1 | Fixes from an outside review of v1.3.0: CTR and position tests that gave too many false alarms (BUG-1256), a home page example that didn't reproduce (BUG-1257), `diagnose` from zero clicks (BUG-1258) and `impact` with a few days (BUG-1259). Gate: the addendum in docs/gates/GATE-v1.3.0-2026-12-28.md |
-| Now | Nothing in progress |
+| Now | v1.4: find what to work on, and use it without installing anything (S31 to S62, below) |
 | Next | Run `appearance` and the v1.3 reports on a real BigQuery export: needs the owner's export. Try the GA4 join with a real export file |
 | Later | More sources: server logs and a direct GA4 connection (a GA4 CSV export joins through `page_data`). A frontier model through `agent_check` for comparison |
 
@@ -86,3 +86,83 @@ toolkit didn't answer. The documentation website has been live since 24 December
 
 Scope drift: the ten reports in S29 were added when Pete asked which common questions were missing. A direct GA4 connection was
 left out, because a CSV export does the job through S28. Nothing in "Won't have" was built.
+
+## v1.4 scope statement
+
+Written on 28 December 2026, before the work. Pete: "put everything else from the feedbacks and improvements file into v1.4".
+The source is an outside review of v1.3.0. Its correctness faults were fixed in v1.3.1 and the rest is here. The stages are
+in the order they get built. Every feature comes with its guide, tests on data with a known answer and its limits.
+
+### Stage 1: website and first use
+
+| ID | What | Done when |
+|---|---|---|
+| S31 | A home page that leads with the demo | The first button opens the live dashboard and the picture does too. No sidebar on the home page. About 40% shorter. Both buttons on the first screen at 375 x 740. Agent prompt folded away with its privacy note |
+| S32 | Copy with the padding cut | Every row of the review's copy table is changed or has a reason. One place each for AI agents, data ownership and installing. Agents that were tested are named. "Same answer" says it needs the same data, config and version |
+| S33 | Search on the website | Finds any guide, report or playbook by words in its title or text, by keyboard and with no outside service |
+| S34 | A report finder | Reports filter by question, data source, inputs needed and kind of output. Each report page shows the sources it runs on |
+| S35 | Guides that show the result | Practical guides have the command, what you should see, what it means, limits and what to do when it fails. Guides on subjects that change show when they were last checked. Tutorials, guides, methods and reference are separate |
+
+### Stage 2: code that later stages build on
+
+| ID | What | Done when |
+|---|---|---|
+| S36 | Findings as data | Playbooks return figures by name. The command line, dashboard, reports, website and MCP server read those, and the website build takes no number out of a sentence |
+| S37 | No unclosed files | The tests run with ResourceWarning as an error, in GitHub Actions too |
+| S38 | Smaller modules | Fetching, calculating and drawing are separate for the parts v1.4 touches, with the same output before and after |
+| S39 | Tests on more Python versions | GitHub Actions runs the oldest supported version and the newest |
+| S40 | Source that is easy to review | One definition for each example's dates, readable CSS and JavaScript, clear errors in the website build in place of assert |
+| S41 | Small website faults | Copy says when it fails and lets you copy by hand. The example dashboard resizes when its content changes |
+
+### Stage 3: what to work on
+
+| ID | What | Done when |
+|---|---|---|
+| S42 | Opportunity finder, `ask opportunities` | One list by page: what was found, the queries, extra clicks a month from the site's own curve, evidence, limits and the next check. Clicks aren't counted twice. No made-up score |
+| S43 | Metrics that disagree, `ask explain_metrics` | The review's six patterns are each tested against rival explanations, on the queries seen in both periods and the new and lost ones. Evidence for and against is listed |
+| S44 | Ranking history | Position bands 1, 2-3, 4-10, 11-20, 21-50 and 51+ over time, queries that entered or left the top 3 and 10, best position, volatility and a watchlist, by device and country. It says these are Search Console averages and that a missing query has no known rank |
+| S45 | Traffic scenarios | Positions 11-15 to 8, back to the old position, half the CTR gap closed. Low and high figures, impressions held still and said so. Scenarios are never added up |
+
+### Stage 4: dashboard
+
+| ID | What | Done when |
+|---|---|---|
+| S46 | A summary first | The largest changes, the pages behind them and data warnings come before the numbers |
+| S47 | Dates and filters | Dates, comparison, brand, country, device and page group on the served dashboard, where the data has them |
+| S48 | Page explorer | One address: history, queries gained and lost, brand, devices, countries, expected CTR, competing pages, index status and updates |
+| S49 | Query explorer | One query: position history, its pages, switches, CTR, countries, devices and related queries. Filters stay when you move between views and no query goes in an address that could be shared |
+| S50 | Clearer tiles and tables | Position says improved or worsened. Verdicts are explained in place. Yellow has one meaning and shapes and words carry the rest. Whole numbers where decimals say nothing, daily averages labelled, a theme button that says what it does, tidy phone tiles, a CSV button on each table, notes on the chart and a full size link |
+
+### Stage 5: in the browser, nothing to install
+
+| ID | What | Done when |
+|---|---|---|
+| S51 | CSV analyser | A Search Console export opened on the website gives a CTR curve, queries with no clicks, striking distance and a shortlist to download. Then two periods. A test shows that no file content leaves the page. It says what each export can't answer |
+| S52 | Calculators | CTR curve, traffic scenarios, brand share, regex helper, query grouping, significance |
+| S53 | Tools for richer files | Traffic drop, competing pages, content decay, update overlay, seasonal trend and migration, each refusing a file that can't answer it |
+
+### Stage 6: content and technical SEO
+
+| ID | What | Done when |
+|---|---|---|
+| S54 | Content audit, `ask content_audit` | Pages from a sitemap or CMS list are sorted into protect, refresh, improve, consolidate, check indexing, seasonal, too early and review. No data and no traffic are kept apart. It never says delete |
+| S55 | Content gaps | Growing topics with weak positions and no clear page. It says Search Console only knows searches the site appeared for |
+| S56 | Internal links | Pages that could link to a page, from shared queries. With a crawl export it leaves out links that exist and lists orphan pages. Without one it calls them candidates |
+| S57 | Migration monitor, `ask migration` | From a file of old and new addresses: clicks and queries kept, time to recover, wrong destinations, by page group, with several old pages to one new one. Redirects and canonicals only when a crawl or inspection shows them |
+| S58 | Index history and sitemaps | Each check is kept, so pages that drop out, the time to index and indexed pages with no clicks can be reported, and the sitemap is compared with the pages in search |
+| S59 | Seasonal calendar | When each topic starts to rise, its peak and when to prepare. It needs enough full years and says so |
+
+### Stage 7: use it again
+
+| ID | What | Done when |
+|---|---|---|
+| S60 | Monthly report and many sites | A short report in HTML, Markdown and CSV with links to the evidence. A page for several sites with fresh data, odd days and a way in to each |
+| S61 | Tests, notes and alerts | Ready-made page tests for titles, links, refreshes, schema and templates. Releases and updates on one timeline, added from the dashboard. Alerts for page groups, index changes, lasting falls and failed pulls. Nothing is sent anywhere unless you turn it on |
+| S62 | More questions answered | Every row of the review's list of searches has a report and a guide, or a reason why not. That includes updates and recovery, one country or device, GSC against GA4, wrong page, question and comparison searches, rising topics, conversions and ROI from a CSV file, AI Overviews and clicks, and visits from ChatGPT or Perplexity from a GA4 or log export |
+
+### Won't have in v1.4
+
+- An SEO score, keyword difficulty, competitor traffic, a backlink index, a crawler, an article writer or a chat window.
+- Promised gains, or AI exposure given as the reason for lost clicks.
+- Many near-identical pages for different wordings of one search.
+- Direct connections to revenue or analytics services. Those come in as files.
