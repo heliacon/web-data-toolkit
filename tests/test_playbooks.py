@@ -234,5 +234,37 @@ class ReviewFixes(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
 
 
+class FindingsAsData(unittest.TestCase):
+    """A program reads a finding's figures, so each number in them has to be the one in the sentence."""
+
+    def test_every_figure_of_the_headline_is_in_its_sentence(self):
+        from toolkit.playbooks import Findings, _headline
+        row = {"source_table": "searchdata_site_impression", "clicks_per_day_prev": 1236.14, "clicks_per_day_now": 1030.36, "clicks_change_pct": -16.6,
+               "impressions_per_day_prev": 18715.8, "impressions_per_day_now": 18385.6, "ctr_prev": 0.066, "ctr_now": 0.056, "position_prev": 6.48, "position_now": 6.89}
+        findings = Findings("t"); _headline(findings, {"rows": [row], "notes": []}, "overview")
+        self.assertEqual(findings.figures("headline"), {name: value for name, value in row.items() if name != "source_table"})
+        for value in findings.figures("headline").values():
+            self.assertIn(str(value), findings.items[0][0])
+
+    def test_every_playbook_saves_a_name_and_figures_for_each_finding(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = pathlib.Path(folder)
+            subprocess.run([sys.executable, "-m", "toolkit.demo", str(folder / "demo")], cwd=ROOT, check=True, capture_output=True)
+            from toolkit.playbooks import PLAYBOOKS
+            for playbook in PLAYBOOKS:
+                with self.subTest(playbook=playbook):
+                    done = subprocess.run([sys.executable, "-m", "toolkit.run", "ask", playbook, "--start", "2026-11-03", "--end", "2026-11-30", "--json",
+                                           "--config", str(folder / "demo" / "config.json"), "--out", str(folder / playbook)], cwd=ROOT, check=True, capture_output=True, text=True)
+                    said = json.loads(done.stdout.strip().splitlines()[-1])
+                    no_nan = lambda text: self.fail(f"{text} is not JSON")
+                    saved = json.loads((pathlib.Path(said["saved"]) / "findings.json").read_text(), parse_constant=no_nan)["findings"]
+                    self.assertEqual([[f["text"], f["source"]] for f in saved], said["findings"])
+                    self.assertEqual([{"name": f["name"], "figures": f["figures"]} for f in saved], said["data"])
+                    names = {f["name"]: f["figures"] for f in saved}
+                    for name, column in (("clicks_test", "clicks_per_day_now"), ("headline", "clicks_per_day_now"), ("weekly", "weeks"), ("reach_previous", "pages_now")):
+                        if name in names:
+                            self.assertTrue(names[name][column])
+
+
 if __name__ == "__main__":
     unittest.main()

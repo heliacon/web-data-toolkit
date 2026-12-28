@@ -98,7 +98,7 @@ def call(cfg, name, a):
         result = json.loads(cli(cfg, "ask", str(a.get("playbook", "")), *_dates(a)).strip().splitlines()[-1])
         lines = [result["title"], ""] + [f"{number}. {text} (source: {source})"
                                          for number, (text, source) in enumerate(result["findings"], 1)]
-        return "\n".join(lines + ["", "Limits:"] + [f"- {limit}" for limit in result["limits"]] + ["", f"Saved: {result['saved']}"])
+        return "\n".join(lines + ["", "Limits:"] + [f"- {limit}" for limit in result["limits"]] + ["", f"Saved: {result['saved']} (findings.json in there has every figure by name)"])
     if name == "run_report":
         extra = [part for option in ("day", "segment") if a.get(option) for part in (f"--{option}", a[option])]
         result = json.loads(cli(cfg, "run", str(a.get("report", "")), *_dates(a), *extra).strip().splitlines()[-1])

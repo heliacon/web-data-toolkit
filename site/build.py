@@ -532,22 +532,20 @@ class Site:
 
         ask = next(runs.glob("*_ask-traffic_change"))
         rows = lambda report: read_csv(next(ask.glob(f"*_{report}")) / "result.csv")
-        texts = [f["text"] for f in json.loads((ask / "findings.json").read_text())["findings"]]
-        find = lambda pattern: next(m for m in (re.search(pattern, t) for t in texts) if m)
+        found = {finding["name"]: finding["figures"] for finding in json.loads((ask / "findings.json").read_text())["findings"]}
+        headline, odd = found["headline"], found["outlier_days_comparison"]["days"][0]
         change = {r["segment"]: float(r["clicks_change_per_day"]) for r in rows("contribution")}
-        ctr = find(r"CTR ([\d.]+) -> ([\d.]+) ")
-        odd = find(r"Outlier days in the comparison period: (\S+) \((\d+) clicks")
         start, end = showcase.PERIOD[1], showcase.PERIOD[3]
-        update = next(d for d in re.findall(r"core (\d{4}-\d\d-\d\d)", find(r"Google updates overlapping.*")[0]) if start <= d <= end)
+        update = next(u["start"] for u in found["google_updates"]["updates"] if u["type"] == "core" and start <= u["start"] <= end)
         day = lambda iso: f"{dt.date.fromisoformat(iso).day} {dt.date.fromisoformat(iso):%B}"
         # the words on the page hold only while the data says this
         assert change["guides"] < 0 < change["shop"] and change["guides"] == min(change.values())
         moved = sum(float(r["from_position_mix"]) for r in rows("ctr_drivers")) * -100
-        fell = (float(ctr[1]) - float(ctr[2])) * 100
+        fell = (headline["ctr_prev"] - headline["ctr_now"]) * 100
         assert moved > .8 * fell > 0
-        return {"fall": find(r"Clicks per day .*?\(-([\d.]+%)\)")[1], "guides": f"{-change['guides']:.0f}", "shop": f"{change['shop']:.0f}",
-                "ranking": f"{moved:.1f}", "ctr": f"{fell:.1f}", "odd_day": day(odd[1]), "odd_clicks": f"{int(odd[2]):,}",
-                "fall_without": find(r"without those outlier days the change is -([\d.]+%)")[1], "update": day(update), "start": start, "end": end}
+        return {"fall": f"{-headline['clicks_change_pct']}%", "guides": f"{-change['guides']:.0f}", "shop": f"{change['shop']:.0f}",
+                "ranking": f"{moved:.1f}", "ctr": f"{fell:.1f}", "odd_day": day(odd["day"]), "odd_clicks": f"{odd['clicks']:,}",
+                "fall_without": f"{-found['without_outlier_days']['clicks_change_pct']}%", "update": day(update), "start": start, "end": end}
 
     def home(self, facts):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")

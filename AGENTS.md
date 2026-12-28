@@ -196,7 +196,8 @@ update is part of the question.
 
 ### Read and report the results
 
-- `ask` writes `runs/<time>_ask-<playbook>/FINDINGS.md` and `findings.json`: numbered findings, each with its source
+- `ask` writes `runs/<time>_ask-<playbook>/FINDINGS.md` and `findings.json`: numbered findings, each with its source.
+  In the JSON each one also has a `name` and its `figures`, so take a number from there and never out of the sentence
   report, then the limits. Lead with the findings in that order. Keep the numbers and units exactly as written.
 - Do not compute new percentages, shares or differences from the findings. If the user needs a number the findings do
   not give, run the report that gives it. When a finding gives a figure with and without outlier days, give both.
