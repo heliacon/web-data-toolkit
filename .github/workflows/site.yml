@@ -10,6 +10,24 @@ concurrency:
   group: site-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  tests:                      # the oldest Python the toolkit supports and the newest. The website is built on 3.12 below
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.x"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Tests, with no file or database left open
+        shell: bash           # so a failed test fails the step and not only tee
+        env:
+          PYTHONWARNINGS: always::ResourceWarning
+        run: |
+          python -m unittest discover tests 2>&1 | tee tests.log
+          ! grep ResourceWarning tests.log
   build:
     runs-on: ubuntu-latest
     steps:
@@ -27,7 +45,7 @@ jobs:
           path: _site
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build
+    needs: [tests, build]
     runs-on: ubuntu-latest
     permissions:
       pages: write

@@ -5,6 +5,7 @@ import json
 import pathlib
 import re
 import sqlite3
+from contextlib import closing
 import sys
 import tempfile
 import types
@@ -69,7 +70,7 @@ class AiPull(unittest.TestCase):
         return client
 
     def rows(self, sql):
-        with sqlite3.connect(self.db_file) as db:
+        with closing(sqlite3.connect(self.db_file)) as db, db:
             return db.execute(sql).fetchall()
 
     def test_one_row_holds_both_scopes_and_no_ai_row_means_zero(self):
@@ -114,7 +115,7 @@ class AiPull(unittest.TestCase):
 
     def test_another_property_and_search_type_keep_their_own_days(self):
         self.pull(FakeClient(), end="2026-06-10")
-        with sqlite3.connect(self.db_file) as db:          # the same days again as another property and as Discover
+        with closing(sqlite3.connect(self.db_file)) as db, db:          # the same days again as another property and as Discover
             for column, value in (("site_url", "sc-domain:example.org"), ("search_type", "DISCOVER")):
                 for table in ("ai_search_daily", "import_log"):
                     db.execute(f"CREATE TEMP TABLE copy AS SELECT * FROM {table} WHERE site_url='{SITE}' AND search_type='WEB'")
@@ -157,7 +158,7 @@ class AiPull(unittest.TestCase):
 
     def test_the_check_shows_each_property_by_itself(self):
         self.pull(FakeClient(), end="2026-05-20")
-        with sqlite3.connect(self.db_file) as db:
+        with closing(sqlite3.connect(self.db_file)) as db, db:
             db.execute("INSERT INTO ai_search_daily VALUES ('2026-05-18','sc-domain:example.org','WEB','total','',0,0,1,7)")
             db.row_factory = sqlite3.Row
             with mock.patch("builtins.print") as printed:
@@ -231,7 +232,7 @@ class AiReports(unittest.TestCase):
             self.run_report("ai_share_movers", "2026-06-01", "2026-06-28")
 
     def test_logging_error_days_are_flagged_and_can_be_left_out(self):
-        with sqlite3.connect(self.cfg["sqlite_db"]) as db:
+        with closing(sqlite3.connect(self.cfg["sqlite_db"])) as db, db:
             for n in range(7):
                 db.execute("INSERT INTO ai_search_daily VALUES (?,?,?,?,?,?,?,?,?)", (f"2026-11-{9 + n:02d}", SITE, "WEB", "total", "", 1, 5, 10, 100))
         try:
@@ -242,7 +243,7 @@ class AiReports(unittest.TestCase):
             self.assertEqual((result["rows"][0]["days"], result["rows"][0]["data_error_days"]), (4, 0))
             self.assertNotIn("too low", "\n".join(result["notes"]))
         finally:
-            with sqlite3.connect(self.cfg["sqlite_db"]) as db:
+            with closing(sqlite3.connect(self.cfg["sqlite_db"])) as db, db:
                 db.execute("DELETE FROM ai_search_daily WHERE data_date >= '2026-11-01'")
 
     def test_the_change_over_the_range_leaves_out_weeks_with_a_logging_error(self):
@@ -261,7 +262,7 @@ class AiReports(unittest.TestCase):
     def test_no_table_says_which_script_to_run(self):
         with tempfile.TemporaryDirectory() as folder:
             path = pathlib.Path(folder) / "old.db"
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db, db:
                 db.executescript(demo.schema())
             with self.assertRaisesRegex(SystemExit, "basic_ai_pull.py"):
                 self.run_report("ai_share", cfg=dict(self.cfg, sqlite_db=str(path)))
@@ -295,7 +296,7 @@ class AiReports(unittest.TestCase):
     def database(self, folder, ai=(), urls=(), url_table=True):
         """A database with these page rows: ai is (day, url, ai impressions, impressions), urls is (day, url, query, impressions)."""
         path = pathlib.Path(folder) / "small.db"
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             db.executescript((demo.schema() if url_table else "") + demo.schema("basic_ai_pull.py"))
             db.executemany(f"INSERT INTO ai_search_daily VALUES (?,'{SITE}','WEB','page',?,0,?,0,?)", ai)
             if url_table:
@@ -339,7 +340,7 @@ class AiReports(unittest.TestCase):
     def test_no_ai_impressions_is_not_reported_as_a_zero_share(self):
         with tempfile.TemporaryDirectory() as folder:
             cfg = self.database(folder)
-            with sqlite3.connect(cfg["sqlite_db"]) as db:
+            with closing(sqlite3.connect(cfg["sqlite_db"])) as db, db:
                 db.executemany(f"INSERT INTO ai_search_daily VALUES (?,'{SITE}','WEB','total','',0,0,5,100)", [("2026-06-01",), ("2026-06-02",)])
             self.assertIn("do not report this as a 0% share", "\n".join(self.run_report("ai_share", "2026-06-01", "2026-06-02", cfg=cfg)["notes"]))
         self.assertNotIn("0% share:", "\n".join(self.run_report("ai_share")["notes"]))
@@ -347,7 +348,7 @@ class AiReports(unittest.TestCase):
     def test_rows_with_no_overall_figure_are_left_out_of_the_share(self):
         with tempfile.TemporaryDirectory() as folder:
             cfg = self.database(folder)
-            with sqlite3.connect(cfg["sqlite_db"]) as db:
+            with closing(sqlite3.connect(cfg["sqlite_db"])) as db, db:
                 db.executemany(f"INSERT INTO ai_search_daily VALUES (?,'{SITE}','WEB','total','',1,10,?,?)", [("2026-06-01", 5, 100), ("2026-06-02", None, None)])
             row = self.run_report("ai_share", "2026-06-01", "2026-06-02", cfg=cfg)["rows"][0]
             self.assertEqual((row["days"], row["ai_impressions"], row["ai_impression_share_pct"]), (1, 10, 10.0))
@@ -355,7 +356,7 @@ class AiReports(unittest.TestCase):
     def test_movers_list_the_falls_too(self):
         with tempfile.TemporaryDirectory() as folder:
             cfg = self.database(folder, ai=[("2026-06-01", A, 100, 200), ("2026-06-02", A, 50, 200)])
-            with sqlite3.connect(cfg["sqlite_db"]) as db:         # the days are counted on the total rows
+            with closing(sqlite3.connect(cfg["sqlite_db"])) as db, db:         # the days are counted on the total rows
                 db.executemany(f"INSERT INTO ai_search_daily VALUES (?,'{SITE}','WEB','total','',0,1,0,200)", [("2026-06-01",), ("2026-06-02",)])
             rows = self.run_report("ai_share_movers", "2026-06-02", "2026-06-02", cfg=cfg)["rows"]
             self.assertEqual([(r["key"], r["ai_impression_share_change_points"]) for r in rows], [(A, -25.0)])

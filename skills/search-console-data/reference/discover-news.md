@@ -15,7 +15,7 @@ There's no query data and no position for either of these, so all you have to go
 | Fact | Source |
 |---|---|
 | Discover counts by page and never by property | 9216516, 7042828 |
-| Clicks and impressions go to the canonical URL, which might not be the page someone landed on. You only see them in the property that has the canonical | 9216516 |
+| Clicks and impressions go to the canonical URL, which might not be the page someone landed on. You only see them in the property that has the canonical. The page about the export's tables says the opposite, that `url` is where the person landed (12917991) | 9216516 |
 | Discover rows with too few impressions are hidden but still count in the site totals | 9216516 |
 | In the export those rows have `is_anonymized_discover` set to true and are missing fields such as the URL and country | 12917991 |
 | The API doesn't return a position for `discover` or `googleNews` and Google News doesn't record one | API reference, 7042828 |
@@ -32,9 +32,11 @@ page (9216516).
 So take these figures from the URL table. If you want to know whether your export has them in the site table as well:
 
 ```
-SELECT search_type, COUNT(*) FROM searchdata_site_impression
-WHERE search_type IN ('DISCOVER', 'GOOGLE_NEWS') GROUP BY 1;
+SELECT search_type, COUNT(*) FROM searchdata_site_impression GROUP BY 1;
 ```
+
+It also shows how your export spells them. Google's sample SQL has `DISCOVER` in capitals, but I haven't found a page that shows
+Google News in a query. If yours isn't `GOOGLE_NEWS`, change it in the SQL you run.
 
 Don't add them to your web figures either. If Discover suddenly drops, look at [the known data breaks](anomalies.md) first,
 because Google has had a few logging errors there this year.

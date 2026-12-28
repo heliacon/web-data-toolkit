@@ -23,6 +23,7 @@ Limitations of the API as a data source. The per-query reports are not affected.
 import datetime as dt
 import os
 import sqlite3
+from contextlib import closing
 from googleapiclient.discovery import build
 
 import import_log
@@ -160,7 +161,7 @@ def main():
     if END_DATE:
         end = min(end, dt.date.fromisoformat(END_DATE))
 
-    with sqlite3.connect(DB_FILE) as db:
+    with closing(sqlite3.connect(DB_FILE)) as db, db:      # the second db saves the changes
         # The database holds your search data, so only you can read it, like token.json.
         os.chmod(DB_FILE, 0o600)
         db.executescript(SCHEMA)

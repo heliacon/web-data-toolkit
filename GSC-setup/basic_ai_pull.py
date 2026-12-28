@@ -21,6 +21,7 @@ Limits of the data, from Google:
 import datetime as dt
 import os
 import sqlite3
+from contextlib import closing
 
 import basic_gsc_pull as settings
 import import_log
@@ -130,7 +131,7 @@ def main():
     if END_DATE:
         end = min(end, dt.date.fromisoformat(END_DATE))
 
-    with sqlite3.connect(settings.DB_FILE) as db:
+    with closing(sqlite3.connect(settings.DB_FILE)) as db, db:      # the second db saves the changes
         os.chmod(settings.DB_FILE, 0o600)
         db.executescript(SCHEMA)
         import_log.ensure(db)

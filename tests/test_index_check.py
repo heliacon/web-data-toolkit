@@ -3,6 +3,7 @@ import datetime as dt
 import gzip
 import pathlib
 import sqlite3
+from contextlib import closing
 import sys
 import tempfile
 import time
@@ -73,7 +74,7 @@ class Scripts(unittest.TestCase):
         return module
 
     def rows(self, sql):
-        with sqlite3.connect(self.db_file) as db:
+        with closing(sqlite3.connect(self.db_file)) as db, db:
             return db.execute(sql).fetchall()
 
     def check(self, client, **changes):
@@ -87,7 +88,7 @@ class Scripts(unittest.TestCase):
 
     def shown(self, *urls):
         module = self.script("basic_index_check", None)
-        with sqlite3.connect(self.db_file) as db:
+        with closing(sqlite3.connect(self.db_file)) as db, db:
             db.executescript(module.settings.SCHEMA)
             db.executemany("INSERT INTO searchdata_url_impression VALUES ('2026-12-01',?,?,'q',0,0,'gbr','WEB','MOBILE',?,0,0)", [(SITE, url, 100 - n) for n, url in enumerate(urls)])
 
@@ -170,7 +171,7 @@ class Scripts(unittest.TestCase):
 
     def test_a_large_sitemap_is_sorted_out_quickly(self):
         module = self.script("basic_index_check", None)
-        with sqlite3.connect(":memory:") as db:
+        with closing(sqlite3.connect(":memory:")) as db, db:
             db.execute("CREATE TABLE index_status (site_url, url, checked_at)")
             db.execute("CREATE TABLE index_failures (site_url, url)")
             db.executemany("INSERT INTO index_status VALUES (?, ?, '2999-01-01')", [(module.settings.SITE_URL, f"https://example.com/{n}") for n in range(20000)])

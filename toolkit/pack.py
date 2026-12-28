@@ -11,10 +11,10 @@ patterns and query groups can hold query words. Names you wrote in the config, s
 kept. Page URLs are kept, because they are your own pages. One case cannot
 be told apart. In the findings' free text a page URL that is exactly the text of a search query is labelled as the
 query. The tables keep every page URL whole."""
-import csv
-import json
 import os
 import re
+
+from .files import read_csv, read_json, read_text, write_text
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROWS = 50
@@ -31,8 +31,7 @@ def _rows(run):
     result_path = os.path.join(run, "result.csv")
     if not os.path.exists(result_path) or not os.path.getsize(result_path):
         return []
-    with open(result_path, newline="") as result_file:
-        return list(csv.DictReader(result_file))
+    return read_csv(result_path)
 
 
 # The columns that hold query text, or words taken from queries by brand_helper and topics. examples holds several queries.
@@ -84,9 +83,9 @@ def pack(folder, redact=False):
     runs = _runs(folder)
     if not runs:
         raise SystemExit(f"no run folders in {folder}")
-    data = [(run, json.load(open(os.path.join(run, "manifest.json"))), _rows(run)) for run in runs]
+    data = [(run, read_json(os.path.join(run, "manifest.json")), _rows(run)) for run in runs]
     findings_path = os.path.join(folder, "findings.json")
-    findings = json.load(open(findings_path)) if os.path.exists(findings_path) else None
+    findings = read_json(findings_path) if os.path.exists(findings_path) else None
 
     labels = {}
     if redact:
@@ -121,7 +120,7 @@ def pack(folder, redact=False):
             last = url_match.end()
         return "".join(parts) + query_pattern.sub(lambda match: labels[match.group(0)], text[last:])
 
-    agents = open(os.path.join(ROOT, "AGENTS.md")).read()
+    agents = read_text(os.path.join(ROOT, "AGENTS.md"))
     title = findings["title"] if findings else os.path.basename(folder)
     out = [f"# {hide(title)}", "",
            "Packed by the Web Data Toolkit from the run folder `" + os.path.basename(folder) + "`. It holds the results of "
@@ -147,13 +146,13 @@ def pack(folder, redact=False):
                                            else hide(value))
         out += [_md_table([{column: cell(row, column, value) for column, value in row.items()} for row in rows])]
         sql_path = os.path.join(run, "query.sql")
-        sql = open(sql_path).read().strip() if os.path.exists(sql_path) else ""
+        sql = read_text(sql_path).strip() if os.path.exists(sql_path) else ""
         if sql and not redact:
             out += ["<details><summary>SQL</summary>", "", "```sql", sql, "```", "", "</details>", ""]
     out += ["## Rules for reporting these results", "",
             _section(agents, "### Read and report the results", "### Rules that stop wrong conclusions").split("\n", 1)[1].strip(), "",
             _section(agents, "### Rules that stop wrong conclusions", "## Step 6").split("\n", 1)[1].strip(), ""]
-    out += ["## Glossary", "", open(os.path.join(ROOT, "kb", "glossary.md")).read().split("\n", 1)[1].strip(), ""]
+    out += ["## Glossary", "", read_text(os.path.join(ROOT, "kb", "glossary.md")).split("\n", 1)[1].strip(), ""]
     path = os.path.join(folder, "PACK.md" if not redact else "PACK-redacted.md")
-    open(path, "w").write("\n".join(out))
+    write_text(path, "\n".join(out))
     return path

@@ -1,7 +1,7 @@
 # Ways to run it
 
-The SQL and the analysis are already written, so you get the same answer whichever way you reach the data and whichever
-agent does the asking.
+The SQL and the analysis are already written, so the same data, dates, config and version of the toolkit give the same figures
+whichever agent does the asking. What an agent then says about them can still vary.
 
 Most of the time it works like this. If you don't use an agent, you're the one running the commands:
 

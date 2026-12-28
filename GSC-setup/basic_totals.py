@@ -11,6 +11,7 @@ don't need this script for it.
 import datetime as dt
 import os
 import sqlite3
+from contextlib import closing
 
 import basic_gsc_pull as settings
 import import_log
@@ -50,7 +51,7 @@ def main():
     end = (today - dt.timedelta(days=3)).isoformat()
     if settings.END_DATE:
         end = min(end, settings.END_DATE)
-    with sqlite3.connect(settings.DB_FILE) as db:
+    with closing(sqlite3.connect(settings.DB_FILE)) as db, db:      # the second db saves the changes
         os.chmod(settings.DB_FILE, 0o600)
         db.executescript(SCHEMA)
         import_log.ensure(db)

@@ -1,6 +1,6 @@
 """The HTML report: every chart type renders from real run folders on the synthetic history, with the labels that
 carry its meaning without colour (signed values, off-scale markers, captions)."""
-import csv, json
+import json
 import pathlib
 import subprocess
 import sys
@@ -11,6 +11,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "tests"))
 from test_playbooks import make_history  # noqa: E402
 from test_toolkit import CFG  # noqa: E402
+from toolkit.files import read_csv  # noqa: E402
 
 
 class Render(unittest.TestCase):
@@ -104,14 +105,14 @@ class Render(unittest.TestCase):
 
     def test_chart_data_beside_each_chart(self):
         daily = next(path for path in self.folder.iterdir() if path.name.endswith("_daily_both"))
-        rows = list(csv.DictReader(open(daily / "chart.csv")))
+        rows = read_csv(daily / "chart.csv")
         self.assertEqual({row["period"] for row in rows}, {"current", "comparison"})
         self.assertEqual(rows[0]["day_number"], "1")
         spec = json.loads((daily / "chart.vl.json").read_text())
         self.assertEqual(spec["data"]["url"], "chart.csv")
         self.assertEqual(spec["encoding"]["x"]["field"], "day_number")
         contribution = next(path for path in self.folder.iterdir() if path.name.endswith("_contribution"))
-        changes = list(csv.DictReader(open(contribution / "chart.csv")))
+        changes = read_csv(contribution / "chart.csv")
         self.assertEqual(sorted(row["name"] for row in changes), ["depth1", "depth2"])
         self.assertIn("Chart data:", self.page)
 
@@ -190,7 +191,7 @@ class Render(unittest.TestCase):
         self.assertIn("2026-11-06   13\\n2026-10-09   53", page)          # day 4 of each period, both by date
         with tempfile.TemporaryDirectory() as t:
             chart_data(t, "daily_both", rows, window)
-            data = list(csv.DictReader(open(pathlib.Path(t) / "chart.csv")))
+            data = read_csv(pathlib.Path(t) / "chart.csv")
         third = [row for row in data if row["day_number"] == "3"]
         self.assertEqual({row["date"]: row["clicks"] for row in third}, {"2026-10-08": "", "2026-11-05": "12.0"})
 
@@ -277,6 +278,7 @@ class DashboardServer(unittest.TestCase):
             finally:
                 server.terminate()
                 server.wait(timeout=30)
+                server.stdout.close()
 
     def test_a_failed_build_is_shown_on_the_page(self):
         import threading, urllib.request

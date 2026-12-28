@@ -42,7 +42,7 @@ If you want Google Lens and Circle to Search or Discover as well, add `webMultim
 top of the script. Then add `--search-type WEB_MULTIMODAL` or `--search-type DISCOVER` to the `ai_share` and
 `ai_share_movers` commands below. Google doesn't split Discover by device.
 
-You can try the reports on a made-up shop before you connect anything:
+You can try the reports on an example shop before you connect anything:
 
 ```
 python3 site/showcase.py demo/shop
@@ -243,7 +243,7 @@ how much AI traffic you get, that's what `ai_share` is for.
 - Anything from Gemini, ChatGPT or elsewhere outside Google Search.
 
 If you've opted out of Search generative AI features, or you don't have enough AI impressions for Google to report, then the AI
-figures come back empty or as zeros. The pull and the reports tell you when that happens, so don't read it as a 0% share.
+figures come back empty. The pull and the reports tell you when that happens, so don't read it as a 0% share.
 
 ## Sources
 

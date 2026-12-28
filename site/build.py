@@ -9,7 +9,6 @@ are in site/pages.json and site/reports.json. A link to a repository file become
 when it has none. The build stops on a link that goes nowhere."""
 import contextlib
 import functools
-import csv
 import datetime as dt
 import html
 import io
@@ -38,6 +37,7 @@ import finder  # noqa: E402
 import layout  # noqa: E402
 import showcase  # noqa: E402
 from toolkit.colours import DARK, LIGHT, css  # noqa: E402
+from toolkit.files import read_csv  # noqa: E402
 from toolkit.render import chart_for  # noqa: E402
 from toolkit import demo, run  # noqa: E402
 from toolkit.playbooks import PLAYBOOKS  # noqa: E402
@@ -398,7 +398,7 @@ class Site:
         more = f" The first 5 of {len(rows)} rows:" if len(rows) > 5 else ""
         drawn = figures.report(pathlib.Path(path).stem, rows, self.daily_clicks(raw, cfg) if "compare" in path else None)
         picture = layout.figure(*drawn) if drawn else ""
-        return ('<h2 id="example">Example result</h2><p>This is from an outdoor shop that doesn&#x27;t exist.' + other + "</p>" + picture + (f"<p>{more.strip()}</p>" if more else "") +
+        return ('<h2 id="example">Example result</h2><p>This is from the example shop, which has synthetic data.' + other + "</p>" + picture + (f"<p>{more.strip()}</p>" if more else "") +
                 f'<div class="scroll"><table class="data"><thead>{cells("th", rows[0])}</thead><tbody>'
                 + "".join(cells("td", r.values()) for r in rows[:5]) + "</tbody></table></div>")
 
@@ -418,7 +418,7 @@ class Site:
     def chart(self, folder, report, updates=()):
         """The chart the toolkit draws for one report of a run."""
         run_folder = next(folder.glob(f"*_{report}"))
-        rows = list(csv.DictReader(open(run_folder / "result.csv", newline="")))
+        rows = read_csv(run_folder / "result.csv")
         window = (json.loads((run_folder / "manifest.json").read_text()).get("windows") or [{}])[0] or {}
         drawn, _rows = chart_for(report, rows, updates, window)
         assert drawn, f"{report} has no chart"
@@ -502,8 +502,8 @@ class Site:
             listing += f'<tr><td><a href="{url_of(slug)}">{esc(title)}</a></td><td><code>{name}</code></td><td>{esc(description)}</td></tr>'
         self.page("playbooks", "Playbooks for Search Console analysis",
                   "Five ready made analyses for the questions people ask most about their search traffic. Each one runs several reports for you.",
-                  "<p>A playbook runs several reports in order and tells you what it found, so if you ask the same question twice "
-                  'you get the same answer.</p><div class="scroll"><table><thead><tr><th>Question</th><th>Playbook</th>'
+                  "<p>A playbook runs several reports in order and tells you what it found, so the same data, "
+                  'dates, config and version of the toolkit give the same answer.</p><div class="scroll"><table><thead><tr><th>Question</th><th>Playbook</th>'
                   f"<th>What it does</th></tr></thead><tbody>{listing}</tbody></table></div>", ["toolkit/playbooks.py"])
 
     def example_shop(self, tmp):
@@ -521,17 +521,17 @@ class Site:
         (self.out / EXAMPLE).parent.mkdir(exist_ok=True)
         (self.out / EXAMPLE).write_text(page, encoding="utf-8")
         self.page("example-dashboard", "Example SEO dashboard on synthetic data",
-                  "A live SEO dashboard for a made-up shop: clicks, impressions, CTR and position, what drove the change and the pages behind it.",
+                  "A live SEO dashboard for an example shop: clicks, impressions, CTR and position, what drove the change and the pages behind it.",
                   "<p>The shop isn't real but the dashboard is the one you'd get for your own site. Click a tile to change the chart "
                   f'or <a href="{BASE}{EXAMPLE}">open it full size</a>.</p>'
-                  f'<iframe class="live" src="{BASE}{EXAMPLE}" title="Example dashboard for a made-up shop"></iframe>'
+                  f'<iframe class="live" src="{BASE}{EXAMPLE}" title="Dashboard of the example shop"></iframe>'
                   "<p>To get one of your own, go through the "
                   f'<a href="{url_of("quick-start")}">quick start</a> and then run:</p><pre>python3 -m toolkit.run dashboard --serve</pre>'
                   + self.related(["playbooks/traffic-change", "google-search-console-ai-agents"], "Related pages", "related-pages"),
                   ["toolkit/dashboard.py", "site/showcase.py"], search_title="Example SEO dashboard for Google Search Console")
 
         ask = next(runs.glob("*_ask-traffic_change"))
-        rows = lambda report: list(csv.DictReader(open(next(ask.glob(f"*_{report}")) / "result.csv")))
+        rows = lambda report: read_csv(next(ask.glob(f"*_{report}")) / "result.csv")
         texts = [f["text"] for f in json.loads((ask / "findings.json").read_text())["findings"]]
         find = lambda pattern: next(m for m in (re.search(pattern, t) for t in texts) if m)
         change = {r["segment"]: float(r["clicks_change_per_day"]) for r in rows("contribution")}

@@ -22,16 +22,8 @@ Every chart has a table view. Colour is never the only signal: signed labels, th
 import csv, html, json, math, os
 
 from .colours import DARK, LIGHT, css
+from .files import read_csv, read_json, read_text, write_text
 
-
-def _read_json(path):
-    with open(path) as json_file:
-        return json.load(json_file)
-
-
-def _read_csv(path):
-    with open(path, newline='') as csv_file:
-        return list(csv.DictReader(csv_file))
 
 CSS = """
 svg{max-width:100%;height:auto}figure{max-width:100%}li,p,.sub,figcaption{overflow-wrap:anywhere}
@@ -805,29 +797,29 @@ def render(folder, cfg=None):
     parts, title, subtitle = [], os.path.basename(folder), ""
     findings_path = os.path.join(folder, "findings.json")
     if os.path.exists(findings_path):
-        findings = _read_json(findings_path)
+        findings = read_json(findings_path)
         title = findings["title"]
         parts.append("<div class=card><h2>Findings</h2><ol>" + "".join(
             f"<li>{esc(finding['text'])} <span class=src>({esc(finding['source'])})</span></li>" for finding in findings["findings"]) + "</ol>"
             "<h3>Limits</h3><ul class=limits>" + "".join(f"<li>{esc(limit)}</li>" for limit in findings["limits"]) + "</ul></div>")
     summary_path = os.path.join(folder, "SUMMARY.md")
     if os.path.exists(summary_path):
-        parts.append(f"<div class=card><h2>Refresh summary</h2><pre style='white-space:pre-wrap'>{esc(open(summary_path).read())}</pre></div>")
+        parts.append(f"<div class=card><h2>Refresh summary</h2><pre style='white-space:pre-wrap'>{esc(read_text(summary_path))}</pre></div>")
     bands = []
     if cfg:
         from .reports import all_events
         bands = [(str(start), str(end) if end else None, label) for start, end, label in all_events(cfg) if label.startswith("google")]
     runs = _runs(folder)
-    windows = [tuple((_read_json(os.path.join(run, "manifest.json")).get("windows") or [{}])[0].get("current") or ()) for run in runs]
+    windows = [tuple((read_json(os.path.join(run, "manifest.json")).get("windows") or [{}])[0].get("current") or ()) for run in runs]
     main_window = max(set(windows), key=lambda window: (windows.count(window), window)) if windows else None
-    comparisons = [tuple((_read_json(os.path.join(run, "manifest.json")).get("windows") or [{}])[0].get("comparison") or ())
+    comparisons = [tuple((read_json(os.path.join(run, "manifest.json")).get("windows") or [{}])[0].get("comparison") or ())
                    for run, window in zip(runs, windows) if window == main_window]
     comparisons = [window for window in comparisons if window]
     main_comparison = max(set(comparisons), key=lambda window: (comparisons.count(window), window)) if comparisons else None
     for run in runs:
-        manifest = _read_json(os.path.join(run, "manifest.json"))
+        manifest = read_json(os.path.join(run, "manifest.json"))
         result_path = os.path.join(run, "result.csv")
-        rows = list(_read_csv(result_path)) if os.path.exists(result_path) and os.path.getsize(result_path) else []
+        rows = list(read_csv(result_path)) if os.path.exists(result_path) and os.path.getsize(result_path) else []
         report = manifest.get("report", "")
         chart, rows = chart_for(report, rows, bands, (manifest.get("windows") or [{}])[0] or {})
         notes = "".join(f"<li>{esc(note)}</li>" for note in manifest.get("notes", []))
@@ -850,5 +842,5 @@ def render(folder, cfg=None):
             f"<title>{esc(title)}</title><style>{CSS}</style><body><main><h1>{esc(title)}</h1><p class=sub>{esc(subtitle)}</p>"
             + "".join(parts) + f"</main><div class=tip></div><script>{JS}</script></body></html>")
     out = os.path.join(folder, "report.html")
-    open(out, "w").write(page)
+    write_text(out, page)
     return out

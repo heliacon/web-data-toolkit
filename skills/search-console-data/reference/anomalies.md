@@ -11,7 +11,7 @@ Source: Google, "Data anomalies in Search Console", https://support.google.com/w
 | 28 Feb and 1 Mar 2026 | Bulk export | Both days missing for some properties. Google says the data will not be recovered | Check whether you have both days before you work out anything per day |
 | 16 - 27 Apr 2026 | Search appearance | Logging error. No impressions or clicks for Job listing and Job details | Leave these appearance types out for those dates |
 | 7 - 8 May 2026 | Discover | Logging error. Discover clicks and impressions decreased | Discover figures low on these days |
-| 7 May 2026 onwards | Performance, FAQ rich results | FAQ rich results no longer appear in Google Search | FAQ impressions drop and it's nothing you did |
+| 7 May 2026 onwards | Performance and rich result reports, FAQ rich results | FAQ rich results no longer appear in Google Search | FAQ impressions drop and it's nothing you did |
 | 21 May 2026 | Discover | Logging error. Discover clicks and impressions decreased | Discover figures low on this day |
 | 24 Jun 2026 | Discover, Generative AI in Discover | Logging error. Discover clicks and impressions decreased. Generative AI impressions decreased | Discover figures low on this day |
 | 13 Aug 2026 | Discover, Generative AI in Discover | Logging error. Discover clicks and impressions decreased. Generative AI impressions decreased | Discover figures low on this day |

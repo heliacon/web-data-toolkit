@@ -46,7 +46,7 @@ reach it.
 |---|---|
 | Total clicks and impressions | Use the full totals, because adding up your queries comes out too low |
 | Top queries, brand split and topics | Fine for comparing queries with each other, as long as you say it's only the named ones |
-| Clicks for a page | From the API these come from the named queries too. [`basic_ai_pull.py`](ai-search.md#get-the-generative-ai-data-from-the-api) has the full figure for each page from 18 May 2026 |
+| Clicks for a page | From the API these come from the named queries too. [`basic_ai_pull.py`](ai-search.md#get-the-generative-ai-data-from-the-api) asks for pages without their queries, so nothing is lost to hidden queries. It goes back to 18 May 2026 and Google can still leave out small pages on a big site |
 | Lost queries | A query can disappear because fewer people searched for it, so Google stopped naming it |
 
 If the percentage moves from one week to the next then some of the change in your query reports comes from what Google names,

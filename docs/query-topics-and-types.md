@@ -3,7 +3,7 @@
 Nobody's going to read a list of 10,000 queries. Sort them into topics or types and you can see what people want from you and
 which parts are growing.
 
-The numbers on this page come from a made-up shop, so please don't read them as a benchmark. If you want to follow along,
+The numbers on this page come from an example shop with synthetic data, so please don't read them as a benchmark. If you want to follow along,
 create it with this and add `--config demo/shop/growth.json` to the commands below:
 
 ```

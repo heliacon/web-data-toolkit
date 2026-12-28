@@ -3,7 +3,7 @@
 It's normal for two of your pages to show for the same query. It's only a problem if Google can't decide between them and
 keeps swapping the one it shows, so that's what this looks for.
 
-The numbers on this page come from a made-up shop, so please don't read them as a benchmark. If you want to follow along,
+The numbers on this page come from an example shop with synthetic data, so please don't read them as a benchmark. If you want to follow along,
 create it with this and add `--config demo/shop/growth.json` to the commands below:
 
 ```

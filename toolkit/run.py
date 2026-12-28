@@ -24,19 +24,12 @@ SQLite runs in-process. BigQuery runs through the `bq` command line, signed in a
 first, a stop above cost_limit_gb, and --maximum_bytes_billed as a second guard. Every run writes a folder under
 runs/ with result.csv, query.sql and manifest.json (parameters, windows, bytes, rows, query hash, notes)."""
 import argparse, csv, datetime as dt, difflib, hashlib, io, json, os, re, sqlite3, subprocess, sys, time
+from contextlib import closing
 from .dialect import Dialect
+from .files import read_csv, read_json, read_text, write_json, write_text
 from . import insights
 from .reports import AI, REPORTS, SITE, URL, periods
 
-
-def _read_json(path):
-    with open(path) as file:
-        return json.load(file)
-
-
-def _read_csv(path):
-    with open(path, newline='') as file:
-        return list(csv.DictReader(file))
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -49,7 +42,7 @@ def load_config(path):
     if not os.path.exists(path):
         raise SystemExit(f"no config at {path}: copy toolkit/config.example.json to toolkit/config.json and fill it in")
     try:
-        cfg = _read_json(path)
+        cfg = read_json(path)
     except json.JSONDecodeError as error:
         raise SystemExit(f"{path} is not valid JSON: {error.msg} at line {error.lineno}, character {error.colno}. Look there and on the line before for a missing or extra comma, "
                          "quote or bracket. In a pattern each backslash is written twice, such as \\\\b")
@@ -212,12 +205,10 @@ def run_sqlite(sql, cfg):
     path = os.path.join(ROOT, cfg.get("sqlite_db", "GSC-setup/gsc.db"))
     if not os.path.exists(path):
         raise SystemExit(f"no database at {path}: run a pull first, or fix sqlite_db in the config")
-    connection = sqlite3.connect(path)
-    connection.create_function("REGEXP", 2, lambda pattern, text: text is not None and re.search(pattern, text) is not None, deterministic=True)
-    connection.row_factory = sqlite3.Row
-    rows = [dict(row) for row in connection.execute(sql)]
-    connection.close()
-    return rows, None
+    with closing(sqlite3.connect(path)) as connection:
+        connection.create_function("REGEXP", 2, lambda pattern, text: text is not None and re.search(pattern, text) is not None, deterministic=True)
+        connection.row_factory = sqlite3.Row
+        return [dict(row) for row in connection.execute(sql)], None
 
 
 def run_bigquery(sql, cfg):
@@ -337,12 +328,12 @@ def save(res, out_root, name, extra):
             writer = csv.DictWriter(file, fieldnames=columns)
             writer.writeheader()
             writer.writerows(rows)
-    open(os.path.join(folder, "query.sql"), "w").write(res["sql"] + "\n")
+    write_text(os.path.join(folder, "query.sql"), res["sql"] + "\n")
     manifest = {key: res[key] for key in ("report", "label", "notes", "windows", "bytes_processed") if key in res}
     manifest.update(extra)
     manifest["rows"] = len(rows)
     manifest["query_sha256"] = hashlib.sha256(res["sql"].encode()).hexdigest()
-    json.dump(manifest, open(os.path.join(folder, "manifest.json"), "w"), indent=2)
+    write_json(os.path.join(folder, "manifest.json"), manifest)
     return folder
 
 
@@ -401,7 +392,11 @@ DASHBOARD = "https://status.search.google.com/incidents.json"
 def dashboard_updates(fetch=None):
     """Ranking updates from Google's Search Status Dashboard as a list of {type, start, end, name}."""
     import urllib.request
-    data = fetch() if fetch else json.load(urllib.request.urlopen(DASHBOARD, timeout=30))
+    if fetch:
+        data = fetch()
+    else:
+        with urllib.request.urlopen(DASHBOARD, timeout=30) as response:
+            data = json.load(response)
     out = []
     for incident in data:
         name = incident.get("external_desc", "")
@@ -660,7 +655,7 @@ def main(argv=None):
     if args.action == "sqlfile":
         if not args.target or not os.path.exists(args.target):
             parser.error("sqlfile needs a path to a .sql report")
-        sql = translate(open(args.target).read(), cfg, engine, args.set)
+        sql = translate(read_text(args.target), cfg, engine, args.set)
         rows, bytes_processed = runner_for(engine)(sql, cfg)
         res = {"report": os.path.basename(args.target), "label": f"{args.target}; engine {engine}; replacements {args.set or 'none'}",
                "rows": rows, "notes": ["dates and url patterns are the file's own unless replaced with --set"], "sql": sql,
@@ -727,7 +722,7 @@ def main(argv=None):
                 previous_folder = os.path.join(args.out, earlier_refreshes[-1])
                 for entry in os.listdir(previous_folder):
                     if entry.endswith("_alerts") and os.path.getsize(os.path.join(previous_folder, entry, "result.csv")):
-                        alerted_before |= {row["segment"] for row in _read_csv(os.path.join(previous_folder, entry, "result.csv")) if row["alert"] == "True"}
+                        alerted_before |= {row["segment"] for row in read_csv(os.path.join(previous_folder, entry, "result.csv")) if row["alert"] == "True"}
             alert_lines = [("ONGOING (also alerted in " + earlier_refreshes[-1] + ") " if row["segment"] in alerted_before else "NEW ")
                            + f"{row['segment']}: {row['recent_clicks']} clicks in the last {args.recent_days} days against {row['expected_clicks']} expected "
                            f"({row['deviation_pct']}%, p={row['p']}; seasonal adjustment {row['seasonal_adjustment']})"
@@ -736,7 +731,7 @@ def main(argv=None):
             summary += ["", f"## Changes since {earlier_refreshes[-1]} (same search type and length)", ""] + _diff_overview(os.path.join(args.out, earlier_refreshes[-1]), output_folder)
         if args.alert_drop is not None:
             summary += ["", f"## Alerts (threshold: a fall of {abs(args.alert_drop):g}% or more, set by you)", ""] + ([f"- ALERT {line}" for line in alert_lines] or ["- none"])
-        open(os.path.join(output_folder, "SUMMARY.md"), "w").write("\n".join(summary) + "\n")
+        write_text(os.path.join(output_folder, "SUMMARY.md"), "\n".join(summary) + "\n")
         print("\n".join(summary))
         print(f"\nsaved: {os.path.relpath(output_folder, ROOT)}")
         if alert_lines:
@@ -793,9 +788,10 @@ def main(argv=None):
             return res
         findings = run_playbook(args.target, {"run": run, "start": args.start, "end": args.end, "compare": args.compare, "search_type": search_type,
                                               "cfg": cfg, "exclude": excluded, "engine": engine})
-        open(os.path.join(output_folder, "FINDINGS.md"), "w").write(findings.markdown())
-        json.dump({"playbook": args.target, "title": findings.title, "findings": [{"text": text, "source": source} for text, source in findings.items],
-                   "limits": findings.limits, "runs": findings.sources}, open(os.path.join(output_folder, "findings.json"), "w"), indent=2)
+        write_text(os.path.join(output_folder, "FINDINGS.md"), findings.markdown())
+        write_json(os.path.join(output_folder, "findings.json"),
+                   {"playbook": args.target, "title": findings.title, "findings": [{"text": text, "source": source} for text, source in findings.items],
+                    "limits": findings.limits, "runs": findings.sources})
         print(json.dumps({"title": findings.title, "findings": findings.items, "limits": findings.limits, "saved": output_folder}) if args.json else findings.markdown())
         if not args.json:
             from .render import render
@@ -827,7 +823,7 @@ def _diff_overview(old_root, new_root):
         # The newest overview in the folder comes first.
         for folder in sorted(os.listdir(root), reverse=True):
             if folder.endswith("_overview"):
-                return {row["source_table"]: row for row in _read_csv(os.path.join(root, folder, "result.csv"))}
+                return {row["source_table"]: row for row in read_csv(os.path.join(root, folder, "result.csv"))}
         return {}
     old, new = load(old_root), load(new_root)
     lines = []

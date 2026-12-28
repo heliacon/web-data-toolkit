@@ -18,6 +18,7 @@ schema below.
 import datetime as dt
 import os
 import sqlite3
+from contextlib import closing
 from google.cloud import bigquery
 from google.oauth2 import service_account
 
@@ -108,7 +109,7 @@ def main():
     if END_DATE:
         end = min(end, dt.date.fromisoformat(END_DATE))
 
-    with sqlite3.connect(DB_FILE) as db:
+    with closing(sqlite3.connect(DB_FILE)) as db, db:      # the second db saves the changes
         # The database holds your search data, so only you can read it.
         os.chmod(DB_FILE, 0o600)
         db.executescript(SCHEMA)

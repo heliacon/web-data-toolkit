@@ -1,7 +1,11 @@
 # Connect Google Search Console to Claude, Codex or any agent
 
-The toolkit is a set of commands and text files, so it isn't only for Claude and you can use it with Codex, Cursor, OpenCode,
-Goose or apps like LM Studio too.
+The toolkit is a set of commands and text files, so an agent only has to run commands or use MCP. I've tested it with Claude
+Code and with some [local models](ways-to-run.md#5-a-local-model). The setup for Codex, Cursor, OpenCode, Goose and LM Studio below comes from
+their own documentation, so tell me if one of them has changed.
+
+If the agent uses a hosted model then whatever it reads from your data goes to that provider. A [local agent](#4-local-agents)
+keeps it on your computer.
 
 It's easy enough to give an agent access to your data, but it's much harder to get it to analyse that data correctly and the same
 way twice. Here it runs reports that are already written and tested, so it doesn't have to make up its own SQL or do any sums.

@@ -7,6 +7,7 @@ import pathlib
 import random
 import re
 import sqlite3
+from contextlib import closing
 import subprocess
 import sys
 import tempfile
@@ -41,7 +42,7 @@ class PageReports(unittest.TestCase):
         self.urls = [f"https://{HOST}/{'new' if n < 10 else 'old' if n < 20 else 'more'}/{n}" for n in range(30)]
         rows = [(f"2026-06-{day:02d}", SITE, url, "q", 0, 0, "gbr", "WEB", "MOBILE", 100, 20 if "/new/" in url and day >= 8 else 10, 300.0)
                 for day in range(1, 15) for url in self.urls]
-        with sqlite3.connect(self.db_file) as db:
+        with closing(sqlite3.connect(self.db_file)) as db, db:
             db.executescript(demo.schema())
             db.executemany("INSERT INTO searchdata_url_impression VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", rows)
         self.cfg = dict(demo.demo_config(self.db_file), host=HOST, segments={"order": ["new"], "patterns": {"new": "/new/"}, "other": "other"})
@@ -51,7 +52,7 @@ class PageReports(unittest.TestCase):
         self.tmp.cleanup()
 
     def sql(self, text, rows=()):
-        with sqlite3.connect(self.db_file) as db:
+        with closing(sqlite3.connect(self.db_file)) as db, db:
             db.executemany(text, rows) if rows else db.execute(text)
 
     def file(self, lines, **entry):
@@ -172,7 +173,7 @@ class PageReports(unittest.TestCase):
 
     def test_full_page_figures_are_used_when_they_cover_the_days(self):
         ai = [(f"2026-06-{day:02d}", SITE, "WEB", "page", url, 1, 50 if "/new/" in url and day >= 8 else 20, 30, 200) for day in range(1, 15) for url in self.urls]
-        with sqlite3.connect(self.db_file) as db:
+        with closing(sqlite3.connect(self.db_file)) as db, db:
             db.executescript(demo.schema("basic_ai_pull.py"))
         self.sql("INSERT INTO ai_search_daily VALUES (?,?,?,?,?,?,?,?,?)", ai)
         result = self.run_it("test", "t")

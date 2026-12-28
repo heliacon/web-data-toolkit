@@ -3,7 +3,7 @@
 Anyone can draw a line into the future but it helps to know how wrong it usually is. This makes a simple forecast, tests it
 on your own past and gives you a range to go with it.
 
-The numbers on this page come from a made-up shop, so please don't read them as a benchmark. If you want to follow along,
+The numbers on this page come from an example shop with synthetic data, so please don't read them as a benchmark. If you want to follow along,
 create it with this and add `--config demo/shop/growth.json` to the commands below:
 
 ```

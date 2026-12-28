@@ -32,6 +32,23 @@ Source: [Search Console API prerequisites](https://developers.google.com/webmast
 
 ## 2. OAuth: sign in as yourself
 
+### Only you will use it
+
+Google has a **Personal** type for this. It has no test users and you don't have to sign in again every week. It hasn't been
+tested with the toolkit yet, so if it gives you trouble use the other way below.
+
+1. Open the [Personal mode page](https://console.cloud.google.com/auth/overview/personal) with the Google account that can see
+   your property. No other account will be able to sign in.
+2. Pick or create the project. If it's a new one, go back to step 1 of this page and enable the Search Console API in it.
+3. Choose **Desktop app** as the application type and create the client.
+4. Download its JSON file straight away, because Google won't show you the secret again. Save it as
+   `GSC-setup/client_secret.json`.
+5. Set `AUTH_METHOD = "oauth"` in `GSC-setup/basic_gsc_pull.py`.
+
+You can't change a project to or from Personal later.
+
+### Other people will use it too
+
 Set up the consent screen first, which Google now calls **Google Auth platform**.
 
 1. Go to **Menu > Google Auth platform > Branding**. Click **Get Started** if it is not set up yet.
@@ -47,17 +64,19 @@ Then make the client:
 
 1. Go to **Menu > Google Auth platform > Clients** and click **Create Client**.
 2. Click **Application type > Desktop app**, give it a name and click **Create**.
-3. Download the client's JSON file. Save it as `GSC-setup/client_secret.json`.
+3. Download the client's JSON file straight away, because Google won't show you the secret again. Save it as
+   `GSC-setup/client_secret.json`.
 4. Set `AUTH_METHOD = "oauth"` in `GSC-setup/basic_gsc_pull.py`.
 
-The first pull opens your browser. Sign in with the account you added as a test user, which also needs access to the property
-in Search Console. It then saves `GSC-setup/token.json` so you don't have to do it every time.
+The first pull opens your browser. Sign in with the account you set up, which also needs access to the property in
+Search Console. It then saves `GSC-setup/token.json` so you don't have to do it every time.
 
 While an External app is in **Testing** though, Google expires the sign-in after 7 days so you might have to do it every week. If
 a pull fails with a refresh error, delete `GSC-setup/token.json` and run it again.
 
 Sources: [Configure the OAuth consent screen](https://developers.google.com/workspace/guides/configure-oauth-consent),
 [Create credentials](https://developers.google.com/workspace/guides/create-credentials),
+[Quick setup for personal use](https://support.google.com/cloud/answer/15544987#personal-mode-onboarding),
 [Manage app audience](https://support.google.com/cloud/answer/15549945),
 [Refresh token expiration](https://developers.google.com/identity/protocols/oauth2#expiration).
 
@@ -75,7 +94,8 @@ For the **API path**, add the service account to your property:
 
 1. In Search Console, open the property and go to **Settings > Users and permissions**. You need to be an owner to see this.
 2. Click **Add user** and enter the service account's email address.
-3. Choose **Restricted user**. It can view the data, which is all the pull needs.
+3. Choose **Restricted user**. It can view the data, which is all the pull needs. If the index check is refused then try
+   **Full user**, because Google only gives Restricted users part of URL Inspection.
 
 Google's help page on users doesn't mention service accounts. If Search Console won't take the address then use OAuth.
 
@@ -84,7 +104,7 @@ For the **BigQuery to local path**, give it these two roles in **IAM & Admin** a
 | Role | Where | What it allows |
 |---|---|---|
 | BigQuery Data Viewer (`roles/bigquery.dataViewer`) | The export dataset | Read the tables |
-| BigQuery Job User (`roles/bigquery.jobUser`) | The project | Run queries. You can only grant this one on a project |
+| BigQuery Job User (`roles/bigquery.jobUser`) | The project | Run queries. You can't grant this one on a dataset |
 
 Sources: [Create credentials](https://developers.google.com/workspace/guides/create-credentials),
 [Managing owners, users and permissions](https://support.google.com/webmasters/answer/7687615),
@@ -100,15 +120,17 @@ In the Google Cloud console:
 1. Switch to the project you want the export in.
 2. In **APIs & Services > Enabled APIs & Services**, make sure **BigQuery API** and **BigQuery Storage API** are
    enabled.
-3. Go to **IAM and Admin** and click **Grant access**. Under **New principals**, enter
+3. In BigQuery, create a dataset called `searchconsole` and choose its location. It's hard to move later. If you export more
+   than one property then each needs its own dataset, with a name like `searchconsole_secondary`.
+4. Go to **IAM and Admin** and click **Grant access**. Under **New principals**, enter
    `search-console-data-export@system.gserviceaccount.com`.
-4. Give it **BigQuery Job User** on the project and **BigQuery Data Editor**. Click **Save**.
+5. Give it **BigQuery Job User** on the project and **BigQuery Data Editor** on the project or just the dataset. Click **Save**.
 
 In Search Console:
 
 1. Go to **Settings > Bulk data export**.
 2. Enter the **Cloud project ID**. That's the ID and not the project number.
-3. Set the dataset name and its location. The name must start with `searchconsole`. Click **Continue**.
+3. Enter the name and location of the dataset you made. Both have to match exactly. Click **Continue**.
 
 The first export can take up to 48 hours and only covers data from then on. If you want the history too, get it with the API pull.
 

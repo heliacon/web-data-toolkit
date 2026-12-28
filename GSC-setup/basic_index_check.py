@@ -17,6 +17,7 @@ import ipaddress
 import os
 import socket
 import sqlite3
+from contextlib import closing
 import threading
 import urllib.parse
 import urllib.request
@@ -222,7 +223,7 @@ def inspect(client, url):
 
 def main():
     client = settings.connect_google()
-    with sqlite3.connect(settings.DB_FILE) as db:
+    with closing(sqlite3.connect(settings.DB_FILE)) as db, db:      # the second db saves the changes
         os.chmod(settings.DB_FILE, 0o600)
         db.executescript(SCHEMA)
         rows = submitted(client)

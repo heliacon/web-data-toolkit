@@ -52,7 +52,8 @@ def chat(a, msgs, max_tokens=400):
     if a.api_key:
         headers["Authorization"] = f"Bearer {a.api_key}"
     request = urllib.request.Request(a.base_url.rstrip("/") + "/chat/completions", body, headers)
-    reply = json.load(urllib.request.urlopen(request, timeout=a.timeout))["choices"][0]["message"]["content"] or ""
+    with urllib.request.urlopen(request, timeout=a.timeout) as response:
+        reply = json.load(response)["choices"][0]["message"]["content"] or ""
     return re.sub(r"<think>.*?</think>", "", reply, flags=re.S).strip()
 
 

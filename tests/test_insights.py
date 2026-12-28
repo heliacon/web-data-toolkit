@@ -8,6 +8,7 @@ import random
 import re
 import shutil
 import sqlite3
+from contextlib import closing
 import subprocess
 import sys
 import tempfile
@@ -93,7 +94,7 @@ class KnownAnswers(unittest.TestCase):
         """A copy of the example data with some rows changed."""
         name = f"copy{len(list(self.folder.glob('copy*')))}.db"
         shutil.copy(self.folder / "growth.db", self.folder / name)
-        with sqlite3.connect(self.folder / name) as db:
+        with closing(sqlite3.connect(self.folder / name)) as db, db:
             for statement in statements:
                 db.execute(statement)
         return dict(self.cfg, sqlite_db=str(self.folder / name))
@@ -196,7 +197,7 @@ class KnownAnswers(unittest.TestCase):
     def test_a_redacted_pack_holds_no_query_from_any_report(self):
         """BUG-1252: a new report can put queries in a column that pack does not know."""
         from toolkit import pack, reports
-        with sqlite3.connect(self.folder / "growth.db") as db:
+        with closing(sqlite3.connect(self.folder / "growth.db")) as db, db:
             queries = {row[0] for row in db.execute("SELECT DISTINCT query FROM searchdata_url_impression WHERE query <> ''")}
         ran = set()
         for name in reports.REPORTS:
@@ -258,7 +259,7 @@ class KnownAnswers(unittest.TestCase):
         cfg = dict(self.cfg, sqlite_db=str(self.folder / "empty.db"))
         import sqlite3
         from toolkit import demo
-        with sqlite3.connect(self.folder / "empty.db") as db:
+        with closing(sqlite3.connect(self.folder / "empty.db")) as db, db:
             db.executescript(demo.schema())
         for name, script in (("coverage", "basic_totals.py"), ("index_status", "basic_index_check.py")):
             with self.assertRaisesRegex(SystemExit, script):

@@ -21,8 +21,9 @@ LOCAL_ONLY_DIRS = {"bing"}                         # Bing tables exist only in t
 from toolkit.demo import schema  # noqa: E402  (one reader of the pull script's SCHEMA)
 
 
-def new_db():
+def new_db(test):
     db = sqlite3.connect(":memory:")
+    test.addCleanup(db.close)
     db.executescript(schema())
     import_log.ensure(db)
     return db
@@ -46,7 +47,7 @@ def run(db, report):
 
 class EveryReportRuns(unittest.TestCase):
     def test_every_local_report_runs(self):
-        db = new_db()
+        db = new_db(self)
         site_row(db, "2026-09-10", "squat", 5, 100)
         url_row(db, "2026-09-10", "https://example.com/blog/a", "squat", 5, 100)
         reports = sorted(p for p in (ROOT / "queries").rglob("*.sql") if p.name not in BIGQUERY_ONLY and p.parent.name not in LOCAL_ONLY_DIRS)
@@ -58,7 +59,7 @@ class EveryReportRuns(unittest.TestCase):
 
 class NewLost(unittest.TestCase):
     def setUp(self):
-        self.db = new_db()
+        self.db = new_db(self)
         # A: absent before, clicks now.  B: 0 clicks before, clicks now.
         # C: clicks before, 0 clicks now.  D: clicks in both.  E: absent now, clicks before.
         for q, prev, now in (("b", 0, 10), ("c", 10, 0), ("d", 5, 5)):
@@ -72,7 +73,7 @@ class NewLost(unittest.TestCase):
         self.assertEqual(got, {("a", "new"), ("b", "new"), ("c", "lost"), ("e", "lost")})
 
     def test_pages(self):
-        db = new_db()
+        db = new_db(self)
         url_row(db, "2026-08-10", "https://example.com/b", "x", 0, 100)
         url_row(db, "2026-09-10", "https://example.com/b", "x", 10, 100)
         url_row(db, "2026-08-10", "https://example.com/c", "x", 10, 100)
@@ -81,7 +82,7 @@ class NewLost(unittest.TestCase):
         self.assertEqual(got, {("https://example.com/b", "new"), ("https://example.com/c", "lost")})
 
     def test_a_long_list_of_lost_rows_does_not_hide_the_new_ones(self):
-        db = new_db()
+        db = new_db(self)
         for i in range(250):
             for status, day in (("lost", "2026-08-10"), ("new", "2026-09-10")):
                 site_row(db, day, f"{status} {i}", 1 + i, 1000)
@@ -96,14 +97,14 @@ class NewLost(unittest.TestCase):
 
 class Weekly(unittest.TestCase):
     def test_a_week_across_the_year_end_is_one_week_that_starts_on_monday(self):
-        db = new_db()
+        db = new_db(self)
         for day in ("2025-12-29", "2025-12-31", "2026-01-01", "2026-01-04", "2026-01-05"):
             site_row(db, day, "squat", 1, 10)
         rows = run(db, "site/trends/site_trend_weekly.sql")
         self.assertEqual([(r[0], r[1]) for r in rows], [("2025-12-29", 4), ("2026-01-05", 1)])
 
     def test_url_weekly(self):
-        db = new_db()
+        db = new_db(self)
         for day in ("2025-12-31", "2026-01-01"):
             url_row(db, day, "https://example.com/blog/a", "squat", 1, 10)
         rows = run(db, "url/trends/url_trend_weekly.sql")
@@ -114,14 +115,14 @@ class StrikingDistance(unittest.TestCase):
     POSITIONS = {"p10": 10.0, "p10_5": 10.5, "p20": 20.0, "p20_5": 20.5}
 
     def test_site_more_than_10_up_to_20(self):
-        db = new_db()
+        db = new_db(self)
         for q, pos in self.POSITIONS.items():
             site_row(db, "2026-09-10", q, 1, 200, position=pos)
         got = {r[0] for r in run(db, "site/site_striking_distance.sql")}
         self.assertEqual(got, {"p10_5", "p20"})
 
     def test_url_more_than_10_up_to_20(self):
-        db = new_db()
+        db = new_db(self)
         for q, pos in self.POSITIONS.items():
             url_row(db, "2026-09-10", "https://example.com/blog/a", q, 1, 200, position=pos)
         got = {r[1] for r in run(db, "url/url_striking_distance.sql")}
@@ -130,7 +131,7 @@ class StrikingDistance(unittest.TestCase):
 
 class Footprint(unittest.TestCase):
     def test_anonymised_rows_stay_in_totals_but_not_in_the_query_count(self):
-        db = new_db()
+        db = new_db(self)
         url_row(db, "2026-09-10", "https://example.com/a", "squat", 3, 30)
         url_row(db, "2026-09-10", "https://example.com/b", "", 2, 20, anonymised=1)
         (month, queries, pages, clicks, impressions), = run(db, "url/trends/url_footprint_trend.sql")
@@ -147,42 +148,42 @@ class ImportLog(unittest.TestCase):
         import_log.record_api(db, self.T, day, SITE, "WEB", rows)
 
     def test_bigquery_replaces_an_old_api_day(self):
-        db = new_db()
+        db = new_db(self)
         self.api_import(db, "2025-01-01", 3)
         self.assertTrue(import_log.bigquery_needs_import(db, self.T, "2025-01-01", SITE, self.BQ, 0, recent=False))
         import_log.record_bigquery(db, self.T, "2025-01-01", SITE, self.BQ, 0, 4)
         self.assertFalse(import_log.bigquery_needs_import(db, self.T, "2025-01-01", SITE, self.BQ, 0, recent=False))
 
     def test_a_revised_export_is_imported_again(self):
-        db = new_db()
+        db = new_db(self)
         import_log.record_bigquery(db, self.T, "2025-01-01", SITE, self.BQ, 0, 4)
         self.assertTrue(import_log.bigquery_needs_import(db, self.T, "2025-01-01", SITE, self.BQ, 1, recent=False))
 
     def test_imports_are_tracked_per_dataset(self):
-        db = new_db()
+        db = new_db(self)
         import_log.record_bigquery(db, self.T, "2025-01-01", SITE, self.BQ, 0, 4)
         other = import_log.bigquery_source("proj", "other_property")
         self.assertTrue(import_log.bigquery_needs_import(db, self.T, "2025-01-01", SITE, other, 0, recent=False))
 
     def test_api_never_writes_over_bigquery_even_in_the_refresh_window(self):
-        db = new_db()
+        db = new_db(self)
         import_log.record_bigquery(db, self.T, "2026-09-10", SITE, self.BQ, 0, 4)
         reason = import_log.api_skip_reason(db, self.T, "2026-09-10", SITE, "WEB", refresh_from="2026-09-01")
         self.assertEqual(reason, "BigQuery imported this day")
 
     def test_api_refreshes_its_own_recent_days(self):
-        db = new_db()
+        db = new_db(self)
         self.api_import(db, "2026-09-10", 2)
         self.assertIsNone(import_log.api_skip_reason(db, self.T, "2026-09-10", SITE, "WEB", "2026-09-01"))
 
     def test_an_empty_api_day_is_not_fetched_again(self):
-        db = new_db()
+        db = new_db(self)
         self.api_import(db, "2025-01-01", 0)
         self.assertEqual(import_log.api_skip_reason(db, self.T, "2025-01-01", SITE, "WEB", "2026-09-01"),
                          "imported before")
 
     def test_a_database_from_before_the_log_is_not_fetched_again(self):
-        db = new_db()
+        db = new_db(self)
         site_row(db, "2025-01-01", "squat", 1, 10)
         # API rows (no anonymised rows): the rule from before the log, per search type.
         self.assertEqual(import_log.api_skip_reason(db, self.T, "2025-01-01", SITE, "WEB", "2026-09-01"),
@@ -199,7 +200,7 @@ class ImportLog(unittest.TestCase):
                              "BigQuery rows from before the import log")
 
     def test_bigquery_replaces_the_api_log_entries(self):
-        db = new_db()
+        db = new_db(self)
         self.api_import(db, "2025-01-01", 3)
         import_log.record_bigquery(db, self.T, "2025-01-01", SITE, self.BQ, 0, 4)
         rows = db.execute("SELECT source, search_type FROM import_log").fetchall()
@@ -250,7 +251,7 @@ class Movers(unittest.TestCase):
                 self.assertEqual((len(days), len(set(days))), (2, 1), periods)
 
     def test_each_page_appears_once_whatever_period_it_is_in(self):
-        db = new_db()
+        db = new_db(self)
         url_row(db, "2026-08-10", "https://example.com/both", "x", 5, 50)
         url_row(db, "2026-09-10", "https://example.com/both", "x", 9, 50)
         url_row(db, "2026-09-10", "https://example.com/now", "x", 4, 50)

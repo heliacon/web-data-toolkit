@@ -10,7 +10,6 @@ is beyond normal day-to-day variation; a main chart of the metric chosen on a ti
 daily values, the gap to the comparison period filled in and Google updates as bars along the top; the top queries; what
 drove the change; the pages and queries that gained and lost most; top pages, countries and devices. Yellow is always
 something that got worse. Rises and falls also carry a sign and every chart has its numbers in a tooltip or a table."""
-import csv
 import errno
 import html
 import json
@@ -18,6 +17,7 @@ import math
 import os
 
 from .colours import DARK, LIGHT, css
+from .files import read_csv, read_json, read_text, write_text
 
 REPORTS_USED = ["daily_both", "contribution", "query_classes", "ctr_drivers", "devices", "countries", "movers"]
 
@@ -138,9 +138,9 @@ def _runs(folder):
         manifest_path = os.path.join(path, "manifest.json")
         if not os.path.exists(manifest_path):
             continue
-        manifest = json.load(open(manifest_path))
+        manifest = read_json(manifest_path)
         rows_path = os.path.join(path, "result.csv")
-        rows = list(csv.DictReader(open(rows_path, newline=""))) if os.path.exists(rows_path) and os.path.getsize(rows_path) else []
+        rows = read_csv(rows_path) if os.path.exists(rows_path) and os.path.getsize(rows_path) else []
         out.setdefault(manifest.get("report", name), []).append((manifest, rows))
     return out
 
@@ -488,7 +488,7 @@ def dashboard(folder, cfg=None):
     if "daily_both" not in runs:
         raise SystemExit("dashboard needs a folder with daily data: run `dashboard`, or use an `ask diagnose` folder")
     findings_path = os.path.join(folder, "findings.json")
-    findings = json.load(open(findings_path)) if os.path.exists(findings_path) else None
+    findings = read_json(findings_path) if os.path.exists(findings_path) else None
     manifest, daily = runs["daily_both"][0]
     window = manifest.get("windows", [{}])[0]
     by_period = {period: sorted((row for row in daily if row["period"] == period), key=lambda row: row["day"]) for period in ("now", "prev")}
@@ -563,7 +563,7 @@ def dashboard(folder, cfg=None):
             f"<span class=chip>against {esc(comparison[0])} to {esc(comparison[1])}</span><span class=chip>{esc(search_type)}</span>{toggles}</header>"
             f"<div class=grid>{''.join(panels)}</div></main><div class=tip></div><script>{JS}</script></body></html>")
     out = os.path.join(folder, "dashboard.html")
-    open(out, "w").write(page)
+    write_text(out, page)
     return out
 
 
@@ -588,7 +588,7 @@ def serve(build, host="127.0.0.1", port=8765, max_age_minutes=60, min_refresh_mi
         state["tried"] = time.time()
         try:
             path = build()
-            state["page"], state["built"], state["error"] = open(path, encoding="utf-8").read(), time.time(), None
+            state["page"], state["built"], state["error"] = read_text(path), time.time(), None
         except (Exception, SystemExit) as error:   # any failure is shown on the page, never a blank reply
             state["error"] = str(error) or type(error).__name__
             traceback.print_exc()

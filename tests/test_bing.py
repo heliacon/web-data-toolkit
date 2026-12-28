@@ -27,7 +27,7 @@ class BingStub(unittest.TestCase):
             B.bing_date("2025-12-06")
 
     def test_pull_writes_three_separate_tables_and_replaces_on_rerun(self):
-        db = sqlite3.connect(":memory:")
+        db = sqlite3.connect(":memory:"); self.addCleanup(db.close)
         fetch = lambda method, params: FAKE[method]
         self.assertEqual(B.pull(db, "k", SITE, fetch), {"bing_site_daily": 2, "bing_query_weekly": 1, "bing_page_weekly": 1})
         B.pull(db, "k", SITE, fetch)                                   # a re-run replaces, never doubles
@@ -39,7 +39,7 @@ class BingStub(unittest.TestCase):
         self.assertNotIn("searchdata_site_impression", tables)        # never written into Google's tables
 
     def test_bing_reports_run_on_the_pulled_tables(self):
-        db = sqlite3.connect(":memory:"); B.pull(db, "k", SITE, lambda m, p: FAKE[m])
+        db = sqlite3.connect(":memory:"); self.addCleanup(db.close); B.pull(db, "k", SITE, lambda m, p: FAKE[m])
         root = pathlib.Path(__file__).resolve().parent.parent / "queries" / "bing"
         sql = (root / "bing_weekly_queries.sql").read_text().replace("2026-09-01", "2025-11-01").replace("2026-11-30", "2025-12-31")
         self.assertEqual(db.execute(sql).fetchall()[0][:4], ("acme shoes", 30, 900, 0.0333))

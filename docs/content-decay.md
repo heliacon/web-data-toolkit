@@ -3,7 +3,7 @@
 Some pages lose traffic so slowly that you never notice, because each month is only a bit worse than the one before. This
 looks at the whole life of each page and finds the ones that peaked and never came back.
 
-The numbers on this page come from a made-up shop, so please don't read them as a benchmark. If you want to follow along,
+The numbers on this page come from an example shop with synthetic data, so please don't read them as a benchmark. If you want to follow along,
 create it with this and add `--config demo/shop/growth.json` to the commands below:
 
 ```

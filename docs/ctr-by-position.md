@@ -4,7 +4,7 @@ Published click rate curves are an average of other people's sites. What you get
 brand and what Google puts above you, so this works out the curve from your own data and then finds the pages that get fewer
 clicks than their position should bring.
 
-The numbers on this page come from a made-up shop, so please don't read them as a benchmark. If you want to follow along,
+The numbers on this page come from an example shop with synthetic data, so please don't read them as a benchmark. If you want to follow along,
 create it with this and add `--config demo/shop/growth.json` to the commands below:
 
 ```

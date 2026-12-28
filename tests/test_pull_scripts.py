@@ -6,6 +6,7 @@ BigQuery, and a revised export is imported again.
 import importlib.util
 import pathlib
 import sqlite3
+from contextlib import closing
 import sys
 import tempfile
 import types
@@ -140,7 +141,7 @@ class PullScripts(unittest.TestCase):
             bq.main()
 
     def site_clicks(self):
-        with sqlite3.connect(self.db_file) as db:
+        with closing(sqlite3.connect(self.db_file)) as db, db:
             return dict(db.execute("SELECT data_date, SUM(clicks) FROM searchdata_site_impression "
                                    "GROUP BY data_date").fetchall())
 
@@ -171,7 +172,7 @@ class PullScripts(unittest.TestCase):
 
     def test_api_does_not_write_over_rows_in_a_database_from_before_the_log(self):
         self.run_bigquery()
-        with sqlite3.connect(self.db_file) as db:
+        with closing(sqlite3.connect(self.db_file)) as db, db:
             db.execute("DROP TABLE import_log")
         self.run_api()                                                         # all days are in its refresh window
         self.assertEqual(self.site_clicks(), {d: 20 for d in self.DAYS})
@@ -217,7 +218,7 @@ class PullScripts(unittest.TestCase):
 
     def test_api_does_not_write_over_quiet_bigquery_days_from_before_the_log(self):
         self.run_bigquery()
-        with sqlite3.connect(self.db_file) as db:
+        with closing(sqlite3.connect(self.db_file)) as db, db:
             db.execute("DROP TABLE import_log")
             for table in ("searchdata_site_impression", "searchdata_url_impression"):
                 db.execute(f"DELETE FROM {table} WHERE is_anonymized_query=1")   # a quiet day

@@ -13,7 +13,7 @@ It's for anyone who wants to get at their own search data without paying for an 
   <img src="site/img/dashboard-light.webp" alt="The dashboard: clicks, impressions, CTR and average position against the period before, a daily chart and the top queries">
 </picture>
 
-The dashboard for an outdoor shop that doesn't exist. [Open the example](https://heliacon.github.io/web-data-toolkit/example-dashboard/) and click around.
+The dashboard for an example shop with synthetic data. [Open the example](https://heliacon.github.io/web-data-toolkit/example-dashboard/) and click around.
 
 ## Install with your coding agent
 

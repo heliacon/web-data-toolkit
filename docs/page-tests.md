@@ -6,7 +6,7 @@ after the date you made it, using clicks, impressions, CTR, position and AI shar
 It has to be groups of pages because Google only sees one version of each page, so you can't split the visitors to one URL
 like you would in a normal A/B test.
 
-## Try it on made-up pages
+## Try it on example pages
 
 ```
 python3 site/showcase.py demo/shop

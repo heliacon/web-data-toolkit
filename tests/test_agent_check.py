@@ -65,7 +65,7 @@ class AgentCheck(unittest.TestCase):
             r = subprocess.run([sys.executable, "-m", "toolkit.agent_check", "--base-url", f"http://127.0.0.1:{s.server_port}/v1",
                                 "--model", "fake"], cwd=ROOT, capture_output=True, text=True, timeout=600)
         finally:
-            s.shutdown()
+            s.shutdown(); s.server_close()
         self.assertEqual(r.returncode, 0, r.stderr[-1500:])
         return r.stdout
 
