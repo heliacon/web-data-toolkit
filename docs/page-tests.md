@@ -51,12 +51,15 @@ Add the test to `toolkit/config.json`. The control is the group you didn't chang
     "start": "2026-10-05",
     "control": "old",
     "groups": {
-      "old": "/shop/(boots|tents)/",
-      "new": "/shop/(jackets|stoves)/"
+      "old": {"column": "crawl.title_version", "equals": "old"},
+      "new": {"column": "crawl.title_version", "equals": "new"}
     }
   }
 ]
 ```
+
+That takes the groups from a column in [a file you've joined](#join-any-data-by-url), so you can split similar pages at random. A pattern is less work, but
+whole folders often move differently anyway.
 
 You can have as many groups as you like and three ways to say which pages are in one:
 
@@ -109,7 +112,8 @@ links are losing impressions. It only shows that two things go together.
 
 ### Google Analytics: which pages bring sales?
 
-Export the Landing page report from GA4 as a CSV file and point the config at it. The notes that GA4 puts above the table are skipped:
+Filter the Landing page report in GA4 to Organic Search, export it as a CSV file and point the config at it. Without the filter, the key
+events include visits from ads, email and everywhere else. Organic Search has other search engines in it too. The notes that GA4 puts above the table are skipped:
 
 ```
 "page_data": [
@@ -123,7 +127,7 @@ Export the Landing page report from GA4 as a CSV file and point the config at it
 ```
 
 Set `host` in the config because GA4 only gives the path. Export the same dates that you use for `pages`. You'll have clicks and key events
-for each page on one row, but sessions and clicks won't match because they count different things.
+for each page on one row, but sessions and clicks won't match because they count different things. A key event is only a sale if you set it up that way.
 
 ### Matching addresses
 

@@ -45,7 +45,8 @@ def download(client, start, end, api_search_type):
 def main():
     client = settings.connect_google()
     today = dt.date.today()
-    start = max(settings.START_DATE, (today - dt.timedelta(days=MONTHS_KEPT * 30)).isoformat())
+    month = today.year * 12 + today.month - 1 - MONTHS_KEPT
+    start = max(settings.START_DATE, dt.date(month // 12, month % 12 + 1, min(today.day, 28)).isoformat())
     end = (today - dt.timedelta(days=3)).isoformat()
     if settings.END_DATE:
         end = min(end, settings.END_DATE)

@@ -6,6 +6,8 @@ import math
 import pathlib
 import random
 import re
+import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -87,13 +89,75 @@ class KnownAnswers(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "0 new pages"):
             self.report("new_pages", "2025-08-04", "2025-10-01")
 
-    def test_the_forecast_reads_the_full_totals_only_when_they_cover_every_day(self):
+    def changed(self, *statements):
+        """A copy of the example data with some rows changed."""
+        name = f"copy{len(list(self.folder.glob('copy*')))}.db"
+        shutil.copy(self.folder / "growth.db", self.folder / name)
+        with sqlite3.connect(self.folder / name) as db:
+            for statement in statements:
+                db.execute(statement)
+        return dict(self.cfg, sqlite_db=str(self.folder / name))
+
+    def test_the_forecast_reads_the_full_totals(self):
         res = self.report("forecast", "2025-08-04")
         self.assertIn("Google's full totals", " ".join(res["notes"]))
         self.assertEqual((len(res["rows"]), res["rows"][0]["from"], res["rows"][-1]["to"]), (5, "2026-11-30", "2026-12-27 (total)"))
-        early = self.report("forecast", "2025-08-01")
-        self.assertIn("only the queries Google names", " ".join(early["notes"]))
-        self.assertLess(early["rows"][-1]["clicks"], res["rows"][-1]["clicks"] * .7)
+        clicks = res["rows"][-1]["clicks"]
+        # Totals that start a little later, or miss a day, are still the full ones.
+        for where in ("data_date < '2025-08-07'", "data_date = '2025-08-10'", "data_date > '2026-11-27'"):
+            other = self.report("forecast", "2025-08-01", cfg=self.changed(f"DELETE FROM search_totals_daily WHERE {where}"))
+            self.assertIn("Google's full totals", " ".join(other["notes"]), where)
+            self.assertAlmostEqual(other["rows"][-1]["clicks"] / clicks, 1, delta=.06)
+        for where in ("data_date < '2026-10-01'", "data_date > '2026-10-01'", "data_date > '2026-11-15'", "CAST(substr(data_date, 9) AS INTEGER) % 2 = 0"):
+            other = self.report("forecast", "2025-08-01", cfg=self.changed(f"DELETE FROM search_totals_daily WHERE {where}"))
+            self.assertIn("only the queries Google names", " ".join(other["notes"]), where)
+
+    def test_one_excluded_day_does_not_switch_last_year_off(self):
+        usual = self.report("forecast", "2025-08-04")
+        res = R.run_report("forecast", self.cfg, "sqlite", "2025-08-04", "2026-11-29", "previous", "WEB", ["2025-12-05"], {})
+        self.assertIn("last year", res["notes"][0])
+        self.assertIn("2025-12-05", " ".join(res["notes"]))
+        self.assertAlmostEqual(res["rows"][-1]["clicks"] / usual["rows"][-1]["clicks"], 1, delta=.02)
+
+    def test_no_clicks_lately_is_said(self):
+        with self.assertRaisesRegex(SystemExit, "no clicks in the 28 days"):
+            self.report("forecast", "2025-08-04", cfg=self.changed("UPDATE search_totals_daily SET clicks = 0 WHERE data_date > '2026-11-01'"))
+
+    def test_days_with_no_data_are_not_a_fall_of_new_pages(self):
+        usual = {r["week"]: r for r in self.report("new_pages", "2026-06-01")["rows"] if r["segment"] == "(all new pages)"}
+        late = {r["week"]: r for r in self.report("new_pages", "2026-06-01", "2026-12-27")["rows"] if r["segment"] == "(all new pages)"}
+        self.assertEqual(usual, late)
+        res = self.report("new_pages", "2026-06-01", cfg=self.changed("DELETE FROM searchdata_url_impression WHERE data_date BETWEEN '2026-09-07' AND '2026-09-27'"))
+        self.assertGreater(min(r["still_shown_pct"] for r in res["rows"] if r["segment"] == "(all new pages)"), 85)
+        self.assertIn("21 of the 182 days", " ".join(res["notes"]))
+        left_out = R.run_report("new_pages", self.cfg, "sqlite", "2026-06-01", "2026-11-29", "previous", "WEB", ["2026-09-07"], {})
+        self.assertNotEqual(left_out["rows"], self.report("new_pages", "2026-06-01")["rows"])
+
+    def test_a_long_period_does_not_fill_the_ctr_list(self):
+        for start in ("2026-08-31", "2026-06-01", "2025-10-01"):
+            pages = [r["key"] for r in self.report("ctr_gap", start)["rows"] if r["level"] == "page"]
+            self.assertEqual(pages[0], f"{HOME}/guides/camp-coffee/")
+            self.assertLessEqual(len(pages), 2, start)          # few queries set the curve near position 11, so one more can slip in
+
+    def test_downloaded_days_with_no_named_query_count_as_none(self):
+        log = "CREATE TABLE import_log (table_name TEXT, data_date TEXT, site_url TEXT, search_type TEXT, source TEXT, epoch_version INTEGER, row_count INTEGER, imported_at TEXT)"
+        gone = "DELETE FROM searchdata_site_impression WHERE data_date BETWEEN '2026-11-23' AND '2026-11-28'"
+        pulled = f"INSERT INTO import_log SELECT 'searchdata_site_impression', data_date, site_url, 'WEB', 'api', NULL, 0, '' FROM search_totals_daily WHERE data_date >= '2026-11-23'"
+        rows = self.report("coverage", "2026-11-23", cfg=self.changed(gone, log, pulled))["rows"]
+        self.assertEqual(rows[0]["days"], 7)
+        self.assertLess(rows[0]["named_click_pct"], 12)
+        res = self.report("coverage", "2026-11-23", cfg=self.changed(gone))
+        self.assertEqual(res["rows"][0]["days"], 1)
+        self.assertIn("6 days have full totals", " ".join(res["notes"]))
+
+    def test_no_positions_are_not_position_one(self):
+        cfg = self.changed("UPDATE searchdata_url_impression SET sum_position = NULL", "UPDATE searchdata_site_impression SET sum_top_position = NULL")
+        self.assertEqual({(r["position_peak"], r["position_now"]) for r in self.report("fading_pages", "2025-08-04", cfg=cfg)["rows"]}, {(None, None)})
+        self.assertEqual({r["position_now"] for r in self.report("query_types", cfg=cfg)["rows"]}, {None})
+
+    def test_query_types_without_an_order_says_what_is_missing(self):
+        with self.assertRaisesRegex(ValueError, '"order"'):
+            I.query_types({"query_types": {"patterns": {"a": "b"}}})
 
     def test_days_ahead(self):
         self.assertEqual(self.report("forecast", "2025-08-04", days=14)["rows"][-1]["to"], "2026-12-13 (total)")
@@ -178,7 +242,25 @@ class ByHand(unittest.TestCase):
     def test_a_gap_that_chance_explains_is_left_out(self):
         others = [row(f"q{n}", 10, 100, 2, f"https://a.com/{n}") for n in range(20)]
         listed = lambda clicks: [r["key"] for r in I.derive_ctr_gap(others + [row("x", clicks, 100, 2)], CFG, None, None, [], {})[0] if r["level"] == "query"]
-        self.assertEqual((listed(4), listed(3)), ([], ["x"]))               # 10 expected, and twice its square root is 6.3
+        self.assertEqual((listed(2), listed(1)), ([], ["x"]))               # 10 expected; with 21 queries the bar is 2.82 square roots, which is 8.9
+
+    def test_a_small_gap_is_not_listed_however_sure(self):
+        others = [row(f"q{n}", 1000, 10000, 2, f"https://a.com/{n}") for n in range(20)]
+        listed = lambda clicks: [r["key"] for r in I.derive_ctr_gap(others + [row("x", clicks, 100000, 2)], CFG, None, None, [], {})[0] if r["level"] == "query"]
+        self.assertEqual((listed(8000), listed(7000)), ([], ["x"]))
+
+    def test_a_missing_day_is_filled_from_the_weeks_before(self):
+        start = day("2026-01-05")
+        values = {start + dt.timedelta(days=n): n for n in range(60) if n not in (3, 20, *range(30, 50))}
+        full, filled = I.fill(values)
+        at = lambda n: full.get(start + dt.timedelta(days=n))
+        self.assertEqual((at(20), at(30), at(37), at(3), at(44)), (13, 23, 23, None, None))        # nothing a week before day 3, and day 44 is too far from any
+        self.assertEqual(len(filled), 15)
+
+    def test_many_identical_pages_are_not_listed_by_chance(self):
+        dice = random.Random(3)
+        raw = [row(f"q{n}", sum(dice.random() < .1 for _ in range(200)), 200, 4, f"https://a.com/{n}") for n in range(1500)]
+        self.assertLessEqual(len([r for r in I.derive_ctr_gap(raw, CFG, None, None, [], {}, top=9999)[0] if r["level"] != "move up"]), 1)
 
     def test_moving_up_is_only_for_queries_that_get_their_clicks_now(self):
         others = [row(f"top{n}", 20, 100, 2, f"https://a.com/{n}") for n in range(5)] + [row(f"low{n}", 50, 1000, 6, f"https://a.com/l{n}") for n in range(5)]
@@ -188,7 +270,7 @@ class ByHand(unittest.TestCase):
 
     def test_a_page_that_came_back_is_not_fading(self):
         a, clicks = (day("2025-09-08"), day("2026-11-29")), [300] * 10 + [60, 60, 60, 90, 90, 280]          # the last 12 weeks are half of the best, but it is back
-        raw = [{"url": "https://a.com/x", "period": f"b{n:03d}", "clicks": count, "impressions": 9000, "position_sum": 0} for n, count in enumerate(clicks)]
+        raw = [{"url": "https://a.com/x", "period": f"b{n:03d}", "clicks": count, "impressions": 9000, "position_sum": 0, "placed": 0} for n, count in enumerate(clicks)]
         run = lambda rows: I.derive_fading(rows, CFG, a, a, [], {"searchdata_url_impression": {f"b{n:03d}": 28 for n in range(16)}})[0]
         self.assertEqual(len(run(raw)), 1)                                                                    # 280 is still under every one of its best months
         self.assertEqual(run(raw[:-1] + [dict(raw[-1], clicks=310)]), [])
@@ -197,6 +279,11 @@ class ByHand(unittest.TestCase):
         raw = [{"query": "q", "url": f"https://a.com/{page}", "week_start": f"2026-06-{1 + 7 * (week % 4):02d}" if week < 4 else f"2026-07-{6 + 7 * (week - 4):02d}", "clicks": 1,
                 "impressions": 52 if (week % 2 == 0) == (page == "x") else 48, "position_sum": 0} for week in range(8) for page in "xy"]
         self.assertEqual(I.derive_switching(raw, CFG, None, None, [], {})[0], [])
+
+    def test_two_moves_in_a_row_are_not_a_swap(self):
+        kind = lambda pages: [r["kind"] for r in I.derive_switching([{"query": "q", "url": f"https://a.com/{page}", "week_start": str(day("2026-06-01") + dt.timedelta(days=7 * n)), "clicks": 1, "impressions": 50,
+                                                                       "position_sum": 0} for n, page in enumerate(pages)], CFG, None, None, [], {})[0]]
+        self.assertEqual([kind("aabbcc"), kind("aabbaa"), kind("aaabbb"), kind("aaaaaa")], [["replaced"], ["swapping"], ["replaced"], []])
 
     def test_an_indexed_page_can_still_have_a_problem(self):
         page = dict(url="https://a.com/x", verdict="PASS", user_canonical="https://a.com/x", google_canonical="https://a.com/x/")
@@ -212,7 +299,7 @@ class ByHand(unittest.TestCase):
         rng, raw, a = random.Random(3), [], (day("2025-09-08"), day("2026-11-29"))
         for page in range(400):
             level = rng.choice((12, 30, 100, 400))
-            raw += [{"url": f"https://a.com/{page}", "period": f"b{n:03d}", "clicks": max(0, round(rng.gauss(level, level ** .5 * 1.3))), "impressions": level * 30, "position_sum": level * 60} for n in range(16)]
+            raw += [{"url": f"https://a.com/{page}", "period": f"b{n:03d}", "clicks": max(0, round(rng.gauss(level, level ** .5 * 1.3))), "impressions": level * 30, "position_sum": level * 60, "placed": level * 30} for n in range(16)]
         rows, _notes = I.derive_fading(raw, CFG, a, a, [], {"searchdata_url_impression": {f"b{n:03d}": 28 for n in range(16)}}, top=400)
         self.assertLessEqual(len(rows), 4)
 

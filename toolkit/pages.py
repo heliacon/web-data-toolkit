@@ -14,6 +14,7 @@ The unit is the page. The p-value is how often a random split of the same pages 
 interval comes from resampling pages. The same comparison one period earlier shows if the groups were already moving
 apart before the start."""
 import csv
+import itertools
 import datetime as dt
 import math
 import os
@@ -62,9 +63,15 @@ def load_page_data(cfg):
         if not path or not os.path.isfile(full):
             raise ValueError(f"page_data {name}: no file at {full}")
         with open(full, newline="", encoding="utf-8-sig") as file:
-            # A GA4 export has notes that start with # above its header.
-            reader = csv.DictReader(line for line in file if line.strip() and not line.startswith("#"))
-            header, column = reader.fieldnames or [], entry.get("url", "url")
+            # A GA4 export has notes that start with # above its header. Below the header a # is just text.
+            column, top = entry.get("url", "url"), ""
+            for top in file:
+                if top.strip() and (not top.startswith("#") or column in next(csv.reader([top]))):
+                    break
+            else:
+                top = ""
+            reader = csv.DictReader(itertools.chain([top] if top else [], file))
+            header = reader.fieldnames or []
             if column not in header:
                 raise ValueError(f"page_data {name}: no column {column!r} in {path} (it has {', '.join(header)})")
             columns = entry.get("columns") or [other for other in header if other != column]

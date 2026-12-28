@@ -38,7 +38,7 @@ standard library and it uses a fixed seed, so the same data gives the same answe
 | Are the last few days unusual for this time of year? | Expected clicks from the same weekdays in recent weeks, scaled by how those weeks moved a year ago. It alerts when the fall passes the user's threshold and a test | `toolkit/monitor.py` `alerts` |
 | Did the pages that were changed do better than the ones that weren't? | Each group's change against the control's, with pages shuffled between the groups and resampled. The unit is the page and not the day | `test <name>` ([page tests](../../docs/page-tests.md)) |
 | What will next month look like? | Three simple forecasts tested on earlier periods with only what was known then. The range covers the worst miss and the other methods | `run forecast` ([forecasting](../../docs/traffic-forecast.md)) |
-| Is this CTR low? | The query against your own curve at its position, with the query itself left out. The gap has to be over twice the square root of the expected clicks | `run ctr_gap` ([CTR by position](../../docs/ctr-by-position.md)) |
+| Is this CTR low? | The query against your own curve at its position, with the query itself left out. The gap has to be larger than chance for the number of queries tested and larger than the usual difference between queries at one position | `run ctr_gap` ([CTR by position](../../docs/ctr-by-position.md)) |
 | Did a release, test or update change anything? | The days after against the same number of days before, matched by weekday and tested. It flags events that overlap | `toolkit/monitor.py` `event_impact` |
 
 ## Methods to avoid and why

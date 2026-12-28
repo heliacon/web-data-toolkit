@@ -24,12 +24,13 @@ python3 -m toolkit.run run page_switching \
 | trail running shoes | replaced | 1 | 30 | 15 | 7.4 | 15 | 7.4 |
 
 It works out which page led each week, which means it had at least 60% of the query's impressions. Then it counts how often the lead
-changed.
+changed. Give it about six months, because it needs at least four weeks with a clear leader and a short period can make a swap look like
+a replacement.
 
 | `kind` | What it means |
 |---|---|
-| `swapping` | The lead went back and forth. These are the ones to look at |
-| `replaced` | It changed once and stayed. That's what you want after a redirect or a better page |
+| `swapping` | A page lost the lead and got it back. These are the ones to look at |
+| `replaced` | The lead moved on and never came back. That's what you want after a redirect or a better page |
 
 The report also has both addresses, their CTR and `shared_weeks`, which is how many weeks had no clear leader.
 
@@ -50,4 +51,4 @@ For every query with more than one page, including the ones that never swap, use
 ## What this can't tell you
 
 It uses weekly totals, so it won't see a swap that lasts a day. Both pages can also be right for different people, such as in two
-countries or on phones and desktop. It leaves out brand queries, because Google often shows several of your pages for those.
+countries or on phones and desktop. It leaves out brand queries if you've set `brand_regex` in your config, because Google often shows several of your pages for those.
