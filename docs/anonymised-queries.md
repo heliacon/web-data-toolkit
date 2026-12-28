@@ -14,7 +14,7 @@ python basic_totals.py
 cd ..
 ```
 
-It asks Google for the date and nothing else, so no clicks are left out. All 16 months take one request. The bulk export has every click already, in
+It asks Google for the date and nothing else, so no clicks are left out. It gets up to about 16 months in one request, starting from your `START_DATE`. The bulk export has every click already, in
 rows with `is_anonymized_query`.
 
 ## Measure what's missing
@@ -34,7 +34,7 @@ To try it on made-up data, run `python3 site/showcase.py demo/shop` first and ad
 | 2026-11-16 | 7565 | 12231 | 61.9 | 70.7 |
 | 2026-11-23 | 7505 | 12101 | 62.0 | 71.7 |
 
-The percentages are what's left after Google hides the rest. Sites with lots of long and unusual searches lose the most.
+The percentages are what's left after Google hides the rest. Sites with lots of long and unusual searches lose the most. On a very big site some of the gap can also be the API's limit of 50,000 rows a day. The pull warns you when you reach it.
 
 ## What it means for your reports
 

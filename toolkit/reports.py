@@ -108,7 +108,7 @@ def change_rows(raw, key, ndays):
     totals = {}
     for row in raw:
         key_totals = totals.setdefault(row[key], {"now": [0, 0, 0.0], "prev": [0, 0, 0.0]})
-        key_totals[row["period"]] = [row["clicks"] or 0, row["impressions"] or 0, row["position_sum"] or 0.0]
+        key_totals[row["period"]] = [row["clicks"] or 0, row["impressions"] or 0, row["position_sum"]]
     total_change = sum(key_totals["now"][0] / days_now - key_totals["prev"][0] / days_prev for key_totals in totals.values())
     out = []
     for key_value, key_totals in totals.items():
@@ -129,8 +129,8 @@ def change_rows(raw, key, ndays):
                     "from_impressions": from_impressions + 0.0, "from_click_rate": round(change - from_impressions, 2) + 0.0,
                     "impressions_per_day_now": round(impressions_per_day_now, 1), "impressions_per_day_prev": round(impressions_per_day_prev, 1),
                     "ctr_now": round(ctr_now, 4), "ctr_prev": round(ctr_prev, 4),
-                    "position_now": round(position_sum_now / impressions_now + 1, 2) if impressions_now else None,
-                    "position_prev": round(position_sum_prev / impressions_prev + 1, 2) if impressions_prev else None})
+                    "position_now": round(position_sum_now / impressions_now + 1, 2) if impressions_now and position_sum_now is not None else None,          # Discover has no positions
+                    "position_prev": round(position_sum_prev / impressions_prev + 1, 2) if impressions_prev and position_sum_prev is not None else None})
     return sorted(out, key=lambda row: row["clicks_change_per_day"])
 
 

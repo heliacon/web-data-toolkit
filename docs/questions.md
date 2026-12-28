@@ -46,7 +46,8 @@ Once you have the numbers, `skills/seo-diagnosis/SKILL.md` helps you work out wh
 | How long do new pages take to get traffic? | `run new_pages` ([guide](new-content.md)) |
 | What traffic should we expect next month? | `run forecast` with all your data ([guide](traffic-forecast.md)) |
 | Which topics are growing? What kinds of query do we get? | `run topics` and `run query_types` ([guide](query-topics-and-types.md)) |
-| Which pages aren't indexed? Are the sitemaps working? | `run index_status` after `GSC-setup/basic_index_check.py` ([guide](index-status.md)) |
+| Which pages aren't indexed? | `run index_status` after `GSC-setup/basic_index_check.py` ([guide](index-status.md)) |
+| Are the sitemaps working? | `GSC-setup/basic_index_check.py` prints the errors and the pages it found in each one |
 | How many clicks are missing from the query reports? | `run coverage` after `GSC-setup/basic_totals.py` ([guide](anonymised-queries.md)) |
 | Which pages bring sales? | `pages` with a [GA4 export joined by URL](page-tests.md#google-analytics-which-pages-bring-sales) |
 | I only want one view of the data | `run overview`, `run contribution`, `run query_classes`, `run reach`, `run weekly`, `run yoy_monthly`, `run seasonality`, `run update_windows` |

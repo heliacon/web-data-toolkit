@@ -48,8 +48,8 @@ LAST_POSITION, LEAST_QUERY_IMPRESSIONS = 20, 10
 
 
 def ctr_sql(cfg, d, a, b, excluded, st):
-    return (f"SELECT url, query, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_position) AS position_sum FROM {d.table(URL)} "
-            f"WHERE {R._common(cfg, d, a, a, excluded, st)} AND {named(d)}{not_brand(cfg, d)} GROUP BY 1, 2 HAVING SUM(impressions) >= {LEAST_QUERY_IMPRESSIONS}")
+    return (f"SELECT * FROM (SELECT url, query, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_position) AS position_sum FROM {d.table(URL)} "
+            f"WHERE {R._common(cfg, d, a, a, excluded, st)} AND sum_position IS NOT NULL AND {named(d)}{not_brand(cfg, d)} GROUP BY 1, 2) q WHERE impressions >= {LEAST_QUERY_IMPRESSIONS}")
 
 
 def place(row):
@@ -109,7 +109,7 @@ def derive_ctr_curve(raw, cfg, a, b, excluded, ndays):
                  "curve_ctr is ctr with any rise further down the page averaged out; the quarters show how widely queries at one position differ (100 impressions or more)"]
 
 
-def derive_ctr_gap(raw, cfg, a, b, excluded, ndays, top=25, least=5):
+def derive_ctr_gap(raw, cfg, a, b, excluded, ndays, top=25, least=5, least_gap=.25):
     """What each query would get at the site's own click rate for its position. The curve leaves the query itself out."""
     cells, rows = ctr_cells(raw)
     days = ndays.get(URL, {}).get("now", 0)
@@ -123,8 +123,10 @@ def derive_ctr_gap(raw, cfg, a, b, excluded, ndays, top=25, least=5):
             curve = never_rising(rest)
             if position not in curve:           # no other query is at this position, so there is nothing to compare with
                 continue
-        expected = impressions * expected_rate(rest, curve, (row["position_sum"] or 0) / impressions + 1)
-        entry = {"clicks": clicks, "impressions": impressions, "expected": expected, "position_sum": row["position_sum"] or 0}
+        at = (row["position_sum"] or 0) / impressions + 1
+        expected = impressions * expected_rate(rest, curve, at)
+        # An average of 10 is partly time on page two, so the chance test uses what one position lower would get.
+        entry = {"clicks": clicks, "impressions": impressions, "expected": expected, "lower": impressions * expected_rate(rest, curve, at + 1), "position_sum": row["position_sum"] or 0}
         page = pages.setdefault(page_of(row["url"]), dict.fromkeys(entry, 0))
         for name in entry:
             page[name] += entry[name]
@@ -138,15 +140,26 @@ def derive_ctr_gap(raw, cfg, a, b, excluded, ndays, top=25, least=5):
         return {"level": level, "key": key, "page": page, "clicks": entry["clicks"], "impressions": entry["impressions"], "position": round(entry["position_sum"] / entry["impressions"] + 1, 1),
                 "ctr": round(entry["clicks"] / entry["impressions"], 4), "expected_ctr": round(entry["expected"] / entry["impressions"], 4), "expected_clicks": round(entry["expected"], 1),
                 "missing_clicks": round(entry["expected"] - entry["clicks"], 1), "extra_clicks_at_3": extra}
-    # A count this size moves by about its square root, so twice that is more than chance.
-    short = lambda entry: entry["expected"] >= least and entry["expected"] - entry["clicks"] > 2 * math.sqrt(entry["expected"])
-    out = [line("page", key, key, entry, None) for key, entry in pages.items() if short(entry)]
+    # Queries at one position differ anyway, by their kind of search and what is above them. This is the usual difference, from
+    # the median so that a few very bad ones don't hide themselves.
+    apart = [abs(entry["clicks"] / entry["expected"] - 1) for _query, _page, entry in queries if entry["expected"] >= 20]
+    usual = min(.6, max(least_gap, 1.4826 * statistics.median(apart))) if len(apart) >= 8 else least_gap
+    # A count this size moves by about its square root, so a gap of twice that is a doubt. To be listed it has to be bigger than
+    # the usual difference, and so far out that chance alone would list one entry in twenty reports, however many pages or queries were tested.
+    short = lambda entry, bar=2.0: entry["expected"] >= least and entry["lower"] - entry["clicks"] > bar * math.sqrt(entry["lower"])
+
+    def listed(entry, group):
+        tested = sum(other["expected"] >= least for other in group)
+        return entry["clicks"] <= (1 - usual) * entry["expected"] and short(entry, max(2.0, statistics.NormalDist().inv_cdf(1 - .05 / max(1, tested))))
+    all_queries = [entry for _query, _page, entry in queries]
+    bad_queries = {id(entry) for entry in all_queries if short(entry) and listed(entry, all_queries)}
+    out = [line("page", key, key, entry, None) for key, entry in pages.items() if short(entry) and listed(entry, pages.values())]
     out = sorted(out, key=lambda row: -row["missing_clicks"])[:top]
-    out += sorted((line("query", query, page, entry, None) for query, page, entry in queries if short(entry)), key=lambda row: -row["missing_clicks"])[:top]
+    out += sorted((line("query", query, page, entry, None) for query, page, entry in queries if id(entry) in bad_queries), key=lambda row: -row["missing_clicks"])[:top]
     out += [dict(line("move up", query, page, entry, round(gain, 1)), missing_clicks=None) for query, page, entry, gain in sorted(higher, key=lambda item: -item[3]) if not short(entry)][:top]
     return out, [brand_note(cfg), NAMED_NOTE + ", so a page's figures are lower than in Search Console",
                  f"clicks are for the whole period ({days} days with data); expected_clicks is what the same impressions get at your own average click rate for that position",
-                 "a page or query is listed when the gap is more than chance; it can still be the kind of search where people don't click, or a result with an AI Overview or a snippet above it, so look at the results page",
+                 f"a page or query is listed when it gets at least {usual:.0%} fewer clicks than expected and is below what one position lower would get by more than chance, allowing for how many were tested. That is {least_gap:.0%}, or the usual difference between your queries at the same position when it is larger; it can still be the kind of search where people don't click, or a result with an AI Overview or a snippet above it, so look at the results page",
                  "move up: extra_clicks_at_3 is what the query could gain at position 3 with the impressions it has now. Queries that already fall short of their position are left out, because moving them up might not help"]
 
 
@@ -165,14 +178,14 @@ def block_case(d, a):
 def plan_fading(cfg, start, end, compare, opts):
     a = (D(start), D(end))
     if len(blocks(a)) < 6:
-        raise ValueError(f"fading_pages needs at least {6 * BLOCK} days, and 13 months or more is better")
+        raise ValueError(f"fading_pages needs at least {6 * BLOCK} days, and 15 months or more is better")
     a = (blocks(a)[0][0], a[1])
     return [("", a, a)]
 
 
 def fading_sql(cfg, d, a, b, excluded, st):
-    return (f"SELECT url, {block_case(d, a)} AS period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_position) AS position_sum "
-            f"FROM {d.table(URL)} WHERE {R._common(cfg, d, a, a, excluded, st)} GROUP BY 1, 2")
+    return (f"SELECT url, {block_case(d, a)} AS period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_position) AS position_sum, "
+            f"SUM(CASE WHEN sum_position IS NOT NULL THEN impressions ELSE 0 END) AS placed FROM {d.table(URL)} WHERE {R._common(cfg, d, a, a, excluded, st)} GROUP BY 1, 2")
 
 
 def fading_days(cfg, d, a, b, excluded, st):
@@ -190,13 +203,13 @@ def derive_fading(raw, cfg, a, b, excluded, ndays, top=50, least_clicks=30, leas
     used = [n for n, name in enumerate(names) if days.get(name, 0) >= BLOCK / 2]
     if len(used) < 6 or used[-1] != len(spans) - 1:
         raise ValueError(f"only {len(used)} of the {len(spans)} four-week blocks have data on half of their days, and it needs 6 with the last one among them")
-    pages, site = {}, {n: [0, 0, 0.0] for n in used}
+    pages, site = {}, {n: [0, 0, 0.0, 0] for n in used}
     for row in raw:
         n = int(row["period"][1:])
         if n in site:
-            cell = pages.setdefault(page_of(row["url"]), {}).setdefault(n, [0, 0, 0.0])
+            cell = pages.setdefault(page_of(row["url"]), {}).setdefault(n, [0, 0, 0.0, 0])
             for target in (cell, site[n]):
-                for index, name in enumerate(("clicks", "impressions", "position_sum")):
+                for index, name in enumerate(("clicks", "impressions", "position_sum", "placed")):
                     target[index] += row[name] or 0
 
     def mean(cells, which, index):
@@ -218,7 +231,8 @@ def derive_fading(raw, cfg, a, b, excluded, ndays, top=50, least_clicks=30, leas
         drops = [(earlier - later, n) for earlier, later, n in zip(series, series[1:], since[1:])]
         biggest, when = max(drops)
         impressions = (mean(cells, peak, 1), mean(cells, latest, 1))
-        places = [sum(cells.get(n, (0, 0, 0))[2] for n in which) / max(1, sum(cells.get(n, (0, 0, 0))[1] for n in which)) + 1 for which in (peak, latest)]
+        placed = [[sum(cells.get(n, (0, 0, 0, 0))[index] for n in which) for index in (2, 3)] for which in (peak, latest)]
+        places = [round(total / count + 1, 1) if count else None for total, count in placed]          # Discover has no positions
         last_year = [n - 13 for n in latest]
         year_change = change(now, mean(cells, last_year, 0)) if all(n in site for n in last_year) else None
         from_impressions = math.log(max(impressions[1], 1e-9) / impressions[0]) / math.log(max(now, 1e-9) / before) if now else 1
@@ -226,7 +240,7 @@ def derive_fading(raw, cfg, a, b, excluded, ndays, top=50, least_clicks=30, leas
                     "change_pct": change(now, before), "site_change_pct": change(mean(site, latest, 0), mean(site, peak, 0)),
                     "last_year_pct": year_change,
                     "shape": "one drop" if biggest >= .6 * (max(series) - series[-1]) else "gradual", "biggest_drop": str(spans[when][0]),
-                    "impressions_change_pct": change(impressions[1], impressions[0]), "position_peak": round(places[0], 1), "position_now": round(places[1], 1) if impressions[1] else None,
+                    "impressions_change_pct": change(impressions[1], impressions[0]), "position_peak": places[0], "position_now": places[1],
                     "mostly": "fewer impressions" if from_impressions >= .5 else "lower CTR"})
     out.sort(key=lambda row: (row["kind"] == "seasonal", -row["lost_per_day"]))
     seasonal = sum(row["kind"] == "seasonal" for row in out)
@@ -273,13 +287,13 @@ def derive_switching(raw, cfg, a, b, excluded, ndays, top=50, least=10, clear=.6
         first, second = sorted(totals, key=lambda url: -led.count(url))[:2]
         sums = [sum(cell[index] for week in weeks.values() for cell in week.values()) for index in (0, 1)]
         spot = lambda url: round(totals[url][2] / totals[url][1] + 1, 1)
-        out.append({"query": query, "kind": "swapping" if switches > 1 else "replaced", "switches": switches, "weeks": len(led), "shared_weeks": shared, "clicks": sums[0], "impressions": sums[1],
+        out.append({"query": query, "kind": "swapping" if switches >= len(set(led)) else "replaced", "switches": switches, "weeks": len(led), "shared_weeks": shared, "clicks": sums[0], "impressions": sums[1],
                     "page": first, "page_weeks": led.count(first), "page_position": spot(first), "page_ctr": round(totals[first][0] / totals[first][1], 4),
                     "other_page": second, "other_weeks": led.count(second), "other_position": spot(second), "other_ctr": round(totals[second][0] / totals[second][1], 4), "latest_page": led[-1]})
     out.sort(key=lambda row: (row["kind"] != "swapping", -row["impressions"]))
     return out[:top], [brand_note(cfg), NAMED_NOTE,
                        f"a page leads a week when it has {clear:.0%} of the query's impressions; weeks with fewer than {least} impressions are skipped and weeks with no clear leader are in shared_weeks",
-                       "swapping: the lead went back and forth. replaced: it moved once, which is normal after a redirect or a better page",
+                       "swapping: a page lost the lead and got it back. replaced: the lead moved on and never came back, which is normal after a redirect or a better page",
                        f"{len(out)} queries found" + (f", the first {top} are listed" if len(out) > top else "")]
 
 
@@ -288,13 +302,18 @@ def derive_switching(raw, cfg, a, b, excluded, ndays, top=50, least=10, clear=.6
 LOOK_BACK, SETTLE = 364, 28
 
 
+def new_pages_days(cfg, d, a, b, excluded, st):
+    """One row for each day with data, because a week with a missing day says nothing about how a page did."""
+    return f"SELECT '{URL}' AS source_table, {d.day_text()} AS period, 1 AS days FROM {d.table(URL)} WHERE {R._common(cfg, d, a, a, excluded, st)} GROUP BY 2"
+
+
 def new_pages_sql(cfg, d, a, b, excluded, st):
     base = f"site_url = {d.string(cfg['site_url'])} AND search_type = {d.string(st)} AND data_date >= {d.date(str(a[0] - dt.timedelta(days=LOOK_BACK)))} AND data_date <= {d.date(str(a[1]))}"
     age = "DIV(DATE_DIFF(data_date, first_day, DAY), 7)" if d.engine == "bigquery" else "CAST(julianday(data_date) - julianday(first_day) AS INTEGER) / 7"
     return (f"SELECT url, {R.segment_case(cfg, d)} AS segment, first_day, {age} AS week, SUM(clicks) AS clicks, SUM(impressions) AS impressions, "
             f"(SELECT MIN(data_date) FROM {d.table(URL)} WHERE {base}) AS data_start FROM {d.table(URL)} "
             f"JOIN (SELECT url AS first_url, MIN(data_date) AS first_day FROM {d.table(URL)} WHERE {base} AND impressions > 0 AND url NOT LIKE '%#%' GROUP BY url "
-            f"HAVING MIN(data_date) >= {d.date(str(a[0]))}) seen ON first_url = url WHERE {base} GROUP BY 1, 2, 3, 4")
+            f"HAVING MIN(data_date) >= {d.date(str(a[0]))}) seen ON first_url = url WHERE {R._common(cfg, d, a, a, excluded, st)} GROUP BY 1, 2, 3, 4")
 
 
 def derive_new_pages(raw, cfg, a, b, excluded, ndays, least=10, most_weeks=26):
@@ -309,23 +328,27 @@ def derive_new_pages(raw, cfg, a, b, excluded, ndays, least=10, most_weeks=26):
     groups = {"(all new pages)": list(pages.values())}
     for page in pages.values():
         groups.setdefault(page[1], []).append(page)
-    out = []
+    out, days = [], {D(str(period)[:10]) for period in ndays.get(URL, {})}
+    whole = {(first, week): all(first + dt.timedelta(days=7 * week + n) in days for n in range(7)) for first in {page[0] for page in pages.values()} for week in range(most_weeks)}
     for group, members in groups.items():
         for week in range(most_weeks):
-            # Only pages that have had the whole week. Younger ones would pull the later weeks down.
-            old = [cells for first, _segment, cells in members if first + dt.timedelta(days=7 * week + 6) <= a[1]]
+            # Only pages that have had the whole week, with data on each day. Others would pull the week down.
+            old = [cells for first, _segment, cells in members if whole[first, week]]
             if len(old) < least:
-                break
+                continue
             clicks, shown = ([cells.get(week, (0, 0))[index] for cells in old] for index in (0, 1))
             out.append({"segment": group, "week": week + 1, "pages": len(old), "still_shown_pct": R.pct(sum(value > 0 for value in shown), len(old), 1),
                         "had_a_click_pct": R.pct(sum(any(cells.get(n, (0, 0))[0] for n in range(week + 1)) for cells in old), len(old), 1),
                         "impressions_per_page": round(sum(shown) / len(old), 1), "median_impressions": statistics.median(shown),
                         "clicks_per_page": round(sum(clicks) / len(old), 2)})
+    span = (a[1] - a[0]).days + 1
+    missing = span - len(days)
     if not out:
         raise ValueError(f"fewer than {least} new pages have a full week of data ({len(pages)} new pages)")
     return out, [f"{len(pages)} pages were first seen from {start} to {a[1]}; pages seen in the first {SETTLE} days of the data can't be called new",
                  "week 1 starts on the first day a page had an impression, which can be later than the day it was published",
-                 "each week uses only the pages that are old enough, so the number of pages goes down",
+                 "each week uses only the pages that are old enough and have data for all seven days, so the number of pages goes down"
+                 + (f". {missing} of the {span} days have no data or are excluded" if missing else ""),
                  "a page that moved to a new address counts as new"
                  + ("; in data from the API a page only shows up when Google names one of its queries, so quiet pages start late" if cfg.get("engine") != "bigquery" else "")]
 
@@ -333,13 +356,24 @@ def derive_new_pages(raw, cfg, a, b, excluded, ndays, least=10, most_weeks=26):
 # ---------- forecast ----------
 
 def totals_cover(cfg, start, end, st):
-    """True when the true totals (basic_totals.py) are in the local copy for every day."""
+    """True when the local copy has true totals (basic_totals.py) that reach the latest days and go back far enough to use:
+    as far as the queries do, or the 456 days that a forecast of four weeks needs to test last year."""
     path = os.path.join(ROOT, cfg.get("sqlite_db", "GSC-setup/gsc.db"))
     if not os.path.exists(path):
         return False
     db = sqlite3.connect(path)
     try:
-        return db.execute(f"SELECT COUNT(*) FROM {TOTALS} WHERE site_url = ? AND search_type = ? AND data_date BETWEEN ? AND ?", (cfg["site_url"], st, str(start), str(end))).fetchone()[0] == (end - start).days + 1
+        ask = lambda table, what: db.execute(f"SELECT {what} FROM {table} WHERE site_url = ? AND search_type = ? AND data_date BETWEEN ? AND ?", (cfg["site_url"], st, str(start), str(end))).fetchone()
+        first, last, count = ask(TOTALS, "MIN(data_date), MAX(data_date), COUNT(*)")
+        if not count or count < .9 * ((D(last) - D(first)).days + 1):
+            return False
+        try:
+            site_first, site_last = ask(SITE, "MIN(data_date), MAX(data_date)")
+        except sqlite3.OperationalError:
+            return True
+        if not site_first:
+            return True
+        return (D(site_last) - D(last)).days <= 7 and (D(last) - D(first)).days + 1 >= min(456, .9 * ((D(site_last) - D(site_first)).days + 1))
     except sqlite3.OperationalError:
         return False
     finally:
@@ -371,17 +405,32 @@ def guesses(values, last, ahead):
     return out
 
 
+def fill(values):
+    """A missing or excluded day gets the value of the same weekday one or two weeks before. It never looks ahead, so the
+    tests stay fair. Returns the values and the days that were filled."""
+    full, filled, day = dict(values), set(), min(values)
+    while day < max(values):
+        if day not in values:
+            earlier = next((values[day - dt.timedelta(days=back)] for back in (7, 14) if day - dt.timedelta(days=back) in values), None)
+            if earlier is not None:
+                full[day] = earlier
+                filled.add(day)
+        day += dt.timedelta(days=1)
+    return full, filled
+
+
 def derive_forecast(raw, cfg, a, b, excluded, ndays, least=6):
     ahead = int(cfg.get("_ahead") or 28)
     values = {D(str(row["day"])[:10]): row["clicks"] or 0 for row in raw}
     if not values:
         raise ValueError("no data in this range")
     last, first = max(values), min(values)
+    measured, (values, filled) = values, fill(values)
     # Stand on earlier days, forecast with only what was known then and compare with what happened.
     tests, origin = [], last - dt.timedelta(days=ahead)
     while (origin - first).days >= 27:
         span = [origin + dt.timedelta(days=n) for n in range(1, ahead + 1)]
-        if all(day in values for day in span):
+        if all(day in values for day in span) and sum(day in filled for day in span) <= max(1, ahead // 14):
             tests.append((guesses(values, origin, ahead), sum(values[day] for day in span)))
         origin -= dt.timedelta(days=7)
     now = guesses(values, last, ahead)
@@ -395,6 +444,8 @@ def derive_forecast(raw, cfg, a, b, excluded, ndays, least=6):
     best = min(methods, key=error.get)
     ratios = sorted(actual / sum(found[best]) for found, actual in fair)
     total = sum(now[best])
+    if not total:
+        raise ValueError(f"there were no clicks in the 28 days up to {last}, so there is nothing to forecast from")
     # Each way as far as the worst miss, and at least as far as what the other methods say.
     low, high = min(ratios + [sum(now[name]) / total for name in methods]), max(ratios + [sum(now[name]) / total for name in methods])
     out = []
@@ -402,12 +453,12 @@ def derive_forecast(raw, cfg, a, b, excluded, ndays, least=6):
         part = now[best][n:n + 7]
         out.append({"from": str(last + dt.timedelta(days=n + 1)), "to": str(last + dt.timedelta(days=n + len(part))), "clicks": round(sum(part)), "low": round(sum(part) * low), "high": round(sum(part) * high)})
     out.append({"from": out[0]["from"], "to": out[-1]["to"] + " (total)", "clicks": round(total), "low": round(total * low), "high": round(total * high)})
-    before = [values.get(last - dt.timedelta(days=n)) for n in range(ahead)]
+    before = [measured.get(last - dt.timedelta(days=n)) for n in range(ahead)]
     notes = [f"method: {best}. It was the closest of {len(methods)} on {len(fair)} earlier periods of {ahead} days, with an average error of {error[best]:.1%} ("
              + ", ".join(f"{name} {error[name]:.1%}" for name in methods) + ")",
              "for the next period they say: " + ", ".join(f"{name} {sum(now[name]):,.0f}" for name in methods),
              "low and high cover the worst miss in those tests and what the other methods say. They're not a promise, and the periods overlap so there are fewer real tests than it looks",
-             ("the clicks are Google's full totals" if raw[0]["source"] == TOTALS else "the clicks are from the site table; from the API that is only the queries Google names, so run GSC-setup/basic_totals.py for the full ones"),
+             (f"the clicks are Google's full totals, from {first}" if raw[0]["source"] == TOTALS else "the clicks are from the site table; from the API that is only the queries Google names, so run GSC-setup/basic_totals.py for the full ones up to the latest day"),
              "it assumes that things carry on as they are: it can't see an update, a release or a tracking fault coming"]
     if None not in before:
         notes.append(f"the {ahead} days before had {sum(before):,} clicks")
@@ -415,8 +466,10 @@ def derive_forecast(raw, cfg, a, b, excluded, ndays, least=6):
     if None not in then[0] + then[1] and sum(then[1]):
         moved = sum(then[0]) / sum(then[1])
         notes.append(f"last year, clicks in these same {ahead} days were {100 * (moved - 1):+.0f}% against the {ahead} days before them, so think about whether your season repeats")
+    if filled:
+        notes.append(f"{len(filled)} days with no data or excluded were filled with the same weekday from the weeks before: {', '.join(str(day) for day in sorted(filled)[:5])}" + (" and more" if len(filled) > 5 else ""))
     if "last year" not in methods:
-        notes.append("CHECK: there's too little history to use last year, so it can't know about seasons")
+        notes.append("CHECK: there's too little history to use last year, or a gap in it, so it can't know about seasons")
     return out, notes
 
 
@@ -531,6 +584,8 @@ QUERY_TYPES = {
 
 def query_types(cfg):
     grouping = {key: value for key, value in (cfg.get("query_types") or {}).items() if not key.startswith("_")} or QUERY_TYPES
+    if not isinstance(grouping.get("order"), list) or not isinstance(grouping.get("patterns"), dict):
+        raise ValueError('query_types in the config needs "order" (a list of names) and "patterns" (a regex for each name)')
     if brand_of(cfg) and "brand" not in grouping["order"]:
         grouping = dict(grouping, order=["brand"] + grouping["order"], patterns=dict(grouping["patterns"], brand=brand_of(cfg)))
     return grouping
@@ -559,21 +614,42 @@ def local_days(table):
                                                f"WHERE {R._common(cfg, d, a, b, excluded, st)} GROUP BY 2")
 
 
+def has_table(cfg, table):
+    path = os.path.join(ROOT, cfg.get("sqlite_db", "GSC-setup/gsc.db"))
+    if not os.path.exists(path):
+        return False
+    db = sqlite3.connect(path)
+    try:
+        return bool(db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone())
+    finally:
+        db.close()
+
+
 def coverage_sql(cfg, d, a, b, excluded, st):
+    """A day that was downloaded and has no named query counts as 0. A day that was never downloaded is left out."""
     where = R._common(cfg, d, a, a, excluded, st)
-    return (f"SELECT {d.week('day')} AS week_start, COUNT(*) AS days, SUM(named_clicks) AS named_clicks, SUM(all_clicks) AS all_clicks, SUM(named_impressions) AS named_impressions, SUM(all_impressions) AS all_impressions FROM "
-            f"(SELECT data_date AS day, SUM(clicks) AS all_clicks, SUM(impressions) AS all_impressions FROM {d.table(TOTALS)} WHERE {where} GROUP BY 1) t JOIN "
-            f"(SELECT data_date AS named_day, SUM(clicks) AS named_clicks, SUM(impressions) AS named_impressions FROM {d.table(SITE)} WHERE {where} AND {named(d)} GROUP BY 1) n ON named_day = day GROUP BY 1 ORDER BY 1")
+    log = (f"SELECT DISTINCT data_date AS pulled FROM import_log WHERE table_name = {d.string(SITE)} AND site_url = {d.string(cfg['site_url'])} AND search_type IN ({d.string(st)}, 'ALL')"
+           if has_table(cfg, "import_log") else "SELECT NULL AS pulled")
+    use = "named_day IS NOT NULL OR pulled IS NOT NULL"
+    total = lambda column: f"COALESCE(SUM(CASE WHEN {use} THEN {column} END), 0) AS {column}"
+    return (f"SELECT {d.week('day')} AS week_start, SUM(CASE WHEN {use} THEN 1 ELSE 0 END) AS days, SUM(CASE WHEN {use} THEN 0 ELSE 1 END) AS left_out, "
+            f"{total('named_clicks')}, {total('all_clicks')}, {total('named_impressions')}, {total('all_impressions')} FROM "
+            f"(SELECT data_date AS day, SUM(clicks) AS all_clicks, SUM(impressions) AS all_impressions FROM {d.table(TOTALS)} WHERE {where} GROUP BY 1) t LEFT JOIN "
+            f"(SELECT data_date AS named_day, SUM(CASE WHEN {named(d)} THEN clicks ELSE 0 END) AS named_clicks, SUM(CASE WHEN {named(d)} THEN impressions ELSE 0 END) AS named_impressions "
+            f"FROM {d.table(SITE)} WHERE {where} GROUP BY 1) n ON named_day = day LEFT JOIN ({log}) p ON pulled = day GROUP BY 1 ORDER BY 1")
 
 
 def derive_coverage(raw, cfg, a, b, excluded, ndays):
+    left_out = sum(row["left_out"] for row in raw)
+    raw = [row for row in raw if row["days"]]
     if not raw:
         raise ValueError("no day has both the full totals and your queries: run GSC-setup/basic_totals.py and basic_gsc_pull.py for the same days")
     out = [{"week_start": str(row["week_start"])[:10], "days": row["days"], "named_clicks": row["named_clicks"], "all_clicks": row["all_clicks"], "named_click_pct": R.pct(row["named_clicks"], row["all_clicks"], 1),
             "named_impressions": row["named_impressions"], "all_impressions": row["all_impressions"], "named_impression_pct": R.pct(row["named_impressions"], row["all_impressions"], 1)} for row in raw]
     total = [sum(row[name] or 0 for row in raw) for name in ("named_clicks", "all_clicks", "named_impressions", "all_impressions")]
-    return out, [f"named queries are {R.pct(total[0], total[1], 1)}% of clicks and {R.pct(total[2], total[3], 1)}% of impressions; Google hides the rest because too few people searched for them",
-                 "if the share moves, a change in the query reports can be a change in what Google names and not in your traffic"]
+    return out, [f"named queries are {R.pct(total[0], total[1], 1)}% of clicks and {R.pct(total[2], total[3], 1)}% of impressions; Google hides the rest because too few people searched for them, and on a very big site the API's row limit cuts some as well",
+                 "if the share moves, a change in the query reports can be a change in what Google names and not in your traffic"] + (
+                 [f"CHECK: {left_out} days have full totals but their queries were never downloaded, so they are left out"] if left_out else [])
 
 
 # ---------- index status ----------
@@ -625,9 +701,9 @@ CURRENT_ONLY = ("ctr_curve", "ctr_gap", "fading_pages", "page_switching", "new_p
 R.REPORTS.update({
     "ctr_curve": Report(ctr_sql, derive_ctr_curve, "your own click rate at each position, without brand queries", plan=only_current, table=URL),
     "ctr_gap": Report(ctr_sql, derive_ctr_gap, "pages and queries with fewer clicks than your own click rate for their position, and what moving up could bring", plan=only_current, table=URL),
-    "fading_pages": Report(fading_sql, derive_fading, "pages that have been losing clicks for months since their best 12 weeks (give it 13 months or more)", plan=plan_fading, table=URL, days=fading_days),
+    "fading_pages": Report(fading_sql, derive_fading, "pages that have been losing clicks for months since their best 12 weeks (give it 15 months or more)", plan=plan_fading, table=URL, days=fading_days),
     "page_switching": Report(switching_sql, derive_switching, "queries where Google keeps changing which of your pages it shows", plan=only_current, table=URL),
-    "new_pages": Report(new_pages_sql, derive_new_pages, "how new pages grow, week by week since they were first seen", plan=only_current, table=URL),
+    "new_pages": Report(new_pages_sql, derive_new_pages, "how new pages grow, week by week since they were first seen", plan=only_current, table=URL, days=new_pages_days),
     "forecast": Report(forecast_sql, derive_forecast, "clicks for the next --days days (28), with a range from testing the method on your own past", plan=plan_forecast),
     "topics": Report(topics_sql, derive_topics, "change by topic, with the topics found in your queries for you"),
     "query_types": Report(query_types_sql, derive_query_types, "change by type of query: brand, question, comparison, buying, local, follow-up"),

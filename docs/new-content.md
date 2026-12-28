@@ -1,7 +1,7 @@
 # How long does new content take to get traffic?
 
-The usual answer is 3 to 6 months. You can do better than that because your own new pages have already shown you. This lines them up
-by age and shows what they'd got by week 1, week 2 and so on.
+You'll find plenty of averages for this. Your own new pages have already shown you the answer for your site. This lines them up
+by age and shows what they got in week 1, week 2 and so on.
 
 You can try it on made-up data first:
 
@@ -42,9 +42,9 @@ Look at `median_impressions` in the full result as well. If it's far below the a
 ## Use it
 
 - **Set expectations.** If your pages take 12 weeks to settle then don't judge one after 3.
-- **Find the ones that are late.** A page that's 12 weeks old with no impressions might not be indexed, so
-  [check that](index-status.md).
-- **Plan.** Multiply `clicks_per_page` by the number of pages you want to publish to see if it's worth it.
+- **Look for pages that never turned up.** This report only has pages that got an impression. Compare it with your list of published
+  pages and [check the index status](index-status.md) of any that are missing.
+- **Plan.** Multiply `clicks_per_page` by the number of pages you want to publish to get clicks a week.
 
 ## What this can't tell you
 

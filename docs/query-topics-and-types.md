@@ -33,6 +33,9 @@ python3 -m toolkit.run run topics --compare yoy \
 It takes the word or pair of words that covers the most impressions, puts those queries in a topic and starts again with the rest. Each query is
 in one topic, so the rows add up to your total for named queries. Plurals go with the singular.
 
+A topic needs at least 3 queries and there are 30 at most. A word that's in more than a quarter of your impressions only counts as part
+of a pair. Everything left over is in `(no topic)`.
+
 It goes by the words and not the meaning, so read the `examples` column. `boots` and `footwear` will be two topics.
 
 ## Sort queries by type
@@ -74,13 +77,15 @@ Once you like some topics, fix them so that they're the same every month. Put th
   "topics": {
     "order": ["tents", "boots"],
     "patterns": {
-      "tents": "tent|tarp",
-      "boots": "boots?|shoes?"
+      "tents": "\\b(tents?|tarps?)\\b",
+      "boots": "\\b(boots?|shoes?)\\b"
     },
     "other": "other"
   }
 }
 ```
+
+`\\b` is the edge of a word, so `tent` doesn't match `content`.
 
 To change the types, add `query_types` to the config in the same shape as `topics` above, with your own order and patterns. You need this if your
 searches aren't in English.

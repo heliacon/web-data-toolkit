@@ -110,7 +110,7 @@ class Scripts(unittest.TestCase):
         module = self.script("basic_index_check", None)
         reply = mock.MagicMock()
         reply.__enter__.return_value.read.side_effect = lambda size: gzip.compress(b"x" * 50)
-        with mock.patch.object(module.urllib.request, "urlopen", return_value=reply):
+        with mock.patch.object(module.OPENER, "open", return_value=reply):
             self.assertEqual(module.fetch("https://example.com/s.xml.gz"), b"x" * 50)
             module.MAX_BYTES = 49
             with self.assertRaisesRegex(ValueError, "bigger"):
@@ -121,7 +121,7 @@ class Scripts(unittest.TestCase):
         client = FakeClient()
         self.check(client)
         self.assertEqual(sorted(client.asked), ["https://example.com/a", "https://example.com/b", "https://example.com/new"])      # not other.com and not the #part
-        self.assertEqual(self.rows("SELECT url, in_sitemap, verdict FROM index_status ORDER BY url"), [("https://example.com/a", 1, "PASS"), ("https://example.com/b", 0, "PASS"), ("https://example.com/new", 1, "PASS")])
+        self.assertEqual(self.rows("SELECT url, in_sitemap, verdict FROM index_status ORDER BY url"), [("https://example.com/a", 1, "PASS"), ("https://example.com/b", None, "PASS"), ("https://example.com/new", 1, "PASS")])
         self.assertEqual([row[:4] for row in self.rows("SELECT errors, submitted_urls, read_urls, read_error LIKE '%gone.xml%' FROM sitemap_status")], [(1, 3, 3, 1)])
         self.check(client)
         self.assertEqual(len(client.asked), 3)
@@ -132,6 +132,37 @@ class Scripts(unittest.TestCase):
         self.check(client, MAX_PAGES=4)
         self.assertEqual(sorted(client.asked), ["https://example.com/0", "https://example.com/1", "https://example.com/a", "https://example.com/new"])
 
+    def test_an_index_that_is_submitted_with_its_sitemaps_has_their_pages(self):
+        module = self.script("basic_index_check", None)
+        _pages, totals = module.all_pages(["https://example.com/one.xml.gz", "https://example.com/index.xml"], FILES.__getitem__)
+        self.assertEqual((totals["https://example.com/one.xml.gz"], totals["https://example.com/index.xml"][0]), ((3, ""), 3))
+
+    def test_too_many_sitemaps_is_said(self):
+        module = self.script("basic_index_check", None)
+        module.MAX_SITEMAPS = 2
+        self.assertIn("stopped after 2", module.all_pages(["https://example.com/index.xml"], dict(FILES, **{"https://example.com/index.xml": FILES["https://example.com/index.xml"].replace(b"gone.xml", b"two.xml")}).__getitem__)[1]["https://example.com/index.xml"][1])
+
+    def test_a_hidden_doctype_is_refused(self):
+        module = self.script("basic_index_check", None)
+        text = f'<!DOCTYPE x [<!ENTITY a "aaaa">]><urlset {NS}><url><loc>&a;</loc></url></urlset>'
+        for content in (b"<!--" + b"x" * 2100 + b"-->" + text.encode(), text.encode("utf-16")):
+            with self.assertRaisesRegex(ValueError, "DOCTYPE"):
+                module.read_sitemap(content)
+
+    def test_private_addresses_and_odd_redirects_are_refused(self):
+        module = self.script("basic_index_check", None)
+        for address in ("http://localhost/s.xml", "http://127.0.0.1/s.xml", "http://169.254.169.254/x", "http://[::1]/", "ftp://example.com/s.xml"):
+            with self.assertRaises(ValueError):
+                module.SafeRedirects().redirect_request(module.urllib.request.Request("https://example.com/"), None, 302, "", {}, address)
+        self.assertEqual(module.SafeRedirects().redirect_request(module.urllib.request.Request("https://example.com/"), None, 302, "", {}, "https://www.example.com/s.xml").full_url, "https://www.example.com/s.xml")
+
+    def test_a_page_that_always_fails_does_not_block_the_others(self):
+        self.shown("https://example.com/b", "https://example.com/a")
+        client = FakeClient(broken=("https://example.com/b",))
+        for _ in range(4):
+            self.check(client, MAX_PAGES=1)
+        self.assertEqual(client.asked, ["https://example.com/b", "https://example.com/a", "https://example.com/new", "https://example.com/b"])
+
     def test_a_failed_page_is_tried_again(self):
         self.shown("https://example.com/a", "https://example.com/b")
         self.check(FakeClient(broken=("https://example.com/b",)))
@@ -139,18 +170,30 @@ class Scripts(unittest.TestCase):
         again = FakeClient()
         self.check(again)
         self.assertEqual(again.asked, ["https://example.com/b"])
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM index_failures"), [(0,)])
 
     def test_a_refusal_stops_after_the_group_and_keeps_what_it_has(self):
         self.shown(*(f"https://example.com/{n:03d}" for n in range(120)))
         client = FakeClient(refused=("https://example.com/010",))
         self.check(client, MAX_PAGES=120)
         self.assertEqual((len(client.asked), self.rows("SELECT COUNT(*) FROM index_status")), (50, [(49,)]))
+        self.assertEqual(self.rows("SELECT COUNT(*) FROM index_failures"), [(0,)])          # a refusal says nothing about the page
 
     def test_only_pages_in_the_property(self):
         module = self.script("basic_index_check", None)
         self.assertEqual([module.in_property(u) for u in ("https://example.com/a", "https://shop.example.com/a", "https://notexample.com/a")], [True, True, False])
         module.settings.SITE_URL = "https://example.com/blog/"
         self.assertEqual([module.in_property(u) for u in ("https://example.com/blog/a", "https://example.com/a")], [True, False])
+
+    def test_totals_go_back_sixteen_months(self):
+        client = FakeClient()
+        module = self.script("basic_totals", client)
+        module.settings.START_DATE, module.settings.END_DATE = "2020-01-01", None
+        with mock.patch("builtins.print"):
+            module.main()
+        today, start = dt.date.today(), dt.date.fromisoformat(client.bodies[0]["startDate"])
+        self.assertEqual((today.year - start.year) * 12 + today.month - start.month, 16)
+        self.assertLessEqual(start.day, today.day)
 
     def test_totals_ask_for_no_query(self):
         client = FakeClient()

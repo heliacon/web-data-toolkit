@@ -103,6 +103,11 @@ class PageReports(unittest.TestCase):
         row = next(row for row in self.table()["rows"] if row["url_key"] == f"{HOST}/new/0")
         self.assertEqual((row["crawl.Key events"], row["clicks"]), ("3", 140))
 
+    def test_a_hash_below_the_notes_is_only_text(self):
+        self.file(["#,url,title", '1,/new/0,"the', "#1 choice\"", "2,/new/1,plain"])
+        rows = {row["url_key"][len(HOST):]: row["crawl.title"] for row in self.table()["rows"] if row["crawl.title"]}
+        self.assertEqual({key: " ".join(value.split()) for key, value in rows.items()}, {"/new/0": "the #1 choice", "/new/1": "plain"})
+
     def test_a_join_that_is_not_clear_is_refused(self):
         self.file(["url,words", "/new/0,1", f"http://{HOST}/new/0/,2"])
         with self.assertRaisesRegex(SystemExit, "1 pages have more than one row with different values"):

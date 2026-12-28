@@ -45,7 +45,7 @@ what happened. The method with the smallest average error is used for `clicks`.
 
 `low` and `high` go as far as the worst miss in those tests and as far as what the other methods say.
 
-There's no machine learning in it. With 16 months of data there's one Christmas to learn from, so a clever model would only be guessing with more
+There's no machine learning in it. With 16 months of data there's only a Christmas or two to learn from, so a clever model would only be guessing with more
 decimals.
 
 ## Read the notes
@@ -61,4 +61,4 @@ first and the forecast uses the full figures when they cover all your dates. The
 ## What this can't tell you
 
 It assumes that nothing changes. It can't see a Google update, a migration, a new competitor or a page you're about to publish. If what happens
-falls outside the range then something did change, so [find out what](tutorial.md).
+falls outside the range then something may have changed, so [find out what](tutorial.md).

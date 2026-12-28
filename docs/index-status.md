@@ -20,6 +20,8 @@ It does two things:
 1. **Sitemaps.** It lists the ones you've submitted with their errors and when Google last read them. Then it opens each one, so you find out if it's missing or broken.
 2. **Pages.** It asks Google about 200 pages. Half are the ones with the most impressions and half are pages in your sitemap that nobody sees.
 
+The sitemap results are printed on the screen. The report below only covers pages.
+
 Google allows 2,000 pages a day for each property. Set `MAX_PAGES` at the top of the script to use more of it. Pages checked in the
 last 28 days are skipped, so you can run it every day until you've done the whole site. If Google refuses, the script stops and keeps
 what it has.
@@ -41,13 +43,13 @@ To try it on made-up data, run `python3 site/showcase.py demo/shop` first and ad
 | https://www.example.com/shop/roof-boxes/ | not indexed | 0 | Server error (5xx) |
 | https://www.example.com/shop/trail-shoes-old/ | Google chose another page | 0 | Page with redirect |
 
-The dates are for the clicks and impressions, so the pages that lose you the most are at the top. The full result has a row for each state, when Google last crawled the page and both
+The dates are for the clicks and impressions. The pages that still get the most clicks are at the top. The full result has a row for each state, when Google last crawled the page and both
 canonicals.
 
 | `problem` | What it means |
 |---|---|
 | `not indexed` | Google doesn't have it in the index. `state` says why |
-| `its canonical is another page` | Your page tells Google to use a different address |
+| `its canonical is another page` | When Google last read your page, it named a different address. Check the page again, because it can be right today and wrong on the day Google came |
 | `Google chose another page` | Google thinks it's a copy of another page or it was redirected there |
 
 ## What each state means
@@ -55,9 +57,9 @@ canonicals.
 | `state` | What to do |
 |---|---|
 | Submitted and indexed | Nothing |
-| Discovered - currently not indexed | Google knows the address but hasn't crawled it. Link to it from pages that get crawled |
+| Discovered - currently not indexed | Google knows the address but hasn't crawled it, often because it didn't want to overload your site. Check that your server is fast and link to the page from pages that get crawled |
 | Crawled - currently not indexed | Google read it and left it out. Is it thin or too close to another page? |
-| Duplicate, Google chose different canonical than user | Two pages look the same to Google. If they shouldn't, check what Google was served with the live test in Search Console |
+| Duplicate, Google chose different canonical than user | Two pages look the same to Google. If they shouldn't, compare the pages and their canonical tags. The live test shows what Google gets today, but it can't tell you which page Google will choose |
 | Server error (5xx) | Your server failed when Google asked. Check the logs for that day |
 | URL is unknown to Google | Google has never seen it. Is it in a sitemap that Google reads? |
 

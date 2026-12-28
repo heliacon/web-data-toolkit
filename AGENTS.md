@@ -167,7 +167,8 @@ The full map from a question to a command is `docs/questions.md`. The rows below
 | How long do new pages take to get traffic? | `run new_pages` ([guide](docs/new-content.md)) |
 | What traffic should we expect next month? | `run forecast` with all your data ([guide](docs/traffic-forecast.md)) |
 | Which topics are growing? What kinds of query do we get? | `run topics` and `run query_types` ([guide](docs/query-topics-and-types.md)) |
-| Which pages aren't indexed? Are the sitemaps working? | `run index_status` after `GSC-setup/basic_index_check.py` ([guide](docs/index-status.md)) |
+| Which pages aren't indexed? | `run index_status` after `GSC-setup/basic_index_check.py` ([guide](docs/index-status.md)) |
+| Are the sitemaps working? | `GSC-setup/basic_index_check.py` prints the errors and the pages it found in each one |
 | How many clicks are missing from the query reports? | `run coverage` after `GSC-setup/basic_totals.py` ([guide](docs/anonymised-queries.md)) |
 | Which pages bring sales? | `pages` with a [GA4 export joined by URL](docs/page-tests.md#google-analytics-which-pages-bring-sales) |
 | Did the pages we changed do better than the ones we did not? | `test <name>`. The groups are in the config: `docs/page-tests.md`. Give the CHECK note first if there is one |
