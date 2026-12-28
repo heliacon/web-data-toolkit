@@ -18,6 +18,12 @@ against the list before sending it. An answer that misses an item is not finishe
 | 9 | **What was not checked** | the checks this data cannot make (page indexing, crawl stats, security issues, manual actions, demand in Google Trends) are listed as not in this data, never as clean | not in this data: ask the user |
 | 10 | **Corrections in the open** | if new data contradicts something said earlier, say what changed and correct it | |
 
+## A list of pages to work on
+
+`ask opportunities` gives a list and not a change, so items 1, 2 and 6 don't apply. Give these for each page in their place:
+what was found, its queries, the estimate as written and the next check. Say that the estimates are never added up and that they
+aren't a forecast. Items 3, 4, 5, 8, 9 and 10 apply as usual.
+
 ## Shape
 
 1. The headline with items 1 to 6 in one or two sentences.

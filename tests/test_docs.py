@@ -1,5 +1,6 @@
 """docs/tutorial.md and docs/quick-start.md quote real output from the demo data. Each quoted line must still be what
 the toolkit prints, so the docs cannot drift from the code."""
+import csv
 import pathlib
 import re
 import subprocess
@@ -8,6 +9,7 @@ import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 
 
 class DocsMatchOutput(unittest.TestCase):
@@ -84,6 +86,62 @@ class AiSearchGuide(unittest.TestCase):
         self.assertEqual(list(conversational_patterns(json.loads("{" + block + "}"))), ["question", "compare", "long"])
 
 
+class GuideTables(unittest.TestCase):
+    """The guides quote the example shop. Each row of a table that follows a command must be in that command's result."""
+    COMMAND = re.compile(r"```\n(python3 -m toolkit\.run (?:run|ask) .*?)```", re.S)
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.folder = pathlib.Path(cls.tmp.name)
+        subprocess.run([sys.executable, "site/showcase.py", str(cls.folder)], cwd=ROOT, check=True, capture_output=True)
+        cls.guides = [path for path in sorted((ROOT / "docs").glob("*.md")) if "--config demo/shop/growth.json" in path.read_text(encoding="utf-8")]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def output(self, command):
+        """What the command prints and the rows of its result.csv, on the example with 16 months of data."""
+        words = command.replace("\\\n", " ").split()[1:]
+        done = subprocess.run([sys.executable, *words, "--config", str(self.folder / "growth.json"), "--out", str(self.folder / "runs")], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+        if " ask " in command:
+            return done, []
+        saved = pathlib.Path(re.search(r"^saved: (.+)$", done, re.M).group(1))
+        with open((ROOT / saved) / "result.csv", newline="", encoding="utf-8") as file:
+            return done, list(csv.DictReader(file))
+
+    def test_every_quoted_row_is_in_the_result(self):
+        checked = {}
+        for path in self.guides:
+            for match in self.COMMAND.finditer(path.read_text(encoding="utf-8")):
+                after = match.string[match.end():].split("\n```\n")[0].split("\n## ")[0]
+                table = re.search(r"^\|.*(?:\n\|.*)+", after, re.M)
+                if not table or ".run run " not in match.group(1):
+                    continue
+                names, _line, *rows = [[cell.strip().strip("`") for cell in line.strip("|").split("|")] for line in table.group(0).split("\n")]
+                result = self.output(match.group(1))[1]
+                if not set(names) <= set(result[0]):              # a table that explains the columns
+                    continue
+                real = {tuple(row[name] for name in names) for row in result}
+                for row in rows:
+                    with self.subTest(guide=path.name, row=row):
+                        self.assertIn(tuple(row), real)
+                        checked[path.name] = checked.get(path.name, 0) + 1
+        self.assertEqual(len(checked), 8, checked)
+
+    def test_the_list_of_pages_is_what_the_playbook_prints(self):
+        text = (ROOT / "docs" / "pages-to-work-on.md").read_text(encoding="utf-8")
+        printed = self.output(self.COMMAND.search(text).group(1))[0]
+        quoted = re.findall(r"^\| (https\S+) \| ([\d,]+) \| (.+) \|$", text, re.M)
+        self.assertEqual(len(quoted), 5)
+        for page, clicks, why in quoted:
+            self.assertIn(f"- {page}: about {clicks} more clicks a month. {why}\n", printed)
+        from toolkit.opportunities import WHAT
+        for name in WHAT.values():                                # every kind of finding is explained
+            self.assertIn(f"| {name} |", text)
+
+
 class QuestionsPage(unittest.TestCase):
     """docs/questions.md answers each question from the companion article with a playbook, report or SQL file:
     every one it names must exist (ROADMAP S21)."""
@@ -131,4 +189,4 @@ class SkillDescriptions(unittest.TestCase):
             for message in re.findall(r"^\| `(.+?)` \|", table.split("\n## ")[0], re.M):
                 with self.subTest(guide=path.name, message=message):
                     self.assertIn(re.sub(r"^\d+ ", "", message), code)
-        self.assertEqual(guides, 10)
+        self.assertEqual(guides, 11)

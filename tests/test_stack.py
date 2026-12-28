@@ -2,7 +2,6 @@
 
 Run from the repository root:  python3 -m unittest discover tests
 """
-import ast
 import pathlib
 import sqlite3
 import sys

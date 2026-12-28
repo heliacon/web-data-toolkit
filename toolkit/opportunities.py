@@ -1,4 +1,5 @@
-"""Which pages to work on first. It reads four reports and puts what they found for one page in one place.
+"""Which pages to work on first. It puts what four reports found for a page in one place.
+Two more add the page's queries and any index problem.
 
 A page can be in several reports for the same clicks: one that lost its position is fading and may also be just off page
 one. So the estimates of a page are never added up. The largest one orders the list and the others are shown beside it.
@@ -97,16 +98,16 @@ def next_check(items, search_type="WEB"):
                 found["mostly"], "search for it and look at what's above you, then at your title and snippet")
 
 
-def by_page(found, moved):
-    """[(page, [finding, ...])], the largest estimate first in the list and in each page. Pages that have moved are left out."""
+def by_page(found, gone):
+    """[(page, [finding, ...])], the largest estimate first in the list and in each page. Pages in gone are left out."""
     pages = {}
     for page, figures, text in found:
-        if page not in moved:
+        if page not in gone:
             pages.setdefault(page, []).append((figures, text))
-    size = lambda item: item[0]["extra_clicks_a_month"] or 0
+    estimate = lambda item: item[0]["extra_clicks_a_month"] or 0
     for items in pages.values():
-        items.sort(key=size, reverse=True)
-    return sorted(pages.items(), key=lambda entry: (-size(entry[1][0]), entry[0]))
+        items.sort(key=estimate, reverse=True)
+    return sorted(pages.items(), key=lambda entry: (-estimate(entry[1][0]), entry[0]))
 
 
 def replacements(rows):

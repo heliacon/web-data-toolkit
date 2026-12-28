@@ -334,16 +334,6 @@ def box(values):
     return {"min": ordered[0], "q1": quartile(0), "median": statistics.median(ordered), "q3": quartile(2), "max": ordered[-1]}
 
 
-def expected_by_weekday(base_days, base_values, target_days):
-    """Expected value for each target day: the mean of the baseline days on the same weekday, None if there are none."""
-    import datetime as dt
-    by_weekday = {}
-    for day, value in zip(base_days, base_values):
-        by_weekday.setdefault(dt.date.fromisoformat(day).weekday(), []).append(value)
-    target_weekdays = (dt.date.fromisoformat(day).weekday() for day in target_days)
-    return [(_mean(by_weekday[weekday]) if weekday in by_weekday else None) for weekday in target_weekdays]
-
-
 def stratified_rank_test(a, b, days_a, days_b, n=10000, seed=19):
     """Robust two-sided test that group a sits lower or higher than group b, within weekdays. Each value is ranked
     among its weekday's values with ties averaged and scaled to 0..1. The mean scaled rank of a is compared with what

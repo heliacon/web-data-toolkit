@@ -7,7 +7,6 @@ History (site sc-domain:example.com, host example.com), every day 2024-11-01..20
   Spike: 2026-10-20 has +300 clicks on /spike and "spike" (an outlier in October).
 So in Nov 2026 vs Oct 2026 the fall is all depth1 and all non-brand, all from click rate (impressions unchanged).
 """
-import datetime as dt
 import json
 import pathlib
 import sqlite3
@@ -18,7 +17,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "tests"))
-from toolkit.demo import demo_config, make_history, schema  # noqa: E402,F401  (one history for the tests and the tutorial)
+from toolkit.demo import demo_config, make_history  # noqa: E402,F401  (one history for the tests and the tutorial)
 from test_toolkit import CFG  # noqa: E402
 
 SITE = "sc-domain:example.com"

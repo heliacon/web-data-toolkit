@@ -733,7 +733,7 @@ def chart_for(report, rows, bands=(), window=None):
     elif report == "ctr_gap":
         chart = diverging([dict(row, short=-(num(row.get("missing_clicks")) or 0)) for row in rows if row.get("level") == "page"], "key", "short", "clicks against what the position should bring")
     elif report == "near_page_one":
-        chart = diverging([dict(row, extra=num(row.get("extra_clicks"))) for row in rows], "query", "extra", "extra clicks at position 8 with the same impressions", changes=False)
+        chart = diverging([dict(row, extra=num(row.get("extra_clicks"))) for row in rows], "query", "extra", "extra clicks around position 8 with the same impressions", changes=False)
     elif report == "fading_pages":
         chart = diverging([dict(row, change=-(num(row.get("lost_per_day")) or 0)) for row in rows], "page", "change", "clicks per day since the best 12 weeks")
     elif report == "ai_share_movers":

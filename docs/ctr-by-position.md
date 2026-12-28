@@ -4,8 +4,8 @@ Published click rate curves are an average of other people's sites. What you get
 brand and what Google puts above you, so this works out the curve from your own data and then finds the pages that get fewer
 clicks than their position should bring.
 
-The numbers on this page come from an example shop with synthetic data, so please don't read them as a benchmark. If you want to follow along,
-create it with this and add `--config demo/shop/growth.json` to the commands below:
+The numbers on this page come from an example shop with synthetic data, so please don't read them as a benchmark. If you want
+to follow along, create it with this and add `--config demo/shop/growth.json` to the commands below:
 
 ```
 python3 site/showcase.py demo/shop
@@ -71,6 +71,25 @@ Search for the query yourself before you rewrite the title, because there are a 
 
 If you do change some titles then leave some similar pages alone, so you can [test whether it worked](page-tests.md).
 
+## Find queries just off page one
+
+```
+python3 -m toolkit.run run near_page_one \
+  --start 2026-11-02 --end 2026-11-29
+```
+
+| `query` | `page` | `clicks` | `impressions` | `position` | `extra_clicks` |
+|---|---|---|---|---|---|
+| buy hiking sock | https://www.example.com/shop/hiking-sock/ | 124 | 14213 | 15.7 | 248.0 |
+| buy compass | https://www.example.com/shop/compass/ | 75 | 10629 | 13.8 | 203.2 |
+| hammock | https://www.example.com/shop/hammock/ | 106 | 11709 | 10.6 | 200.4 |
+
+These are the queries past position 10 and up to 20 that had 100 impressions or more. `extra_clicks` is what the same
+impressions would bring around position 8, using your own click rate for positions 7 to 9. If you have too few queries at those
+positions it says so and gives you nothing, because a guess would be worse.
+
+[`ask opportunities`](pages-to-work-on.md) puts these in one list with your low CTR and fading pages.
+
 ## How many clicks would a better position bring?
 
 The `move up` rows in the same report are queries below position 3 that already get the clicks their position should bring.
@@ -82,6 +101,7 @@ curve, so it's good for deciding which ones to work on first but I wouldn't prom
 | What it says | What to do |
 |---|---|
 | `no named query has` | There isn't enough data for a curve, so use more days |
+| `around position` | You have too few queries at positions 7 to 9 for `near_page_one`, so use more days |
 | `no data for` | The site in your config isn't the one in your data. The message lists the ones it has, so copy the right one into `site_url` |
 
 ## What this can't tell you

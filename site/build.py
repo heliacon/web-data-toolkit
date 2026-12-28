@@ -70,7 +70,7 @@ PLAYBOOK_CHART = {                                     # report, caption
     "update_impact": ("weekly", "Clicks per day by week, with the weeks that had a Google update shaded."),
     "yoy_health": ("seasonality", "The same weeks in each year. The demo site is flat until November, so only this year drops."),
     "visibility": ("reach", "How many different pages and queries got impressions, before and now."),
-    "opportunities": ("near_page_one", "Queries just off page one and the clicks they'd bring at position 8, if they kept the impressions they have now."),
+    "opportunities": ("near_page_one", "Queries just off page one and the clicks they'd bring around position 8 with the impressions they have now."),
 }
 # What the page says. The strings in toolkit/playbooks.py are for routing an agent, not for reading.
 PLAYBOOK_TEXT = {
@@ -101,7 +101,7 @@ PLAYBOOK_SEARCH_TITLES = {                             # the <title>: the h1 que
     "opportunities": "SEO opportunities: which pages to work on first",
 }
 FIRST_PUBLISHED = "2026-12-24"                         # no page is older than the site, whatever its source file says
-GENERATED_TEXT = "2026-12-26"                          # change this when the text this script writes on report and playbook pages changes
+GENERATED_TEXT = "2026-12-28"                          # change this when the text this script writes on report and playbook pages changes
 TITLE_LIMIT = 60                                       # search results cut longer titles, so the site name goes first
 PLAYBOOK_CODE = ["toolkit/playbooks.py", "toolkit/opportunities.py", "toolkit/diagnose.py", "toolkit/findings.py"]
 GUIDES_FOR = [                                         # part of a report's name -> the guides its page links to
@@ -493,7 +493,7 @@ class Site:
             title, description = PLAYBOOK_TITLES[name]
             start, end = PLAYBOOK_DATES[name]
             config_path = growth_config if name in NEEDS_HISTORY else demo_config
-            about = "a made-up site with 16 months of data" if name in NEEDS_HISTORY else "the demo data"
+            about = "an example site with 16 months of data" if name in NEEDS_HISTORY else "the demo data"
             buffer = io.StringIO()
             with contextlib.redirect_stdout(buffer):
                 run.main(["ask", name, "--start", start, "--end", end, "--config", str(config_path), "--out", str(tmp / "runs")])
@@ -532,7 +532,7 @@ class Site:
         note = f'<p class=note>This shop and its numbers are made up. <a target=_top href="{url_of("example-dashboard")}">Back to {NAME}</a></p>'
         for old, new in (("<meta charset=utf-8>", "<meta charset=utf-8><meta name=robots content=noindex>"),
                          ("</style>", ".note{margin:0 0 10px;color:var(--ink2)}.note a{color:var(--now)}</style>"), ("<main>", f"<main>{note}")):
-            need(page.count(old) == 1, f"the example dashboard has {old} {page.count(old)} times. The note about made-up numbers goes there, so it has to be there once")
+            need(page.count(old) == 1, f"the example dashboard has {old} {page.count(old)} times. The note about synthetic numbers goes there, so it has to be there once")
             page = page.replace(old, new)
         (self.out / EXAMPLE).parent.mkdir(exist_ok=True)
         (self.out / EXAMPLE).write_text(page, encoding="utf-8")

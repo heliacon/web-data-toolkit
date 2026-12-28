@@ -20,6 +20,7 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+VERSION = "1.4"                                         # the release this code belongs to
 PROTOCOL = "2025-06-18"
 SUPPORTED = ("2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = ("Search Console analysis with fixed, tested reports. For a question, call list_playbooks and ask the "
@@ -137,7 +138,7 @@ def handle(cfg, msg):
     if method == "initialize":
         requested_version = params.get("protocolVersion")
         result = {"protocolVersion": requested_version if requested_version in SUPPORTED else PROTOCOL, "capabilities": {"tools": {}},
-                  "serverInfo": {"name": "web-data-toolkit", "version": "1.2"}, "instructions": INSTRUCTIONS}
+                  "serverInfo": {"name": "web-data-toolkit", "version": VERSION}, "instructions": INSTRUCTIONS}
     elif method == "ping":
         result = {}
     elif method == "tools/list":

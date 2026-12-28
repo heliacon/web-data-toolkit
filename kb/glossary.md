@@ -24,6 +24,8 @@
 | **Known period** | A past period with its totals saved. `check` runs it again and tells you if anything changed. |
 | **Follow-up query** | A query with no topic in it, such as `yes please` or `show me pictures`. It only makes sense after something else was said, so it's almost always from AI Mode. |
 | **CTR curve** | The click rate your own site gets at each position, without brand queries. |
+| **Extra clicks a month** | What a page or query would gain if one thing were put right and people searched as much as they do now. It uses your own click rates or the page's own past. Estimates for one page can be for the same clicks, so they're never added up. |
+| **Just off page one** | A query with an average position past 10 and up to 20. |
 | **Fading page** | A page that's down 30% or more from its best 12 weeks and hasn't come back. It's seasonal if it was just as low at this time last year. |
 | **Swapping** | Two pages taking turns to show for the same query. |
 | **Control** | The pages you didn't change in a test. What happened to them is what would probably have happened to the others. |

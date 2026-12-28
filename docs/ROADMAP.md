@@ -66,7 +66,7 @@ Each item has an acceptance criterion and the evidence that meets it. Tests are 
 | v1.3.0 | AI search share, conversational queries, page tests, joins by URL, ten reports for common questions and the documentation website (S25 to S30). Gate: docs/gates/GATE-v1.3.0-2026-12-28.md |
 | v1.3.1 | Fixes from an outside review of v1.3.0: CTR and position tests that gave too many false alarms (BUG-1256), a home page example that didn't reproduce (BUG-1257), `diagnose` from zero clicks (BUG-1258) and `impact` with a few days (BUG-1259). Gate: the addendum in docs/gates/GATE-v1.3.0-2026-12-28.md |
 | Now | v1.4: find what to work on, and use it without installing anything (S31 to S62, below) |
-| Next | Run `appearance` and the v1.3 reports on a real BigQuery export: needs the owner's export. Try the GA4 join with a real export file |
+| Next | Run `appearance` and the v1.3 and v1.4 reports on a real BigQuery export: needs the owner's export. Try the GA4 join with a real export file |
 | Later | More sources: server logs and a direct GA4 connection (a GA4 CSV export joins through `page_data`). A frontier model through `agent_check` for comparison |
 
 ## v1.3 scope statement
@@ -92,6 +92,8 @@ left out, because a CSV export does the job through S28. Nothing in "Won't have"
 Written on 28 December 2026, before the work. Pete: "put everything else from the feedbacks and improvements file into v1.4".
 The source is an outside review of v1.3.0. Its correctness faults were fixed in v1.3.1 and the rest is here. The stages are
 in the order they get built. Every feature comes with its guide, tests on data with a known answer and its limits.
+
+Built on the `v1.4` branch by 28 December 2026 and not released: stages 1 and 2 and S42. The gate comes at the end of v1.4.
 
 ### Stage 1: website and first use
 

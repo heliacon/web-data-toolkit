@@ -3,8 +3,8 @@
 Some pages lose traffic so slowly that you never notice, because each month is only a bit worse than the one before. This
 looks at the whole life of each page and finds the ones that peaked and never came back.
 
-The numbers on this page come from an example shop with synthetic data, so please don't read them as a benchmark. If you want to follow along,
-create it with this and add `--config demo/shop/growth.json` to the commands below:
+The numbers on this page come from an example shop with synthetic data, so please don't read them as a benchmark. If you want
+to follow along, create it with this and add `--config demo/shop/growth.json` to the commands below:
 
 ```
 python3 site/showcase.py demo/shop
@@ -36,14 +36,14 @@ It's marked `seasonal` if it's less than 15% down on last year. Pages that got f
 are left out.
 
 `shown_last_4_weeks_pct` compares the impressions of the last four weeks with the page's best 12 weeks. If it's close to 0 then
-Google hardly shows the page any more, which is what you'd expect after a redirect. [`ask opportunities`](questions.md) leaves
+Google hardly shows the page any more, which is what you'd expect after a redirect. [`ask opportunities`](pages-to-work-on.md) leaves
 those pages out of its list.
 
 ## Work out why
 
 | What you see | What it usually means | What to look at |
 |---|---|---|
-| `kind` is `seasonal` | It's down from its peak but about the same as last year | Nothing's wrong, so get it ready for next season |
+| `kind` is `seasonal` | It's down from its peak but about the same as last year | It isn't fading, so get it ready for next season |
 | `gradual` and `fewer impressions` at the same position | Fewer people search for it or another of your pages shows instead | Whether the topic has dated, which a year in the title will do. Run [`page_switching`](keyword-cannibalisation.md) to see if it's one of your own pages |
 | `lower position` | Other pages are better or newer, or something changed on yours | Compare yours with the ones above it |
 | `one drop` | Something happened around `biggest_drop` | A release, a redirect, a lost link or a Google update |

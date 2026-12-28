@@ -212,7 +212,7 @@ class Render(unittest.TestCase):
 
     def test_the_headline_window_does_not_depend_on_hash_order(self):
         # BUG-1236: a tie between two windows picks the latest, whatever the process's hash seed
-        import os, shutil
+        import os
         with tempfile.TemporaryDirectory() as t:
             for n, window in enumerate((["2026-11-03", "2026-11-30"], ["2026-11-03", "2026-11-30"], ["2025-11-04", "2025-12-01"], ["2025-11-04", "2025-12-01"])):
                 run = pathlib.Path(t) / f"r{n}_reach"

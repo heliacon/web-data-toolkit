@@ -59,7 +59,7 @@ python3 -m toolkit.demo
 python3 -m toolkit.run ask diagnose --start 2026-11-10 --end 2026-11-30 --config demo/config.json
 ```
 
-This demo only has a few queries. To show the user topics, CTR by position, fading pages, forecasts or page tests on made-up
+This demo only has a few queries. To show the user topics, CTR by position, fading pages, forecasts or page tests on synthetic
 data, run `python3 site/showcase.py demo/shop`. It prints which config goes with which guide.
 
 The diagnosis should find a step on 2026-11-10. The demo data is made up. Never report it as the user's.
@@ -164,7 +164,8 @@ The full map from a question to a command is `docs/questions.md`. The rows below
 |---|---|
 | Is this change real? When did it start? Where exactly did we lose? | `ask diagnose --start --end` (tests each level; goes deeper only where the change is real) |
 | Why did clicks drop or rise? What drove the change? What happened last month? | `ask traffic_change --start --end` (add `--compare yoy` for against last year) |
-| Which pages should we work on first? Where are the quick wins? | `ask opportunities --start --end` with the latest 28 days. It reads further back by itself. Never add up the estimates |
+| Which pages should we work on first? Where are the quick wins? | `ask opportunities --start --end` with the latest 28 days. It reads further back by itself. Never add up the estimates ([guide](docs/pages-to-work-on.md)) |
+| Which queries are just off page one? | `run near_page_one --start --end` ([guide](docs/ctr-by-position.md#find-queries-just-off-page-one)) |
 | Which pages get fewer clicks than their position should bring? What's our own CTR curve? | `run ctr_gap` and `run ctr_curve` ([guide](docs/ctr-by-position.md)) |
 | Which pages are slowly fading? | `run fading_pages` with all your data ([guide](docs/content-decay.md)) |
 | Are two pages competing for the same query? | `run page_switching` ([guide](docs/keyword-cannibalisation.md)) |

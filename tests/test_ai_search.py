@@ -1,7 +1,6 @@
 """AI search: the pull script on a fake client, and the reports on small data with answers worked out by hand."""
 import copy
 import datetime as dt
-import json
 import pathlib
 import re
 import sqlite3

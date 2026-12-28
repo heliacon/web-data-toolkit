@@ -179,7 +179,7 @@ def by_page_and_query(raw):
 
 
 def derive_near_page_one(raw, cfg, a, b, excluded, ndays, top=100, least=100):
-    """Queries at an average position past 10 and up to 20, and what the same impressions would bring at position 8. A query
+    """Queries at an average position past 10 and up to 20 and what the same impressions would bring around position 8. A query
     counts for one page only, the one Google shows most, so that its clicks are never in the list twice."""
     raw = by_page_and_query(raw)
     _cells, rows = ctr_cells(raw)
@@ -376,7 +376,7 @@ def derive_new_pages(raw, cfg, a, b, excluded, ndays, least=10, most_weeks=26):
     if not raw:
         raise ValueError("no page was seen for the first time in this period")
     start = max(a[0], D(str(raw[0]["data_start"])[:10]) + dt.timedelta(days=SETTLE))
-    pages, late = {}, 0
+    pages = {}
     for row in raw:
         first = D(str(row["first_day"])[:10])
         if first >= start:
@@ -759,7 +759,7 @@ CURRENT_ONLY = ("ctr_curve", "ctr_gap", "near_page_one", "page_queries", "fading
 R.REPORTS.update({
     "ctr_curve": Report(ctr_sql, derive_ctr_curve, "your own click rate at each position, without brand queries", plan=only_current, table=URL),
     "ctr_gap": Report(ctr_sql, derive_ctr_gap, "pages and queries with fewer clicks than your own click rate for their position, and what moving up could bring", plan=only_current, table=URL),
-    "near_page_one": Report(ctr_sql, derive_near_page_one, "queries just off page one, and the clicks they would bring at position 8 at your own click rate", plan=only_current, table=URL),
+    "near_page_one": Report(ctr_sql, derive_near_page_one, "queries just off page one and the clicks they would bring around position 8, at your own click rate", plan=only_current, table=URL),
     "page_queries": Report(ctr_sql, derive_page_queries, "the queries that bring each page the most clicks", plan=only_current, table=URL),
     "fading_pages": Report(fading_sql, derive_fading, "pages that have been losing clicks for months since their best 12 weeks (give it 15 months or more)", plan=plan_fading, table=URL, days=fading_days),
     "page_switching": Report(switching_sql, derive_switching, "queries where Google keeps changing which of your pages it shows", plan=only_current, table=URL),

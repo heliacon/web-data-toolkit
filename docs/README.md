@@ -13,8 +13,9 @@ These live in the repository with the code, so they match the version you have.
 | [Credentials](credentials.md) | Google access with OAuth, a service account, the bulk export or `gcloud` |
 | [Questions it answers](questions.md) | Look up a question and get the command for it |
 | [Track AI Overviews and AI Mode](ai-search.md) | Track the share of your search traffic that comes from AI answers and how conversational your queries are |
+| [What to work on first](pages-to-work-on.md) | One list of the pages with the most clicks to gain |
 | [Test a change on some of your pages](page-tests.md) | Compare groups of pages before and after a change and join any data by URL |
-| [CTR by position](ctr-by-position.md) | Your own click rate curve and the pages below it |
+| [CTR by position](ctr-by-position.md) | Your own click rate curve, the pages below it and the queries just off page one |
 | [Content decay](content-decay.md) | Pages that have been fading for months |
 | [Keyword cannibalisation](keyword-cannibalisation.md) | Queries where Google keeps swapping your pages |
 | [New content](new-content.md) | How long your new pages take to get traffic |
@@ -41,11 +42,11 @@ These live in the repository with the code, so they match the version you have.
 ```
 python3 -m toolkit.demo                     demo data in demo/
 python3 -m toolkit.run playbooks            the questions the toolkit answers
-python3 -m toolkit.run ask <playbook> ...   answer one: numbered findings and limits
+python3 -m toolkit.run ask <playbook> ...   answer one: a summary, findings and limits
 python3 -m toolkit.run list                 the reports behind the playbooks
 python3 -m toolkit.run run <report> ...     one report
 python3 -m toolkit.run render runs/<dir>    an HTML page with charts and tables
 python3 -m toolkit.run pack runs/<dir>      one Markdown file to upload to a chat app
-python3 toolkit/mcp_server.py --config ... the toolkit as MCP tools for a chat app
+python3 toolkit/mcp_server.py --config ...  the toolkit as MCP tools for a chat app
 python3 -m toolkit.run check                stop if recorded numbers changed
 ```

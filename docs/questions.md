@@ -5,8 +5,8 @@ dates.
 
 `ask` runs a playbook, which is several reports in a fixed order. `run` runs one report. The files in `queries/` are plain SQL
 that you can paste anywhere or run with `sqlfile`. Go for a playbook if there's one that fits and only write your own SQL if
-nothing here does. Agents should save theirs in the `custom` folder under `queries/`, say they've done it and check their answer against
-`kb/answer-contract.md`.
+nothing here does. Agents should save theirs in the `custom` folder under `queries/`, say they've done it
+and check their answer against `kb/answer-contract.md`.
 
 Once you have the numbers, `skills/seo-diagnosis/SKILL.md` helps you work out what they mean.
 
@@ -16,6 +16,7 @@ Once you have the numbers, `skills/seo-diagnosis/SKILL.md` helps you work out wh
 |---|---|
 | Is this change real? When did it start? Where exactly did we lose? | `ask diagnose` (only goes deeper where the change is real) |
 | Why did clicks or impressions go up or down? What happened last month? | `ask traffic_change` (add `--compare yoy` to compare with last year) |
+| Which pages should we work on first? | `ask opportunities` with the latest 28 days ([guide](pages-to-work-on.md)) |
 | Did a Google update hit us? What changed during the update? | `ask update_impact` (start your dates a few weeks before the update) |
 | How are we doing against last year? Is it seasonal? | `ask yoy_health` |
 | Are we showing for fewer pages or searches? Is our footprint shrinking? | `ask visibility` |
@@ -41,6 +42,8 @@ Once you have the numbers, `skills/seo-diagnosis/SKILL.md` helps you work out wh
 | Did the pages I changed do better than the ones I didn't? | `test <name>` ([set up the groups](page-tests.md)) |
 | How do my pages compare by template, word count or anything else I know about them? | `pages --by <column>` ([join your data](page-tests.md#join-any-data-by-url)) |
 | Which pages get fewer clicks than their position should bring? What's our own CTR curve? | `run ctr_gap` and `run ctr_curve` ([guide](ctr-by-position.md)) |
+| Which queries are just off page one? | `run near_page_one` ([guide](ctr-by-position.md#find-queries-just-off-page-one)) |
+| Which queries bring each page its clicks? | `run page_queries` |
 | Which pages are slowly fading? | `run fading_pages` with all your data ([guide](content-decay.md)) |
 | Are two pages competing for the same query? | `run page_switching` ([guide](keyword-cannibalisation.md)) |
 | How long do new pages take to get traffic? | `run new_pages` ([guide](new-content.md)) |
@@ -84,7 +87,7 @@ buffet](https://medium.com/@petedainty/welcome-to-my-free-all-you-can-eat-sql-bu
 
 | Question | Answer with |
 |---|---|
-| Which pages should I work on first? | `ask opportunities` |
+| Which pages should I work on first? | `ask opportunities` ([guide](pages-to-work-on.md)) |
 | Which pages or queries have high impressions but a low click rate? | `run ctr_gap`, or `queries/site/site_ctr_opportunities.sql` for a fixed CTR |
 | Which queries are just outside the first page of results? | `run near_page_one`, or `queries/site/site_striking_distance.sql`, `queries/url/url_striking_distance.sql` |
 | Which previously successful pages have stopped bringing traffic? | `run fading_pages`, then `run page_lifecycle` or `queries/url/url_page_movers.sql` |

@@ -31,7 +31,7 @@ If you see `cross-check ... - ok` then you're good to go.
 
 ## Answer a question
 
-Each of these prints its findings and saves them under `runs/`.
+Each of these prints its answer and saves it under `runs/`. The `ask` ones start with a short summary.
 
 **Why did clicks drop (or rise)?**
 ```
@@ -39,6 +39,12 @@ python3 -m toolkit.run ask traffic_change \
   --start 2026-11-03 --end 2026-11-30
 ```
 Add `--compare yoy` to compare with the same weeks last year.
+
+**Which pages should we work on first?** Use the latest 28 days and [don't add the estimates up](docs/pages-to-work-on.md).
+```
+python3 -m toolkit.run ask opportunities \
+  --start 2026-11-02 --end 2026-11-29
+```
 
 **Did a Google update hit us?** Start your dates a few weeks before the update.
 ```
@@ -87,6 +93,12 @@ python3 -m toolkit.run run conversational_share \
   --start 2026-05-18 --end 2026-11-29
 python3 -m toolkit.run run conversational_queries \
   --start 2026-10-12 --end 2026-11-08
+```
+
+**Which queries are just off page one?**
+```
+python3 -m toolkit.run run near_page_one \
+  --start 2026-11-02 --end 2026-11-29
 ```
 
 **Is the brand pattern missing variants?**

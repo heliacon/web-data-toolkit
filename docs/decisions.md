@@ -1,7 +1,7 @@
 # Decisions
 
-The architectural decisions behind v1.2, written on 17 December 2026 after the work. D13 to D17 came with v1.3. Each says what was decided,
-why and what it costs.
+The architectural decisions behind v1.2, written on 17 December 2026 after the work. D13 to D17 came with v1.3 and D18 to D20 with v1.4. Each
+says what was decided, why and what it costs.
 
 | ID | Decision | Why | Cost |
 |---|---|---|---|
@@ -22,6 +22,9 @@ why and what it costs.
 | D15 | Any other data joins on `url_key`, a cleaned page address. An unclear match is refused | Tools write the same address in different ways and a wrong match looks like a finding | Tracking parameters stay in the key, so those rows don't match |
 | D16 | Judgements such as a low CTR or a fading page come from the site's own data, allow for chance and state their limits. The forecast is chosen and given its range by testing it on the site's own past | Published averages describe other sites | Small or new sites get fewer answers |
 | D17 | Queries are sorted into types and topics by words and patterns, not a model | The same query always gets the same type and it needs no install | It can't tell what a query means and the default patterns are English |
+| D18 | Playbooks save each finding's figures by name in `findings.json`. The summary, website, dashboard and MCP server read those and never take a number out of a sentence | A reworded sentence can't change or lose a figure | Every new finding needs a name and figures |
+| D19 | Fetching, calculating and drawing are separate modules and a test stops the last two from fetching | Each part can be read and tested by itself | More files |
+| D20 | `ask opportunities` orders pages by one estimate in clicks a month and has no score. Estimates that could be for the same clicks are never added up | A score can't be checked and a total would count clicks twice | Findings with no estimate, such as pages that swap, come last |
 
 ## Known debt
 
@@ -30,4 +33,5 @@ why and what it costs.
 | `appearance` has not run on a real BigQuery export | ROADMAP Next |
 | The demo config holds an absolute database path | D9 above |
 | The v1.3 reports have not run on a real BigQuery export | ROADMAP Next |
+| `opportunities`, `near_page_one` and `page_queries` have not run on a real BigQuery export | ROADMAP Next |
 | The GA4 join has not been tried with a real export file | ROADMAP Next |

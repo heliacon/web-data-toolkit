@@ -3,8 +3,8 @@
 There are plenty of averages out there for this, but your own pages have already shown you the answer for your site. This
 lines up your new pages by age and shows what they got in week 1, week 2 and so on.
 
-The numbers on this page come from an example shop with synthetic data, so please don't read them as a benchmark. If you want to follow along,
-create it with this and add `--config demo/shop/growth.json` to the commands below:
+The numbers on this page come from an example shop with synthetic data, so please don't read them as a benchmark. If you want
+to follow along, create it with this and add `--config demo/shop/growth.json` to the commands below:
 
 ```
 python3 site/showcase.py demo/shop

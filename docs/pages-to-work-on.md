@@ -1,0 +1,80 @@
+# How to find SEO quick wins in Google Search Console
+
+You could make a list of low CTR pages, another of queries on page two and another of pages that are losing traffic, then find
+the same page in all three. This puts them in one list with the clicks each page could gain, worked out from your own site.
+
+The numbers on this page come from an example shop with synthetic data, so please don't read them as a benchmark. If you want
+to follow along, create it with this and add `--config demo/shop/growth.json` to the commands below:
+
+```
+python3 site/showcase.py demo/shop
+```
+
+## Get the list
+
+Give it the latest 28 days. It reads further back by itself where it needs to, up to 16 months:
+
+```
+python3 -m toolkit.run ask opportunities \
+  --start 2026-11-02 --end 2026-11-29
+```
+
+It starts with a line for each of the first five pages, which say this:
+
+| Page | More clicks a month | Why |
+|---|---|---|
+| https://www.example.com/guides/camp-coffee/ | 2,441 | It gets fewer clicks than its position should bring. |
+| https://www.example.com/guides/best-tents-2025/ | 1,854 | It has been losing clicks for months. |
+| https://www.example.com/guides/knots/ | 1,835 | It has been losing clicks for months. |
+| https://www.example.com/shop/camping-chairs/ | 316 | It has been losing clicks for months. It takes turns with another of your pages. |
+| https://www.example.com/shop/hiking-sock/ | 269 | It's just off page one. |
+
+The findings below that have up to ten pages, each with its queries, the figures behind the estimate, the reports they came
+from and what to check next.
+
+## What it looks for
+
+| What it says | What it means | Where the estimate comes from |
+|---|---|---|
+| Fewer clicks than its position should bring | Your other queries at that position get more clicks | Your own click rate for the position ([`ctr_gap`](ctr-by-position.md#find-pages-with-a-low-ctr-for-their-position)) |
+| Just off page one | Its average position is past 10 and up to 20 | Your own click rate around position 8 ([`near_page_one`](ctr-by-position.md#find-queries-just-off-page-one)) |
+| Losing clicks | It's well down on its best 12 weeks and on last year | Going all the way back to that best ([`fading_pages`](content-decay.md)) |
+| Down from its best | The same, but there's no last year to compare with | None, because it may only be the season |
+| Takes turns with another page | Google keeps changing which of two pages it shows | None, because nobody can say what a swap costs ([`page_switching`](keyword-cannibalisation.md)) |
+
+Seasonal pages aren't in the list if they're about where they were last year. Pages that Google hardly shows any more are named
+separately, because they've usually been redirected and there's nothing left to improve.
+
+If you've run the [index check](index-status.md), any page with an index problem says so and that's the first thing to look at.
+
+## Don't add the numbers up
+
+A page that slipped from position 5 to 12 is losing clicks and it's also just off page one, but those are the same clicks. So
+each page is ordered by its largest estimate and the others are only shown next to it. Two pages can be after the same clicks
+too, so a total for the whole list would be too high.
+
+The estimates assume you fix that one thing and people keep searching as much as they do now. They're good for choosing which
+page to open first but I wouldn't put them in a forecast.
+
+## Look before you change anything
+
+Each page comes with a next check, because the list knows what happened but it can't see why. The coffee guide in the example
+gets a fifth of the clicks it should. That could be a poor title or an AI Overview sitting above it and you'll only know which
+by searching for it.
+
+Once you've made a change, note the date and leave some similar pages alone so you can [test whether it worked](page-tests.md).
+
+## If it doesn't work
+
+| What it says | What to do |
+|---|---|
+| `No page stands out in these reports.` | Nothing was far enough from normal to list. Small sites often get this, so try 3 months in place of 28 days |
+| `around position` | You have too few queries at positions 7 to 9 to know your own click rate there. Use a longer period |
+| `fading_pages needs at least` | You need about 6 months of data before it can tell that a page is fading. The rest of the list still works |
+| `wasn't checked` | Run `basic_index_check.py` if you want index problems in the list |
+
+## What this can't tell you
+
+It doesn't know which pages make you money, so [join your sales or leads](page-tests.md#join-any-data-by-url) before you pick.
+It only sees searches you already show up for and queries that Google names. Discover and Google News have no queries or
+positions, so there it can only find pages that have been losing clicks.
