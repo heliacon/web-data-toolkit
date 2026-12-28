@@ -22,8 +22,8 @@ def runs_on(name, needs=""):
     return LOCAL if needs == "An extra pull" else BOTH
 
 
-def entries(url_of, report_slug, sql_files):
-    """One dict for each thing you can run: question, about, gives, needs, on, kind, command, url."""
+def entries(url_of, report_slug, sql_files, names):
+    """One dict for each thing you can run: question, about, gives, needs, on, kind, command, url and the title of its page or guide."""
     data, out = json.loads((HERE / "finder.json").read_text(encoding="utf-8")), []
     paths = {pathlib.Path(path).stem: path for path in sql_files}
     for group, items in data.items():
@@ -33,14 +33,15 @@ def entries(url_of, report_slug, sql_files):
                                 "reports": (f"run {name}" + {"segment_drill": " --segment <name>", "outlier_drivers": " --day <date>"}.get(name, ""), url_of(page)), "commands": (name, url_of(page)),
                                 "sql": (paths.get(name, ""), url_of(report_slug(paths[name])) if name in paths else "")}[group]
             out.append({"name": name, "question": question, "about": about, "gives": gives, "needs": needs or "Just your data",
-                        "on": runs_on(name, needs), "kind": KINDS[group], "command": command, "url": address})
+                        "on": runs_on(name, needs), "kind": KINDS[group], "command": command, "url": address,
+                        "title": names.get(report_slug(paths[name]) if name in paths else page if page.startswith("guides/") else "", "")})
     return out
 
 
 def table(rows):
     """Every report as a plain table. find.js adds the filters, so it works the same without JavaScript."""
     body = "".join(
-        f'<tr data-about="{esc(r["about"])}" data-gives="{esc(r["gives"])}" data-on="{esc(r["on"])}" data-needs="{esc(r["needs"])}">'
+        f'<tr data-about="{esc(r["about"])}" data-gives="{esc(r["gives"])}" data-on="{esc(r["on"])}" data-needs="{esc(r["needs"])}" data-title="{esc(r["title"])}">'
         f'<td><a href="{r["url"]}">{esc(r["question"])}</a></td><td>{r["kind"]}<br><code>{esc(r["command"].rpartition("/")[2])}</code></td><td>{esc(r["gives"])}</td>'
         f'<td>{esc(r["on"])}</td><td>{esc(r["needs"])}</td></tr>' for r in rows)
     made = ("<table><thead><tr><th>Question</th><th>Run</th><th>Gives you</th><th>Runs on</th><th>Needs</th></tr></thead>"

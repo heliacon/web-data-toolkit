@@ -148,7 +148,7 @@ class Site:
         self.order = [entry for _group, items in self.sections for slug, label, children in items
                       for entry in [(slug, label), *(page for _name, pages in children for page in pages)]]
         self.made, self.links, self.index = [], [], []
-        self.finder = finder.entries(url_of, report_slug, self.reports)
+        self.finder = finder.entries(url_of, report_slug, self.reports, self.names)
 
     def related(self, slugs, heading="Related guides", anchor="related-guides"):
         return f'<h2 id="{anchor}">{heading}</h2><ul class="related">' + "".join(

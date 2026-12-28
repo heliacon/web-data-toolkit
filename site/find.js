@@ -116,7 +116,7 @@ if (finder) {
     const asked = words(typed.value);
     let left = 0;
     for (const row of rows) {
-      const text = words(row.textContent).join(" ");
+      const text = words(`${row.textContent} ${row.dataset.title} ${row.dataset.about}`).join(" ");
       const fits = asked.every((word) => text.includes(word))
         && chosen.every(([key, select]) => !select.value || (key === "on" ? row.dataset.on.includes(select.value) : row.dataset[key] === select.value));
       row.hidden = !fits;

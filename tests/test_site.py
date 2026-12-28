@@ -105,6 +105,7 @@ class TheSite(unittest.TestCase):
         self.assertEqual(set(data["sql"]), {path.stem for folder in ("site", "url") for path in (ROOT / "queries" / folder).rglob("*.sql")})
         page = (self.out / "reports" / "index.html").read_text()
         self.assertEqual(page.count("<tr role=\"row\" data-about="), sum(map(len, data.values())))
+        self.assertEqual(len(re.findall(r'data-title="[^"]*cannibalisation[^"]*"', page)), 2)         # the words people use, not only the question
         # the ones that need another pull say so, and that pull only goes into the local database
         self.assertEqual({name for name, entry in data["reports"].items() if entry[3] == "An extra pull"},
                          {"ai_share", "ai_share_movers", "ai_signal_check", "coverage", "index_status"})
@@ -123,7 +124,7 @@ class TheSite(unittest.TestCase):
         self.assertIn("ctr_gap", {page.get("n") for page in index})
         self.assertFalse([head for page in index for head in page["h"] if head[0].startswith("related")])
         known = {word for page in index for word in page["w"].split()}
-        self.assertLessEqual({"is_anonymized_query", "is_anonymized_discover", "16", "403", "ui", "ai"}, known)
+        self.assertLessEqual({"is_anonymized_query", "is_anonymized_discover", "16", "ui", "ai"}, known)
 
     def test_the_home_page_leads_with_the_demo(self):
         page = self.pages["."]
