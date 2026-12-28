@@ -74,6 +74,29 @@ class TheSite(unittest.TestCase):
         for slug, text in self.pages.items():
             self.assertNotIn("```", re.sub(r"<pre.*?</pre>", "", text, flags=re.S), slug)
 
+    def test_the_home_page_commands_give_the_numbers_on_the_home_page(self):
+        # BUG-1257: the command had no --config and the demo it named was another site
+        import subprocess, tempfile, shlex
+        page = self.pages["."]
+        blocks = [html.unescape(re.sub(r"<[^>]+>", "", b)) for b in re.findall(r"<pre.*?</pre>", page, re.S)]
+        steps = next(b for b in blocks if "git clone" in b)
+        with tempfile.TemporaryDirectory() as t:
+            printed = ""
+            for line in [line for line in steps.splitlines() if line.startswith("python3 ")]:
+                words = [w.replace("demo/shop", f"{t}/shop") for w in shlex.split(line)][1:]
+                if "toolkit.run" in words:
+                    words = [w for w in words if w != "--serve"] + ["--out", f"{t}/runs"]
+                done = subprocess.run([sys.executable, *words], cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                printed += done.stdout
+        fall = re.search(r"lost ([\d.]+%) of its Google clicks", page)[1]
+        self.assertIn(f"(-{fall})", printed)
+        guides, shop = re.search(r"guides lost (\d+) clicks a day while the shop pages gained (\d+)", page).groups()
+        self.assertRegex(printed, rf"guides -{guides[:-1]}\d*\.\d+/day")
+        self.assertRegex(printed, rf"shop \+{shop[:-1]}\d*\.\d+/day")
+        command = next(b for b in blocks if "ask traffic_change" in b and "git clone" not in b).strip()
+        self.assertIn(command, steps)
+
     def test_a_cell_is_labelled_with_its_own_column(self):
         cells = re.findall(r'<td role="cell" data-label="([^"]*)">', self.pages["credentials"])
         self.assertEqual(cells[:4], ["Path", "Credential", "File in GSC-setup/", "Search Console access"])

@@ -417,17 +417,20 @@ def diagnose(ctx):
     if len(clicks_now) < 7 or len(clicks_prev) < 7:
         findings.add("Level 0: fewer than 7 days with data in a period: no test possible.", "daily_both")
         return findings
-    clicks_test = S.permutation_test(clicks_now, clicks_prev, days_now, days_prev, n=10000)
+    if not sum(impressions_now) or not sum(impressions_prev):
+        findings.add("Level 0: a period has no impressions: no test possible.", "daily_both")
+        return findings
+    tests = S.headline_tests((days_now, clicks_now, impressions_now, position_sums_now), (days_prev, clicks_prev, impressions_prev, position_sums_prev))
+    clicks_test, lowest = tests["clicks"], S.smallest_p(days_now, days_prev)
     clicks_interval = S.bootstrap_diff(clicks_now, clicks_prev, days_now, days_prev)
-    findings.add(f"Level 0 - did clicks change? {clicks_interval['base']:.1f} -> {clicks_interval['now']:.1f} clicks/day ({clicks_interval['pct']:+.1f}%, 95% interval "
-                 f"{clicks_interval['pct_ci'][0]:+.1f}% to {clicks_interval['pct_ci'][1]:+.1f}%): {S.describe(clicks_test['p'], alpha)}; weekdays compared with the same weekdays.", "daily_both")
-    ctr_interval = S.bootstrap_ratio(clicks_now, impressions_now, clicks_prev, impressions_prev, days_now, days_prev)
-    position_interval = S.bootstrap_ratio(position_sums_now, impressions_now, position_sums_prev, impressions_prev, days_now, days_prev)
-    impressions_test = S.permutation_test(impressions_now, impressions_prev, days_now, days_prev, n=10000)
+    findings.add(f"Level 0 - did clicks change? {clicks_interval['base']:.1f} -> {clicks_interval['now']:.1f} clicks/day "
+                 f"({S.percent_change(clicks_interval)}): {S.describe(clicks_test['p'], alpha, lowest)}; weekdays compared with the same weekdays.", "daily_both")
+    ctr_test, position_test, impressions_test = tests["ctr"], tests["position"], tests["impressions"]
+    ctr_range = "too few days for an interval" if ctr_test["ci"][0] is None else f"interval of the change {ctr_test['ci'][0]:+.4f} to {ctr_test['ci'][1]:+.4f}"
     impressions_adjusted, impressions_base, _weights = S._adjusted(impressions_now, impressions_prev, S._strata(days_now), S._strata(days_prev))
-    findings.add(f"Level 0 - the other headline measures: impressions {impressions_base:.0f} -> {impressions_adjusted:.0f}/day ({S.describe(impressions_test['p'], alpha)}); "
-                 f"CTR {sum(clicks_prev) / sum(impressions_prev):.4f} -> {sum(clicks_now) / sum(impressions_now):.4f} (interval of the change {ctr_interval['ci'][0]:+.4f} to {ctr_interval['ci'][1]:+.4f}, {S.p_text(ctr_interval['p'])}); "
-                 f"average position {sum(position_sums_prev) / sum(impressions_prev) + 1:.2f} -> {sum(position_sums_now) / sum(impressions_now) + 1:.2f} ({S.p_text(position_interval['p'])}; lower is higher on the page).", "daily_both")
+    findings.add(f"Level 0 - the other headline measures: impressions {impressions_base:.0f} -> {impressions_adjusted:.0f}/day ({S.describe(impressions_test['p'], alpha, lowest)}); "
+                 f"CTR {sum(clicks_prev) / sum(impressions_prev):.4f} -> {sum(clicks_now) / sum(impressions_now):.4f} ({ctr_range}, {S.p_text(ctr_test['p'])}); "
+                 f"average position {sum(position_sums_prev) / sum(impressions_prev) + 1:.2f} -> {sum(position_sums_now) / sum(impressions_now) + 1:.2f} ({S.p_text(position_test['p'])}; lower is higher on the page).", "daily_both")
     outlier_days = _outlier_days(daily["rows"], ctx["cfg"])
     if outlier_days:
         skipped = {row["day"] for row in outlier_days}
@@ -437,15 +440,16 @@ def diagnose(ctx):
         if len(kept_now) >= 7 and len(kept_prev) >= 7:
             without_test = S.permutation_test([c for _d, c in kept_now], [c for _d, c in kept_prev], [d for d, _c in kept_now], [d for d, _c in kept_prev], n=10000)
             without = S.bootstrap_diff([c for _d, c in kept_now], [c for _d, c in kept_prev], [d for d, _c in kept_now], [d for d, _c in kept_prev])
-            findings.add(f"Level 0 - outlier days: {listing}. Without them: {without['base']:.1f} -> {without['now']:.1f} clicks/day ({without['pct']:+.1f}%, "
-                         f"95% interval {without['pct_ci'][0]:+.1f}% to {without['pct_ci'][1]:+.1f}%): {S.describe(without_test['p'], alpha)}. "
+            findings.add(f"Level 0 - outlier days: {listing}. Without them: {without['base']:.1f} -> {without['now']:.1f} clicks/day "
+                         f"({S.percent_change(without)}): {S.describe(without_test['p'], alpha, S.smallest_p([d for d, _c in kept_now], [d for d, _c in kept_prev]))}. "
                          "The levels below include them; level 3 also lists the pages without them.", "outlier days")
         else:
             findings.add(f"Level 0 - outlier days: {listing}. Too few days remain without them for a test.", "outlier days")
     comparison_start, comparison_end = daily["windows"][0]["comparison"]
     if clicks_test["p"] >= alpha:
         _known_breaks(findings, ctx["cfg"], start, end, comparison_start, comparison_end, compare)
-        findings.add("Stopped at level 0: the change in clicks is within normal day-to-day variation, so there is nothing to explain yet. "
+        findings.add("Stopped at level 0: " + ("there are too few days to tell whether clicks changed. " if lowest >= alpha else
+                     "the change in clicks is within normal day-to-day variation, so there is nothing to explain yet. ") +
                      "Run again with a longer range, or `--compare yoy`.", "decision")
         findings.limit("not significant is not the same as no change: a real but small change can need a longer range to show")
         return findings
@@ -548,7 +552,7 @@ def diagnose(ctx):
             findings.sources.append(last_year["folder"])
             last_year_site = next((row for row in last_year["rows"] if row.get("source_table") == "searchdata_site_impression"), None)
             if last_year_site:
-                findings.add(f"Level 5 - seasonal? The same two periods last year changed by {last_year_site['clicks_change_pct']}% (this year {clicks_interval['pct']:+.1f}%). "
+                findings.add(f"Level 5 - seasonal? The same two periods last year changed by {last_year_site['clicks_change_pct']}% (this year: {S.percent_change(clicks_interval).split(', ')[0]}). "
                              "Three complete years are needed to call it seasonal (run yoy_health).", "overview (last year)")
         except SystemExit as error:
             findings.add(f"Level 5 - no comparison with last year: {error}", "overview (last year)")

@@ -15,6 +15,8 @@ cd web-data-toolkit
 python3 -m toolkit.demo
 ```
 
+This is a much smaller site than the shop on the website's home page, so that you can check the numbers by hand.
+
 You now have `demo/demo.db` and `demo/config.json`: two years of one small site, with a spike on 20 October 2026 and a
 real drop from 10 November 2026.
 

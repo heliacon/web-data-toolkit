@@ -214,23 +214,18 @@ def _headline(series, period, key):
     return positions / impressions + 1 if impressions else None
 
 
-def _variation(series, days, key):
-    """Whether the change is beyond normal day-to-day variation, from the toolkit's weekday-matched tests."""
+def _verdicts(series, days, alpha):
+    """In words, whether each metric's change is beyond normal day-to-day variation. It's the test the diagnose playbook
+    uses, at the significance level in the config."""
     from . import stats
-    now, prev = series["now"], series["prev"]
+    period = lambda name: (days[name], *(series[name][key] for key in ("clicks", "impressions", "position_sum")))
     try:
-        if key in ("clicks", "impressions"):
-            p = stats.permutation_test(now[key], prev[key], days["now"], days["prev"], n=2000)["p"]
-        elif key == "ctr":
-            p = stats.bootstrap_ratio(now["clicks"], now["impressions"], prev["clicks"], prev["impressions"], days["now"], days["prev"], n=1000)["p"]
-        else:
-            sums = lambda period: [(value - 1) * impressions for value, impressions in zip(series[period]["position"], series[period]["impressions"])
-                                   if value is not None]
-            weights = lambda period: [impressions for impressions in series[period]["impressions"] if impressions]
-            p = stats.bootstrap_ratio(sums("now"), weights("now"), sums("prev"), weights("prev"), None, None, n=1000)["p"]
+        tests = stats.headline_tests(period("now"), period("prev"))
+        too_few = stats.smallest_p(days["now"], days["prev"]) >= alpha
     except (ValueError, ZeroDivisionError):
-        return "no test"
-    return "beyond normal variation" if p < 0.05 else "within normal variation"
+        return {}
+    return {key: "too few days to tell" if too_few else "beyond normal variation" if test["p"] < alpha else "within normal variation"
+            for key, test in tests.items()}
 
 
 def day_label(iso):
@@ -297,7 +292,7 @@ def _sparkline(now, prev, invert=False):
             f"{line(prev, 'var(--prev)', 1)}{line(now, 'var(--now)', 2.2)}</svg>")
 
 
-def tile(key, label, value_format, change_format, lower_better, series, days, selected, chart):
+def tile(key, label, value_format, change_format, lower_better, series, verdict, selected, chart):
     now, prev = _headline(series, "now", key), _headline(series, "prev", key)
     if now is None:
         return ""
@@ -313,7 +308,7 @@ def tile(key, label, value_format, change_format, lower_better, series, days, se
     return (f"<div class='panel w3 tile' role=button tabindex=0 data-metric={key} aria-pressed={'true' if selected else 'false'}>"
             f"<h2>{esc(label)}</h2><div class=v>{value_format.format(now)}</div>"
             f"<div class='d {tone}'>{esc(change_text)}</div>"
-            f"<div class=s>{'against ' + value_format.format(prev) + ', ' + esc(_variation(series, days, key)) if prev is not None else 'no comparison data'}</div>"
+            f"<div class=s>{'against ' + value_format.format(prev) + ', ' + esc(verdict) if prev is not None else 'no comparison data'}</div>"
             f"{_sparkline(chart['now']['average'][key], chart['prev']['average'][key], invert=lower_better)}</div>")
 
 
@@ -506,7 +501,8 @@ def dashboard(folder, cfg=None):
         from .reports import all_events
         bands = [(str(start), str(end) if end else None, label) for start, end, label in all_events(cfg) if label.startswith("google")]
 
-    panels = [tile(key, label, value_format, change_format, lower, series, days, key == "clicks", chart)
+    verdicts = _verdicts(series, days, (cfg or {}).get("stats", {}).get("alpha", 0.05))
+    panels = [tile(key, label, value_format, change_format, lower, series, verdicts.get(key, "no test"), key == "clicks", chart)
               for key, label, value_format, change_format, lower in METRICS]
     heroes = []
     for key, label, value_format, _change, lower in METRICS:

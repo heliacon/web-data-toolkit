@@ -18,7 +18,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "tests"))
-from toolkit.demo import make_history, schema  # noqa: E402,F401  (one history for the tests and the tutorial)
+from toolkit.demo import demo_config, make_history, schema  # noqa: E402,F401  (one history for the tests and the tutorial)
 from test_toolkit import CFG  # noqa: E402
 
 SITE = "sc-domain:example.com"
@@ -94,6 +94,22 @@ class Playbooks(unittest.TestCase):
     def test_diagnose_stops_at_level_0_when_nothing_changed(self):
         t = self.text(self.ask("diagnose", "2025-03-03", "2025-03-30"))
         self.assertIn("Stopped at level 0", t); self.assertNotIn("Level 1", t)
+
+    def test_diagnose_works_when_the_earlier_period_has_no_clicks_or_no_impressions(self):
+        # BUG-1258: the percentage is None and formatting it crashed
+        with tempfile.TemporaryDirectory() as folder:
+            db = str(pathlib.Path(folder) / "zero.db")
+            make_history(db)
+            cfg = pathlib.Path(folder) / "zero.json"
+            cfg.write_text(json.dumps(demo_config(db)))
+            for change, words in (("clicks = 0", "no percentage"), ("impressions = 0", "a period has no impressions")):
+                con = sqlite3.connect(db)
+                for table in ("searchdata_site_impression", "searchdata_url_impression"):
+                    con.execute(f"UPDATE {table} SET {change} WHERE data_date BETWEEN '2026-10-20' AND '2026-11-09'")
+                con.commit(); con.close()
+                done = subprocess.run([sys.executable, "-m", "toolkit.run", "ask", "diagnose", "--start", "2026-11-10", "--end", "2026-11-30",
+                                       "--config", str(cfg), "--out", folder + "/runs"], cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual(done.returncode, 0, done.stderr); self.assertIn(words, done.stdout)
 
     def test_diagnose_refuses_to_test_under_7_days(self):
         t = self.text(self.ask("diagnose", "2026-11-25", "2026-11-28"))

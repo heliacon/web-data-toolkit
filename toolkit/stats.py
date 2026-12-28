@@ -3,8 +3,8 @@
 Daily search data has strong weekday patterns and days are not independent clicks. The tests work on DAYS and keep
 weekdays apart, so Mondays are compared with Mondays:
   - permutation_test: is the difference in daily means beyond what reshuffling the days would give?
-  - bootstrap_diff / bootstrap_ratio: 95% intervals for a change in a daily mean or in a ratio such as CTR. Clicks
-    and impressions are resampled together by day: a cluster bootstrap, not per impression.
+  - ratio_test: the same question for a ratio such as CTR. A day's clicks and impressions stay together.
+  - bootstrap_diff / ratio_test: 95% intervals for the change, from resampled days and not per impression.
   - change_point: the day a step starts, with its own permutation p-value.
   - holm: adjust p-values when many segments are tested at once.
 Every result is reported with its p-value and interval. `alpha` is stated with it: default 0.05, config `stats.alpha`.
@@ -82,76 +82,150 @@ def permutation_test(a, b, days_a=None, days_b=None, n=10000, seed=7):
     return {"diff": observed, "p": (hits + 1) / (n + 1), "n_a": len(a), "n_b": len(b), "weekday_matched": strata_a is not None}
 
 
-def _resample(values, strata, rng):
-    if strata is None:
-        return [values[rng.randrange(len(values))] for _ in values]
-    by_weekday = {}
-    for value, weekday in zip(values, strata):
-        by_weekday.setdefault(weekday, []).append(value)
-    return [by_weekday[weekday][rng.randrange(len(by_weekday[weekday]))] for weekday in strata]
+def _draws(strata_a, strata_b, size_a, size_b, rng):
+    """One resample of the days: two lists of (index, weight), or None when there are too few days to resample.
+      - Without weekdays, days are drawn from each period.
+      - With two or more days of every weekday in both periods, days are drawn within each weekday.
+      - Otherwise a weekday's only day would be drawn every time and the interval would have no width. Whole weekdays
+        are drawn instead, with their days from both periods together.
+    One fewer is drawn than there are and weighted up to match. Drawing them all gives intervals that are too narrow
+    for groups this small (the rescaling bootstrap of Rao and Wu)."""
+    def draw(group):
+        weight = len(group) / (len(group) - 1)
+        return [(group[rng.randrange(len(group))], weight) for _ in range(len(group) - 1)]
+
+    if strata_a is None:
+        return (draw(range(size_a)), draw(range(size_b))) if min(size_a, size_b) > 1 else None
+    groups_a, groups_b = _by_weekday(strata_a), _by_weekday(strata_b)
+    shared = [weekday for weekday in groups_a if weekday in groups_b]
+    if all(len(groups[weekday]) > 1 for groups in (groups_a, groups_b) for weekday in shared):
+        return ([pair for weekday in shared for pair in draw(groups_a[weekday])],
+                [pair for weekday in shared for pair in draw(groups_b[weekday])])
+    if len(shared) < 3:
+        return None
+    drawn = draw(shared)
+    return ([(index, weight) for weekday, weight in drawn for index in groups_a[weekday]],
+            [(index, weight) for weekday, weight in drawn for index in groups_b[weekday]])
+
+
+def _by_weekday(strata):
+    groups = {}
+    for index, weekday in enumerate(strata):
+        groups.setdefault(weekday, []).append(index)
+    return groups
+
+
+def _interval(samples, level):
+    """The middle `level` share of the samples, or (None, None) when there are none."""
+    if not samples:
+        return (None, None)
+    ordered = sorted(samples)
+    low = (1 - level) / 2
+    at = lambda share: ordered[min(len(ordered) - 1, max(0, int(share * len(ordered))))]
+    return (at(low), at(1 - low))
+
+
+def smallest_p(days_a, days_b):
+    """The smallest p-value a weekday-matched test can give for these days, however large the change. When it isn't below
+    alpha there are too few days to tell."""
+    groups_a, groups_b = _by_weekday(_strata(days_a) or []), _by_weekday(_strata(days_b) or [])
+    ways, balanced = 1, True
+    for weekday in groups_a:
+        count_a, count_b = len(groups_a[weekday]), len(groups_b.get(weekday, []))
+        ways *= math.comb(count_a + count_b, count_a)
+        balanced = balanced and (count_a == count_b or not count_b)
+    return min(1.0, (2 if balanced else 1) / ways)
 
 
 def bootstrap_diff(a, b, days_a=None, days_b=None, n=5000, seed=11, level=0.95):
-    """Interval for the change in the daily mean and the percentage change, resampling days within weekdays. With
+    """Interval for the change in the daily mean and the percentage change, from resampled days (_draws). With
     days the change is weekday-adjusted by _adjusted: 'now' and 'base' are the two periods' means over the same
-    weekday mix. Resamples with a zero baseline are left out of the percentage interval and counted in 'dropped'."""
+    weekday mix. Resamples with a zero baseline are left out of the percentage interval and counted in 'dropped'. The
+    intervals are (None, None) when there are too few days."""
     rng = random.Random(seed)
     strata_a, strata_b = _strata(days_a), _strata(days_b)
-    differences, pct_changes = [], []
-    if strata_a is not None:
-        both_means = lambda current, baseline: _adjusted(current, baseline, strata_a, strata_b)[:2]
+    if strata_a is None:
+        now, base = _mean(a), _mean(b)
+        shares_a, shares_b = [1 / len(a)] * len(a), [1 / len(b)] * len(b)
     else:
-        both_means = lambda current, baseline: (_mean(current), _mean(baseline))
+        now, base, weights = _adjusted(a, b, strata_a, strata_b)
+        total = sum(weights.values())
+        # What one day adds to its period's weekday-adjusted mean.
+        shares = lambda strata: [weights.get(weekday, 0) / total / strata.count(weekday) for weekday in strata]
+        shares_a, shares_b = shares(strata_a), shares(strata_b)
+    differences, pct_changes = [], []
     for _ in range(n):
-        resampled_now, resampled_base = both_means(_resample(a, strata_a, rng), _resample(b, strata_b, rng))
+        drawn = _draws(strata_a, strata_b, len(a), len(b), rng)
+        if drawn is None:
+            break
+        total_a, total_b = sum(shares_a[i] * weight for i, weight in drawn[0]), sum(shares_b[i] * weight for i, weight in drawn[1])
+        if not total_a or not total_b:
+            continue
+        resampled_now = sum(a[i] * shares_a[i] * weight for i, weight in drawn[0]) / total_a
+        resampled_base = sum(b[i] * shares_b[i] * weight for i, weight in drawn[1]) / total_b
         differences.append(resampled_now - resampled_base)
         if resampled_base:
             pct_changes.append(100 * (resampled_now - resampled_base) / resampled_base)
-    low, high = (1 - level) / 2, 1 - (1 - level) / 2
-    quantile = lambda samples, share: sorted(samples)[min(len(samples) - 1, max(0, int(share * len(samples))))]
-    now, base = both_means(a, b)
-    return {"diff": now - base, "diff_ci": (quantile(differences, low), quantile(differences, high)), "now": now, "base": base,
-            "pct": 100 * (now - base) / base if base else None,
-            "pct_ci": (quantile(pct_changes, low), quantile(pct_changes, high)) if pct_changes else (None, None),
+    return {"diff": now - base, "diff_ci": _interval(differences, level), "now": now, "base": base,
+            "pct": 100 * (now - base) / base if base else None, "pct_ci": _interval(pct_changes, level),
             "level": level, "dropped": n - len(pct_changes)}
 
 
-def bootstrap_ratio(num_a, den_a, num_b, den_b, days_a=None, days_b=None, n=5000, seed=13, level=0.95):
-    """Interval for a ratio of sums between two periods, for example CTR = clicks / impressions. Whole days are
-    resampled, so the clicks and impressions of a day stay together. Two-sided p from the share of resamples crossing
-    zero."""
+def ratio_test(num_a, den_a, num_b, den_b, days_a=None, days_b=None, n=5000, seed=13, level=0.95):
+    """A change in a ratio of sums between two periods, for example CTR = clicks / impressions. Whole days are moved, so
+    the clicks and impressions of a day stay together. The p-value comes from shuffling the days between the periods
+    within weekdays, so swapping the periods gives the same answer. The interval comes from resampled days (_draws)."""
     rng = random.Random(seed)
     strata_a, strata_b = _strata(days_a), _strata(days_b)
-    indices_a, indices_b = list(range(len(num_a))), list(range(len(num_b)))
-    differences = []
-
-    def ratio(numerators, denominators, indices):
-        denominator = sum(denominators[i] for i in indices)
-        return sum(numerators[i] for i in indices) / denominator if denominator else None
-
-    for _ in range(n):
-        resample_a = _resample(indices_a, strata_a, rng)
-        resample_b = _resample(indices_b, strata_b, rng)
-        ratio_a, ratio_b = ratio(num_a, den_a, resample_a), ratio(num_b, den_b, resample_b)
-        # A resample with no impressions has no ratio, so it is left out rather than scored as zero.
-        if ratio_a is not None and ratio_b is not None:
-            differences.append(ratio_a - ratio_b)
-    full_ratio_a, full_ratio_b = ratio(num_a, den_a, indices_a), ratio(num_b, den_b, indices_b)
-    if full_ratio_a is None or full_ratio_b is None or not differences:
+    if not sum(den_a) or not sum(den_b):
         raise ValueError("a period has no impressions: no ratio to compare")
-    observed = full_ratio_a - full_ratio_b
-    kept = len(differences)
-    low, high = (1 - level) / 2, 1 - (1 - level) / 2
-    ordered = sorted(differences)
-    quantile = lambda share: ordered[min(len(ordered) - 1, max(0, int(share * len(ordered))))]
-    crossing = sum(1 for difference in differences if (difference <= 0) == (observed > 0)) if observed else kept
-    return {"diff": observed, "ci": (quantile(low), quantile(high)), "p": min(1.0, 2 * (crossing + 1) / (kept + 1)),
-            "level": level, "dropped": n - kept}
+    observed = sum(num_a) / sum(den_a) - sum(num_b) / sum(den_b)
+    pairs = list(zip(num_a, den_a)) + list(zip(num_b, den_b))
+    strata = [0] * len(pairs) if strata_a is None else strata_a + strata_b
+    pools = [(group, sum(1 for index in group if index < len(num_a))) for group in _by_weekday(strata).values()]
+    all_num, all_den = sum(num for num, _den in pairs), sum(den for _num, den in pairs)
+    shuffled = []
+    for _ in range(n):
+        num = den = 0
+        for group, size_a in pools:
+            for index in rng.sample(group, size_a):
+                num += pairs[index][0]
+                den += pairs[index][1]
+        if den and all_den - den:
+            shuffled.append(num / den - (all_num - num) / (all_den - den))
+    # The centre is zero when both periods hold the same weekdays. If they don't, the weekday mix alone moves the ratio.
+    same_mix = strata_a is None or sorted(strata_a) == sorted(strata_b)
+    centre = 0.0 if same_mix else _mean(shuffled)
+    hits = sum(1 for difference in shuffled if abs(difference - centre) >= abs(observed - centre) - 1e-12)
+    differences = []
+    for _ in range(n):
+        drawn = _draws(strata_a, strata_b, len(num_a), len(num_b), rng)
+        if drawn is None:
+            break
+        below_a, below_b = sum(den_a[i] * weight for i, weight in drawn[0]), sum(den_b[i] * weight for i, weight in drawn[1])
+        # A resample with no impressions has no ratio, so it is left out rather than scored as zero.
+        if below_a and below_b:
+            differences.append(sum(num_a[i] * weight for i, weight in drawn[0]) / below_a - sum(num_b[i] * weight for i, weight in drawn[1]) / below_b)
+    return {"diff": observed, "ci": _interval(differences, level), "p": (hits + 1) / (len(shuffled) + 1),
+            "level": level, "dropped": n - len(differences)}
+
+
+def headline_tests(now, before, n=5000):
+    """The tests of clicks, impressions, CTR and average position between two periods. The dashboard and the diagnose
+    playbook both use this, so they can't disagree. Each period is (days, clicks, impressions, position sums)."""
+    days_now, clicks_now, impressions_now, positions_now = now
+    days_before, clicks_before, impressions_before, positions_before = before
+    out = {"clicks": permutation_test(clicks_now, clicks_before, days_now, days_before, n=n),
+           "impressions": permutation_test(impressions_now, impressions_before, days_now, days_before, n=n)}
+    if sum(impressions_now) and sum(impressions_before):
+        out["ctr"] = ratio_test(clicks_now, impressions_now, clicks_before, impressions_before, days_now, days_before, n=n)
+        out["position"] = ratio_test(positions_now, impressions_now, positions_before, impressions_before, days_now, days_before, n=n)
+    return out
 
 
 def two_proportion(c1, n1, c0, n0):
     """Classic two-proportion z test. It treats every impression as independent. Search data is not, because a
-    query's impressions move together, so it overstates certainty. Use bootstrap_ratio for decisions and this for
+    query's impressions move together, so it overstates certainty. Use ratio_test for decisions and this for
     reference."""
     if not n1 or not n0:
         raise ValueError("no impressions")
@@ -234,8 +308,18 @@ def p_text(p):
     return "p<0.001" if p < 0.001 else f"p={p:.3f}"
 
 
-def describe(p, alpha):
-    """Plain words for a p-value at the stated level."""
+def percent_change(result):
+    """The percentage change from bootstrap_diff and its 95% interval, in words."""
+    if result["pct"] is None:
+        return "no percentage, because the earlier period is zero"
+    low, high = result["pct_ci"]
+    return f"{result['pct']:+.1f}%, " + ("too few days for an interval" if low is None else f"95% interval {low:+.1f}% to {high:+.1f}%")
+
+
+def describe(p, alpha, lowest=0.0):
+    """Plain words for a p-value at the stated level. lowest is smallest_p for the days tested."""
+    if lowest >= alpha:
+        return f"too few days to tell ({p_text(p)}, and with these days it can't get below {alpha})"
     return (f"beyond normal day-to-day variation ({p_text(p)}, below {alpha})" if p < alpha
             else f"within normal day-to-day variation ({p_text(p)}, not below {alpha})")
 

@@ -57,7 +57,7 @@ EXAMPLE = "example-dashboard/shop.html"
 FOLDERS = [("queries/site/", "Site-level reports"), ("queries/url/", "Page-level reports")]
 PLAYBOOK_TITLES = {                                    # h1, description
     "diagnose": ("Is this traffic change real?", "Test whether a change in Search Console clicks is real, then find out where and when it happened."),
-    "traffic_change": ("Why did clicks go up or down?", "Find out which pages and searches changed and whether it was rankings, click rate, demand or one odd day."),
+    "traffic_change": ("Why did clicks go up or down?", "Find out which pages and searches changed and whether it came from impressions, click rate, search positions or one odd day."),
     "update_impact": ("Did a Google update affect my site?", "See what moved during each Google update and whether it was already moving before it."),
     "yoy_health": ("How is search traffic against last year?", "Compare your search traffic with the same weekdays last year, by brand and by page group."),
     "visibility": ("Is my site showing for fewer searches?", "Count the pages and queries you show up for against the previous period and last year."),
@@ -485,7 +485,7 @@ class Site:
                        f"  --start {start} --end {end}</code></pre><p>If you haven't set it up yet then start with "
                        'the <a href="' + url_of("quick-start") + '">quick start</a>.</p>'
                        '<h2 id="asks">Questions it answers</h2><ul>' + "".join(f"<li>{esc(q)}</li>" for q in PLAYBOOK_TEXT[name][1])
-                       + '</ul><h2 id="example">Example findings</h2><p>This is what it says about the demo data, word for word.'
+                       + '</ul><h2 id="example">Example findings</h2><p>This is what it says about the demo data, word for word. The demo is a small site and not the shop on the home page.'
                        f'</p>{picture}<div class="findings">{found}</div>\n'
                        + self.related(["guides/seo-traffic-diagnosis", "guides/search-traffic-statistics", "guides/analysis-mistakes", "glossary"]))
             self.page(slug, title, description, content, ["toolkit/playbooks.py"], crumbs=[("playbooks", "Playbooks")], source="toolkit/playbooks.py",

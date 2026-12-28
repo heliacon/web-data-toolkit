@@ -10,20 +10,20 @@
 
 ## Why did organic traffic drop?
 
-Our pretend shop lost {{fall}} of its Google clicks in November. One command works out where they went:
+This example shop, on synthetic data, lost {{fall}} of its Google clicks in November. One command breaks the change down:
 
 ```
-python3 -m toolkit.run ask traffic_change --start {{start}} --end {{end}}
+python3 -m toolkit.run ask traffic_change --start {{start}} --end {{end}} --config demo/shop/config.json
 ```
 
 | Question | Answer |
 |---|---|
 | Which pages lost them? | The guides lost {{guides}} clicks a day while the shop pages gained {{shop}} |
-| Is it rankings or click rate? | Rankings, which explain {{ranking}} of the {{ctr}} points that CTR fell |
+| Why did CTR fall? | A change in the mix of search positions accounts for {{ranking}} of the {{ctr}} points. That's either existing searches ranking lower or new ones appearing further down, so check which |
 | Did one odd day skew it? | {{odd_day}} had {{odd_clicks}} clicks so it did a bit, and without it the fall is {{fall_without}} |
 | Was it a Google update? | A core update started on {{update}} so the dates overlap, but that doesn't prove it |
 
-Every finding names the report it came from, so you can go and read the SQL behind it. There's a full set of findings on [the playbook page](/web-data-toolkit/playbooks/traffic-change/).
+Every finding names the report it came from, so you can go and read the SQL behind it. You can [run this one yourself](#try-it-in-2-minutes) and get the same numbers.
 
 {{picture:detail}}
 
@@ -42,16 +42,17 @@ There are also [{{report_count}} SQL reports](queries) for everything else, like
 
 ## Try it in 2 minutes
 
-You need Python 3.10 or later. The demo comes with its own small set of synthetic data so there's no Google account to set up.
+You need Python 3.10 or later. This makes the example shop's data on your machine, so there's no Google account to set up.
 
 ```
 git clone https://github.com/heliacon/web-data-toolkit.git
 cd web-data-toolkit
-python3 -m toolkit.demo
-python3 -m toolkit.run dashboard --serve --config demo/config.json
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run ask traffic_change --start {{start}} --end {{end}} --config demo/shop/config.json
+python3 -m toolkit.run dashboard --serve --config demo/shop/config.json
 ```
 
-Open the address it prints. When you want your own data in there, the [quick start](docs/quick-start.md) takes you through it.
+The first command after the download takes a few seconds and the next one prints the findings above. Open the address the last one prints to see the dashboard. When you want your own data in there, the [quick start](docs/quick-start.md) takes you through it.
 
 ## Use it with any AI agent
 

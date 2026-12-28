@@ -38,7 +38,7 @@ class Stats(unittest.TestCase):
         # 28 days at 10% CTR vs 28 at 5%, 1000 impressions a day, small noise: the interval excludes 0
         rng = random.Random(3)
         ia = [1000] * 28; ca = [100 + rng.randint(-5, 5) for _ in ia]; ib = [1000] * 28; cb = [50 + rng.randint(-5, 5) for _ in ib]
-        r = S.bootstrap_ratio(ca, ia, cb, ib)
+        r = S.ratio_test(ca, ia, cb, ib)
         self.assertTrue(r["ci"][0] > 0.04 and r["ci"][1] < 0.06 and r["p"] < 0.01)
 
     def test_two_proportion_matches_a_hand_calculation(self):
@@ -76,10 +76,6 @@ class Stats(unittest.TestCase):
         self.assertEqual(S.permutation_test(a, b)["p"], S.permutation_test(a, b)["p"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class WeekdayMix(unittest.TestCase):
     """BUG-1214: 10 days from a Monday against the 10 days before (from a Friday) hold different weekday mixes.
     Weekdays 100 clicks, weekends 40. The raw means differ by +15.8% with no change at all."""
@@ -104,6 +100,88 @@ class RatioWithEmptyDays(unittest.TestCase):
         # BUG-1219: days with 0 impressions; a resample of only such days used to count as CTR 0
         d = days("2026-11-02", 7); ca, ia = [0, 0, 0, 0, 0, 0, 10], [0, 0, 0, 0, 0, 0, 100]
         cb, ib = [10] * 7, [100] * 7
-        r = S.bootstrap_ratio(ca, ia, cb, ib, n=500)
+        r = S.ratio_test(ca, ia, cb, ib, n=500)
         self.assertGreater(r["dropped"], 0); self.assertAlmostEqual(r["ci"][0], 0.0, places=9)   # every kept resample: CTR 0.1 vs 0.1
-        with self.assertRaises(ValueError): S.bootstrap_ratio([0] * 7, [0] * 7, cb, ib, n=50)
+        with self.assertRaises(ValueError): S.ratio_test([0] * 7, [0] * 7, cb, ib, n=50)
+
+
+class RatioTest(unittest.TestCase):
+    """BUG-1256: the old p-value came from a bootstrap. It depended on the direction of the change and gave a false alarm
+    every time for one week against one week."""
+    def setUp(self):
+        self.now, self.before = days("2026-11-02", 28), days("2026-10-05", 28)
+
+    def test_swapping_the_periods_gives_the_same_answer(self):
+        rng = random.Random(5); impressions = [100] * 28
+        one, none = [1] + [0] * 27, [0] * 28
+        some, more = [rng.randint(2, 9) for _ in range(28)], [rng.randint(3, 11) for _ in range(28)]
+        for a, b in ((one, none), (some, more)):
+            there = S.ratio_test(a, impressions, b, impressions, self.now, self.before, n=2000)
+            back = S.ratio_test(b, impressions, a, impressions, self.now, self.before, n=2000)
+            self.assertAlmostEqual(there["diff"], -back["diff"]); self.assertAlmostEqual(there["p"], back["p"], delta=0.03)
+        self.assertEqual(S.ratio_test(one, impressions, none, impressions, self.now, self.before, n=500)["p"], 1.0)
+        self.assertEqual(S.ratio_test(none, impressions, one, impressions, self.now, self.before, n=500)["p"], 1.0)
+
+    def test_the_same_ratio_every_day_is_no_change(self):
+        impressions = [100 + i for i in range(28)]; clicks = [i / 10 for i in impressions]
+        r = S.ratio_test(clicks, impressions, clicks[::-1], impressions[::-1], self.now, self.before, n=500)
+        self.assertEqual(r["p"], 1.0)
+        self.assertEqual(S.ratio_test([0] * 28, impressions, [0] * 28, impressions, self.now, self.before, n=500)["p"], 1.0)
+
+    def test_false_alarms_stay_near_5_percent(self):
+        for length in (7, 14, 28):
+            rng, alarms = random.Random(length), 0
+            now, before = days("2026-11-02", length), days("2026-08-03", length)
+            for _ in range(100):
+                clicks = lambda: [round(rng.gauss(30, 5.5)) for _ in range(length)]
+                alarms += S.ratio_test(clicks(), [1000] * length, clicks(), [1000] * length, now, before, n=150)["p"] < 0.05
+            self.assertLessEqual(alarms, 12, length)             # 5 expected. The old test gave 100, 15 and 10
+
+    def test_one_week_against_one_week_has_an_interval_with_a_width(self):
+        now, before, rng = days("2026-11-09", 7), days("2026-11-02", 7), random.Random(8)
+        a, b = [rng.randint(5, 15) for _ in range(7)], [rng.randint(5, 15) for _ in range(7)]
+        low, high = S.ratio_test(a, [100] * 7, b, [100] * 7, now, before, n=1000)["ci"]
+        self.assertLess(low, high)
+        low, high = S.bootstrap_diff(a, b, now, before, n=1000)["diff_ci"]
+        self.assertLess(low, high)
+
+    def test_a_clear_change_is_found_in_one_week(self):
+        now, before = days("2026-11-09", 7), days("2026-11-02", 7)
+        r = S.ratio_test([20, 21, 19, 22, 20, 18, 21], [100] * 7, [10, 11, 9, 10, 12, 10, 9], [100] * 7, now, before, n=2000)
+        self.assertLess(r["p"], 0.05); self.assertGreater(r["ci"][0], 0.05)
+
+    def test_a_different_weekday_mix_is_not_a_change(self):
+        now, before = days("2026-11-09", 10), days("2026-10-30", 10)      # weekends convert at half the rate
+        clicks = lambda dates: [5 if dt.date.fromisoformat(d).weekday() >= 5 else 10 for d in dates]
+        self.assertGreater(S.ratio_test(clicks(now), [100] * 10, clicks(before), [100] * 10, now, before, n=1000)["p"], 0.5)
+
+    def test_too_few_days_say_so(self):
+        week, week_before = days("2026-11-09", 7), days("2026-11-02", 7)
+        self.assertAlmostEqual(S.smallest_p(week, week_before), 2 / 2 ** 7)
+        self.assertAlmostEqual(S.smallest_p(week[:3], week_before[:3]), 2 / 2 ** 3)
+        self.assertEqual(S.smallest_p(week[:2], week_before[5:]), 1.0)         # no weekday in common
+        self.assertIn("too few days to tell", S.describe(0.25, 0.05, 0.25))
+        self.assertEqual(S.bootstrap_diff([5, 6], [7, 8], week[:2], week_before[:2], n=50)["pct_ci"], (None, None))
+        self.assertEqual(S.percent_change({"pct": -4.0, "pct_ci": (None, None)}), "-4.0%, too few days for an interval")
+        self.assertIn("no percentage", S.percent_change({"pct": None, "pct_ci": (None, None)}))
+
+
+class DashboardAndPlaybookAgree(unittest.TestCase):
+    def test_both_use_one_calculation_and_the_configured_level(self):
+        from toolkit import dashboard
+        now, before, rng = days("2026-11-02", 28), days("2026-10-05", 28), random.Random(6)
+        rows = lambda dates, drop: [{"day": d, "clicks": rng.randint(8, 14), "impressions": 200, "position_sum": 200 * (4 + drop + rng.random())} for d in dates]
+        by_period = {"now": rows(now, 1), "prev": rows(before, 0)}
+        columns = lambda name: ([r["day"] for r in by_period[name]], *([r[k] for r in by_period[name]] for k in ("clicks", "impressions", "position_sum")))
+        tests = S.headline_tests(columns("now"), columns("prev"))
+        dates = {name: columns(name)[0] for name in by_period}
+        for alpha in (0.05, 0.9):
+            words = dashboard._verdicts(dashboard._series(by_period), dates, alpha)
+            self.assertEqual(words, {key: "beyond normal variation" if test["p"] < alpha else "within normal variation" for key, test in tests.items()})
+        self.assertEqual(words["position"], "beyond normal variation")
+        few = {name: period[:3] for name, period in by_period.items()}
+        self.assertEqual(set(dashboard._verdicts(dashboard._series(few), {n: d[:3] for n, d in dates.items()}, 0.05).values()), {"too few days to tell"})
+
+
+if __name__ == "__main__":
+    unittest.main()

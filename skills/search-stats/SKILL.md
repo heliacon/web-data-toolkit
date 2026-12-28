@@ -30,8 +30,8 @@ standard library and it uses a fixed seed, so the same data gives the same answe
 | Question | Method | Toolkit |
 |---|---|---|
 | Did daily clicks change between two periods? | Permutation test on the difference in daily means, shuffled within weekdays | `permutation_test(a, b, days_a, days_b)` |
-| How big is the change and how sure are we? | Bootstrap interval for the difference and the % change, with days resampled within weekdays | `bootstrap_diff` |
-| Did CTR (or any other ratio) change? | Cluster bootstrap that resamples whole days, so a day's clicks and impressions stay together. The p-value comes from the resamples that cross zero | `bootstrap_ratio(clicks_a, impr_a, clicks_b, impr_b, ...)` |
+| How big is the change and how sure are we? | Bootstrap interval for the difference and the % change, with days resampled within weekdays. When a weekday has only one day in a period, whole weekdays are resampled | `bootstrap_diff` |
+| Did CTR (or any other ratio) change? | Permutation test that swaps whole days between the periods within weekdays, so a day's clicks and impressions stay together. The interval comes from resampled days | `ratio_test(clicks_a, impr_a, clicks_b, impr_b, ...)` |
 | Are these days higher or lower, ignoring one big spike? | Rank test within weekdays, where a spike only counts as one rank | `stratified_rank_test` |
 | When did it start? | A split scored on ranks (Pettitt) with a permutation p-value that keeps the weekdays. The levels are medians | `change_point(values, days)` |
 | Which of these segments changed? | Test each one, then adjust with Holm and report the adjusted p-value | `holm(pvals)` |
@@ -44,7 +44,12 @@ standard library and it uses a fixed seed, so the same data gives the same answe
 ## Methods to avoid and why
 
 - **A two-proportion z test on CTR.** It treats every impression as independent, so it's far too sure of itself. There's a
-  `two_proportion` for reference but use the cluster bootstrap when you have to decide something.
+  `two_proportion` for reference but use `ratio_test` when you have to decide something.
+- **Taking the p-value from a bootstrap of only a few days.** The toolkit did this for CTR and average position up to v1.3.0. On simulated
+  data with no change it gave a false alarm every time for one week against one week and about 10% of the time for 28 days, when
+  it should be 5%. Swapping days between the periods gives 3% to 7%.
+- **Reading a one week interval as exact.** With seven days a period the 95% interval holds the true change about 90% of the time,
+  so use a longer range if the decision is close.
 - **A t-test on daily clicks without matching weekdays.** The weekly pattern adds variance and moves the mean when the two periods
   start on different days.
 - **A change point based on means.** One extreme day can drag it off, so on the demo data a day with 300 clicks put the start a week
