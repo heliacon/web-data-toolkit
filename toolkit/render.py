@@ -22,46 +22,13 @@ Every chart has a table view. Colour is never the only signal: signed labels, th
 import csv, datetime as dt, json, os
 
 from .charts import chart_for, esc
-from .colours import DARK, LIGHT, css
+from .colours import LIGHT, fill, web
 from .files import read_csv, read_json, read_text, write_text
 from .measures import daily_series, num
 from .reports import all_events
 
 
-CSS = """
-svg{max-width:100%;height:auto}figure{max-width:100%}li,p,.sub,figcaption{overflow-wrap:anywhere}
-:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-""" + f"""
-:root{{--surface:#fff;--page:#f4f4f2;--ink:#141413;--ink2:#53524e;--ring:#d6d5d0;--panel:var(--surface);{css(LIGHT)}}}
-@media (prefers-color-scheme:dark){{:root{{--surface:#1f1f1e;--page:#161615;--ink:#f0efec;--ink2:#b5b3ab;--ring:#393835;color-scheme:dark;{css(DARK)}}}}}
-""" + """body{background:var(--page);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;margin:0;padding:0 24px 24px}main>:not(h1){max-width:1080px}
-h1{font-size:24px;font-weight:800;margin:0 -24px 8px;padding:14px 24px;background:#ffd21f;color:#141413}h2{font-size:17px;margin:28px 0 8px}h3{font-size:15px;margin:20px 0 6px}
-.sub{color:var(--ink2);margin:0 0 16px}.card{background:var(--surface);border:1px solid var(--ring);padding:16px;margin:12px 0}
-ol li{margin:0 0 8px}.src{color:var(--muted);font-size:13px}ul.limits li{color:var(--ink2)}
-table{border-collapse:collapse;font-size:13px;width:100%}th,td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--grid)}
-th{color:var(--ink2);font-weight:600}th.n,td.n{text-align:right}td.n{font-variant-numeric:tabular-nums}td:first-child{white-space:nowrap}
-h2 .rid{color:var(--muted);font-size:13px;font-weight:400;margin-left:8px}
-details summary{cursor:pointer;color:var(--ink2)}svg text{fill:var(--ink2);font-size:13px}
-.tip{position:fixed;pointer-events:none;background:var(--surface);color:var(--ink);border:1px solid var(--ring);
-padding:6px 8px;font-size:12px;display:none;box-shadow:0 2px 8px rgba(0,0,0,.12)}.legend{font-size:13px;color:var(--ink2)}
-.tiles{display:flex;flex-wrap:wrap;gap:12px}.tile{flex:1 1 180px;background:var(--page);padding:10px 12px}
-.tl{color:var(--ink2);font-size:13px}.tv{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
-.sw{display:inline-block;width:12px;height:12px;margin:0 5px 0 12px;vertical-align:-2px}
-.chart{overflow-x:auto}@media (max-width:640px){.chart svg[width="100%"]{min-width:620px}}
-"""
-JS = """
-const tip=document.querySelector('.tip');
-document.querySelectorAll('[data-tip]').forEach(el=>{el.addEventListener('mousemove',e=>{tip.textContent=el.dataset.tip;
-tip.style.display='block';tip.style.left=(e.clientX+12)+'px';tip.style.top=(e.clientY+12)+'px'});
-el.addEventListener('mouseleave',()=>{tip.style.display='none'})});
-document.querySelectorAll('svg[data-series]').forEach(svg=>{
-  const d=JSON.parse(svg.dataset.series), line=svg.querySelector('.cross');
-  svg.addEventListener('mousemove',e=>{const r=svg.getBoundingClientRect(), vb=svg.viewBox.baseVal;
-    const x=(e.clientX-r.left)*vb.width/r.width; let i=Math.round((x-d.left)/d.step); i=Math.max(0,Math.min(d.rows.length-1,i));
-    line.setAttribute('x1',d.left+i*d.step); line.setAttribute('x2',d.left+i*d.step); line.style.display='';
-    tip.textContent=d.rows[i]; tip.style.whiteSpace='pre'; tip.style.display='block'; tip.style.left=(e.clientX+12)+'px'; tip.style.top=(e.clientY+12)+'px'});
-  svg.addEventListener('mouseleave',()=>{line.style.display='none';tip.style.display='none'})});
-"""
+CSS, JS = fill(web("report.css")), web("tips.js")
 
 
 def table(rows, limit=200, label="Table"):

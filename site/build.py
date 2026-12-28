@@ -36,7 +36,7 @@ import figures  # noqa: E402
 import finder  # noqa: E402
 import layout  # noqa: E402
 import showcase  # noqa: E402
-from toolkit.colours import DARK, LIGHT, css  # noqa: E402
+from toolkit.colours import fill  # noqa: E402
 from toolkit.files import read_csv  # noqa: E402
 from toolkit.charts import chart_for  # noqa: E402
 from toolkit import demo, fetch, run  # noqa: E402
@@ -103,7 +103,7 @@ GUIDES_FOR = [                                         # part of a report's name
     (("trend",), ("guides/search-data-charts", "guides/search-console-data-anomalies")),
     (("discover", "search_type"), ("guides/discover-and-google-news-data",)),
 ]
-PLAYBOOK_DATES = {"update_impact": ("2026-10-01", "2026-11-30"), "yoy_health": ("2026-09-01", "2026-11-30")}
+PLAYBOOK_DATES = {**dict.fromkeys(PLAYBOOKS, demo.MONTH), "update_impact": demo.AUTUMN, "yoy_health": ("2026-09-01", "2026-11-30")}
 esc = lambda s: html.escape(str(s), quote=True)
 
 
@@ -124,6 +124,12 @@ def changed(*paths, since=FIRST_PUBLISHED):
     """The date the sources last changed, for the sitemap, and never before `since`."""
     out = subprocess.run(["git", "log", "-1", "--format=%cs", "--", *paths], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     return max(out, since) if out else dt.date.today().isoformat()
+
+
+def need(true, problem):
+    """Stops the build and says what to fix."""
+    if not true:
+        raise SystemExit(f"site/build.py: {problem}")
 
 
 class Site:
@@ -242,8 +248,8 @@ class Site:
     def page(self, slug, title, description, content, sources, crumbs=(), home=False, source=None, schema=None, search_title=None,
              short=None, since=FIRST_PUBLISHED):
         """title is the h1. search_title replaces it in the <title>, short replaces it in the breadcrumb data."""
-        assert len(search_title or title) <= 72, f"title too long: {search_title or title}"
-        assert 50 <= len(description) <= 160, f"description length {len(description)}: {description}"
+        need(len(search_title or title) <= 72, f"/{slug}: the title has {len(search_title or title)} characters and the most is 72: {search_title or title}")
+        need(50 <= len(description) <= 160, f"/{slug}: the description has {len(description)} characters and it takes 50 to 160: {description}")
         address, date = ORIGIN + url_of(slug), changed(*sources, since=since)
         full = search_title or title
         if not home and len(f"{full} | {NAME}") <= TITLE_LIMIT:
@@ -422,7 +428,7 @@ class Site:
         rows = read_csv(run_folder / "result.csv")
         window = (json.loads((run_folder / "manifest.json").read_text()).get("windows") or [{}])[0] or {}
         drawn, _rows = chart_for(report, rows, updates, window)
-        assert drawn, f"{report} has no chart"
+        need(drawn, f"{report} drew no chart for {folder.name}, so a page would have an empty picture")
         return re.sub(r" data-tip='[^']*'", "", drawn.replace(" (hover a band or point for the name)", ""))      # the site has no tooltips
 
     def draw(self, tmp, cfg, report, start, end):
@@ -434,16 +440,17 @@ class Site:
     def make_figures(self, demo_cfg, shop_cfg, long_cfg, tmp):
         """The charts in the guides. All of them are drawn by the toolkit from the two made-up data sets when the site is built."""
         draw = functools.partial(self.draw, tmp)
-        month, autumn = ("2026-11-03", "2026-11-30"), ("2026-10-01", "2026-11-30")
+        month, autumn, since_ai = showcase.MONTH, showcase.AUTUMN, showcase.SINCE_AI
+        this_autumn = ("2026-08-31", "2026-11-29")                          # 13 whole weeks
         guide = lambda report, caption, dates=month: layout.figure(draw(shop_cfg, report, *dates), caption)
         years = lambda report, caption, dates: layout.figure(draw(long_cfg, report, *dates), caption)
         self.pictures["skills/search-charts/SKILL.md"] = {
             "What drove the change": guide("contribution", "The guides lost most of the clicks and the shop gained some."),
-            "How did it move over time": guide("weekly", "Clicks per day, with a point for each week.", ("2026-08-31", "2026-11-29")),
+            "How did it move over time": guide("weekly", "Clicks per day, with a point for each week.", this_autumn),
             "Which device, country, appearance or page group moved": guide("page_lifecycle", "Page groups by what happened to their pages."),
             "Ranking or presentation": guide("ctr_drivers", "Nearly all of the change in CTR came from a different mix of positions."),
             "How does each month compare with last year": years("yoy_monthly", "Clicks per day in 2026 against the same weekdays in 2025.", ("2026-01-01", "2026-11-30")),
-            "Is it seasonal": years("seasonality", "Traffic dropped in autumn 2026 but didn't in the two years before, so it isn't seasonal.", ("2026-08-31", "2026-11-29")),
+            "Is it seasonal": years("seasonality", "Traffic dropped in autumn 2026 but didn't in the two years before, so it isn't seasonal.", this_autumn),
             "Showing for fewer pages": years("reach", "The first two weeks of September against the two before.", ("2026-08-31", "2026-09-13")),
             "Is the change bigger than day-to-day spread": guide("daily_both", "The yellow is what was lost after the black line dropped below the grey one."),
             "Which pages and queries gained and lost most": guide("movers", "The guides lost clicks and the tents page gained."),
@@ -454,14 +461,13 @@ class Site:
             guide("daily_both", "June against May was +0.1%, which is normal. The lines keep crossing and the medians are about the same.", ("2026-06-02", "2026-06-29"))
             + guide("daily_both", "November against October was -16.6%, which is a real change. The lines split and don't cross again."))]
         self.pictures["skills/seo-diagnosis/SKILL.md"] = layout.line_shapes()
-        since_may = ("2026-05-18", "2026-11-29")
         self.figures["docs/ai-search.md"] = [
-            ("how-much-traffic-comes-from-ai-overviews-and-ai-mode", guide("ai_share", "AI's share of impressions and clicks at the example shop. The shaded week is the one Google under-counted.", since_may)),
+            ("how-much-traffic-comes-from-ai-overviews-and-ai-mode", guide("ai_share", "AI's share of impressions and clicks at the example shop. The shaded week is the one Google under-counted.", since_ai)),
             ("which-pages-get-traffic-from-ai-overviews", guide("ai_share_movers", "The guides gained the most and the shop pages hardly moved.", ("2026-10-12", "2026-11-08"))),
-            ("are-your-search-queries-getting-more-conversational", guide("conversational_share", "The same shop over the same weeks. The wording of the searches didn't change.", since_may)),
+            ("are-your-search-queries-getting-more-conversational", guide("conversational_share", "The same shop over the same weeks. The wording of the searches didn't change.", since_ai)),
         ]
-        grown = lambda report, caption, dates=("2026-11-02", "2026-11-29"): layout.figure(draw(shop_cfg.parent / "growth.json", report, *dates), caption)
-        everything = ("2025-08-04", "2026-11-29")
+        grown = lambda report, caption, dates=showcase.LAST_28: layout.figure(draw(shop_cfg.parent / "growth.json", report, *dates), caption)
+        everything = (showcase.GROWTH_FIRST.isoformat(), showcase.GROWTH_LAST.isoformat())
         self.figures["docs/ctr-by-position.md"] = [("work-out-your-own-ctr-curve", grown("ctr_curve", "The example site's curve. The grey bars show how far apart queries at the same position are."))]
         self.figures["docs/content-decay.md"] = [("find-the-pages-that-are-fading", grown("fading_pages", "What each page has lost since its best 12 weeks. The biggest one is only out of season.", everything))]
         self.figures["docs/new-content.md"] = [("see-how-your-new-pages-grow", grown("new_pages", "Every new page in the example had a click by its second week. Yours will probably be slower.", ("2026-05-04", "2026-11-29")))]
@@ -470,7 +476,7 @@ class Site:
         lesson = lambda report, caption, dates=month: layout.figure(draw(demo_cfg, report, *dates), caption)
         self.figures["docs/tutorial.md"] = [
             ("step-2-ask-why-clicks-changed", lesson("daily_both", "The tall yellow block is there because 20 October was big enough to lift the average for a week.")),
-            ("step-4-drill-down-with-statistics", lesson("ctr_drivers", "Level 2b as a chart, where nearly all of the fall is at the same position.", ("2026-11-10", "2026-11-30"))),
+            ("step-4-drill-down-with-statistics", lesson("ctr_drivers", "Level 2b as a chart, where nearly all of the fall is at the same position.", demo.SINCE_DROP)),
             ("step-5-test-the-update-timing", lesson("weekly", "Clicks per day by week, with the weeks that had a Google update shaded. The high one is our odd day.", autumn)),
         ]
 
@@ -478,7 +484,7 @@ class Site:
         listing = ""
         for name in PLAYBOOKS:
             title, description = PLAYBOOK_TITLES[name]
-            start, end = PLAYBOOK_DATES.get(name, ("2026-11-03", "2026-11-30"))
+            start, end = PLAYBOOK_DATES[name]
             buffer = io.StringIO()
             with contextlib.redirect_stdout(buffer):
                 run.main(["ask", name, "--start", start, "--end", end, "--config", str(config_path), "--out", str(tmp / "runs")])
@@ -517,7 +523,7 @@ class Site:
         note = f'<p class=note>This shop and its numbers are made up. <a target=_top href="{url_of("example-dashboard")}">Back to {NAME}</a></p>'
         for old, new in (("<meta charset=utf-8>", "<meta charset=utf-8><meta name=robots content=noindex>"),
                          ("</style>", ".note{margin:0 0 10px;color:var(--ink2)}.note a{color:var(--now)}</style>"), ("<main>", f"<main>{note}")):
-            assert page.count(old) == 1, old
+            need(page.count(old) == 1, f"the example dashboard has {old} {page.count(old)} times. The note about made-up numbers goes there, so it has to be there once")
             page = page.replace(old, new)
         (self.out / EXAMPLE).parent.mkdir(exist_ok=True)
         (self.out / EXAMPLE).write_text(page, encoding="utf-8")
@@ -540,10 +546,11 @@ class Site:
         update = next(u["start"] for u in found["google_updates"]["updates"] if u["type"] == "core" and start <= u["start"] <= end)
         day = lambda iso: f"{dt.date.fromisoformat(iso).day} {dt.date.fromisoformat(iso):%B}"
         # the words on the page hold only while the data says this
-        assert change["guides"] < 0 < change["shop"] and change["guides"] == min(change.values())
+        need(change["guides"] < 0 < change["shop"] and change["guides"] == min(change.values()),
+             f"the home page says the guides fell most and the shop grew, but the example data now says {change}")
         moved = sum(float(r["from_position_mix"]) for r in rows("ctr_drivers")) * -100
         fell = (headline["ctr_prev"] - headline["ctr_now"]) * 100
-        assert moved > .8 * fell > 0
+        need(moved > .8 * fell > 0, f"the home page says ranking is behind most of the CTR fall, but the example data now says {moved:.2f} of {fell:.2f} points")
         return {"fall": f"{-headline['clicks_change_pct']}%", "guides": f"{-change['guides']:.0f}", "shop": f"{change['shop']:.0f}",
                 "ranking": f"{moved:.1f}", "ctr": f"{fell:.1f}", "odd_day": day(odd["day"]), "odd_clicks": f"{odd['clicks']:,}",
                 "fall_without": f"{-found['without_outlier_days']['clicks_change_pct']}%", "update": day(update), "start": start, "end": end}
@@ -572,10 +579,7 @@ class Site:
         for name in ("copy.js", "find.js", "icon.svg"):
             shutil.copy(HERE / name, self.out / name)
         style = (HERE / "style.css").read_text(encoding="utf-8")
-        for mark, colours in (("/*chart colours light*/", LIGHT), ("/*chart colours dark*/", DARK)):
-            assert mark in style, mark
-            style = style.replace(mark, css(colours))
-        (self.out / "style.css").write_text(style, encoding="utf-8")
+        (self.out / "style.css").write_text(fill(style), encoding="utf-8")
         shutil.copytree(HERE / "img", self.out / "img")
         shutil.copytree(HERE / "fonts", self.out / "fonts")
         formatter = HtmlFormatter(cssclass="code", style="default")
@@ -633,7 +637,11 @@ def main(out="_site"):
         (tmp / "config.json").write_text(json.dumps(cfg))
         site = Site(out)
         history = showcase.history(tmp / "history")
-        site.home(site.example_shop(tmp)); site.make_figures(tmp / "config.json", next((tmp / "shop").rglob("config.json")), tmp / "history" / "config.json", tmp); site.docs(); site.sql_reports(history); site.playbooks(tmp / "config.json", tmp)
+        site.home(site.example_shop(tmp))
+        site.make_figures(tmp / "config.json", next((tmp / "shop").rglob("config.json")), tmp / "history" / "config.json", tmp)
+        site.docs()
+        site.sql_reports(history)
+        site.playbooks(tmp / "config.json", tmp)
         site.finish()
     print(f"{len(site.made)} pages in {out}")
 

@@ -42,7 +42,8 @@ def main():
         text = next((tmp / "runs").rglob("dashboard.html")).read_text()
         for theme in ("light", "dark"):
             themed = text.replace("<html lang=en>", f"<html lang=en data-theme={theme}>")
-            assert themed != text
+            if themed == text:
+                raise SystemExit("the dashboard no longer starts with <html lang=en>, so the theme can't be set for the pictures")
             for name, extra, height in (("dashboard", "", 760), ("detail", DETAIL, 640)):
                 page, png = tmp / f"{name}-{theme}.html", tmp / f"{name}-{theme}.png"
                 page.write_text(themed.replace("</style>", "</style>" + extra, 1))

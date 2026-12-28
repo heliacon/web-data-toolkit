@@ -2,6 +2,7 @@
 carry its meaning without colour (signed values, off-scale markers, captions)."""
 import json
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -57,8 +58,8 @@ class Render(unittest.TestCase):
 
     def test_charts_and_long_words_fit_a_phone_width(self):
         # BUG-1230: fixed-width charts and unwrapped URLs made the page scroll sideways at 420px
-        self.assertIn("svg{max-width:100%;height:auto}", self.page)
-        self.assertIn("overflow-wrap:anywhere", self.page)
+        self.assertIn("svg{max-width:100%;height:auto;}", re.sub(r"\s", "", self.page))
+        self.assertIn("overflow-wrap: anywhere", self.page)
 
     def test_sections_are_titled_by_their_question(self):
         self.assertIn("Which page segments drove the change?<span class=rid>contribution</span>", self.page)
@@ -90,8 +91,8 @@ class Render(unittest.TestCase):
 
     def test_phone_sizes_come_after_the_normal_ones(self):
         """The later of two equal CSS rules wins, so a phone size above the normal size does nothing."""
-        source = (ROOT / "toolkit" / "dashboard.py").read_text()
-        self.assertLess(source.index(".tile .v{font-size:44px"), source.index(".tile .v{font-size:28px"))
+        source = re.sub(r"\s", "", (ROOT / "toolkit/web/dashboard.css").read_text())
+        self.assertLess(source.index(".tile.v{font-size:44px"), source.index(".tile.v{font-size:28px"))
 
     def test_another_period_says_so_in_its_title(self):
         from toolkit.render import _period_note
@@ -155,6 +156,18 @@ class Render(unittest.TestCase):
         self.assertNotIn(": 5'", svg)                               # a week with two days of data is left out
         self.assertEqual(chart_for("seasonality", rows[:4])[0], "")
 
+    def test_a_stylesheet_has_to_ask_for_the_chart_colours(self):
+        from toolkit.colours import fill
+        with self.assertRaisesRegex(ValueError, "no /\\*chart colours dark"):
+            fill(":root { /*chart colours light*/ }")
+
+    def test_a_page_is_one_file(self):
+        """The style and the scripts are inside the page, so it opens from a folder or an email with nothing beside it."""
+        from toolkit import dashboard, render
+        for page in (dashboard, render):
+            self.assertIn("querySelectorAll(\"[data-tip]\")", page.JS)
+            self.assertNotRegex(page.CSS + page.JS, r"@import|url\(|import |</")
+
     def test_every_chart_colour_comes_from_one_place(self):
         import pathlib, re
         from toolkit import colours, dashboard, render
@@ -217,7 +230,7 @@ class Render(unittest.TestCase):
         self.assertIn("DESKTOP", self.page)
 
     def test_key_columns_do_not_wrap(self):
-        self.assertIn("td:first-child{white-space:nowrap}", self.page)
+        self.assertIn("td:first-child{white-space:nowrap;}", re.sub(r"\s", "", self.page))
 
     def test_no_external_requests(self):
         self.assertNotRegex(self.page, r"(src|href)=['\"]?https?://")

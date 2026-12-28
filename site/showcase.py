@@ -19,7 +19,12 @@ from toolkit import demo  # noqa: E402
 SITE, HOST = "sc-domain:example.com", "www.example.com"
 FIRST, LAST = dt.date(2025, 9, 1), dt.date(2026, 11, 30)
 BURST = dt.date(2026, 10, 21)
-PERIOD = ["--start", "2026-11-03", "--end", "2026-11-30"]
+GUIDES_FALL, TENTS_CLIMB = dt.date(2026, 11, 10), dt.date(2026, 11, 1)
+AI_FIRST, AI_ERROR = dt.date(2026, 5, 18), ("2026-11-09", "2026-11-11")           # AI figures start, and the days Google under-counted them
+# The periods the website asks about. The shop has the same month and autumn as the tutorial's data
+MONTH, AUTUMN = demo.MONTH, demo.AUTUMN
+SINCE_AI, LAST_28 = (AI_FIRST.isoformat(), "2026-11-29"), ("2026-11-02", "2026-11-29")      # these end on a Sunday, so every week is whole
+PERIOD = ["--start", MONTH[0], "--end", MONTH[1]]
 # path: [(query, impressions on a normal day, average position)]
 PAGES = {
     "/": [("fernway", 420, 1.1), ("fernway outdoor", 160, 1.0), ("fernway sale", 70, 1.3)],
@@ -53,9 +58,9 @@ def click_rate(position):
 def place(path, position, day):
     """Guides fall from 10 November over a week. The tents page climbs from 1 November over three weeks."""
     if path.startswith("/guides/"):
-        return position + 2.4 * min(max((day - dt.date(2026, 11, 10)).days, 0) / 7, 1)
+        return position + 2.4 * min(max((day - GUIDES_FALL).days, 0) / 7, 1)
     if path == "/shop/tents/":
-        return position - 2.6 * min(max((day - dt.date(2026, 11, 1)).days, 0) / 21, 1)
+        return position - 2.6 * min(max((day - TENTS_CLIMB).days, 0) / 21, 1)
     return position
 
 
@@ -88,7 +93,7 @@ def add_day(db, rng, day, pages, kind="WEB"):
 def add_ai(db):
     """Google's AI figures for the shop: a share of each page's web impressions that grows most for the guides. It has
     its own random numbers, so the rest of the shop does not change."""
-    rng, start = random.Random(20260518), dt.date(2026, 5, 18)
+    rng, start = random.Random(20260518), AI_FIRST
     db.executescript(demo.schema("basic_ai_pull.py"))
     ai = {}
     for day, url, country, device, shown, clicks in db.execute(
@@ -96,7 +101,7 @@ def add_ai(db):
             "WHERE search_type = 'WEB' AND data_date >= ? GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4", (start.isoformat(),)).fetchall():
         grown = (dt.date.fromisoformat(day) - start).days / (LAST - start).days
         low, high = (.07, .24) if "/guides/" in url else (.02, .05) if "/shop/" in url else (.005, .01)
-        share = (low + (high - low) * grown) * max(rng.gauss(1, .08), 0) * (.4 if "2026-11-09" <= day <= "2026-11-11" else 1)
+        share = (low + (high - low) * grown) * max(rng.gauss(1, .08), 0) * (.4 if AI_ERROR[0] <= day <= AI_ERROR[1] else 1)
         seen = min(shown, round(shown * share + rng.random() - .5))
         clicked = min(clicks, seen, round(seen * clicks / shown * .45 + rng.random() - .5)) if seen > 0 else 0
         for key in (("total", ""), ("page", url), ("country", country), ("device", device)):

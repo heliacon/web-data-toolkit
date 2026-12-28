@@ -84,7 +84,8 @@ def trend(name, rows):
 def compare(name, rows, daily):
     """The days behind the two totals. daily(start, end) gives the clicks of each day, periods come from the SQL."""
     now, before = daily
-    assert (sum(now), sum(before)) == (rows[0]["clicks_now"], rows[0]["clicks_prev"]), f"{name}: the chart and the table differ"
+    if (sum(now), sum(before)) != (rows[0]["clicks_now"], rows[0]["clicks_prev"]):
+        raise SystemExit(f"{name}: the chart adds up to {sum(now)} and {sum(before)} clicks, the table says {rows[0]['clicks_now']} and {rows[0]['clicks_prev']}")
     unit = "day"
     if len(now) > 60:
         now, before = ([sum(v[i:i + 7]) for i in range(0, len(v) // 7 * 7, 7)] for v in (now, before))

@@ -13,81 +13,14 @@ something that got worse. Rises and falls also carry a sign and every chart has 
 import os
 
 from .charts import esc, sparkline, time_chart
-from .colours import DARK, LIGHT, css
+from .colours import fill, web
 from .files import read_csv, read_json, write_text
 from .measures import aligned, headline, num, series_of, verdicts_of
 from .reports import all_events
 
 REPORTS_USED = ["daily_both", "contribution", "query_classes", "ctr_drivers", "devices", "countries", "movers"]
 
-FRAME_LIGHT = "--bg:#f4f4f2;--panel:#fff;--border:#d6d5d0;--ink:#141413;--ink2:#53524e;" + css(LIGHT)
-FRAME_DARK = "--bg:#161615;--panel:#1f1f1e;--border:#393835;--ink:#f0efec;--ink2:#b5b3ab;color-scheme:dark;" + css(DARK)
-CSS = f"""
-:root{{{FRAME_LIGHT}}}
-@media (prefers-color-scheme:dark){{:root:not([data-theme="light"]){{{FRAME_DARK}}}}}
-:root[data-theme="dark"]{{{FRAME_DARK}}}
-""" + """
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
-main{padding:0 max(14px,env(safe-area-inset-left,0px)) 28px}
-header{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:0 -14px 14px;padding:12px 14px;background:#ffd21f;color:#141413}
-h1{font-size:19px;margin:0 8px 0 0;font-weight:800}
-.chip{font-size:13px}p.chip{background:var(--panel);border:1px solid var(--border);padding:4px 9px}
-.toggles{margin-left:auto;display:flex;flex-wrap:wrap;gap:14px;font-size:13px;align-items:center}
-.toggles label{cursor:pointer}.toggles input{accent-color:#141413;vertical-align:-2px}
-button.theme{background:#141413;border:0;color:#fff;font:inherit;font-size:13px;cursor:pointer;padding:4px 11px}
-.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px}
-.panel{background:var(--panel);border:1px solid var(--border);padding:12px 14px;min-width:0}
-.panel h2{font-size:13px;font-weight:600;margin:0 0 8px;color:var(--ink);display:flex;justify-content:space-between;gap:8px}
-.panel h2 .badge{color:var(--ink2);font-weight:500}
-.w3{grid-column:span 3}.w4{grid-column:span 4}.w6{grid-column:span 6}.w8{grid-column:span 8}.w12{grid-column:span 12}
-@media (max-width:1000px){.w3{grid-column:span 6}.w4,.w6,.w8{grid-column:span 12}}
-@media (max-width:520px){.w3{grid-column:span 12}}
-.tile{cursor:pointer}.tile[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--ink),inset 0 8px 0 0 var(--ink)}
-.tile .v{font-size:44px;font-weight:650;line-height:1.05;letter-spacing:-.5px;margin:2px 0 4px}
-.tile .d{font-size:14px;font-weight:600}.tile .s{font-size:12px;color:var(--ink2)}
-@media (max-width:640px){.tile{grid-column:span 6}.tile .v{font-size:28px}.hero{overflow-x:auto}.hero svg{min-width:620px}}
-.good{color:var(--ink)}.bad{display:inline-block;background:#ffd21f;color:#141413;padding:0 6px;margin-left:-1px}.flat{color:var(--ink2)}
-svg{display:block;width:100%;height:auto;overflow:visible}
-svg text{fill:var(--ink2);font-size:15px}.w3 svg text{font-size:18px}
-.legend{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--ink2);font-size:12px;margin:0 0 6px}
-.key{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin-right:6px}.sw{display:inline-block;width:12px;height:12px;vertical-align:-2px;margin-right:6px}
-table{border-collapse:collapse;width:100%;font-size:12.5px}
-th,td{padding:4px 6px;border-bottom:1px solid var(--grid);text-align:right;white-space:nowrap}
-th:first-child,td:first-child{text-align:left;white-space:normal;overflow-wrap:anywhere}
-th{color:var(--ink2);font-weight:600;font-size:11.5px}
-tr.group th{color:var(--ink);text-align:left;padding-top:8px}
-td.bar{width:26%;padding:4px 0}
-.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.sub{color:var(--ink2);font-size:11.5px;margin:6px 0 0}
-.hero{display:none}.hero.on{display:block}
-body.no-updates .update,body.no-outliers .outlier{display:none}
-.tip{position:fixed;pointer-events:none;background:var(--panel);color:var(--ink);border:1px solid var(--border);
-padding:6px 8px;font-size:12px;display:none;box-shadow:0 4px 14px rgba(0,0,0,.25);white-space:pre}
-ol.findings li{margin:0 0 4px}
-:focus-visible{outline:2px solid var(--now);outline-offset:2px}
-"""
-
-JS = """
-const tip=document.querySelector('.tip');
-const show=(e,t)=>{tip.textContent=t;tip.style.display='block';tip.style.left=Math.min(e.clientX+12,innerWidth-280)+'px';tip.style.top=(e.clientY+12)+'px'};
-const hide=()=>{tip.style.display='none'};
-document.querySelectorAll('[data-tip]').forEach(el=>{el.addEventListener('mousemove',e=>show(e,el.dataset.tip));el.addEventListener('mouseleave',hide)});
-document.querySelectorAll('svg[data-series]').forEach(svg=>{
-  const d=JSON.parse(svg.dataset.series), line=svg.querySelector('.cross');
-  svg.addEventListener('mousemove',e=>{const r=svg.getBoundingClientRect(), vb=svg.viewBox.baseVal;
-    const x=(e.clientX-r.left)*vb.width/r.width; let i=Math.round((x-d.left)/d.step); i=Math.max(0,Math.min(d.rows.length-1,i));
-    line.setAttribute('x1',d.left+i*d.step); line.setAttribute('x2',d.left+i*d.step); line.style.display=''; show(e,d.rows[i])});
-  svg.addEventListener('mouseleave',()=>{line.style.display='none';hide()})});
-const pick=m=>{document.querySelectorAll('.tile').forEach(t=>t.setAttribute('aria-pressed',t.dataset.metric===m));
-  document.querySelectorAll('.hero').forEach(h=>h.classList.toggle('on',h.dataset.metric===m))};
-document.querySelectorAll('.tile').forEach(t=>{t.addEventListener('click',()=>pick(t.dataset.metric));
-  t.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(t.dataset.metric)}})});
-document.querySelectorAll('[data-toggle]').forEach(box=>box.addEventListener('change',()=>document.body.classList.toggle('no-'+box.dataset.toggle,!box.checked)));
-const themeButton=document.querySelector('button.theme');
-if(themeButton)themeButton.addEventListener('click',()=>{const r=document.documentElement;
-  const dark=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches; r.dataset.theme=dark?'light':'dark'});
-"""
+CSS, JS = fill(web("dashboard.css")), web("tips.js", "dashboard.js")
 
 # key, label, value format, change format, lower is better
 METRICS = [

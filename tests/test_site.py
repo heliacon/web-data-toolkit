@@ -261,7 +261,7 @@ class TheSite(unittest.TestCase):
             demo.make_history(t + "/demo.db"); cfg = demo.demo_config(t + "/demo.db")
             pathlib.Path(t, "config.json").write_text(json.dumps(cfg))
             for name in self.build.PLAYBOOKS:
-                start, end = self.build.PLAYBOOK_DATES.get(name, ("2026-11-03", "2026-11-30")); printed = io.StringIO()
+                start, end = self.build.PLAYBOOK_DATES[name]; printed = io.StringIO()
                 with contextlib.redirect_stdout(printed):
                     run.main(["ask", name, "--start", start, "--end", end, "--config", t + "/config.json", "--out", t + "/runs"])
                 page = self.pages["playbooks/" + name.replace("_", "-")]
@@ -293,6 +293,18 @@ class TheSite(unittest.TestCase):
         finally:
             page.write_text(good)
         site.check()
+
+    def test_a_build_error_says_what_to_fix(self):
+        site = self.build.Site(self.out)
+        with self.assertRaisesRegex(SystemExit, "/x: the description has 5 characters and it takes 50 to 160: short"):
+            site.page("x", "A title", "short", "", ["README.md"])
+        with self.assertRaisesRegex(SystemExit, "the chart adds up to 3 and 2 clicks, the table says 9 and 2"):
+            self.build.figures.compare("a report", [{"clicks_now": 9, "clicks_prev": 2}], ([1, 2], [1, 1]))
+
+    def test_the_build_never_relies_on_assert(self):
+        """python -O leaves asserts out, and a bare one doesn't say what is wrong."""
+        for path in (ROOT / "site").glob("*.py"):
+            self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?m)^\s*assert\b", path.name)
 
     def test_it_will_not_delete_a_folder_it_did_not_make(self):
         with tempfile.TemporaryDirectory() as t:

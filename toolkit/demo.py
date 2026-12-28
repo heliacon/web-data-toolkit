@@ -17,6 +17,11 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SITE = "sc-domain:example.com"
+FIRST, LAST = dt.date(2024, 11, 1), dt.date(2026, 11, 30)
+SPIKE, DROP = dt.date(2026, 10, 20), dt.date(2026, 11, 10)
+# The periods the tutorial, the website and the examples ask about
+MONTH, AUTUMN = ("2026-11-03", "2026-11-30"), ("2026-10-01", "2026-11-30")
+SINCE_DROP = (DROP.isoformat(), LAST.isoformat())
 
 
 def schema(script="basic_gsc_pull.py"):
@@ -31,10 +36,10 @@ def schema(script="basic_gsc_pull.py"):
 def make_history(path):
     db = sqlite3.connect(path)
     db.executescript(schema())
-    current_date, end = dt.date(2024, 11, 1), dt.date(2026, 11, 30)
-    while current_date <= end:
+    current_date = FIRST
+    while current_date <= LAST:
         day = current_date.isoformat()
-        page_a_clicks = 4 if current_date >= dt.date(2026, 11, 10) else 10
+        page_a_clicks = 4 if current_date >= DROP else 10
         add_url_row = lambda url, query, clicks, impressions: db.execute(
             "INSERT INTO searchdata_url_impression VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (day, SITE, url, query, 0, 0, "gbr", "WEB", "DESKTOP", impressions, clicks, 3.0 * impressions))
@@ -46,7 +51,7 @@ def make_history(path):
         add_site_row("acme shoes", 0, 4, 20)
         add_site_row("red shoes", 0, page_a_clicks + 1, 120)
         add_site_row("", 1, 0, 10)
-        if day == "2026-10-20":
+        if current_date == SPIKE:
             add_url_row("https://example.com/spike", "spike", 300, 600)
             add_site_row("spike", 0, 300, 600)
         current_date += dt.timedelta(days=1)
@@ -71,7 +76,7 @@ def main(folder="demo"):
     make_history(str(db_path))
     (out / "config.json").write_text(json.dumps(demo_config(db_path), indent=2) + "\n")
     print(f"wrote {db_path}\nwrote {out / 'config.json'}\n"
-          f"next: python3 -m toolkit.run ask diagnose --start 2026-11-10 --end 2026-11-30 --config {out / 'config.json'}")
+          f"next: python3 -m toolkit.run ask diagnose --start {SINCE_DROP[0]} --end {SINCE_DROP[1]} --config {out / 'config.json'}")
 
 
 if __name__ == "__main__":
