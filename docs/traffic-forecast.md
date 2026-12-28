@@ -58,6 +58,14 @@ The normal API pull leaves out queries that Google doesn't name. Run
 [`basic_totals.py`](anonymised-queries.md#get-the-full-totals) first and the forecast will use the full figures, as long as
 they're up to date and go back far enough. The bulk export has them already.
 
+## If it doesn't work
+
+| What it says | What to do |
+|---|---|
+| `not enough history to test a forecast` | Start from your first day or ask for fewer `--days` |
+| `there were no clicks in the 28 days up to` | Your data stops before `--end`. Pull the latest days or use an earlier end |
+| `there's too little history to use last year` | It still gives you a forecast but it can't know about your seasons. It needs 15 months or more with no gaps |
+
 ## What this can't tell you
 
 It assumes that things carry on as they are, so it can't see a Google update, a migration, a new competitor or a page you're

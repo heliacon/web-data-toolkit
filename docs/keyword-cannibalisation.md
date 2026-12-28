@@ -47,6 +47,13 @@ Search for the query and read both pages before you change anything:
 For every query with more than one page, including the ones that never swap, use
 [`url_shared_queries.sql`](../queries/url/url_shared_queries.sql).
 
+## If it doesn't work
+
+| What it says | What to do |
+|---|---|
+| `0 queries found` | No query changed its main page in those dates. Use 3 months or more, because it compares one week with the next |
+| `no data for` | The site in your config isn't the one in your data. The message lists the ones it has |
+
 ## What this can't tell you
 
 It uses weekly totals, so it won't see a swap that only lasts a day. Both pages can also be right for different people, such

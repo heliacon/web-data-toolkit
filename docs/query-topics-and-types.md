@@ -91,6 +91,14 @@ and use `run query_groups`:
 You can change the types as well by adding `query_types` to the config in the same shape as `topics` above, with your own
 order and patterns. You'll need to if your searches aren't in English.
 
+## If it doesn't work
+
+| What it says | What to do |
+|---|---|
+| `no named queries in these periods` | The dates are outside your data, or none of the queries in them are named. Try other dates |
+| `query_types in the config needs` | Your own types need a list of names in `order` and a regex for each one in `patterns` |
+| `no query_groups in the config` | `query_groups` only works with groups that you've set up. `topics` finds them for you |
+
 ## What this can't tell you
 
 It only has [queries that Google names](anonymised-queries.md). A topic can also go up just because more people searched for

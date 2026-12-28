@@ -57,6 +57,14 @@ Search Console can tell you that a page is fading but it can't tell you whether 
 leads](page-tests.md#join-any-data-by-url) to see what it brings in. If you're updating a group of pages then leave some
 similar ones alone and you'll be able to [test whether it worked](page-tests.md).
 
+## If it doesn't work
+
+| What it says | What to do |
+|---|---|
+| `fading_pages needs at least` | Start from your first day. If you only have a few months, [pull more](quick-start.md) because Search Console keeps 16 |
+| `four-week blocks have data on half of their days` | There are gaps in your data, so pull the missing dates again |
+| `there is no data for the same weeks last year` | It still works, but a seasonal page looks the same as a fading one. Check anything seasonal yourself |
+
 ## What this can't tell you
 
 With less than about 15 months of data a seasonal page looks the same as a fading one and the report says so when that

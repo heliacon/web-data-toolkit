@@ -298,10 +298,13 @@ class Site:
     # ---- the pages
 
     def docs(self):
+        checked = json.loads((HERE / "checked.json").read_text(encoding="utf-8"))
+        if unknown := set(checked) - {src for _g, items in self.nav for src, *_ in items}:
+            raise SystemExit(f"site/checked.json has pages that aren't in pages.json: {sorted(unknown)}")
         for group, items in self.nav:
             for src, slug, _label, title, description, *related in items:
                 lead = note = ""
-                if group in ("Guides", "Common questions"):
+                if group in ("How-to guides", "Data and methods"):
                     lead = f'<p class="lead">{esc(description)}</p>'
                 if src.startswith("skills/"):
                     note = (f'<p class="note">Your agent can load this page as a skill: '
@@ -311,6 +314,9 @@ class Site:
                 content = layout.shape(figures.draw_sequences(self.body(text, src)), self.pictures.get(src, {}))
                 for anchor, extra in self.figures.get(src, []):
                     content = layout.at_end_of(content, anchor, extra)
+                if src in checked:
+                    day = dt.date.fromisoformat(checked[src])
+                    lead += f'<p class="caption">Checked against Google&#x27;s own pages on <time datetime="{day}">{day.day} {day:%B %Y}</time>.</p>'
                 content = lead + content
                 if related:
                     content += self.related(related[0], "Related pages", "related-pages")

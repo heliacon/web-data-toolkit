@@ -52,6 +52,13 @@ reach it.
 If the percentage moves from one week to the next then some of the change in your query reports comes from what Google names,
 so check it before you explain a fall in non-brand clicks.
 
+## If it doesn't work
+
+| What it says | What to do |
+|---|---|
+| `needs data that isn't in the local database` | Run `basic_totals.py` first |
+| `no day has both the full totals and your queries` | The two pulls are for different dates, so run both for the same ones |
+
 ## Can you get the hidden queries back?
 
 No, because Google leaves them out to protect the people searching. You can still see which pages got those clicks.

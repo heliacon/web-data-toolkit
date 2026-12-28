@@ -46,6 +46,13 @@ the work.
 - The report only has pages that got an impression, so compare it with your list of published pages and [check the index
   status](index-status.md) of any that are missing.
 
+## If it doesn't work
+
+| What it says | What to do |
+|---|---|
+| `no page was seen for the first time in this period` | Use an earlier `--start`. It also leaves out anything seen in the first 28 days of your data |
+| `new pages have a full week of data` | There are too few new pages for an average, so use a longer period |
+
 ## What this can't tell you
 
 Week 1 starts when the page was first seen in search, which can be later than the day you published it. A page that moved to

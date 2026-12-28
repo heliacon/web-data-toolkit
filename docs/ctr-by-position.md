@@ -77,6 +77,13 @@ The `move up` rows in the same report are queries below position 3 that already 
 `extra_clicks_at_3` is what they'd gain at position 3 with the same impressions. It assumes the click rate would follow your
 curve, so it's good for deciding which ones to work on first but I wouldn't promise the number to anyone.
 
+## If it doesn't work
+
+| What it says | What to do |
+|---|---|
+| `no named query has` | There isn't enough data for a curve, so use more days |
+| `no data for` | The site in your config isn't the one in your data. The message lists the ones it has, so copy the right one into `site_url` |
+
 ## What this can't tell you
 
 It only has the queries that Google names, which can be well under half of your clicks if you use the API, so [check how much

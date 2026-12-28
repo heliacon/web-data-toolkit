@@ -157,6 +157,17 @@ has two different rows for the same page.
 If you changed the whole site then there's no control group, so use [`impact`](../RUNBOOK.md#watch-for-changes) to compare
 before and after.
 
+## If it doesn't work
+
+| What it says | What to do |
+|---|---|
+| `in the config (tests:` | The name doesn't match. The message lists the tests you have |
+| `no page with impressions in group` | The pattern doesn't match any of your URLs. Compare it with an address from `run movers` |
+| `is in more than one group` | A page can only be in one group, so make the patterns narrower |
+| `have more than one row with different values` | Your file has the same page twice with different values. Keep one row for each page |
+| `it needs a full week or more` | The test hasn't run for long enough. Wait or set an earlier start |
+| `to group by (columns:` | The column name is wrong. The message lists the ones you can use |
+
 ## How it's worked out
 
 Everything is counted by page. Impressions for the same page rise and fall together, so counting each one as separate would

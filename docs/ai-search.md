@@ -223,6 +223,15 @@ for everything else. The example shop can't show you this one because its pages 
 Only some days can be labelled and they're mostly on quiet pages, so use this to choose between signals. If you want to know
 how much AI traffic you get, that's what `ai_share` is for.
 
+## If it doesn't work
+
+| What it says | What to do |
+|---|---|
+| `no AI search data in the local database` | You haven't pulled it yet, so run `basic_ai_pull.py` |
+| `a period has no AI search data` | The dates are before Google's data starts or you haven't pulled them. Pick later dates or pull again |
+| `Google gave no AI impressions at all` | Google can leave the figures out if you have very few, or your site may be opted out of its generative AI features. Don't call it a 0% share |
+| `nothing to check:` | The signal check needs some page and query days that were all AI and some with none. Use a longer period, though a small site may never have enough |
+
 ## What this can't tell you
 
 - Which queries showed an AI answer, because Google leaves queries out of the AI figures.

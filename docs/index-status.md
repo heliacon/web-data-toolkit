@@ -68,6 +68,15 @@ also has a row for each state, both canonicals and when Google last crawled the 
 Don't aim for 100%, because there are lots of pages that shouldn't be indexed, such as redirects, filters and thank you
 pages.
 
+## If it doesn't work
+
+| What it says | What to do |
+|---|---|
+| `Google refused the request` | You've used up the day's checks or your login can't see this property. Run it again tomorrow and it carries on from where it stopped. If it stops straight away, check the property in your settings |
+| `No sitemaps in Search Console` | Submit one in Search Console or put its address in `EXTRA_SITEMAPS` |
+| `COULD NOT READ` | The script couldn't open that sitemap. Try its address in a browser |
+| `no pages checked for this property` | Run `basic_index_check.py` first |
+
 ## What this can't tell you
 
 This is what Google has in its index, which can be weeks behind the live page. It only covers the pages you checked and being

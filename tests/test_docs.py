@@ -1,6 +1,7 @@
 """docs/tutorial.md and docs/quick-start.md quote real output from the demo data. Each quoted line must still be what
 the toolkit prints, so the docs cannot drift from the code."""
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -120,3 +121,14 @@ class SkillDescriptions(unittest.TestCase):
                 self.assertEqual(lines[1], f"name: {path.parent.name}")
                 self.assertRegex(lines[2], r"^description: .{200,}")
 
+
+    def test_the_messages_in_the_troubleshooting_tables_are_ones_the_code_gives(self):
+        code = "".join(p.read_text(encoding="utf-8") for folder in ("toolkit", "GSC-setup") for p in (ROOT / folder).glob("*.py"))
+        guides = 0
+        for path in (ROOT / "docs").glob("*.md"):
+            _, found, table = path.read_text(encoding="utf-8").partition("## If it doesn't work\n")
+            guides += bool(found)
+            for message in re.findall(r"^\| `(.+?)` \|", table.split("\n## ")[0], re.M):
+                with self.subTest(guide=path.name, message=message):
+                    self.assertIn(re.sub(r"^\d+ ", "", message), code)
+        self.assertEqual(guides, 10)
