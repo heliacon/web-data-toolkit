@@ -280,6 +280,8 @@ def worth(cfg):
     for row in rows:
         one = out.setdefault(lists.url_key(row[where], cfg.get("host", "")), {"page": row[where], "cost": None, "revenue": None, "conversions": None, "gross": None})
         got = {name: number(row.get(column), path, column, comma=comma, percent=name == "margin") if column else None for name, column in columns.items()}
+        if (got["cost"] or 0) < 0:                          # accounts write a cost as (120.00) and a refund the same way, and the two differ by twice the amount
+            raise ValueError(f"{path}: a cost is below zero ({row[columns['cost']]}). Write what you spent without a minus or brackets")
         got["gross"] = None
         if got["margin"] is not None and not 0 <= got["margin"] <= 100:
             raise ValueError(f"{path}: a margin is a percentage from 0 to 100")

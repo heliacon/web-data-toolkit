@@ -397,6 +397,11 @@ class Parts(unittest.TestCase):
                 write(f"url,cost,revenue\n/a,{cells}\n")
                 with self.assertRaisesRegex(ValueError, "two currencies", msg=cells):
                     outside.derive_worth(raw, cfg, both, both, [], {})
+            write("url,cost,revenue\n/a,(120.00),500\n/z,1,2\n")
+            with self.assertRaisesRegex(ValueError, "a cost is below zero"):
+                outside.derive_worth(raw, cfg, both, both, [], {})
+            write("url,cost,revenue\n/a,120,(20.00)\n/z,1,2\n")
+            self.assertEqual(next(row for row in outside.derive_worth(raw, cfg, both, both, [], {})[0] if row["page"].endswith("/a"))["return"], -140)
             write("url,cost,revenue\n/a,£100,200 GBP\n/z,1,2\n")
             self.assertEqual(outside.derive_worth(raw, cfg, both, both, [], {})[0][0]["cost"], 101)
             # what Google Analytics writes under a table: a total, a line of text, another table
