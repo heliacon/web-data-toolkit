@@ -52,9 +52,12 @@ class ByHand(unittest.TestCase):
         self.assertEqual(found, {"10.6", "15.4"})
 
     def test_back_to_the_old_position(self):
-        rows = [row("fell", 10, 2000, 18), row("fell", 200, 1500, 3, "prev"), row("slipped", 5, 1000, 19), row("slipped", 5, 1000, 18.2, "prev"), row("rose", 5, 1000, 17), row("rose", 1, 1000, 19, "prev"),
-                row("rare", 1, 99, 16), row("rare", 9, 900, 3, "prev"), row("was rare", 1, 900, 20), row("was rare", 9, 99, 3, "prev"), row("new", 1, 900, 14)]
+        rows = [row("fell", 10, 2000, 18), row("fell", 200, 1500, 3, "prev"), row("rose", 5, 1000, 15), row("rose", 1, 1000, 17, "prev"),
+                row("rare", 1, 99, 16), row("rare", 9, 900, 3, "prev"), row("was rare", 1, 900, 13), row("was rare", 9, 99, 3, "prev"), row("new", 1, 900, 12)]
         entry, = [entry for entry in derive(*rows)[1] if entry["scenario"] == S.BACK]
+        self.assertEqual(derive(row("slipped", 20, 1000, 8.8), row("slipped", 40, 1000, 8, "prev"))[0][S.BACK]["queries"], 0)
+        self.assertEqual(derive(row("slipped", 20, 1000, 9), row("slipped", 40, 1000, 8, "prev"))[0][S.BACK]["queries"], 1)
+        self.assertEqual(derive(row("rose", 5, 1000, 7), row("rose", 5, 1000, 8, "prev"))[0][S.BACK]["queries"], 0)
         self.assertEqual((entry["query"], entry["position"], entry["position_aimed_at"]), ("fell", 18.0, 3.0))
         self.assertEqual((entry["clicks_low"], entry["clicks_high"]), (round(240 * LOW, 1), round(240 * HIGH, 1)))
 
@@ -62,6 +65,61 @@ class ByHand(unittest.TestCase):
         rows = [row("tents", 10, 2000, 13, url="https://a.com/one"), row("tents", 5, 600, 14, url="https://a.com/two"), row("tents", 3, 300, 13, url="https://a.com/one#sizes")]
         every, (entry,), _notes = derive(*rows)
         self.assertEqual((entry["page"], entry["impressions"], entry["clicks"], every[S.TO_8]["queries"]), ("https://a.com/one", 2300, 13, 1))
+
+    def test_no_click_rate_is_made_up_across_a_gap(self):
+        # 8 queries at 3 and 8 at 12 to 14: a line between them would give 8 a click rate that nobody has
+        far = [row(f"3 {n}", 100 + n, 1000, 3) for n in range(8)] + [row(f"low {n}", 10, 1000, 12 + n % 3) for n in range(8)]
+        for extra in ([], [row("tiny", 1, 12, 8)], [row("only one", 60, 3000, 8)]):
+            with self.subTest(extra=len(extra)):
+                out, notes = S.derive_scenarios([*far, *extra], CFG, None, None, [], {})
+                self.assertEqual([entry["queries"] for entry in out if entry["scenario"] == S.TO_8], [0])
+                self.assertIn("8 left out, because you have too few other queries at the position", " ".join(notes))
+
+    def test_a_handful_of_impressions_near_the_position_is_not_enough(self):
+        far = [row(f"3 {n}", 100 + n, 1000, 3) for n in range(8)] + [row("tents", 10, 1000, 13)]
+        queries = lambda shown: S.derive_scenarios([*far, *(row(f"8 {n}", 4, shown, 8) for n in range(3))], CFG, None, None, [], {})[0][0]["queries"]
+        self.assertEqual((queries(110), queries(170)), (0, 1))                     # 330 and 510 impressions, and 500 are needed
+        near = [row(f"9 {n}", 30, 1000, 9) for n in range(4)]
+        first = lambda *more: S.derive_scenarios([*far, *near, *more], CFG, None, None, [], {})[0][0]["clicks_high"]
+        self.assertEqual(first(row("lucky", 6, 12, 8)), first())                   # half of 12 impressions is no click rate for 8
+        self.assertLess(first(), 33)                                               # it's 3% at 9, and what 3 gets has nothing to do with 8
+
+    def test_its_own_click_rate_is_not_part_of_what_it_is_held_against(self):
+        entries = [next(entry for entry in derive(row("big", 200, 10000, 9.4), row("big", 400, 10000, place, "prev"))[1] if entry["scenario"] == S.BACK) for place in (8, 8.4)]
+        self.assertEqual(entries[0]["clicks_high"], entries[1]["clicks_high"])     # nobody else is below 8, so it's their rate at 8 both times
+
+    def test_the_spread_stays_as_wide_as_it_is_for_the_others(self):
+        # 100 clicks are due at 13 and it gets 50. Queries differ by .1, so its own half counts for 100 / (100 + 1 / .1) and the usual 1 for the rest
+        poor, cells = row("poor", 50, 10000, 13), {13: [150, 20000, 240000.0]}
+        low, high = S.own_range(cells, (.8, 1, 1.3, .1), poor)
+        centre = .5 * 100 / 110 + 1 * 10 / 110
+        self.assertAlmostEqual(low, centre * .8)
+        self.assertAlmostEqual(high, centre * 1.3)
+
+    def test_a_change_of_page_is_not_a_fall(self):
+        a, b = "https://a.com/a", "https://a.com/b"
+        rows = [row("tents", 90, 1000, 3, "prev", a), row("tents", 9, 900, 13, "prev", b), row("tents", 90, 950, 3, url=a), row("tents", 9, 1000, 13, url=b)]
+        _every, entries, notes = derive(*rows)
+        self.assertNotIn("tents", [entry["query"] for entry in entries])          # and page b has nothing to gain at 8, because page a is at 3
+        self.assertIn("1 left out, because Google shows another page for the query now", notes)
+        self.assertIn("1 left out, because another page of yours is already at that position", notes)
+
+    def test_a_query_nobody_clicks_is_not_given_the_usual_rate(self):
+        others = [row(f"13 {n}", 10 * part, 1000, 13) for n, part in enumerate((.8, .9, 1.1, 1.2) * 5)]
+        weather, busy = (next(entry for entry in derive(row(name, clicks, 10000, 13), *others)[1] if entry["query"] == name and entry["scenario"] == S.TO_8) for name, clicks in (("weather", 5), ("busy", 200)))
+        self.assertLess(weather["clicks_high"], .25 * 400)               # 4% of 10,000 is 400, and it does a twentieth as well as the others
+        self.assertGreater(busy["clicks_low"], 400)                     # and this one twice as well
+
+    def test_without_a_comparison_there_is_nothing_to_go_back_to(self):
+        every, _entries, notes = derive(row("tents", 10, 2000, 13))
+        self.assertNotIn(S.BACK, every)
+        self.assertIn("the comparison period has no named queries", notes)
+
+    def test_a_query_with_two_bad_pages_counts_once(self):
+        rows = [row("poor", 20, 2000, 8, url="https://a.com/one"), row("poor", 10, 1900, 8, url="https://a.com/two"), *(row(f"more {n}", 35 + n % 2 * 10, 1000, 8) for n in range(20))]
+        every, entries, _notes = derive(*rows)
+        self.assertEqual([entry["query"] for entry in entries if entry["scenario"] == S.HALF], ["poor"])
+        self.assertEqual(every[S.HALF]["queries"], 1)
 
     def test_a_position_you_have_nothing_at_is_left_out(self):
         every, _entries, notes = derive(row("fell", 1, 2000, 12), row("fell", 9, 900, 1, "prev"))
@@ -79,15 +137,12 @@ class ByHand(unittest.TestCase):
 
     def test_a_query_alone_at_its_place_does_not_narrow_the_range(self):
         alone = [row(f"alone {n}", 200 - 10 * n, 5000, n) for n in range(9, 20) if n != 13]
-        _every, entries, _notes = derive(row("tents", 10, 2000, 13), *alone)
-        entry, = [entry for entry in entries if entry["query"] == "tents"]
-        self.assertEqual((entry["clicks_low"], entry["clicks_high"]), (round(80 * LOW, 1), round(80 * HIGH, 1)))
+        self.assertIn(f"({LOW:.0%} and {HIGH:.0%})", derive(row("tents", 10, 2000, 13), *alone)[2])
 
     def test_nobody_does_worse_and_nobody_gets_more_clicks_than_impressions(self):
-        _every, entries, _notes = derive(row("good", 78, 2000, 13), row("best", 99, 2000, 13))
-        entry, = [entry for entry in entries if entry["query"] == "good"]          # between low and high already
+        entry, = derive(row("good", 78, 2000, 13))[1]          # between low and high already
         self.assertEqual((entry["extra_low"], entry["clicks_low"]), (0, 78))
-        self.assertNotIn("best", [entry["query"] for entry in entries])             # already above the high one
+        self.assertEqual(derive(row("best", 99, 2000, 13))[1], [])             # already above the high one
         # everybody at 3 gets 90%, and the upper quarter at 8 does twice as well as the curve, which would be 180%
         rows = [row(f"3 {n}", 900, 1000, 3) for n in range(3)] + [row(f"8 {n}", clicks, 1000, 8) for n, clicks in enumerate((1, 1, 1, 1, 80, 80, 80, 80))]
         out, _notes = S.derive_scenarios([*rows, row("fell", 1, 1000, 18), row("fell", 9, 900, 3, "prev")], CFG, None, None, [], {})
@@ -107,12 +162,12 @@ class ByHand(unittest.TestCase):
         self.assertEqual((every[S.TO_8]["queries"], len(entries), every[S.TO_8]["clicks"]), (40, 25, 40))
         self.assertAlmostEqual(every[S.TO_8]["extra_high"], sum((1000 + n) * .04 * HIGH - 1 for n in range(40)), delta=.2)
         self.assertEqual([entry["query"] for entry in entries[:2]], ["q39", "q38"])
-        self.assertEqual(list(every), [S.TO_8, S.BACK, S.HALF])
+        self.assertEqual(list(every), [S.TO_8, S.HALF])
         for words in ("don't add the scenarios up", "Impressions are held still", "the 25 biggest queries of each are listed"):
             self.assertIn(words, notes)
 
     def test_too_few_queries_for_a_range_is_refused(self):
-        with self.assertRaisesRegex(ValueError, "need 8 queries that should get 5 clicks or more, and there are 0"):
+        with self.assertRaisesRegex(ValueError, "need 8 queries that should get 5 clicks or more and share their position with others, and there are 0"):
             S.derive_scenarios([row("a", 40, 1000, 8), row("b", 0, 20, 8)], CFG, None, None, [], {})
 
 

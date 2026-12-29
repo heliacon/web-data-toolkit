@@ -24,8 +24,8 @@ python3 -m toolkit.run run ranking_bands \
 | 2026-11-23 | 95 | 87.4 | 58 | 79.3 |
 
 `searches` is every search that had impressions that week. `same` only has the ones that were there every week, and that's the one to
-look at for a trend. The example published 40 guides over the summer. New pages usually start low, so the share of all its searches in
-the top 10 fell to 54% by July although nothing had dropped.
+look at for a trend. A search that disappears isn't in `same` any more, so check that `searches` isn't falling too. The example published 40 guides over the summer. New pages usually start low, so the share of all its searches in
+the top 10 fell to 54% by July although hardly anything had dropped.
 
 There's also a column for each band: position 1, 2 to 3, 4 to 10, 11 to 20, 21 to 50 and 51 or more. A position goes to the nearest
 place, so 3.4 is in the top 3 and 3.6 isn't.
@@ -100,7 +100,7 @@ The country is the three letter code that Search Console uses.
 
 A week with no impressions doesn't mean you dropped out. Perhaps nobody searched, or Google showed you to nobody who scrolled that
 far. So a missing week is left blank and never counted as a fall, and the notes tell you how many searches were only there in one of the
-two periods.
+two periods, or had too few impressions to compare.
 
 It only has the searches that Google names, and [that's not all of them](anonymised-queries.md). Position 1 can also be under an ad or an
 AI Overview, so look at your [click rate](ctr-by-position.md) before you celebrate.

@@ -67,10 +67,26 @@ class Bands(Case):
         self.assertEqual([row["week_start"] for row in res["rows"]], [day(7), day(14), day(21)])
         self.assertIn(f"not all seven days have data in the weeks of {day(7)},", self.notes(res))
         self.assertIn(f"in the weeks of {day(14)},", self.notes(self.report("ranking_bands", cfg, 14, 34, excluded=[day(15)])))
+        row, = self.report("query_ranking", self.site([(n, "a", 5, 10, 1) for n in range(33)]), 0, 32)["rows"]
+        self.assertEqual((row["clicks"], row["weeks_seen"], row["last_seen"]), (28, 4, day(21)))
         cfg = self.site([(n, "a", 5, 10) for n in range(33)] + [(n, "not in the half week", 5, 10) for n in range(28)])
         self.assertEqual({row["same"] for row in self.report("ranking_bands", cfg, 0, 32)["rows"]}, {2})
         with self.assertRaisesRegex(SystemExit, "two whole weeks"):
             self.report("ranking_bands", cfg, 1, 14)
+
+    def test_a_short_week_does_not_shrink_the_same_searches(self):
+        rows = [(n, "daily", 5, 10) for n in range(28)] + [(n, "mondays", 15, 10) for n in range(0, 28, 7)]
+        cfg = self.site([entry for entry in rows if not 7 <= entry[0] < 13])          # the second week only has its Sunday
+        rows = self.report("ranking_bands", cfg, 0, 27)["rows"]
+        self.assertEqual([(row["same"], row["same_top_10_pct"]) for row in rows], [(2, 50), (None, None), (2, 50), (2, 50)])
+        rows = self.report("ranking_bands", self.site([(n, "daily", 5, 10) for n in range(28)]), 0, 27, excluded=[day(n) for n in range(6, 28, 7)])["rows"]
+        self.assertEqual([row["same"] for row in rows], [1] * 4)                       # no week has seven days here
+
+    def test_a_week_without_the_chosen_device_is_named(self):
+        cfg = self.site([(n, "a", 5, 10) for n in range(28)] + [(n, "a", 5, 10, 1, "TABLET") for n in range(28) if not 7 <= n < 14])
+        res = self.report("ranking_bands", cfg, 0, 27, device="TABLET")
+        self.assertEqual(len(res["rows"]), 3)
+        self.assertIn(f"no named searches for TABLET in the weeks of {day(7)}", self.notes(res))
 
     def test_random_sites_counted_again_without_the_toolkits_sql(self):
         for seed in range(6):
@@ -116,6 +132,11 @@ class Changes(Case):
         self.assertEqual(res["rows"], [])
         self.assertIn("2 were only there in the current period and 1 only in the earlier one", self.notes(res))
 
+    def test_every_search_left_out_is_counted(self):
+        rows = [(28, f"new {k}", 5, 5) for k in range(7)] + [(0, f"old {k}", 5, 5) for k in range(4)] + [(0, "crash", 2, 2800), (28, "crash", 60, 9), (0, "nothing", 5, 0)]
+        res = self.report("ranking_changes", self.site(rows + [(n, "a", 5, 50) for n in range(56)]), 28)
+        self.assertIn("7 were only there in the current period and 4 only in the earlier one. Another 1 had under 10 impressions in one of them", self.notes(res))
+
     def test_a_few_impressions_are_no_position(self):
         cfg = self.site([(0, "rare", 2, 9), (28, "rare", 30, 500)] + [(n, "a", 5, 50) for n in range(56)])
         res = self.report("ranking_changes", cfg, 28)
@@ -156,6 +177,14 @@ class Watchlist(Case):
         self.assertEqual((row["position_first_4_weeks"], row["position_4_weeks_before"], row["position_last_4_weeks"], row["places_gained"]), (5.3, 5.0, 8.0, -3.0))
         self.assertEqual((row["best_position"], row["best_week"], row["weeks_seen"], row["last_seen"], row["clicks"], row["impressions"]), (3.0, day(0), 11, day(77), 22, 220))
         self.assertEqual(row["volatility"], round((5 + 1 + 2 + 1 + 2) / 9, 2))                        # the steps next to the gap aren't known
+
+    def test_under_eight_weeks_there_is_no_earlier_month(self):
+        for weeks in (7, 8):
+            cfg = self.site([(n, "a", 3 if n < 7 else 9, 10) for n in range(7 * weeks)], watchlist=["a"])
+            res = self.report("query_ranking", cfg, 0, 7 * weeks - 1)
+            row, = res["rows"]
+            self.assertEqual((row["position_first_4_weeks"], row["position_4_weeks_before"], row["places_gained"]), (None,) * 3 if weeks == 7 else (7.5, 7.5, -1.5))
+            self.assertEqual("fewer than 8 whole weeks" in self.notes(res), weeks == 7)
 
     def test_a_week_with_too_few_impressions_has_no_position(self):
         cfg = self.site([(0, "a", 5, 20), (7, "a", 1, 9), (14, "a", 6, 20), (21, "a", 1, 0)] + [(n, "b", 9, 1) for n in range(28)], watchlist=["a"])
@@ -205,6 +234,11 @@ class Options(Case):
         command = [sys.executable, "-m", "toolkit.run", "run", "query_ranking", "--start", day(0), "--end", day(13), "--config", str(path), "--out", self.tmp.name, "--device", "DESKTOP"]
         done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
         self.assertIn("device DESKTOP", done.stdout, done.stderr)
+        for action in ("refresh", "pages", "alerts", "impact", "test", "dashboard"):
+            done = subprocess.run([*command[:3], action, "--config", str(path), "--device", "MOBILE"], cwd=ROOT, capture_output=True, text=True)
+            self.assertIn(f"{action} has no --device", done.stderr)
+        done = subprocess.run([*command[:3], "portfolio", *command[4:-4], "--configs", str(path), "--out", self.tmp.name, "--device", "MOBILE"], cwd=ROOT, capture_output=True, text=True)
+        self.assertIn("; device MOBILE", done.stdout, done.stderr)
         for bad in ("a", [1]):
             path.write_text(json.dumps(dict(cfg, watchlist=bad)))
             with self.subTest(bad=bad), self.assertRaisesRegex(SystemExit, "watchlist"):

@@ -98,7 +98,7 @@ def portfolio(job):
         notes += [f"{cfg['site_url']}: {note}" for note in res["notes"]]
     if not measured:
         raise SystemExit("no site could be measured:\n" + "\n".join(notes))
-    res = {"report": f"portfolio_{a.target}", "label": f"portfolio {a.target}; {len(paths)} sites; {a.start}..{a.end} ({a.compare})",
+    res = {"report": f"portfolio_{a.target}", "label": f"portfolio {a.target}; {len(paths)} sites; {a.start}..{a.end} ({a.compare})" + "".join(f"; {name} {opts[name]}" for name in ("device", "country") if opts[name]),
            "rows": rows, "notes": notes, "sql": "-- see each site's run", "bytes_processed": None}
     show(res, save(res, a.out, f"portfolio_{a.target}", {"configs": paths}), a.json)
 
@@ -476,6 +476,10 @@ def main(argv=None):
     for option in ("days", "years", "recent_days", "baseline_weeks", "impact_days"):
         if getattr(args, option) is not None and getattr(args, option) < 1:
             raise SystemExit(f"--{option.replace('_', '-')} needs to be 1 or more")
+
+    for option in ("device", "country"):
+        if getattr(args, option) and args.action not in ("run", "sql", "ask", "portfolio"):          # ask says no by itself
+            raise SystemExit(f"{args.action} has no --{option}: only {', '.join(name for name in REPORTS if REPORTS[name].filters)} do")
 
     # These work on a saved run or on several configs, so they come before the config is read.
     before_config = {"list": list_reports, "playbooks": list_playbooks, "pack": make_pack, "render": make_page, "portfolio": portfolio}

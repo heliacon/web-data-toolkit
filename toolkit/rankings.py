@@ -54,7 +54,9 @@ def bands_sql(cfg, d, a, b, excluded, st):
     """The searches in each band by week, for all of them and for the ones that were there every week."""
     rows, week = f"FROM {d.table(SITE)} WHERE {where(cfg, d, a, a, excluded, st)} AND impressions > 0", d.day_text(d.week())
     weekly = f"SELECT query, {week} AS week_start, SUM(sum_top_position) * 1.0 / SUM(impressions) + 1 AS place {rows} GROUP BY 1, 2"
-    always = f"SELECT query FROM (SELECT DISTINCT query, {week} AS week_start {rows}) seen GROUP BY query HAVING COUNT(*) = (SELECT COUNT(DISTINCT {week}) {rows})"
+    days = f"SELECT {week} AS week_start, COUNT(DISTINCT data_date) AS days FROM {d.table(SITE)} WHERE {R._common(cfg, d, a, a, excluded, st)} GROUP BY 1"
+    full = f"{week} IN (SELECT week_start FROM ({days}) counted WHERE days = (SELECT MAX(days) FROM ({days}) longest))"           # a short week misses searches that were there
+    always = f"SELECT query FROM (SELECT DISTINCT query, {week} AS week_start {rows} AND {full}) seen GROUP BY query HAVING COUNT(*) = (SELECT COUNT(DISTINCT {week}) {rows} AND {full})"
     band = "CASE " + " ".join(f"WHEN place < {last + .5} THEN '{name}'" for name, last in BANDS if last) + f" ELSE '{BANDS[-1][0]}' END"
     return (f"SELECT week_start, {band} AS band, COUNT(*) AS searches, SUM(CASE WHEN always.query IS NULL THEN 0 ELSE 1 END) AS same "
             f"FROM ({weekly}) weekly LEFT JOIN ({always}) always ON always.query = weekly.query GROUP BY 1, 2")
@@ -81,12 +83,18 @@ def derive_bands(raw, cfg, a, b, excluded, ndays):
     found = {}
     for row in raw:
         found.setdefault(str(row["week_start"])[:10], {})[row["band"]] = (row["searches"], row["same"])
-    out = []
+    out, most = [], max(days.values(), default=0)
+    empty = [week for week in weeks if week not in found]
+    if empty:
+        notes.append(f"no named searches{only(cfg)} in the weeks of {', '.join(empty[:5])}" + (f" and {len(empty) - 5} more" if len(empty) > 5 else "") + ", so those weeks aren't in the list")
     for week in weeks:
         if week not in found:
             continue
         row = {"week_start": week, "days": days.get(week, 0)}
         for index, group in enumerate(("searches", "same")):
+            if group == "same" and row["days"] < most:
+                row.update(dict.fromkeys(["same", *(f"same_{name}" for name, _last in BANDS), "same_top_3_pct", "same_top_10_pct"]))
+                continue
             count = {name: found[week].get(name, (0, 0))[index] for name, _last in BANDS}
             total = sum(count.values())
             row[group] = total
@@ -94,16 +102,19 @@ def derive_bands(raw, cfg, a, b, excluded, ndays):
             for line, inside in ((3, ("1", "2_3")), (10, ("1", "2_3", "4_10"))):
                 row[f"{group}_top_{line}_pct"] = round(100 * sum(count[name] for name in inside) / total, 1) if total else None
         out.append(row)
-    same = out[0]["same"]
-    return out, [AVERAGES, f"searches is every search with impressions that week. same is the {same:,} that had impressions in every week, so a change there isn't new searches coming in",
-                 UNKNOWN, *notes, NAMED_NOTE]
+    same = next((row["same"] for row in out if row["same"] is not None), 0)
+    return out, [AVERAGES, f"searches is every search with impressions that week. same is the {same:,} that had impressions in every week with the most days of data, so a change there isn't new searches coming in",
+                 "a search that disappeared isn't in same, so check that searches isn't falling too", UNKNOWN, *notes, NAMED_NOTE]
 
 
 def changes_sql(cfg, d, a, b, excluded, st):
     now = R._period_col(d, a) + " = 'now'"
     sums = ", ".join(f"SUM(CASE WHEN {now if period == 'now' else f'NOT ({now})'} THEN {column} ELSE 0 END) AS {name}_{period}"
                      for column, name in (("clicks", "c"), ("impressions", "i"), ("sum_top_position", "p")) for period in ("prev", "now"))
-    return f"SELECT * FROM (SELECT query, {sums} FROM {d.table(SITE)} WHERE {where(cfg, d, a, b, excluded, st)} GROUP BY 1) q WHERE i_prev + i_now >= {LEAST}"
+    return (f"WITH q AS (SELECT query, {sums} FROM {d.table(SITE)} WHERE {where(cfg, d, a, b, excluded, st)} GROUP BY 1) "
+            f"SELECT 'both' AS state, q.*, 1 AS searches FROM q WHERE i_prev >= {LEAST} AND i_now >= {LEAST} "
+            f"UNION ALL SELECT CASE WHEN i_prev = 0 THEN 'only now' WHEN i_now = 0 THEN 'only before' ELSE 'too few' END, '', 0, 0, 0, 0, 0.0, 0.0, COUNT(*) FROM q "
+            f"WHERE (i_prev < {LEAST} OR i_now < {LEAST}) AND i_prev + i_now > 0 GROUP BY 1")
 
 
 def crossed(before, now, line):
@@ -116,26 +127,23 @@ def derive_changes(raw, cfg, a, b, excluded, ndays):
     days = ndays.get(SITE, {})
     if not days.get("now") or not days.get("prev"):
         raise ValueError(f"a period has no days with data (current {days.get('now', 0)}, comparison {days.get('prev', 0)}); check the dates and exclusions")
-    out, compared, only_now, only_before = [], 0, 0, 0
+    out, count_of = [], dict.fromkeys(("both", "only now", "only before", "too few"), 0)
     for row in raw:
-        if not row["i_prev"] or not row["i_now"]:
-            only_now, only_before = only_now + (not row["i_prev"]), only_before + (not row["i_now"])
+        count_of[row["state"]] += row["searches"]
+        if row["state"] != "both":
             continue
-        if min(row["i_prev"], row["i_now"]) < LEAST:
-            continue
-        compared += 1
         before, now = (row[f"p_{period}"] / row[f"i_{period}"] + 1 for period in ("prev", "now"))
         top = {line: crossed(before, now, line) for line in (3, 10)}
         if any(top.values()):
             out.append({"query": row["query"], "top_3": top[3], "top_10": top[10], "position_prev": round(before, 1), "position_now": round(now, 1),
                         **{f"{word}_per_day_{period}": round(row[f"{name}_{period}"] / days[period], 2) for name, word in (("i", "impressions"), ("c", "clicks")) for period in ("prev", "now")}})
-    if not compared:
+    if not count_of["both"]:
         raise ValueError(f"no named search{only(cfg)} has {LEAST} impressions or more in both periods")
     out.sort(key=lambda row: (-row["impressions_per_day_prev"] - row["impressions_per_day_now"], row["query"]))
     count = lambda line, way: sum(row[f"top_{line}"] == way for row in out)
-    return out[:LISTED], [f"of {compared:,} searches with {LEAST} impressions or more in both periods, {count(3, 'entered'):,} entered the top 3 and {count(3, 'left'):,} left it, and {count(10, 'entered'):,} entered the top 10 and {count(10, 'left'):,} left it",
+    return out[:LISTED], [f"of {count_of['both']:,} searches with {LEAST} impressions or more in both periods, {count(3, 'entered'):,} entered the top 3 and {count(3, 'left'):,} left it, and {count(10, 'entered'):,} entered the top 10 and {count(10, 'left'):,} left it",
                           AVERAGES, f"a search has to move {MOVED} places or more to count, or one that sits on the line would come and go",
-                          f"{UNKNOWN}. {only_now:,} were only there in the current period and {only_before:,} only in the earlier one, and those aren't in the list",
+                          f"{UNKNOWN}. {count_of['only now']:,} were only there in the current period and {count_of['only before']:,} only in the earlier one. Another {count_of['too few']:,} had under {LEAST} impressions in one of them, so their position can't be compared. None of those are in the list",
                           *([f"the {LISTED} with the most impressions are listed"] if len(out) > LISTED else []), NAMED_NOTE, *R.day_notes(ndays, a, b, excluded, SITE)]
 
 
@@ -171,16 +179,17 @@ def derive_history(raw, cfg, a, b, excluded, ndays):
         known = [week for week in weeks if by_week[week] is not None]
         best = min(known, key=lambda week: (round(by_week[week], 1), week)) if known else None
         steps = [abs(by_week[later] - by_week[earlier]) for earlier, later in zip(weeks, weeks[1:]) if by_week[earlier] is not None and by_week[later] is not None]
-        latest, before = average(held, weeks[-RECENT:]), average(held, weeks[-2 * RECENT:-RECENT])
+        latest, before, first = average(held, weeks[-RECENT:]), *((average(held, weeks[-2 * RECENT:-RECENT]), average(held, weeks[:RECENT])) if len(weeks) >= 2 * RECENT else (None, None))
         tidy = lambda value: None if value is None else round(value, 1)
-        out.append({"query": query, "position_first_4_weeks": tidy(average(held, weeks[:RECENT])), "position_last_4_weeks": tidy(latest), "position_4_weeks_before": tidy(before), "places_gained": None if latest is None or before is None else round(tidy(before) - tidy(latest), 1) + 0.0,
+        out.append({"query": query, "position_first_4_weeks": tidy(first), "position_last_4_weeks": tidy(latest), "position_4_weeks_before": tidy(before), "places_gained": None if latest is None or before is None else round(tidy(before) - tidy(latest), 1) + 0.0,
                     "best_position": tidy(by_week[best]) if best else None, "best_week": best, "volatility": round(sum(steps) / len(steps), 2) if steps else None,
                     "weeks_seen": len(held), "weeks": len(weeks), "last_seen": max(held) if held else None, "clicks": sum(row["clicks"] or 0 for row in held.values()), "impressions": sum(row["impressions"] for row in held.values()),
                     "by_week": " ".join("-" if value is None else f"{value:.1f}" for value in by_week.values())})
     if not watched(cfg):
         out.sort(key=lambda row: (-row["impressions"], row["query"]))
     return out, [AVERAGES, f"best_position is the best week and volatility is how many places the average moves from one week to the next. A week needs {LEAST} impressions to count and by_week has a dash when it doesn't",
-                 "places_gained is the last 4 weeks against the 4 before them, and a minus means it went down. Compare position_first_4_weeks for the whole time", UNKNOWN,
+                 "places_gained is the last 4 weeks against the 4 before them, and a minus means it went down. Compare position_first_4_weeks for the whole time",
+                 *([f"there are fewer than {2 * RECENT} whole weeks, so there are no earlier 4 weeks to compare with"] if len(weeks) < 2 * RECENT else []), UNKNOWN,
                  *([] if watched(cfg) else [f"there's no watchlist in the config, so these are the {SHOWN} searches with the most impressions"]), *notes, NAMED_NOTE]
 
 
