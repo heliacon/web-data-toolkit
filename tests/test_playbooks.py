@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "tests"))
@@ -226,6 +227,30 @@ class ReviewFixes(unittest.TestCase):
         from toolkit.fetch import coerce
         rows = coerce([{"key": "007", "query": "nan", "clicks": "12", "position_sum": "3.5", "x": "inf"}])
         self.assertEqual(rows[0], {"key": "007", "query": "nan", "clicks": 12, "position_sum": 3.5, "x": "inf"})
+
+    def test_an_empty_cell_from_bq_is_no_value(self):
+        # bq prints NULL as an empty cell, and a Discover row has no position
+        from toolkit.fetch import coerce
+        from toolkit.reports import change_rows, derive_ctr_drivers
+        rows = coerce([{"key": "", "period": period, "clicks": "4", "impressions": "100", "position_sum": ""} for period in ("now", "prev")])
+        self.assertEqual((rows[0]["key"], rows[0]["position_sum"]), ("", None))
+        self.assertIsNone(change_rows(rows, "key", {"now": 28, "prev": 28})[0]["position_now"])
+        # the position groups are names, so they stay text and in their own order
+        raw = coerce([{"bucket": bucket, "period": period, "clicks": "1", "impressions": "9"} for bucket in ("4-5", "2", "1", "anonymised") for period in ("now", "prev")])
+        self.assertEqual([row["bucket"] for row in derive_ctr_drivers(raw, {}, None, None, [], {})[0]], ["1", "2", "4-5", "anonymised"])
+
+    def test_the_order_the_database_returns_makes_no_difference(self):
+        from toolkit import fetch
+        pages = [{"level": "page", "key": f"p{n:02d}", "period": period, "clicks": clicks, "impressions": 100, "position_sum": 0} for n in range(40) for period, clicks in (("now", 1), ("prev", 5))]
+        days = [{"source_table": "searchdata_url_impression", "period": period, "days": 28} for period in ("now", "prev")]
+        answers = []
+        for rows in (pages, pages[::-1], pages[20:] + pages[:20]):
+            with mock.patch.object(fetch, "run_sqlite", lambda sql, cfg, rows=rows: (days if "COUNT(DISTINCT data_date)" in sql else rows, None)):
+                answers.append(fetch.run_report("movers", self.cfg, "sqlite", "2026-11-03", "2026-11-30")["rows"])
+        self.assertEqual([row["key"] for row in answers[0] if row["level"] == "page"], [f"p{n:02d}" for n in range(25)])      # 40 fell as much, 25 are kept
+        self.assertEqual(answers[0], answers[1]); self.assertEqual(answers[0], answers[2])
+        ranked = [{"query": "b", "impressions": 9}, {"query": "a", "impressions": 5}]
+        self.assertEqual(fetch.in_order(ranked, "SELECT query FROM t GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 500"), ranked)
 
     def test_record_refuses_a_loose_date(self):
         r = subprocess.run([sys.executable, "-m", "toolkit.run", "record", "--start", "2026-1-1", "--end", "2026-01-07",

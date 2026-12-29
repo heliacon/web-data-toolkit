@@ -1,7 +1,9 @@
 """The config file: where it is, reading it with clear errors and writing it safely."""
+import datetime as dt
 import difflib
 import json
 import os
+import re
 
 from .files import read_json
 
@@ -18,9 +20,13 @@ def load_config(path):
     except json.JSONDecodeError as error:
         raise SystemExit(f"{path} is not valid JSON: {error.msg} at line {error.lineno}, character {error.colno}. Look there and on the line before for a missing or extra comma, "
                          "quote or bracket. In a pattern each backslash is written twice, such as \\\\b")
+    if not isinstance(cfg, dict):
+        raise SystemExit(f"{path} must hold one JSON object, in {{ }}")
+    cfg = {key: value for key, value in cfg.items() if value is not None}
     for required_key in ("site_url", "segments"):
         if required_key not in cfg:
             raise SystemExit(f"config is missing {required_key!r}")
+    check_config(cfg)
     if str(cfg["site_url"]).startswith("<"):
         raise SystemExit("config site_url is still a placeholder: copy toolkit/config.example.json to toolkit/config.json and fill it in")
     uses_host = any("{host}" in pattern for pattern in cfg["segments"].get("patterns", {}).values())
@@ -29,6 +35,82 @@ def load_config(path):
     if cfg.get("engine") == "bigquery" and str(cfg.get("project", "<")).startswith("<"):
         raise SystemExit("config engine is bigquery but project is a placeholder")
     return cfg
+
+
+def is_day(text, month_is_enough=False):
+    """True for a real YYYY-MM-DD date, and for YYYY-MM when a month is enough."""
+    if not isinstance(text, str) or not re.fullmatch(r"\d{4}-\d{2}(-\d{2})?" if month_is_enough else r"\d{4}-\d{2}-\d{2}", text):
+        return False
+    try:
+        return bool(dt.date.fromisoformat(text if len(text) == 10 else text + "-01"))
+    except ValueError:
+        return False
+
+
+def check_config(cfg):
+    """Stops with the name of the first entry that no report could use. People edit this file by hand."""
+    def need(right, entry, what):
+        if not right:
+            raise SystemExit(f"config {entry} {what}")
+
+    def check_pattern(entry, pattern):
+        need(isinstance(pattern, str), entry, "must be a pattern in quotes")
+        if cfg.get("engine") == "bigquery":             # BigQuery has its own pattern rules and checks them itself
+            return
+        try:
+            re.compile(pattern)
+        except re.error as error:
+            raise SystemExit(f"config {entry} is not a valid pattern: {error}")
+
+    def check_groups(entry, groups):
+        need(isinstance(groups, dict), entry, "must be an object with order and patterns")
+        order, patterns = groups.get("order", []), groups.get("patterns", {})
+        need(isinstance(order, list), f"{entry}.order", "must be a list of names")
+        need(isinstance(patterns, dict), f"{entry}.patterns", "must be an object of name: pattern")
+        for name in order:
+            need(isinstance(name, str) and name in patterns, f"{entry}.order", f"has {name!r}, which has no pattern in {entry}.patterns")
+        for name, pattern in patterns.items():
+            if not name.startswith("_"):
+                check_pattern(f"{entry}.patterns.{name}", pattern)
+
+    for key in ("site_url", "host", "project", "dataset", "sqlite_db", "default_search_type"):
+        need(isinstance(cfg.get(key, ""), str), key, "must be text in quotes")
+    need(cfg.get("engine", "sqlite") in ("sqlite", "bigquery"), "engine", "must be sqlite or bigquery")
+    for key in ("events", "query_classes", "groupings", "query_groups", "periods", "stats"):
+        need(isinstance(cfg.get(key, {}), dict), key, "must be an object, in { }")
+    for key in ("exclude_days", "site_events", "known_breaks", "page_data", "tests"):
+        need(isinstance(cfg.get(key, []), list), key, "must be a list, in [ ]")
+
+    check_groups("segments", cfg["segments"])
+    need("order" in cfg["segments"], "segments", "needs an order: the list of segment names")
+    for key in ("groupings", "query_groups"):
+        for name, groups in cfg.get(key, {}).items():
+            if not name.startswith("_"):
+                check_groups(f"{key}.{name}", groups)
+    check_groups("query_types", cfg.get("query_types", {}))
+    check_pattern("query_classes.brand_regex", cfg.get("query_classes", {}).get("brand_regex") or "")
+
+    google = cfg.get("events", {}).get("google", [])
+    need(isinstance(google, list), "events.google", "must be a list, in [ ]")
+    for key, entries, first_day, text, month_is_enough in (
+            ("events.google", google, "start", "type", False), ("site_events", cfg.get("site_events", []), "date", None, False),
+            ("known_breaks", cfg.get("known_breaks", []), "date", "what", True)):
+        for number, entry in enumerate(entries, 1):
+            place = f"{key}, entry {number},"
+            need(isinstance(entry, dict), place, "must be an object, in { }")
+            if str(entry.get(first_day, "")).startswith("<"):                # a placeholder, left out of every report
+                continue
+            form = "YYYY-MM-DD or YYYY-MM" if month_is_enough else "YYYY-MM-DD"
+            need(is_day(entry.get(first_day), month_is_enough), place, f"needs a {first_day} as {form}")
+            need(not entry.get("end") or is_day(entry["end"], month_is_enough), place, f"has an end that is not {form}")
+            need(text is None or isinstance(entry.get(text), str), place, f"needs a {text}")
+    for number, day in enumerate(cfg.get("exclude_days", []), 1):
+        need(is_day(day), f"exclude_days, entry {number},", "must be a day as YYYY-MM-DD")
+    for key in ("page_data", "tests"):
+        for number, entry in enumerate(cfg.get(key, []), 1):
+            need(isinstance(entry, dict), f"{key}, entry {number},", "must be an object, in { }")
+    alpha = cfg.get("stats", {}).get("alpha", .05)
+    need(type(alpha) in (int, float) and 0 < alpha < 1, "stats.alpha", "must be a number between 0 and 1, such as 0.05")
 
 
 def did_you_mean(name, known):

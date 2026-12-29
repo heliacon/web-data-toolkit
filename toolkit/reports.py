@@ -7,6 +7,8 @@ import datetime as dt
 import re
 import statistics
 
+from .config import is_day
+
 D = dt.date.fromisoformat
 
 
@@ -342,6 +344,8 @@ def plan_outlier_drivers(cfg, start, end, compare, opts):
     """One day against the other days of the range. The period CASE puts the day in 'now' and the rest in 'prev'."""
     if not opts.get("day"):
         raise ValueError("outlier_drivers needs --day YYYY-MM-DD (see outlier_days)")
+    if not is_day(opts["day"]):
+        raise ValueError(f"--day {opts['day']!r} is not a YYYY-MM-DD date")
     day = D(opts["day"])
     if not D(start) <= day <= D(end):
         raise ValueError("--day must be inside --start..--end")
@@ -549,7 +553,7 @@ def derive_page_lifecycle(raw, cfg, a, b, excluded, ndays):
 def brand_queries(cfg, d, a, b, excluded, st):
     return (f"SELECT query, SUM(impressions) AS impressions, SUM(clicks) AS clicks FROM {d.table(SITE)} "
             f"WHERE {_common(cfg, d, a, a, excluded, st)} AND is_anonymized_query <> {d.true} GROUP BY 1 "
-            f"ORDER BY 2 DESC LIMIT 5000")
+            f"ORDER BY 2 DESC, 1 LIMIT 5000")
 
 
 def derive_brand_helper(raw, cfg, a, b, excluded, ndays, cut=0.75):

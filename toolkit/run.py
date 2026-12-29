@@ -23,7 +23,7 @@
 SQLite runs in-process. BigQuery runs through the `bq` command line, signed in as the user, read-only: a dry run
 first, a stop above cost_limit_gb, and --maximum_bytes_billed as a second guard. Every run writes a folder under
 runs/ with result.csv, query.sql and manifest.json (parameters, windows, bytes, rows, query hash, notes)."""
-import argparse, csv, datetime as dt, json, os, re, shutil, time
+import argparse, csv, datetime as dt, json, os, re, shutil, sqlite3, time
 
 from . import monitor, pages
 from .config import HERE, ROOT, did_you_mean, load_config, write_config
@@ -79,7 +79,9 @@ def portfolio(job):
         raise SystemExit("portfolio <report> --configs ... --start ... --end ...")
     paths = sorted(os.path.join(a.configs, name) for name in os.listdir(a.configs) if name.endswith(".json")) if os.path.isdir(a.configs) \
         else [path.strip() for path in a.configs.split(",") if path.strip()]
-    rows, notes = [], []
+    if a.target not in REPORTS:
+        raise SystemExit(f"unknown report {a.target!r}{did_you_mean(a.target, REPORTS)}; see `list`")
+    rows, notes, measured = [], [], 0
     opts = {"day": a.day, "years": a.years, "grouping": a.grouping, "query_grouping": a.query_grouping, "segment": a.segment}
     extra_excluded = {day.strip() for day in a.exclude.split(",") if day.strip()}
     for path in paths:
@@ -92,8 +94,11 @@ def portfolio(job):
             # One bad site never stops the others.
             notes.append(f"{path}: not measured ({error})")
             continue
+        measured += 1
         rows += [dict(site=cfg["site_url"], search_type=search_type, **row) for row in res["rows"]]
         notes += [f"{cfg['site_url']}: {note}" for note in res["notes"]]
+    if not measured:
+        raise SystemExit("no site could be measured:\n" + "\n".join(notes))
     res = {"report": f"portfolio_{a.target}", "label": f"portfolio {a.target}; {len(paths)} sites; {a.start}..{a.end} ({a.compare})",
            "rows": rows, "notes": notes, "sql": "-- see each site's run", "bytes_processed": None}
     show(res, save(res, a.out, f"portfolio_{a.target}", {"configs": paths}), a.json)
@@ -220,7 +225,7 @@ def page_reports(job):
 def run_sql_file(job):
     """A standard report from queries/, for this site and engine."""
     args, cfg, engine = job.args, job.cfg, job.engine
-    if not args.target or not os.path.exists(args.target):
+    if not args.target or not os.path.isfile(args.target):
         job.error("sqlfile needs a path to a .sql report")
     sql = translate(read_text(args.target), cfg, engine, args.set)
     rows, bytes_processed = runner_for(engine)(sql, cfg)
@@ -477,6 +482,8 @@ def main(argv=None):
     if args.action in before_config:
         return before_config[args.action](job)
     if args.action == "dashboard" and args.target:
+        if not os.path.isdir(args.target):
+            raise SystemExit(f"no folder {args.target}")
         print(dashboard(args.target, load_config(args.config) if os.path.exists(args.config) else None))
         return
     job.read_config()
@@ -485,7 +492,12 @@ def main(argv=None):
     if args.action not in ("event", "events", "alerts", "impact"):
         for excluded_day in job.excluded:
             check_date(excluded_day, "excluded day")
-    return actions[args.action](job)
+    try:
+        return actions[args.action](job)
+    except sqlite3.Error as error:
+        raise SystemExit(f"the local copy ({job.cfg.get('sqlite_db', 'GSC-setup/gsc.db')}) can't answer this: {error}")
+    except (FileNotFoundError, NotADirectoryError, PermissionError) as error:
+        raise SystemExit(f"{error.strerror}: {error.filename}")
 
 
 if __name__ == "__main__":

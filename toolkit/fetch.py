@@ -17,7 +17,8 @@ from .reports import AI, REPORTS, SITE, URL
 
 
 TEXT_COLUMNS = {"key", "query", "url", "page", "segment", "query_class", "site_url", "period", "source_table", "level",
-                "week_start", "day", "last_day", "year_month", "year", "week", "country", "device", "search_type", "name"}
+                "week_start", "day", "last_day", "year_month", "year", "week", "country", "device", "search_type", "name",
+                "bucket", "query_group", "query_type", "appearance"}
 
 
 def check_date(text, what):
@@ -138,7 +139,9 @@ def translate(sql, cfg, engine, sets=()):
     dialect = Dialect(engine, cfg.get("project"), cfg.get("dataset"))
     sql = strip_comments(sql)
     for pair in sets:
-        old, new = pair.split("=", 1)
+        old, equals, new = pair.partition("=")
+        if not old or not equals:
+            raise SystemExit(f"--set {pair!r} needs the form OLD=NEW")
         sql = sql.replace(old, new)
     sql = sql.replace("'sc-domain:example.com'", dialect.string(cfg["site_url"]))
     # Table names with a project and dataset in front, then bare table names.
@@ -184,17 +187,32 @@ def run_bigquery(sql, cfg):
 
 def coerce(rows):
     """bq --format=csv returns text. Numbers become numbers again, except in text columns such as "007" and for nan
-    or inf."""
+    or inf. An empty cell outside a text column was NULL, as the position is on every Discover row."""
     for row in rows:
         for column, value in row.items():
-            if column in TEXT_COLUMNS or not re.fullmatch(r"-?\d+(\.\d+)?([eE][+-]?\d+)?", value or ""):
+            if column not in TEXT_COLUMNS and value == "":
+                row[column] = None
+            elif column in TEXT_COLUMNS or not re.fullmatch(r"-?\d+(\.\d+)?([eE][+-]?\d+)?", value or ""):
                 continue
-            row[column] = int(value) if re.fullmatch(r"-?\d+", value) else float(value)
+            else:
+                row[column] = int(value) if re.fullmatch(r"-?\d+", value) else float(value)
     return rows
 
 
+def in_order(rows, sql):
+    """The rows in the order of their text columns, which start with the day or week when there is one. A database can
+    return them in any order. Without this, rows with an equal change could swap places, or drop out of a top 25, from one
+    run to the next. A query with a LIMIT has sorted its rows itself."""
+    if re.search(r"\bLIMIT \d+$", sql.strip()):
+        return rows
+    return sorted(rows, key=lambda row: [value for value in row.values() if isinstance(value, str)])
+
+
 def engine_of(cfg, engine):
-    return engine or cfg.get("engine", "sqlite")
+    engine = engine or cfg.get("engine", "sqlite")
+    if engine not in ("sqlite", "bigquery"):
+        raise SystemExit(f"no engine {engine!r}: it is sqlite or bigquery")
+    return engine
 
 
 def runner_for(engine):
@@ -224,6 +242,7 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
             if spec.local and "no such table" in str(error):
                 raise SystemExit(f"{report} also needs your queries in the local database: run GSC-setup/basic_gsc_pull.py first")
             raise
+        raw = in_order(raw, sql)
         days_rows, days_bytes = runner(days_query, cfg)
         bytes_processed = None if report_bytes is None else bytes_processed + report_bytes + (days_bytes or 0)
         ndays = {}

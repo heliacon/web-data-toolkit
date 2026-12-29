@@ -69,6 +69,7 @@ def cli(cfg, *args, json_out=True):
     process = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
     if process.returncode:
         message = ((process.stderr or process.stdout).strip().splitlines() or ["failed"])[-1].removeprefix("toolkit.run: error: ")
+        message = message.replace("see `playbooks`", "see the list_playbooks tool").replace("see `list`", "see the list_reports tool")
         message = re.sub(r"use `run (\w+)`", r"use the run_report tool with report \1", message)
         raise ToolError(re.sub(r"use `ask (\w+)`", r"use the ask tool with playbook \1", message))
     return process.stdout
@@ -80,10 +81,12 @@ def _plain(a):
     for name, value in a.items():
         if isinstance(value, str) and value.startswith("-"):
             raise ToolError(f"{name}: a value cannot start with '-'")
+        if name != "redact_queries" and (not isinstance(value, (str, type(None))) or "\0" in (value or "")):
+            raise ToolError(f"{name}: the value must be plain text")
 
 
 def _dates(a):
-    out = ["--start", str(a.get("start", "")), "--end", str(a.get("end", ""))]
+    out = ["--start", a.get("start") or "", "--end", a.get("end") or ""]
     if a.get("compare"):
         out += ["--compare", a["compare"]]
     return out
