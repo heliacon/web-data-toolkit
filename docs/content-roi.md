@@ -12,8 +12,8 @@ python3 site/showcase.py demo/shop
 
 ## Put cost and revenue next to clicks
 
-Your CSV file needs a `url` column and one or more of `cost`, `revenue`, `conversions` and `margin`. Margin is a percentage, and here it's 40. If no margin in the
-file is over 1 and there's no % sign then they're read as fractions, so 0.5 is 50%, and a note says so. Each row also has the `margin_pct` that was used. A page without one gets no return if the others have it. The file has to be for
+Your CSV file needs a `url` column and one or more of `cost`, `revenue`, `conversions` and `margin`. Margin is a percentage, and here it's 40. Write 40% or 0.5% with the sign
+to be sure. Without any % sign, a file where no margin is over 1 and at least one is between 0 and 1 is read as fractions, so 0.5 is 50%, and a note says so. Each row also has the `margin_pct` that was used. A page without one gets no return if the others have it. The file has to be for
 the same dates as the ones you use here.
 
 ```
@@ -37,7 +37,7 @@ out from the cost and revenue next to them. `pages_in_roi` says how many pages t
 
 ## Before you believe it
 
-- Without a margin, `return` is revenue and not profit.
+- Without a margin, `return` is revenue minus the cost in your file. What the goods cost you isn't taken off.
 - If your revenue isn't only from Google's free results then ads and email are in it too.
 - Most tools give the sale to the last visit. A guide that somebody read first gets nothing, even if it started everything.
 - A guide can earn for years, so one that was written this month will nearly always look bad.

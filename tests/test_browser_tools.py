@@ -9,12 +9,15 @@ import random
 import re
 import shutil
 import subprocess
+import sys
 import unittest
 import zipfile
 
 from toolkit import insights, stats
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from toolkit import lists  # noqa: E402
 SITE = ROOT / "site"
 NODE = shutil.which("node")
 RUN = """
@@ -195,6 +198,10 @@ class Sums(unittest.TestCase):
         code = "M.migration(read(given[0]), read(given[1]), [['https://a.com/x%2fy', 'https://a.com/new']], [1, 1]).rows[0]"
         got = self.out(code, ["page,clicks,impressions\nhttps://a.com/x/y,70,100\nhttps://a.com/x%2Fy,10,100\n", "page,clicks,impressions\nhttps://a.com/new,10,100\n"])
         self.assertEqual((got["was"], got["now"]), (10, 10))
+        same = "(([a, b]) => { try { return M.migration(read('page,clicks,impressions\\n' + a + ',1,1\\n'), read('page,clicks,impressions\\n' + a + ',1,1\\n'), [[a, b]], [1, 1]).rows.length === 0; } catch (error) { return /apart from http/.test(error.message); } })(given)"
+        for one, two in (("%26", "&"), ("%3d", "="), ("%2B", "+"), ("%3F", "?"), ("%252F", "%2F"), ("%25", "%2525"), ("%2f", "%2F"), ("%C3%A9", "é"), ("%c3%a9", "%C3%A9")):
+            pair = [f"https://a.com/x{part}y" for part in (one, two)]
+            self.assertEqual(self.out(same, pair), lists.url_key(pair[0]) == lists.url_key(pair[1]), (one, two))
 
     def test_other_files_are_refused(self):
         self.refused("isn't a Search Console export", "read(given)", "name,price\nchair,3\n")

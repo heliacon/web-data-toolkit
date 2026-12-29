@@ -89,6 +89,7 @@ const source = (label, use, example = null, named = null) => {
   const again = (texts, made = false) => { turn += 1; picker.value = ""; brand(made); run(texts); };
   picker.addEventListener("change", async () => {
     const texts = {}, mine = turn += 1;
+    if (picker.files.length) { say.textContent = "Reading the file."; use([]); }      // a large one takes a while, and the last answer isn't about it
     try {
       for (const file of picker.files) {
         if (file.size > 100e6) throw new Error(`${file.name} is over 100MB, which is too much for a browser.`);
