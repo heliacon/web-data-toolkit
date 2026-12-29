@@ -45,19 +45,26 @@ notification on your Mac when there's something to read:
 #!/bin/sh
 cd "$(dirname "$0")" || exit 1
 mkdir -p runs
+PATH="$PWD/.venv/bin:$PATH"
 (cd GSC-setup && python3 basic_gsc_pull.py) > runs/latest.txt 2>&1 &&
   python3 -m toolkit.run refresh --alert-drop 20 --also pulls,falls >> runs/latest.txt 2>&1
-[ $? -eq 0 ] || osascript -e 'display notification "Read runs/latest.txt" with title "Search alerts"'
+case $? in
+  0) exit ;;
+  3) title="Search alerts" ;;
+  *) title="The search check didn't finish" ;;
+esac
+osascript -e "display notification \"Read runs/latest.txt\" with title \"$title\""
 ```
 
-On Linux use `notify-send "Search alerts" "Read runs/latest.txt"` in the last line. Then add this to `crontab -e` to run it every morning at 9:
+On Linux use `notify-send "$title" "Read runs/latest.txt"` as the last line. The `PATH` line is for `.venv`, where `./setup.sh` puts the packages that the pull needs. Run
+the script once yourself first with `sh check-search.sh`, so you can sign in to Google if it asks and see that it works. Then add this to `crontab -e` to run it every morning at 9:
 
 ```
 0 9 * * * sh /path/to/web-data-toolkit/check-search.sh
 ```
 
-`refresh` always uses the latest day you have, and it says NEW beside an alert the first time and ONGOING after that. You also hear about it when the pull itself fails, because
-the last line runs for anything but a clean check. Your computer has to be on at that time. If you use BigQuery then leave out the pull.
+`refresh` always uses the latest day you have, and it says NEW beside an alert the first time and ONGOING after that. You get a notification every day until the alert is gone.
+If the pull fails or something can't be checked then the title is "The search check didn't finish". Your computer has to be on at that time. If you use BigQuery then leave out the pull.
 
 | Exit code | What it means |
 |---|---|

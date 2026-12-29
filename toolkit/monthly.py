@@ -45,11 +45,13 @@ def monthly_report(ctx, top=3):
     if start.endswith("-01") and start[:7] == end[:7] and D(end) < last:
         missing = (last - D(end)).days
         findings.limit(f"this is up to {end}, so the last {f'{missing} days' if missing > 1 else 'day'} of the month {'are' if missing > 1 else 'is'}n't in it")
+    faults = {}
     for compare in ("previous", "yoy"):
         site = next((row for row in get("overview", compare) if row["source_table"] == table), None)
         if site and site["clicks_per_day_prev"]:
             window = results["overview", compare]["windows"][0]
             _found, barred = unsafe(cfg, window)
+            faults[AGAINST[compare]] = barred
             shown = ("Impressions can't be compared, because of a known fault in Google's data in these dates." if "impressions" in barred else
                      f"Impressions went from {site['impressions_per_day_prev']:,} to {site['impressions_per_day_now']:,} a day.")
             findings.add(f"{words(site)} against {AGAINST[compare]}, {window['comparison'][0]} to {window['comparison'][1]}.{usual() if compare == 'previous' and table.endswith('site_impression') else ''} {shown}", "overview", "month_total", against=compare,
@@ -96,7 +98,9 @@ def monthly_report(ctx, top=3):
         if entry["name"] == "page_to_work_on":
             findings.add(f"To look at next: {text}", source, entry["name"], **entry["figures"])
     if numbers:
-        findings.sources.append(ctx["table"]("monthly_numbers", numbers, ["every row is per day, so months of different lengths can be compared", "source is the report the row comes from, and its folder is next to this one"], start, end))
+        for row in numbers:
+            row["not_compared"] = ", ".join(sorted("CTR" if name == "ctr" else name for name in faults.get(row["against"], ())))
+        findings.sources.append(ctx["table"]("monthly_numbers", numbers, ["not_compared has the numbers that a known fault in Google's data makes unsafe to compare", "every row is per day, so months of different lengths can be compared", "source is the report the row comes from, and its folder is next to this one"], start, end))
     windows = [(window[0], window[1]) for result in results.values() for window in (result["windows"][0]["current"], result["windows"][0]["comparison"])]
     for known in breaks_in(cfg, windows) if windows else []:
         numbers = ["CTR" if name == "ctr" else name for name in known.get("affects") or []]

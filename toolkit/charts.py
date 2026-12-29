@@ -399,8 +399,9 @@ def _signed(v, fmt="{:+.1f}"):
     return fmt.format(v).replace("-", "−")
 
 
-def tiles(rows):
-    """Headline per day from the site table: the value now, the comparison value and the signed change. The change has
+def tiles(rows, barred=()):
+    """Headline per day from the site table: the value now, the comparison value and the signed change. A number in barred
+    can't be compared because of a known fault in the data, so its tile has no change. The change has
     no colour: the sign and the arrow carry it. For position the tile says that lower is higher on the page."""
     row = next((candidate for candidate in rows if candidate.get("source_table") == "searchdata_site_impression"),
                rows[0] if rows else None)
@@ -415,6 +416,9 @@ def tiles(rows):
         arrow = "▲" if prev and now > prev else "▼" if prev and now < prev else "="
         change = "" if not prev else f"{arrow} {_signed(100 * (now - prev) / prev)}%"
         note = " (lower is higher on the page)" if metric == "position" else ""
+        if metric.replace("_per_day", "") in barred:
+            out.append(f"<div class=tile><div class=tl>{label}</div><div class=tv>{fmt.format(now)}</div><div class=src>not compared, because of a known fault in Google's data</div></div>")
+            continue
         out.append(f"<div class=tile><div class=tl>{label}</div><div class=tv>{fmt.format(now)}</div>"
                    f"<div class=src>{change} against {fmt.format(prev) if prev is not None else 'no data'}{note}</div></div>")
     return "<div class=tiles>" + "".join(out) + "</div>"
@@ -766,8 +770,8 @@ def ranges(rows):
 LIFECYCLE = {"growing": "more impressions", "shrinking": "fewer impressions", "flat": "same impressions"}
 
 
-def chart_for(report, rows, bands=(), window=None):
-    """The chart of a report and its rows in the order the chart uses. The chart is empty when the report has none."""
+def chart_for(report, rows, bands=(), window=None, barred=()):
+    """The chart of a report and its rows in the order the chart uses. barred is the numbers that can't be compared. The chart is empty when the report has none."""
     chart = ""
     if report == "contribution":
         chart = waterfall(rows, "segment")
@@ -776,7 +780,7 @@ def chart_for(report, rows, bands=(), window=None):
     elif report == "weekly":
         chart = trend(rows)
     elif report == "overview":
-        chart = tiles(rows)
+        chart = tiles(rows, barred)
     elif report in ("devices", "countries", "query_groups", "topics", "query_types"):
         chart = diverging(rows, {"devices": "device", "countries": "country", "topics": "topic", "query_types": "query_type"}.get(report, "query_group"))
     elif report == "appearance":

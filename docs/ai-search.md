@@ -113,6 +113,8 @@ python3 -m toolkit.run run ai_groups \
 | guides | 44727 | 21.49 | 1209 | 0.027 |
 | shop | 12769 | 4.52 | 195 | 0.0153 |
 
+These dates have the days in them that Google under-counted (9 to 11 November), so the real shares are a bit higher. The report says so and gives you the `--exclude` to add.
+
 Google gives these figures by page and never by search, so nobody can tell you which questions you were shown for.
 
 ## Are AI Overviews taking your clicks?

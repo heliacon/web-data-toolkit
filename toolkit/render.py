@@ -23,6 +23,7 @@ import csv, datetime as dt, json, os
 
 from .charts import chart_for, esc
 from .colours import LIGHT, fill, web
+from .headlines import unsafe
 from .files import read_csv, read_json, read_text, write_text
 from .measures import daily_series, num
 from .reports import all_events
@@ -234,7 +235,8 @@ def render(folder, cfg=None):
         result_path = os.path.join(run, "result.csv")
         rows = list(read_csv(result_path)) if os.path.exists(result_path) and os.path.getsize(result_path) else []
         report = manifest.get("report", "")
-        chart, rows = chart_for(report, rows, bands, (manifest.get("windows") or [{}])[0] or {})
+        window = (manifest.get("windows") or [{}])[0] or {}
+        chart, rows = chart_for(report, rows, bands, window, unsafe(cfg or {}, window)[1])
         notes = "".join(f"<li>{esc(note)}</li>" for note in manifest.get("notes", []))
         data_files = chart_data(run, report, rows, (manifest.get("windows") or [{}])[0] or {}) if chart else []
         data_note = (f"<p class=src>Chart data: {esc(os.path.basename(run))}/chart.csv, Vega-Lite spec chart.vl.json</p>" if data_files else "")

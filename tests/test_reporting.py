@@ -6,8 +6,10 @@ import io
 import json
 import os
 import pathlib
+import re
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -21,6 +23,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(1, str(ROOT / "site"))
 
 from toolkit import newtest, pages, run, sites, watching  # noqa: E402
+from toolkit.charts import tiles  # noqa: E402
 from toolkit.config import load_config  # noqa: E402
 import showcase  # noqa: E402
 
@@ -120,6 +123,24 @@ class Monthly(Examples):
         self.assertIn("2026-09-01..2026-09-30", self.go("ask", "visibility", "--month", "2026-09", "--config", config))
         for month in ("2026-13", "2026-9", "October"):
             self.assertIn("month", self.refused("ask", "monthly_report", "--month", month, "--config", config).lower())
+
+    def test_a_number_across_a_known_fault_has_no_change_on_its_tile(self):
+        row = {f"{name}_{when}": value for name, values in (("clicks_per_day", (10, 8)), ("impressions_per_day", (100, 50)), ("ctr", (.1, .16)), ("position", (5, 6))) for when, value in zip(("now", "prev"), values)}
+        self.assertEqual(tiles([row]).count("against"), 4)
+        drawn = tiles([row], {"impressions", "ctr", "position"})
+        self.assertEqual((drawn.count("not compared"), drawn.count("against"), "+25.0%" in drawn, "100.0%" in drawn), (3, 1, True, False))
+
+    def test_the_alert_script_in_the_guide(self):
+        """Run as cron does, with stand-ins for the pull, the check and the notification."""
+        script = re.search(r"```\n(#!/bin/sh.*?)```", (ROOT / "docs" / "search-console-alerts.md").read_text(encoding="utf-8"), re.S)[1]
+        with tempfile.TemporaryDirectory() as name:
+            folder = pathlib.Path(name)
+            for path, text in (("check-search.sh", script), (".venv/bin/python3", '#!/bin/sh\ncase "$1" in basic*) exit $PULL;; *) echo checked; exit $CHECK;; esac\n'), ("bin/osascript", '#!/bin/sh\necho "$2"\n'), ("GSC-setup/x", "")):
+                (folder / path).parent.mkdir(parents=True, exist_ok=True); (folder / path).write_text(text); (folder / path).chmod(0o755)
+            for pull, check, title in (("0", "0", ""), ("0", "3", "Search alerts"), ("0", "1", "didn't finish"), ("1", "0", "didn't finish")):
+                said = subprocess.run(["/bin/sh", "check-search.sh"], cwd=folder, env={"PATH": f"{folder}/bin:/usr/bin:/bin", "PULL": pull, "CHECK": check}, capture_output=True, text=True)
+                self.assertEqual((said.stderr, bool(said.stdout), title in said.stdout), ("", bool(title), True), (pull, check))
+                self.assertEqual("checked" in (folder / "runs" / "latest.txt").read_text(), pull == "0")
 
     def test_what_the_figures_leave_out(self):
         """The level, the days that aren't there yet and a fault in Google's data, so that every number can be defended."""
