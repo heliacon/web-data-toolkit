@@ -207,4 +207,4 @@ class SkillDescriptions(unittest.TestCase):
             for message in re.findall(r"^\| `(.+?)` \|", table.split("\n## ")[0], re.M):
                 with self.subTest(guide=path.name, message=message):
                     self.assertIn(re.sub(r"^\d+ ", "", message), code)
-        self.assertEqual(guides, 14)
+        self.assertEqual(guides, 15)

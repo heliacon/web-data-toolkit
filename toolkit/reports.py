@@ -79,6 +79,11 @@ def day_notes(ndays, a, b, excluded, table):
     return notes
 
 
+def same_page(d, page):
+    """The page and any link to a part of it."""
+    return f"(url = {d.string(page)} OR SUBSTR(url, 1, {len(page) + 1}) = {d.string(page + '#')})"
+
+
 def segment_case(cfg, d):
     segments = cfg["segments"]
     host = cfg.get("host", "")
@@ -1100,8 +1105,8 @@ def derive_ai_signal_check(raw, cfg, a, b, excluded, ndays, least=30):
 
 
 class Report:
-    def __init__(self, build, derive, what, plan=plan_single, table=SITE, days=days_sql, local=False, filters=False):
-        self.build, self.derive, self.what, self.plan, self.table, self.days, self.local, self.filters = build, derive, what, plan, table, days, local, filters
+    def __init__(self, build, derive, what, plan=plan_single, table=SITE, days=days_sql, local=False, needs=None, grain=None):
+        self.build, self.derive, self.what, self.plan, self.table, self.days, self.local, self.needs, self.grain = build, derive, what, plan, table, days, local, needs, grain
 
 
 REPORTS = {
@@ -1111,12 +1116,12 @@ REPORTS = {
     "query_classes": Report(query_classes, lambda raw, cfg, a, b, excluded, ndays: (change_rows(raw, "query_class", ndays.get(SITE, {})), day_notes(ndays, a, b, excluded, SITE)),
                             "brand vs non-brand vs anonymised change"),
     "reach": Report(reach, derive_reach, "distinct pages and queries with impressions, by segment", table=URL),
-    "outlier_days": Report(daily, derive_outliers, "days far from the period's median, with Google updates on those days"),
+    "outlier_days": Report(daily, derive_outliers, "days far from the period's median, with Google updates on those days", grain="day"),
     "outlier_drivers": Report(outlier_drivers, derive_outlier_drivers, "pages and queries behind one day (--day), against the rest of the range", plan=plan_outlier_drivers),
-    "weekly": Report(weekly, derive_weekly, "weekly trend with Google update and site event labels"),
+    "weekly": Report(weekly, derive_weekly, "weekly trend with Google update and site event labels", grain="week"),
     "update_windows": Report(page_segments, derive_update_window, "what moved inside each Google update window vs the days just before (segments and top pages)", plan=plan_update_windows, table=URL),
     "yoy_monthly": Report(site_totals, derive_totals, "each month against the same weekdays a year earlier", plan=plan_yoy_monthly),
-    "seasonality": Report(weekly_window, derive_seasonality, "the same window this year and earlier years, each indexed to its first full week", plan=plan_seasonality),
+    "seasonality": Report(weekly_window, derive_seasonality, "the same window this year and earlier years, each indexed to its first full week", plan=plan_seasonality, grain="week"),
     "ctr_drivers": Report(ctr_drivers, derive_ctr_drivers, "why click rate changed: position mix vs click rate at the same position (presentation)"),
     "update_drivers": Report(outlier_drivers, derive_update_drivers, "pages and queries that moved inside each update window, with a control (did they move before it?)", plan=plan_update_drivers),
     "page_lifecycle": Report(page_lifecycle, derive_page_lifecycle, "new, lost, growing and shrinking pages per segment, with the clicks each group accounts for", table=URL),
@@ -1124,7 +1129,7 @@ REPORTS = {
     "query_groups": Report(query_groups_sql, lambda raw, cfg, a, b, excluded, ndays: (change_rows(raw, "query_group", ndays.get(SITE, {})), day_notes(ndays, a, b, excluded, SITE)),
                            "change by your own query groups (topics by regex, from the config's query_groups)", plan=plan_query_groups),
     "daily_both": Report(daily_both, lambda raw, cfg, a, b, excluded, ndays: ([dict(row, day=str(row["day"])[:10]) for row in raw], []),
-                         "daily site totals for both periods (input for significance tests and the change point)"),
+                         "daily site totals for both periods (input for significance tests and the change point)", grain="day"),
     "segment_drill": Report(segment_drill, derive_segment_drill, "pages and queries inside one segment (--segment): where inside it the change sits",
                             plan=plan_segment_drill, table=URL),
     "daily_segments": Report(daily_segments, derive_daily_segments, "daily clicks and impressions per segment (input for alerts and event_impact)", table=URL),
@@ -1144,4 +1149,4 @@ REPORTS = {
                               plan=plan_conversational, table=AI, days=ai_match_days_sql, local=True),
 }
 
-from . import cohorts, insights, rankings, scenarios  # noqa: E402,F401  (they add their reports to REPORTS)
+from . import cohorts, explore, insights, rankings, scenarios  # noqa: E402,F401  (they add their reports to REPORTS)

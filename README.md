@@ -73,7 +73,7 @@ If you're choosing between a third party MCP server, BigQuery and a local databa
 - A local SQLite database with the same table and column names as Google's BigQuery export.
 - Python scripts to pull your data from the Search Console API or the BigQuery bulk export.
 - SQL reports for the whole site and for individual pages, which run on SQLite and BigQuery.
-- A dashboard that runs on your own machine.
+- A [dashboard](docs/dashboard.md) that runs on your own machine, for the whole site, one page or one search.
 - Instructions for AI coding agents in [AGENTS.md](AGENTS.md).
 - Installation scripts for macOS, Linux and Windows.
 - Source code under the MIT licence.
@@ -371,6 +371,8 @@ Some questions need more than two periods next to each other:
 | `fading_pages` | [Which pages have been losing clicks for months?](docs/content-decay.md) |
 | `traffic_scenarios` | [How many more clicks could better positions or click rates bring?](docs/traffic-scenarios.md) |
 | `ranking_bands` and `ranking_changes` | [How many searches are in the top 3 and 10, and which came in or dropped out?](docs/ranking-history.md) |
+| `page_expected`, `page_competing` and `page_index` | [How is this page doing, and which of your others compete with it?](docs/dashboard.md#open-one-page) |
+| `query_related` | [Which other searches show the same pages?](docs/dashboard.md#open-one-search) |
 | `query_ranking` | [Where do the searches on your watchlist rank each week?](docs/ranking-history.md#watch-the-searches-that-matter) |
 | `page_switching` | [Which queries keep swapping between two pages?](docs/keyword-cannibalisation.md) |
 | `new_pages` | [How long do new pages take to get traffic?](docs/new-content.md) |

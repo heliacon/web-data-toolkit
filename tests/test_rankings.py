@@ -219,7 +219,7 @@ class Options(Case):
 
     def test_what_is_refused(self):
         cfg = self.site([(n, "a", 5, 50) for n in range(56)])
-        for name, opts, message in (("overview", {"device": "MOBILE"}, "overview has no --device"), ("ranking_bands", {"device": "phone"}, "MOBILE, DESKTOP or TABLET"),
+        for name, opts, message in (("overview", {"device": "PHONE"}, "MOBILE, DESKTOP or TABLET"), ("ranking_bands", {"device": "phone"}, "MOBILE, DESKTOP or TABLET"),
                                     ("ranking_bands", {"country": "uk"}, "three letter code"), ("ranking_bands", {"country": "x' "}, "three letter code"), ("ranking_bands", {"country": "fra"}, "no named searches for fra")):
             with self.subTest(name=name, opts=opts), self.assertRaisesRegex(SystemExit, message):
                 self.report(name, cfg, **opts)
@@ -234,7 +234,7 @@ class Options(Case):
         command = [sys.executable, "-m", "toolkit.run", "run", "query_ranking", "--start", day(0), "--end", day(13), "--config", str(path), "--out", self.tmp.name, "--device", "DESKTOP"]
         done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
         self.assertIn("device DESKTOP", done.stdout, done.stderr)
-        for action in ("refresh", "pages", "alerts", "impact", "test", "dashboard"):
+        for action in ("refresh", "pages", "alerts", "impact", "test"):
             done = subprocess.run([*command[:3], action, "--config", str(path), "--device", "MOBILE"], cwd=ROOT, capture_output=True, text=True)
             self.assertIn(f"{action} has no --device", done.stderr)
         done = subprocess.run([*command[:3], "portfolio", *command[4:-4], "--configs", str(path), "--out", self.tmp.name, "--device", "MOBILE"], cwd=ROOT, capture_output=True, text=True)

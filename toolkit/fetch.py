@@ -8,7 +8,7 @@ import sqlite3
 import subprocess
 from contextlib import closing
 
-from . import insights, rankings
+from . import explore, filters, insights, rankings
 from .config import ROOT, check_patterns, did_you_mean
 from .dialect import Dialect
 from .events import breaks_in
@@ -35,7 +35,7 @@ def check_date(text, what):
 # Clicks only, or no dates to compare, or they list the breaks themselves.
 ONE_SEARCH_TYPE = "one search type per result (for example WEB); ALL would mix web, image, video, news and Discover"
 ONE_PERIOD = ("brand_helper", "outlier_days", "weekly", "segment_helper", "ai_share", "conversational_share",
-              "conversational_queries", "ai_signal_check") + insights.CURRENT_ONLY + rankings.CURRENT_ONLY
+              "conversational_queries", "ai_signal_check") + insights.CURRENT_ONLY + rankings.CURRENT_ONLY + explore.CURRENT_ONLY
 NO_BREAK_NOTE = ("forecast", "weekly", "index_status", "segment_helper", "brand_helper", "outlier_days", "outlier_drivers")
 
 
@@ -107,14 +107,17 @@ def windows(report, cfg, engine, start, end, compare, search_type, exclude, opts
             raise SystemExit(f"no grouping {grouping!r} in the config (groupings: {', '.join(name for name in cfg.get('groupings', {}) if not name.startswith('_')) or 'none'})")
         cfg = dict(cfg, segments=cfg["groupings"][grouping])
     spec, dialect, search_type_upper = REPORTS[report], Dialect(engine, cfg.get("project"), cfg.get("dataset"), shell), search_type.upper()
-    chosen = {name: str(opts[name]).strip() for name in ("device", "country") if (opts or {}).get(name)}
-    if chosen and not spec.filters:
-        raise SystemExit(f"{report} has no --{next(iter(chosen))}: only {', '.join(name for name in REPORTS if REPORTS[name].filters)} do")
-    if chosen.get("device", "MOBILE").upper() not in ("MOBILE", "DESKTOP", "TABLET"):
-        raise SystemExit(f"no device {chosen['device']!r}: it is MOBILE, DESKTOP or TABLET")
-    if not re.fullmatch(r"[A-Za-z]{3}", chosen.get("country", "gbr")):
-        raise SystemExit(f"--country {chosen['country']!r} is not a three letter code such as gbr or usa")
-    cfg = dict(cfg, **{f"_{name}": value for name, value in chosen.items()})
+    wanted = filters.chosen(opts)
+    others = {name: value for name, value in wanted.items() if name != spec.needs}
+    if others and spec.local:
+        raise SystemExit(f"{report} has no --{next(iter(others))}: its table doesn't have that")
+    try:
+        filters.check(cfg, wanted)
+    except ValueError as error:
+        raise SystemExit(str(error))
+    if spec.needs and spec.needs not in wanted:
+        raise SystemExit(f"{report} needs --{spec.needs}")
+    cfg = dict(cfg, _part=wanted)
     if spec.local:
         # The BigQuery export does not have these tables, so the report always reads the local copy.
         dialect = Dialect("sqlite", shell=shell)
@@ -126,7 +129,8 @@ def windows(report, cfg, engine, start, end, compare, search_type, exclude, opts
         cfg = dict(cfg, _query_grouping=opts["query_grouping"])
     if (opts or {}).get("segment"):
         cfg = dict(cfg, _segment=opts["segment"])
-    return [(label, spec.build(cfg, dialect, current, comparison, exclude, search_type_upper),
+    part = filters.Part(dialect, cfg, others) if others else dialect
+    return [(label, spec.build(cfg, part, current, comparison, exclude, search_type_upper),
              spec.days(cfg, dialect, current, comparison, exclude, search_type_upper), current, comparison)
             for label, current, comparison in plan]
 
@@ -237,7 +241,7 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
     engine = "sqlite" if spec.local else engine
     runner = runner_for(engine)
     # Notes such as approximate counts describe the engine that ran.
-    cfg = dict(cfg, engine=engine, _ahead=(opts or {}).get("days"), _search_type=search_type.upper(), **{f"_{name}": opts[name] for name in ("device", "country") if (opts or {}).get(name)})
+    cfg = dict(cfg, engine=engine, _ahead=(opts or {}).get("days"), _search_type=search_type.upper(), _part=filters.chosen(opts))
     all_rows, notes, queries, window_records, bytes_processed = [], [], [], [], 0
     for label, sql, days_query, current, comparison in windows(report, cfg, engine, start, end, compare, search_type, exclude, opts):
         sql, days_query = strip_comments(sql), strip_comments(days_query)
@@ -253,6 +257,9 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
                 raise SystemExit(f"{report} also needs your queries in the local database: run GSC-setup/basic_gsc_pull.py first")
             raise
         raw = in_order(raw, sql)
+        if spec.grain and filters.chosen(opts):
+            on_days, more = runner(filters.days_sql(cfg, Dialect(engine, cfg.get("project"), cfg.get("dataset")), current, comparison, exclude, search_type.upper(), spec.grain), cfg)
+            raw, report_bytes = filters.with_empty_days(raw, on_days, spec.grain), None if report_bytes is None else report_bytes + (more or 0)
         days_rows, days_bytes = runner(days_query, cfg)
         bytes_processed = None if report_bytes is None else bytes_processed + report_bytes + (days_bytes or 0)
         ndays = {}
@@ -274,6 +281,7 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
         window_records.append({"label": label, "current": [str(current[0]), str(current[1])],
                                "comparison": [str(comparison[0]), str(comparison[1])],
                                "days_with_data": ndays, "error": error_text})
+    notes += filters.notes({name: value for name, value in filters.chosen(opts).items() if name != spec.needs})
     first_window = window_records[0]
     # These reports read the current period only.
     current_only = report in ONE_PERIOD
@@ -281,7 +289,7 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
         f"{first_window['current'][0]}..{first_window['current'][1]}" if current_only and len(window_records) == 1 else
         f"current {first_window['current'][0]}..{first_window['current'][1]}; compared with {first_window['comparison'][0]}..{first_window['comparison'][1]} ({compare})"
         if len(window_records) == 1 else f"{len(window_records)} windows in {start}..{end}")
-    label += "".join(f"; {name} {opts[name]}" for name in ("device", "country") if (opts or {}).get(name))
+    label += "".join(f"; {name} {value}" for name, value in filters.chosen(opts).items())
     if exclude:
         label += f"; excluded days {', '.join(exclude)}"
     return {"report": report, "label": label, "rows": all_rows, "notes": notes, "sql": "\n;\n".join(queries),

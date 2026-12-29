@@ -218,7 +218,9 @@ update is part of the question.
 - For the latest numbers at a glance, offer `python3 -m toolkit.run dashboard --serve` (a page at http://127.0.0.1:8765/
   that reads the data again when opened; Ctrl+C stops it, and a server you started in the background stops when you
   end its process). Do not open a browser for the user. `dashboard` without
-  `--serve` writes `dashboard.html` once. The dashboard shows numbers, not findings: answer questions with a playbook.
+  `--serve` writes `dashboard.html` once. `--page` and `--query` show everything about one page or search.
+- `--device`, `--country`, `--brand`, `--group`, `--page` and `--query` work on `dashboard` and on every report that reads the page and
+  search tables. Use them instead of your own SQL when somebody asks about one part of the site. The dashboard shows numbers, not findings: answer questions with a playbook.
 - `python3 -m toolkit.run pack runs/<folder>` makes `PACK.md`: the results and the reporting rules in one file, for
   the user to upload to a chat app or cloud agent. `--redact-queries` writes `PACK-redacted.md` instead: query text
   replaced by labels and no SQL.

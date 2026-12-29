@@ -27,10 +27,11 @@ import argparse, csv, datetime as dt, json, os, re, shutil, sqlite3, time
 
 from . import monitor, pages
 from .config import HERE, ROOT, did_you_mean, load_config, write_config
-from .dashboard import REPORTS_USED, dashboard
+from .dashboard import LONG, REPORTS_USED, dashboard, reports_for
 from .events import events_sync
 from .fetch import (break_notes, check_date, check_dates, dry_run_bytes, engine_of, known_report, latest_day, period_totals, run_report, runner_for,
                     strip_comments, translate, windows)
+from .filters import BRANDS, NAMES as FILTERS, check as check_filters
 from .files import read_csv, read_text, write_json, write_text
 from .pack import pack
 from .opportunities import start_for
@@ -54,7 +55,7 @@ class Job:
         self.engine = engine_of(cfg, args.engine)
         self.search_type = (args.search_type or cfg.get("default_search_type") or "WEB").upper()
         self.excluded = sorted(set(cfg.get("exclude_days") or []) | {day.strip() for day in args.exclude.split(",") if day.strip()})
-        self.opts = {"day": args.day, "years": args.years, "grouping": args.grouping, "query_grouping": args.query_grouping, "segment": args.segment, "days": args.days, "device": args.device, "country": args.country}
+        self.opts = {"day": args.day, "years": args.years, "grouping": args.grouping, "query_grouping": args.query_grouping, "segment": args.segment, "days": args.days, **{name: getattr(args, name) for name in FILTERS}}
 
 
 def estimate(playbook, cfg, engine, start, end, compare, st, excl, opts):
@@ -81,7 +82,7 @@ def portfolio(job):
         else [path.strip() for path in a.configs.split(",") if path.strip()]
     known_report(a.target)
     rows, notes, measured = [], [], 0
-    opts = {"day": a.day, "years": a.years, "grouping": a.grouping, "query_grouping": a.query_grouping, "segment": a.segment, "device": a.device, "country": a.country}
+    opts = {"day": a.day, "years": a.years, "grouping": a.grouping, "query_grouping": a.query_grouping, "segment": a.segment, **{name: getattr(a, name) for name in FILTERS}}
     extra_excluded = {day.strip() for day in a.exclude.split(",") if day.strip()}
     for path in paths:
         try:
@@ -98,7 +99,7 @@ def portfolio(job):
         notes += [f"{cfg['site_url']}: {note}" for note in res["notes"]]
     if not measured:
         raise SystemExit("no site could be measured:\n" + "\n".join(notes))
-    res = {"report": f"portfolio_{a.target}", "label": f"portfolio {a.target}; {len(paths)} sites; {a.start}..{a.end} ({a.compare})" + "".join(f"; {name} {opts[name]}" for name in ("device", "country") if opts[name]),
+    res = {"report": f"portfolio_{a.target}", "label": f"portfolio {a.target}; {len(paths)} sites; {a.start}..{a.end} ({a.compare})" + "".join(f"; {name} {opts[name]}" for name in FILTERS if opts[name]),
            "rows": rows, "notes": notes, "sql": "-- see each site's run", "bytes_processed": None}
     show(res, save(res, a.out, f"portfolio_{a.target}", {"configs": paths}), a.json)
 
@@ -325,19 +326,53 @@ def make_dashboard(job):
     # The dashboard runs its own fixed set of reports, so every panel has data whatever a playbook would decide.
     if bool(args.start) != bool(args.end):
         job.error("dashboard needs both --start and --end, or neither for the latest 28 days")
-    fixed_dates = bool(args.start and args.end)
+    if args.page and args.query:
+        job.error("dashboard opens a page or a search and not both")
+    first = {"period": "own" if args.start else "28", "start": args.start, "end": args.end, "compare": args.compare, **{name: getattr(args, name) for name in FILTERS}}
+    first = {name: value for name, value in first.items() if value}
+    countries = []
 
-    def build():
+    def build(view, token=None):
         # Without dates, every build looks for the latest day again, so a served page follows new data.
-        end = args.end if fixed_dates else latest_day(cfg, engine, search_type)
-        start = args.start if fixed_dates else (dt.date.fromisoformat(end) - dt.timedelta(days=27)).isoformat()
+        for name in ("start", "end"):
+            if view.get(name):
+                check_date(view[name], f"--{name}")
+        if view["period"] == "own" and not (view.get("start") and view.get("end")):
+            raise SystemExit("choose both dates")
+        end = view.get("end") or latest_day(cfg, engine, search_type)
+        start = view.get("start") or (dt.date.fromisoformat(end) - dt.timedelta(days=int(view["period"]) - 1)).isoformat()
+        compare, wanted = view["compare"], {name: view[name] for name in FILTERS if view.get(name)}
+        try:
+            check_filters(cfg, wanted)
+            periods(start, end, compare, cfg)
+        except ValueError as error:
+            raise SystemExit(str(error))
+        if wanted.get("page"):
+            wanted.pop("group", None)                    # a page is in one group already
+        long_ago = (dt.date.fromisoformat(end) - dt.timedelta(days=363)).isoformat()
         # A served page rebuilds often, so it keeps only its latest build, under runs/dashboard_live.
         root = os.path.join(args.out, "dashboard_live") if args.serve else args.out
         output_folder = new_folder(root, dt.datetime.now().strftime("%Y%m%d-%H%M%S") + "_dashboard")
-        for report in REPORTS_USED:
-            result = run_report(report, cfg, engine, start, end, args.compare, search_type, excluded, opts)
-            save(result, output_folder, report, {"engine": engine, "start": start, "end": end, "compare": args.compare})
-        page = dashboard(output_folder, cfg)
+        for report in reports_for(wanted):
+            since = min(start, long_ago) if report in LONG else start
+            # Some panels can't say anything about every page or search. They give the reason, and only the first one has to work.
+            filters = {name: wanted[name] for name in wanted if not REPORTS[report].local or name == REPORTS[report].needs}
+            if REPORTS[report].local and engine != "sqlite":
+                continue
+            try:
+                result = run_report(report, cfg, engine, since, end, compare, search_type, excluded, {**opts, **dict.fromkeys(FILTERS), **filters})
+            except (SystemExit, ValueError) as error:
+                if report == "daily_both" or reports_for(wanted) is REPORTS_USED:
+                    raise
+                result = {"report": report, "label": report, "rows": [], "notes": [], "sql": "", "windows": [], "bytes_processed": None}
+                filters = {**filters, "failed": str(error)}
+            why = filters.pop("failed", None)
+            save(result, output_folder, report, {"engine": engine, "start": since, "end": end, "compare": compare, "filters": filters, **({"failed": why} if why else {})})
+            if report == "countries" and "country" not in wanted:
+                countries[:] = [str(row["country"]).lower() for row in result["rows"] if re.fullmatch("[A-Za-z]{3}", str(row["country"]))][:60] or countries
+        live = None if token is None else {"token": token, "view": view, "groups": [*cfg["segments"]["order"], cfg["segments"].get("other", "other")],
+                                           "brand": bool(cfg.get("query_classes", {}).get("brand_regex")), "countries": sorted(countries)}
+        page = dashboard(output_folder, cfg, live)
         if args.serve:
             for name in os.listdir(root):
                 if re.search(r"_dashboard(-\d+)?$", name) and os.path.join(root, name) != output_folder:
@@ -345,9 +380,9 @@ def make_dashboard(job):
         return page
     if args.serve:
         on_bigquery = engine == "bigquery"
-        return serve(build, port=args.port, max_age_minutes=args.max_age if args.max_age is not None else (60 if on_bigquery else 0),
+        return serve(build, first=first, port=args.port, max_age_minutes=args.max_age if args.max_age is not None else (60 if on_bigquery else 0),
                      min_refresh_minutes=5 if on_bigquery else 0)
-    print(build())
+    print(build(first))
 
 
 def ask(job):
@@ -445,8 +480,12 @@ def main(argv=None):
     parser.add_argument("--day")
     parser.add_argument("--years", type=int)
     parser.add_argument("--segment", help="segment_drill: the segment to look inside")
-    parser.add_argument("--device", help="ranking reports: MOBILE, DESKTOP or TABLET only")
-    parser.add_argument("--country", help="ranking reports: one country only, by its three letter code such as gbr")
+    parser.add_argument("--device", help="reports and dashboard: only MOBILE, DESKTOP or TABLET")
+    parser.add_argument("--country", help="reports and dashboard: only one country, by its three letter code such as gbr")
+    parser.add_argument("--brand", choices=BRANDS, help="reports and dashboard: only brand or only non-brand searches")
+    parser.add_argument("--group", help="reports and dashboard: only one page group, which is a name in segments in the config")
+    parser.add_argument("--page", help="reports: only this page, by its whole address. dashboard: everything about it")
+    parser.add_argument("--query", help="reports: only this search. dashboard: everything about it")
     parser.add_argument("--grouping", help="a named URL grouping from the config's groupings (default: segments)")
     parser.add_argument("--query-grouping", help="a named query grouping from the config's query_groups (default: the first)")
     parser.add_argument("--days", type=int, default=28, help="refresh: length of the latest period; forecast: days ahead")
@@ -477,9 +516,9 @@ def main(argv=None):
         if getattr(args, option) is not None and getattr(args, option) < 1:
             raise SystemExit(f"--{option.replace('_', '-')} needs to be 1 or more")
 
-    for option in ("device", "country"):
-        if getattr(args, option) and args.action not in ("run", "sql", "ask", "portfolio"):          # ask says no by itself
-            raise SystemExit(f"{args.action} has no --{option}: only {', '.join(name for name in REPORTS if REPORTS[name].filters)} do")
+    for option in FILTERS:
+        if getattr(args, option) and args.action not in ("run", "sql", "portfolio", "dashboard"):
+            raise SystemExit(f"{args.action} has no --{option}: use it with run, sql, portfolio or dashboard")
 
     # These work on a saved run or on several configs, so they come before the config is read.
     before_config = {"list": list_reports, "playbooks": list_playbooks, "pack": make_pack, "render": make_page, "portfolio": portfolio}

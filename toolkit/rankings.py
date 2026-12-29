@@ -17,15 +17,11 @@ UNKNOWN = "a search with no impressions has no known position. It isn't counted 
 
 
 def where(cfg, d, a, b, excluded, st):
-    """The rows of one device or country when --device or --country asks for it."""
-    device, country = cfg.get("_device"), cfg.get("_country")
-    return (R._common(cfg, d, a, b, excluded, st) + f" AND {named(d)}" + (f" AND UPPER(device) = {d.string(device.upper())}" if device else "")
-            + (f" AND LOWER(country) = {d.string(country.lower())}" if country else ""))
+    return R._common(cfg, d, a, b, excluded, st) + f" AND {named(d)}"
 
 
 def only(cfg):
-    chosen = [value for value in (cfg.get("_device"), cfg.get("_country")) if value]
-    return " for " + " and ".join(chosen) if chosen else ""
+    return " for " + " and ".join(cfg["_part"].values()) if cfg.get("_part") else ""
 
 
 def has_positions(opts):
@@ -54,7 +50,7 @@ def bands_sql(cfg, d, a, b, excluded, st):
     """The searches in each band by week, for all of them and for the ones that were there every week."""
     rows, week = f"FROM {d.table(SITE)} WHERE {where(cfg, d, a, a, excluded, st)} AND impressions > 0", d.day_text(d.week())
     weekly = f"SELECT query, {week} AS week_start, SUM(sum_top_position) * 1.0 / SUM(impressions) + 1 AS place {rows} GROUP BY 1, 2"
-    days = f"SELECT {week} AS week_start, COUNT(DISTINCT data_date) AS days FROM {d.table(SITE)} WHERE {R._common(cfg, d, a, a, excluded, st)} GROUP BY 1"
+    days = f"SELECT {week} AS week_start, COUNT(DISTINCT data_date) AS days FROM {getattr(d, 'whole', d).table(SITE)} WHERE {R._common(cfg, d, a, a, excluded, st)} GROUP BY 1"
     full = f"{week} IN (SELECT week_start FROM ({days}) counted WHERE days = (SELECT MAX(days) FROM ({days}) longest))"           # a short week misses searches that were there
     always = f"SELECT query FROM (SELECT DISTINCT query, {week} AS week_start {rows} AND {full}) seen GROUP BY query HAVING COUNT(*) = (SELECT COUNT(DISTINCT {week}) {rows} AND {full})"
     band = "CASE " + " ".join(f"WHEN place < {last + .5} THEN '{name}'" for name, last in BANDS if last) + f" ELSE '{BANDS[-1][0]}' END"
@@ -194,8 +190,8 @@ def derive_history(raw, cfg, a, b, excluded, ndays):
 
 
 R.REPORTS.update({
-    "ranking_bands": Report(bands_sql, derive_bands, "searches by week in positions 1, 2-3, 4-10, 11-20, 21-50 and 51 or more, for all of them and for the ones there every week (--device, --country)", plan=plan_weeks, days=week_days, filters=True),
-    "ranking_changes": Report(changes_sql, derive_changes, "searches that entered or left the top 3 and the top 10 between two periods (--device, --country)", plan=plan_changes, filters=True),
-    "query_ranking": Report(history_sql, derive_history, "your watchlist, or the biggest searches: latest and best average position, volatility and the position each week (--device, --country)", plan=plan_weeks, days=week_days, filters=True),
+    "ranking_bands": Report(bands_sql, derive_bands, "searches by week in positions 1, 2-3, 4-10, 11-20, 21-50 and 51 or more, for all of them and for the ones there every week", plan=plan_weeks, days=week_days),
+    "ranking_changes": Report(changes_sql, derive_changes, "searches that entered or left the top 3 and the top 10 between two periods", plan=plan_changes),
+    "query_ranking": Report(history_sql, derive_history, "your watchlist, or the biggest searches: latest and best average position, volatility and the position each week", plan=plan_weeks, days=week_days),
 })
 CURRENT_ONLY = ("ranking_bands", "query_ranking")

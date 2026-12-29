@@ -147,6 +147,8 @@ Only your own machine can open it. Ctrl+C stops it, or `kill` with the process I
 Leave out `--serve` and you get a `dashboard.html` file. You can add `--start` and `--end` to pick the dates or point it at a run
 you've already done with `python3 -m toolkit.run dashboard runs/<folder>`.
 
+It can show one part of the site, one page or one search too ([guide](docs/dashboard.md)).
+
 ## Make a page with charts
 
 ```

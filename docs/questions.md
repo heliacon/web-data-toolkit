@@ -38,6 +38,7 @@ Once you have the numbers, `skills/seo-diagnosis/SKILL.md` helps you work out wh
 | Are the latest days unusual for this time of year? | `alerts --end <latest day> --alert-drop N` (N is how big a fall, in percent, you want to hear about) |
 | Are the Google update dates right? | `events sync` checks them and `--write` saves the changes |
 | How are we doing right now? | `dashboard --serve` (the latest 28 days against the 28 before) |
+| How is one page or one search doing? | `dashboard --serve`, then click it or paste it ([guide](dashboard.md#open-one-page)) |
 | How much of my search traffic is AI Overviews and AI Mode? Is it growing? | `run ai_share` (needs the [AI pull](ai-search.md#get-the-generative-ai-data-from-the-api)) |
 | Which pages, countries or devices are getting more AI impressions? | `run ai_share_movers` |
 | Are people searching in a more conversational way? | `run conversational_share`, then `run conversational_queries` to see what it matched |
@@ -52,6 +53,7 @@ Once you have the numbers, `skills/seo-diagnosis/SKILL.md` helps you work out wh
 | How many of our searches are in the top 3 and top 10, and is it changing? | `run ranking_bands` ([guide](ranking-history.md)) |
 | Which searches entered or left the top 10? | `run ranking_changes` ([guide](ranking-history.md#see-what-came-in-and-what-dropped-out)) |
 | Where do the searches I care about rank? | `run query_ranking` ([guide](ranking-history.md#watch-the-searches-that-matter)) |
+| How do phones, one country or non-brand searches do by themselves? | Any report on pages and searches with `--device`, `--country` or `--brand` ([guide](dashboard.md#look-at-one-part-of-the-site)) |
 | Are two pages competing for the same query? | `run page_switching` ([guide](keyword-cannibalisation.md)) |
 | How long do new pages take to get traffic? | `run new_pages` ([guide](new-content.md)) |
 | What traffic should we expect next month? | `run forecast` with all your data ([guide](traffic-forecast.md)) |

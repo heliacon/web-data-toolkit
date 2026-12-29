@@ -28,6 +28,8 @@ says what was decided, why and what it costs.
 | D21 | A change in an average is split search by search, on the same device and in the same country and weighted by the impressions a day that both periods share, 2xy / (x + y), into each search's own change, a shift between devices or countries and the change in its impressions. The parts add up to the whole change exactly and a search that didn't change has no part in it | Splitting by share of impressions blames searches that nothing happened to whenever new ones arrive. Comparing a search over all countries blames its click rate when it's only shown somewhere else. With the plain average of both periods, one leftover impression could carry half of a lost search | The parts are arithmetic and aren't tested one by one |
 | D22 | A position belongs to the nearest place, a search has to move half a place to enter or leave the top 3 or 10, and one with no impressions is never counted as a fall | An average sits on the line all the time, and no impressions can mean that nobody searched | A search that Google stops showing is only in a note, so it has to be read there |
 | D23 | A traffic scenario is a range from the lower and upper quarter of the site's own queries, moved towards what the query itself does now, with impressions held still. It gives no figure where the site has no click rate nearby, and there is no total over the scenarios | One figure looks like a promise, and a query can be in two scenarios | The range covers how queries differ and not whether the move will happen |
+| D24 | A filter goes on the tables and not in each report, so every report works for a device, country, brand, page group, page or search and gives what a site with only that part would give. Days with data are counted for the whole site | One rule to test, and a day when nobody saw the part is a day with nothing | Tables without those columns, such as the index checks, refuse the filter |
+| D25 | A view of the served dashboard is a number held in memory, and its filters travel in the body of a form | A search somebody typed can be personal, so it never gets into an address, the history or a log | A link to a view stops working when the server stops |
 
 ## Known debt
 
@@ -36,5 +38,5 @@ says what was decided, why and what it costs.
 | `appearance` has not run on a real BigQuery export | ROADMAP Next |
 | The demo config holds an absolute database path | D9 above |
 | The v1.3 reports have not run on a real BigQuery export | ROADMAP Next |
-| `opportunities`, `near_page_one`, `page_queries`, `explain_metrics` and its three reports and the three ranking reports and `traffic_scenarios` have not run on a real BigQuery export | ROADMAP Next |
+| `opportunities`, `near_page_one`, `page_queries`, `explain_metrics` and its three reports and the three ranking reports, `traffic_scenarios`, the filters and the reports on one page or search have not run on a real BigQuery export | ROADMAP Next |
 | The GA4 join has not been tried with a real export file | ROADMAP Next |

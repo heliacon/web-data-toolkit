@@ -224,14 +224,14 @@ class Toolkit(unittest.TestCase):
 
 class BigQuerySQL(unittest.TestCase):
     def test_every_report_builds_bigquery_sql_without_sqlite_constructs(self):
-        self.assertEqual({name for name in REPORTS if REPORTS[name].local}, {"ai_share", "ai_share_movers", "ai_signal_check", "coverage", "index_status"})
+        self.assertEqual({name for name in REPORTS if REPORTS[name].local}, {"ai_share", "ai_share_movers", "ai_signal_check", "coverage", "index_status", "page_index"})
         for name in REPORTS:
             if REPORTS[name].local:         # the export has no AI search data, so these always read the local copy
                 continue
             with self.subTest(report=name):
                 start = {"fading_pages": "2025-11-01", "ranking_bands": "2026-10-19", "query_ranking": "2026-10-19"}.get(name, "2026-11-01")           # these refuse a short range
                 sql = "\n".join(w[1] for w in F.windows(name, CFG, "bigquery", start, "2026-11-14", "previous" if name == "fading_pages" else "yoy", "WEB",
-                                                          ["2026-11-02"], {"day": "2026-11-05", "segment": "depth1"}))
+                                                          ["2026-11-02"], {"day": "2026-11-05", "segment": "depth1", **({REPORTS[name].needs: "https://www.example.com/a/"} if REPORTS[name].needs else {})}))
                 self.assertIn("`proj.searchconsole.searchdata_", sql)
                 self.assertRegex(sql, r"DATE '2026-\d\d-\d\d'")
                 for bad in ("strftime", " REGEXP ", "weekday 1", "= 1 THEN", "julianday"):

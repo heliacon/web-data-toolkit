@@ -1,27 +1,59 @@
-// The dashboard's own controls: tiles that change the chart, the two switches and the theme button.
-const pick = (metric) => {
-  document.querySelectorAll(".tile").forEach((tile) => tile.setAttribute("aria-pressed", tile.dataset.metric === metric));
+// The dashboard's own controls: tiles that change the chart, the switches, the theme button and a CSV file for each table.
+const choose = (metric) => {
+  document.querySelectorAll(".tile").forEach((tile) => {
+    tile.classList.toggle("on", tile.dataset.metric === metric);
+    tile.querySelector(".pick").setAttribute("aria-pressed", tile.dataset.metric === metric);
+  });
   document.querySelectorAll(".hero").forEach((chart) => chart.classList.toggle("on", chart.dataset.metric === metric));
 };
 
-document.querySelectorAll(".tile").forEach((tile) => {
-  tile.addEventListener("click", () => pick(tile.dataset.metric));
-  tile.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    event.preventDefault();
-    pick(tile.dataset.metric);
-  });
+document.querySelectorAll(".tile .pick").forEach((button) => {
+  button.addEventListener("click", () => choose(button.closest(".tile").dataset.metric));
 });
 
 document.querySelectorAll("[data-toggle]").forEach((box) => {
   box.addEventListener("change", () => document.body.classList.toggle("no-" + box.dataset.toggle, !box.checked));
 });
 
-const themeButton = document.querySelector("button.theme");
+const themeButton = document.querySelector("[data-theme-button]");
 if (themeButton) {
+  const root = document.documentElement;
+  const isDark = () => (root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
+  const label = () => { themeButton.textContent = isDark() ? "Switch to light" : "Switch to dark"; };
   themeButton.addEventListener("click", () => {
-    const page = document.documentElement;
-    const dark = page.dataset.theme ? page.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-    page.dataset.theme = dark ? "light" : "dark";
+    root.dataset.theme = isDark() ? "light" : "dark";
+    label();
   });
+  label();
 }
+
+// Dates that somebody types only count when the list says so, so typing one chooses that.
+document.querySelectorAll(".controls input[type=date]").forEach((box) => {
+  box.addEventListener("change", () => { box.form.elements.period.value = "own"; });
+});
+
+// A spreadsheet runs a cell that starts with one of these, and anyone can search for anything. Numbers are left alone.
+const cellText = (text) => {
+  const value = text.trim().replace(/\u2212/g, "-");
+  const safe = /^[=+\-@\t]/.test(value) && !/^[+-]?[\d.,]+%?$/.test(value) ? "'" + value : value;
+  return '"' + safe.replace(/"/g, '""') + '"';
+};
+
+document.querySelectorAll(".panel table").forEach((table) => {
+  const title = table.closest(".panel").querySelector("h2");
+  const button = document.createElement("button");
+  button.className = "csv";
+  button.type = "button";
+  button.textContent = "CSV";
+  button.setAttribute("aria-label", "Download as CSV: " + title.firstChild.textContent);
+  button.addEventListener("click", () => {
+    const lines = [...table.rows].filter((row) => !row.classList.contains("group")).map((row) =>
+      [...row.cells].filter((cell) => !cell.querySelector(".vh, svg")).map((cell) => cellText(cell.dataset.csv ?? cell.textContent)).join(","));
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv" }));
+    link.download = title.firstChild.textContent.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".csv";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  });
+  title.append(button);
+});

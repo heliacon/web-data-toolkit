@@ -446,7 +446,7 @@ def totals_cover(cfg, start, end, st):
 
 
 def forecast_sql(cfg, d, a, b, excluded, st):
-    table = TOTALS if d.engine == "sqlite" and totals_cover(cfg, a[0], a[1], st) else SITE
+    table = TOTALS if d.engine == "sqlite" and not hasattr(d, "whole") and totals_cover(cfg, a[0], a[1], st) else SITE
     return f"SELECT {d.day_text()} AS day, '{table}' AS source, SUM(clicks) AS clicks FROM {d.table(table)} WHERE {R._common(cfg, d, a, a, excluded, st)} GROUP BY 1, 2"
 
 
@@ -774,7 +774,7 @@ R.REPORTS.update({
     "fading_pages": Report(fading_sql, derive_fading, "pages that have been losing clicks for months since their best 12 weeks (give it 15 months or more)", plan=plan_fading, table=URL, days=fading_days),
     "page_switching": Report(switching_sql, derive_switching, "queries where Google keeps changing which of your pages it shows", plan=only_current, table=URL),
     "new_pages": Report(new_pages_sql, derive_new_pages, "how new pages grow, week by week since they were first seen", plan=only_current, table=URL, days=new_pages_days),
-    "forecast": Report(forecast_sql, derive_forecast, "clicks for the next --days days (28), with a range from testing the method on your own past", plan=plan_forecast),
+    "forecast": Report(forecast_sql, derive_forecast, "clicks for the next --days days (28), with a range from testing the method on your own past", grain="day", plan=plan_forecast),
     "topics": Report(topics_sql, derive_topics, "change by topic, with the topics found in your queries for you"),
     "query_types": Report(query_types_sql, derive_query_types, "change by type of query: brand, question, comparison, buying, local, follow-up"),
     "coverage": Report(coverage_sql, derive_coverage, "how much of your clicks and impressions the named queries hold, by week (local copy; needs basic_totals.py)", plan=only_current, table=TOTALS, days=local_days(TOTALS), local=True),

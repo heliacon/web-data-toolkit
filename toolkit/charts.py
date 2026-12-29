@@ -89,7 +89,51 @@ def sparkline(now, prev, invert=False):
             f"{line(prev, 'var(--prev)', 1)}{line(now, 'var(--now)', 2.2)}</svg>")
 
 
-def time_chart(key, label, days_now, days_prev, chart, bands, invert=False, height=440):
+def note_marks(notes, days, x, top, bottom):
+    """Your own notes, such as a release, as numbered marks along the bottom of a chart. days are the days or the first days of the weeks."""
+    out = []
+    for number, (day, text) in enumerate(notes, 1):
+        index = max((place for place, start in enumerate(days) if start <= day), default=None)
+        if index is not None:
+            out.append(f"<g class=note data-tip='{esc(f'{day}: {text}')}'><line x1={x(index):.1f} x2={x(index):.1f} y1={top} y2={bottom} stroke='var(--neutral)' stroke-dasharray='1 3' />"
+                       f"<circle cx={x(index):.1f} cy={bottom - 9} r=9 fill='var(--panel)' stroke='var(--neutral)' /><text x={x(index):.1f} y={bottom - 4} text-anchor=middle>{number}</text></g>")
+    return "".join(out)
+
+
+def history(rows, key, label, bands=(), notes=(), invert=False, height=260):
+    """One number by week for as long as there is data. A week with nothing has no point, because a position of nothing isn't a position."""
+    value = {"position": lambda row: num(row["position"]), "ctr": lambda row: None if num(row["ctr"]) is None else num(row["ctr"]) * 100,
+             "impressions": lambda row: num(row["impressions"]) / num(row["days"])}.get(key, lambda row: num(row["clicks_per_day"]))
+    days, values = [row["week_start"][:10] for row in rows], [value(row) for row in rows]
+    known = [one for one in values if one is not None]
+    if len(known) < 3:
+        return ""
+    width, left, right, top, bottom, decimals = 1000, 62, 20, 30, height - 28, 1 if key == "position" else 2 if key == "ctr" else 0
+    low, high = 0, nice_ceiling(max(known))
+    if invert:                                              # whole positions on the axis
+        low = max(1, math.floor(min(known)))
+        high = low + 4 * max(1, math.ceil((max(known) - low) / 4))
+    x = lambda index: left + (width - left - right) * index / max(1, len(days) - 1)
+    share = lambda one: (one - low) / ((high - low) or 1)
+    y = lambda one: top + (bottom - top) * (share(one) if invert else 1 - share(one))
+    out = [f"<svg viewBox='0 0 {width} {height}' role=img aria-label='{esc(label)} by week from {days[0]} to {days[-1]}'>"]
+    for tick in range(5):
+        at = low + (high - low) * tick / 4
+        out.append(f"<line x1={left} x2={width - right} y1={y(at):.1f} y2={y(at):.1f} stroke='var(--grid)' /><text x={left - 8} y={y(at) + 4:.1f} text-anchor=end>{at:,.10g}</text>")
+    for start, end, name in bands:
+        inside = [index for index, day in enumerate(days) if day <= (end or "9999") and (dt.date.fromisoformat(day) + dt.timedelta(days=6)).isoformat() >= start]
+        if inside:
+            out.append(f"<rect class=update x={x(inside[0]) - 3:.1f} y={top - 14} width={x(inside[-1]) - x(inside[0]) + 6:.1f} height=6 fill='var(--neutral)' data-tip='{esc(name + ': ' + start + ' to ' + (end or 'ongoing'))}' />")
+    path, pen = "", "M"
+    for index, one in enumerate(values):
+        path, pen = (path, "M") if one is None else (path + f"{pen}{x(index):.1f},{y(one):.1f} ", "L")
+    out.append(f"<path d='{path}' fill=none stroke='var(--now)' stroke-width=2.6 stroke-linejoin=round />")
+    out += [f"<circle cx={x(index):.1f} cy={y(one):.1f} r=7 fill=transparent data-tip='{esc(f'week of {days[index]}: {one:,.{decimals}f}')}' />" for index, one in enumerate(values) if one is not None]
+    out += [f"<text x={x(index):.1f} y={height - 6} text-anchor=middle>{day_label(days[index])}</text>" for index in range(0, len(days), max(1, len(days) // 7))]
+    return "".join(out) + note_marks(notes, days, x, top, bottom) + "</svg>"
+
+
+def time_chart(key, label, days_now, days_prev, chart, bands, invert=False, height=440, notes=()):
     """7-day averages over faint daily values, the comparison period day for day and the gap between the two filled in:
     yellow where this period is worse and grey where it is better. Google updates are bars along the top. The scale holds
     every average of 7 full days. A single day outside it is a hollow marker at the edge, so one spike does not flatten the
@@ -177,6 +221,7 @@ def time_chart(key, label, days_now, days_prev, chart, bands, invert=False, heig
     every = max(1, count // 7)
     for index in range(0, count, every):
         out.append(f"<text x={x(index):.1f} y={height - 6} text-anchor=middle>{day_label(days_now[index])}</text>")
+    out.append(note_marks([note for note in notes if days_now[0] <= note[0] <= days_now[-1]], days_now, x, top, plot_bottom))
     out.append(f"<line class=cross x1=0 x2=0 y1={top} y2={plot_bottom} stroke='var(--ink2)' style='display:none' /></svg>")
     return "".join(out)
 

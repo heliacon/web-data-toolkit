@@ -305,7 +305,7 @@ class DashboardServer(unittest.TestCase):
             holder["server"] = server
             started.set()
 
-        def broken():
+        def broken(view, token):
             raise RuntimeError("database is locked")
         thread = threading.Thread(target=serve, args=(broken,), kwargs=dict(port=0, max_age_minutes=0, ready=ready), daemon=True)
         thread.start()
