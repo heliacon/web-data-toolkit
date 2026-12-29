@@ -8,7 +8,7 @@ import sqlite3
 import subprocess
 from contextlib import closing
 
-from . import explore, filters, insights, rankings
+from . import content, explore, filters, indexing, insights, rankings
 from .config import ROOT, check_patterns, did_you_mean
 from .dialect import Dialect
 from .events import breaks_in
@@ -18,7 +18,7 @@ from .reports import AI, REPORTS, SITE, URL
 
 TEXT_COLUMNS = {"key", "query", "url", "page", "segment", "query_class", "site_url", "period", "source_table", "level",
                 "week_start", "day", "last_day", "year_month", "year", "week", "country", "device", "search_type", "name",
-                "bucket", "query_group", "query_type", "appearance", "value", "state", "band", "best_week", "last_seen", "by_week", "top_3", "top_10"}
+                "bucket", "query_group", "query_type", "appearance", "value", "state", "band", "best_week", "first_seen", "last_seen", "data_start", "by_week", "top_3", "top_10"}
 
 
 def check_date(text, what):
@@ -35,8 +35,8 @@ def check_date(text, what):
 # Clicks only, or no dates to compare, or they list the breaks themselves.
 ONE_SEARCH_TYPE = "one search type per result (for example WEB); ALL would mix web, image, video, news and Discover"
 ONE_PERIOD = ("brand_helper", "outlier_days", "weekly", "segment_helper", "ai_share", "conversational_share",
-              "conversational_queries", "ai_signal_check") + insights.CURRENT_ONLY + rankings.CURRENT_ONLY + explore.CURRENT_ONLY
-NO_BREAK_NOTE = ("forecast", "weekly", "index_status", "segment_helper", "brand_helper", "outlier_days", "outlier_drivers")
+              "conversational_queries", "ai_signal_check") + insights.CURRENT_ONLY + rankings.CURRENT_ONLY + explore.CURRENT_ONLY + content.CURRENT_ONLY + indexing.CURRENT_ONLY
+NO_BREAK_NOTE = ("forecast", "weekly", "index_status", "index_changes", "sitemap_gaps", "segment_helper", "brand_helper", "outlier_days", "outlier_drivers")
 
 
 def break_notes(cfg, result):
@@ -241,7 +241,7 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
     engine = "sqlite" if spec.local else engine
     runner = runner_for(engine)
     # Notes such as approximate counts describe the engine that ran.
-    cfg = dict(cfg, engine=engine, _ahead=(opts or {}).get("days"), _search_type=search_type.upper(), _part=filters.chosen(opts))
+    cfg = dict(cfg, engine=engine, _ahead=(opts or {}).get("days"), _search_type=search_type.upper(), _part=filters.chosen(opts), _file=(opts or {}).get("file"))
     all_rows, notes, queries, window_records, bytes_processed = [], [], [], [], 0
     for label, sql, days_query, current, comparison in windows(report, cfg, engine, start, end, compare, search_type, exclude, opts):
         sql, days_query = strip_comments(sql), strip_comments(days_query)
@@ -295,7 +295,7 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
     if exclude:
         label += f"; excluded days {', '.join(exclude)}"
     return {"report": report, "label": label, "rows": all_rows, "notes": notes, "sql": "\n;\n".join(queries),
-            "windows": window_records, "bytes_processed": bytes_processed, "search_type": search_type.upper(), "excluded_days": exclude}
+            "windows": window_records, "bytes_processed": bytes_processed, "search_type": search_type.upper(), "excluded_days": exclude, "filters": filters.chosen(opts)}
 
 
 def period_totals(cfg, engine, start, end, st):

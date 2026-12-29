@@ -47,6 +47,8 @@ const Measure = (() => {
   // Clicks and impressions are whole, so in 1.000 the dot can only be for thousands.
   const wholeNumber = (text) => { const value = String(text ?? "").trim(); return number(/^\d{1,3}(\.\d{3})+$/.test(value) ? value.replace(/\./g, "") : value); };
 
+  const blank = (text) => /^[-\u2013\u2014~]?$/.test(String(text ?? "").trim());
+
   const NAMES = {
     query: /^(top )?(quer(y|ies)|searche?s?|keywords?)$/, page: /^((top )?pages?|(landing )?page url|urls?|address)$/, date: /^(date|day|data_date|week|week_start)$/, device: /^devices?$/, country: /^(country|countries)$/,
     clicks: /(^|\s)clicks$/, impressions: /(^|\s)impressions$/, ctr: /(^|\s)(ctr|site ctr|url ctr)$/, position: /(^|\s)((average |avg\.? )?position)$/,
@@ -57,13 +59,20 @@ const Measure = (() => {
   const readTable = (cells) => {
     if (cells.length < 2) refuse("This file has no rows. Export it again from Search Console with some dates that have data.");
     const heads = cells[0].map((head) => head.trim().toLowerCase().replace(/_/g, " ").replace("data date", "date")), at = {};
+    let guess = false;
     for (const [name, shape] of Object.entries(NAMES)) heads.forEach((head, place) => { if (shape.test(head)) (at[name] ??= []).push(place); });
     if (!at.clicks || !at.impressions) {
       // An export in another language has the same five columns in the same order, and only the CTR has a percent sign.
-      const plain = heads.length === 5 && cells.slice(1, 6).every((row) => /%$/.test((row[3] || "").trim()) && number(row[1]) !== null && number(row[2]) !== null);
+      // A comparison has two of each, side by side.
+      const first = cells.slice(1, 6), rate = (row, column) => /%$/.test((row[column] || "").trim()) || blank(row[column]);
+      const one = heads.length === 5 && first.every((row) => /%$/.test((row[3] || "").trim()) && number(row[1]) !== null && number(row[2]) !== null);
+      const two = heads.length === 9 && first.every((row) => rate(row, 5) && rate(row, 6)) && first.some((row) => /%$/.test(row[5].trim())), plain = one || two;
       if (!plain) refuse(`This isn't a Search Console export: it needs columns for clicks and impressions, and it has ${heads.slice(0, 8).join(", ")}.`);
-      const value = cells[1][0];
-      Object.assign(at, { clicks: [1], impressions: [2], ctr: [3], position: [4], [/^\d{4}-\d\d-\d\d/.test(value) ? "date" : /^https?:/.test(value) ? "page" : "query"]: [0] });
+      // Search Console writes searches in small letters, and devices and countries with a capital.
+      const value = cells[1][0], named = cells.slice(1).filter((row) => row[0] !== row[0].toLowerCase()).length > (cells.length - 1) / 2;
+      const part = /^\d{4}-\d\d-\d\d/.test(value) ? "date" : /^https?:/.test(value) ? "page" : named ? "other" : "query";
+      Object.assign(at, two ? { clicks: [1, 2], impressions: [3, 4], ctr: [5, 6], position: [7, 8] } : { clicks: [1], impressions: [2], ctr: [3], position: [4] }, { [part]: [0] });
+      guess = part === "query";
     }
     const periods = at.clicks.length > 1 ? 2 : 1;
     if (at.clicks.length > 2) refuse("This file has more than two columns of clicks, so I can't tell which periods they are.");
@@ -75,14 +84,34 @@ const Measure = (() => {
     const rows = [];
     let skipped = 0;
     for (const row of cells.slice(1)) {
-      const now = take(row, 0), names = Object.fromEntries(parts.map((name) => [name, (row[at[name][0]] || "").trim()]));
+      const now = take(row, 0);
+      // In a comparison an empty cell or a dash means that it wasn't shown in that period.
+      if (periods === 2 && ["clicks", "impressions"].every((name) => now[name] === null && blank(row[at[name][0]]))) Object.assign(now, { clicks: 0, impressions: 0, position: null });
+      const names = Object.fromEntries(parts.map((name) => [name, (row[at[name][0]] || "").trim()]));
       if (names.date) names.date = names.date.slice(0, 10);
       if (now.clicks === null || now.impressions === null || now.clicks < 0 || now.impressions < now.clicks || (names.date !== undefined && !/^\d{4}-\d\d-\d\d$/.test(names.date))) { skipped += 1; continue; }
       if (periods === 2) { const before = take(row, 1); Object.assign(now, { before: { ...before, clicks: before.clicks || 0, impressions: before.impressions || 0 } }); }
       rows.push({ ...names, ...now });
     }
     if (!rows.length) refuse("None of the rows could be read. Check that the file is a CSV export and that dates look like 2026-11-30.");
-    return { parts, periods, rows, skipped, cut: rows.length >= 1000 && rows.length % 1000 === 0 };
+    return { parts, periods, rows, skipped, guess, cut: rows.length >= 1000 && rows.length % 1000 === 0 };
+  };
+
+  // One row for each search or page. A file with dates or devices in it has several.
+  const sumBy = (rows, part) => {
+    const add = (one, two) => { const shown = one.impressions + two.impressions, placed = [one, two].filter((row) => row.position !== null && row.impressions), weight = total(placed, (row) => row.impressions); return { clicks: one.clicks + two.clicks, impressions: shown, position: weight ? total(placed, sumOf) / weight + 1 : null }; };
+    const out = new Map();
+    for (const row of rows) { const old = out.get(row[part]); out.set(row[part], old ? { ...old, ...add(old, row), ...(row.before ? { before: add(old.before, row.before) } : {}) } : row); }
+    return out.size === rows.length ? rows : [...out.values()];
+  };
+  // The table for a part, such as the searches. Two files with the same part would hide each other, so it asks.
+  const pick = (files, part) => {
+    const having = files.filter((one) => one.table.parts.includes(part)), least = Math.min(...having.map((one) => one.table.parts.length)), sure = having.filter((one) => !one.table.guess);
+    if (!having.length) refuse(`None of these files has a column for the ${part}.`);
+    const some = (sure.length ? sure : having).filter((one) => one.table.parts.length === least || !sure.length);
+    if (sure.length && some.length > 1) refuse(`More than one of these files has a column for the ${part}: ${some.map((one) => one.name).join(", ")}. Choose one at a time.`);
+    const found = (some.length ? some : sure).sort((a, b) => b.table.rows.length - a.table.rows.length)[0].table;
+    return part === "date" ? found : { ...found, rows: sumBy(found.rows, part) };
   };
 
   // The files in a ZIP, as {name: text}. The Search Console download is one, with a CSV file for each tab.
@@ -100,7 +129,8 @@ const Measure = (() => {
         if (size > 100e6) refuse(`${name} is over 100MB, which is too much for a browser.`);
         const bytes = new Uint8Array(buffer, start, packed);
         if (method !== 0 && method !== 8) refuse(`${name} is packed in a way this page can't open. Unpack it on your computer first.`);
-        out[name.split("/").pop()] = method === 0 ? new TextDecoder().decode(bytes) : await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+        const short = name.split("/").pop();
+        out[short in out ? name : short] = method === 0 ? new TextDecoder().decode(bytes) : await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
       }
       at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
     }
@@ -153,7 +183,12 @@ const Measure = (() => {
   };
 
   // What the others at its position would bring for each search. The search itself is left out of that.
+  let worked = {};                                         // three of the lists need this one, and it's the slow part
   const against = (all, brand) => {
+    if (worked.all !== all || String(worked.brand) !== String(brand)) worked = { all, brand, out: compare(all, brand) };
+    return worked.out;
+  };
+  const compare = (all, brand) => {
     const rows = usable(all, brand).filter((row) => place(row) <= LAST), cells = cellsOf(rows), full = neverRising(cells), out = [];
     for (const row of rows) {
       let [rest, line] = [cells, full];
@@ -234,13 +269,22 @@ const Measure = (() => {
 
   const toRegex = (text) => {
     if (/\(\?(?!i\)|:|P<)|\\[1-9]/.test(text)) refuse("Search Console's own filter can't use lookarounds or backreferences, so this one wouldn't work there either.");
-    try { return new RegExp(text.replace(/^\(\?i\)/, "").replace(/\(\?P</g, "(?<"), "i"); } catch { return refuse("This regular expression has a mistake in it, such as a bracket that isn't closed."); }
+    try { return new RegExp(text.replace(/^\(\?i\)/, "").replace(/\(\?P</g, "(?<"), /\\p\{/.test(text) ? "iu" : "i"); } catch { return refuse("This regular expression has a mistake in it, such as a bracket that isn't closed."); }
+  };
+  // The brand as somebody types it: spaces round the | and an empty part would match nothing, or everything.
+  const brandOf = (text) => {
+    const parts = text.split("|").map((part) => part.trim()).filter(Boolean);
+    if (!parts.length) return null;
+    const test = toRegex(parts.join("|"));
+    if (test.test("")) refuse("This pattern matches every search. Type the brand's name, with | between spellings.");
+    return test;
   };
   // A pattern for Search Console from a list of words. RE2 has no lookarounds, and the filter takes 4,096 characters.
   const writeRegex = (words, whole) => {
     const list = [...new Set(words.map((word) => word.trim().toLowerCase()).filter(Boolean))];
     if (!list.length) refuse("Type a word or two first.");
-    const inside = list.map((word) => word.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&").replace(/ +/g, " +")).join("|"), text = whole ? `(^|\\W)(${inside})(\\W|$)` : `(${inside})`;
+    const inside = list.map((word) => word.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&").replace(/ +/g, " +")).join("|"), other = "[^\\p{L}\\p{M}\\p{N}_]", edge = /[^\x00-\x7f]/.test(inside) ? other : "\\W";      // \W only knows English letters
+    const text = whole ? `(^|${edge})(${inside})(${edge}|$)` : `(${inside})`;
     if (text.length > 4096) refuse(`That's ${text.length} characters, and the filter in Search Console takes 4,096. Use fewer words.`);
     return text;
   };
@@ -249,7 +293,7 @@ const Measure = (() => {
     return { brand: side(true), other: side(false) };
   };
   const PLAIN = new Set("a an and are as at be by can do does for from how i in is it me my near of on or that the this to vs what when where which who why will with you your best top".split(" "));
-  const wordsOf = (query) => (query.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
+  const wordsOf = (query) => (query.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || []);
   // Groups by the word that most searches share. Each search is in one group, so the groups add up.
   const group = (rows, least = 3) => {
     const seen = new Map();
@@ -304,23 +348,31 @@ const Measure = (() => {
     return [...days.values()].map(({ sum, ...row }) => ({ ...row, position: row.impressions ? sum / row.impressions + 1 : null })).sort((a, b) => (a.date < b.date ? -1 : 1));
   };
   // The latest days against as many before them. The two parts of the change add up to it.
-  const drop = (table, length = 28) => {
-    const days = daily(table), last = at(days.at(-1).date), between = (from, to) => days.filter((row) => at(row.date) > last - from * DAY && at(row.date) <= last - to * DAY);
+  const drop = (table, asked = 28) => {
+    let days = daily(table), length = 7 * Math.floor(asked / 7);
+    // A comparison has both periods on one row and only one date, so the earlier days are taken as the ones just before.
+    const paired = table.periods === 2;
+    if (paired) {
+      const gap = days.length * DAY, before = daily({ parts: ["date"], rows: table.rows.map((row) => ({ date: iso(at(row.date) - gap), ...row.before })) });
+      [days, length] = [[...before, ...days], 7 * Math.floor(days.length / 7)];
+    } else length = Math.min(length, 7 * Math.floor(((at(days.at(-1).date) - at(days[0].date)) / DAY + 1) / 14));
+    if (!(length >= 7)) refuse("This needs 7 days or more in each period, so 14 days in the file. Export more days.");
+    const last = at(days.at(-1).date), between = (from, to) => days.filter((row) => at(row.date) > last - from * DAY && at(row.date) <= last - to * DAY);
     const [now, before] = [between(length, 0), between(2 * length, length)];
     if (now.length < 7 || before.length < 7) refuse(`This needs 7 days or more with data in each period, and there are ${now.length} and ${before.length}. Export more days.`);
     const per = (rows, name) => total(rows, (row) => row[name]) / rows.length, shown = [per(before, "impressions"), per(now, "impressions")], clicks = [per(before, "clicks"), per(now, "clicks")];
-    const rate = shown[0] ? clicks[0] / shown[0] : clicks[1] / shown[1], fromImpressions = (shown[1] - shown[0]) * rate;
-    return { ...significance(now, before), clicks, shown, days: [before.length, now.length], from: before[0].date, to: now.at(-1).date, start: now[0].date, fromImpressions, fromRate: clicks[1] - clicks[0] - fromImpressions, series: days };
+    const rate = shown[0] ? clicks[0] / shown[0] : shown[1] ? clicks[1] / shown[1] : 0, fromImpressions = (shown[1] - shown[0]) * rate;
+    return { ...significance(now, before), clicks, shown, days: [before.length, now.length], from: before[0].date, to: now.at(-1).date, start: now[0].date, fromImpressions, fromRate: clicks[1] - clicks[0] - fromImpressions, length, paired, series: days };
   };
 
   const competing = (table) => {
     if (!table.parts.includes("query") || !table.parts.includes("page")) refuse("This needs a file with the query and the page on the same row. The Search Console download has them in separate files, so export them with the toolkit, the API or a spreadsheet add-on.");
     const queries = new Map();
-    for (const row of table.rows) { const pages = queries.get(row.query) || new Map(), name = row.page.split("#")[0], old = pages.get(name) || { page: name, clicks: 0, impressions: 0, sum: 0 }; old.clicks += row.clicks; old.impressions += row.impressions; old.sum += row.position === null ? 0 : sumOf(row); pages.set(name, old); queries.set(row.query, pages); }
+    for (const row of table.rows) { const pages = queries.get(row.query) || new Map(), name = row.page.split("#")[0], old = pages.get(name) || { page: name, clicks: 0, impressions: 0, sum: 0, placed: 0 }; old.clicks += row.clicks; old.impressions += row.impressions; if (row.position !== null) { old.sum += sumOf(row); old.placed += row.impressions; } pages.set(name, old); queries.set(row.query, pages); }
     const out = [];
     for (const [query, pages] of queries) {
       const shown = total([...pages.values()], (one) => one.impressions), some = [...pages.values()].filter((one) => one.impressions >= 0.1 * shown).sort((a, b) => b.impressions - a.impressions);
-      if (shown >= 100 && some.length > 1) out.push({ query, impressions: shown, clicks: total([...pages.values()], (one) => one.clicks), pages: some.map((one) => ({ page: one.page, clicks: one.clicks, share: one.impressions / shown, position: one.sum / one.impressions + 1 })) });
+      if (shown >= 100 && some.length > 1) out.push({ query, impressions: shown, clicks: total([...pages.values()], (one) => one.clicks), pages: some.map((one) => ({ page: one.page, clicks: one.clicks, share: one.impressions / shown, position: one.placed ? one.sum / one.placed + 1 : null })) });
     }
     return out.sort((a, b) => b.impressions - a.impressions);
   };
@@ -344,7 +396,7 @@ const Measure = (() => {
     return { rows: out.sort((a, b) => a.seasonal - b.seasonal || (a.now - a.before) - (b.now - b.before)), year: latest.every((n) => used.includes(n - 13)) };
   };
 
-  // Months against their own year, so growth from one year to the next isn't read as a season.
+  // Months against their own year. Steady growth gives every year the same shape too, so the trend over both years is taken out before they're compared.
   const seasons = (table) => {
     const months = new Map();
     for (const row of daily(table)) { const old = months.get(row.date.slice(0, 7)) || { days: 0, clicks: 0 }; old.days += 1; old.clicks += row.clicks; months.set(row.date.slice(0, 7), old); }
@@ -360,7 +412,8 @@ const Measure = (() => {
     const rows = Array.from({ length: 12 }, (_one, n) => String(n + 1).padStart(2, "0")).map((month) => ({ month, levels: levels.map((year) => year.get(month)) }));
     const ranks = (values) => values.map((value) => total(values, (other) => (other < value ? 1 : other === value ? 0.5 : 0)));
     const same = (x, y) => { const [mx, my] = [total(x) / 12, total(y) / 12]; const up = x.reduce((sum, one, n) => sum + (one - mx) * (y[n] - my), 0); return up / Math.sqrt(total(x, (one) => (one - mx) ** 2) * total(y, (one) => (one - my) ** 2) || 1); };
-    const last = rows.map((row) => row.levels.at(-1)), before = rows.map((row) => row.levels.at(-2)), agree = same(ranks(last), ranks(before));
+    const both = runs.slice(-2).flat().map((one) => one[1]), middle = total(both) / 24, slope = total(both, (() => { let n = -1; return (value) => ((n += 1) - 11.5) * (value - middle); })()) / 1150;
+    const left = both.map((value, n) => (middle ? Math.round(1000 * (value - middle - slope * (n - 11.5)) / middle) : 0)), before = left.slice(0, 12), last = left.slice(12), agree = same(ranks(last), ranks(before));
     return { years: runs.map((year) => `${year[0][0]} to ${year[11][0]}`), rows, agree, seasonal: agree >= 0.6 };
   };
 
@@ -368,16 +421,20 @@ const Measure = (() => {
   const migration = (before, after, moves, days) => {
     for (const [table, word] of [[before, "before"], [after, "after"]]) if (!table.parts.includes("page")) refuse(`The file from ${word} the move has no pages in it. Use Pages.csv from the download.`);
     if (!(days[0] > 0) || !(days[1] > 0)) refuse("Give the number of days in each file.");
-    const sums = (table) => { const out = new Map(); for (const row of table.rows) { const name = row.page.split("#")[0], old = out.get(name) || { clicks: 0, impressions: 0 }; out.set(name, { clicks: old.clicks + row.clicks, impressions: old.impressions + row.impressions }); } return out; };
+    // http or https, capitals in the host and a slash at the end make no difference. The name shown is the one from the list or the file.
+    const shown = new Map(), key = (address) => { const name = address.split("#")[0].replace(/^https?:\/\/([^/?]*)/i, (_all, host) => host.toLowerCase()).replace(/\/$/, ""); if (!shown.has(name)) shown.set(name, address.split("#")[0]); return name; };
+    const sums = (table) => { const out = new Map(); for (const row of table.rows) { const name = key(row.page), old = out.get(name) || { clicks: 0, impressions: 0 }; out.set(name, { clicks: old.clicks + row.clicks, impressions: old.impressions + row.impressions }); } return out; };
     const [old, fresh] = [sums(before), sums(after)], targets = new Map(), given = new Map();
-    for (const [from, to] of moves) { if (given.has(from) && given.get(from) !== to) refuse(`${from} goes to two addresses in your list, so I can't tell where its clicks went.`); if (from && to && !given.has(from)) { given.set(from, to); targets.set(to, [...(targets.get(to) || []), from]); } }
+    for (const [first, second] of moves) { if (!first || !second) continue; const [from, to] = [key(first), key(second)]; if (given.has(from) && given.get(from) !== to) refuse(`${first} goes to two addresses in your list, so I can't tell where its clicks went.`); if (from !== to) given.set(from, to); }
+    // A page that moved twice goes to its last address, so its clicks count once.
+    for (const from of given.keys()) { let to = given.get(from); const seen = new Set([from]); while (given.has(to)) { if (seen.has(to)) refuse(`${shown.get(from)} goes round in a circle in your list.`); seen.add(to); to = given.get(to); } targets.set(to, [...(targets.get(to) || []), from]); }
     if (!given.size) refuse("The list of moves needs two columns, the old address and the new one.");
     const get = (map, name) => map.get(name) || { clicks: 0, impressions: 0 }, rows = [];
     for (const [to, froms] of targets) {
       const earlier = [...new Set([...froms, to])], was = total(earlier, (one) => get(old, one).clicks) / days[0], now = get(fresh, to).clicks / days[1], left = total(froms.filter((one) => one !== to), (one) => get(fresh, one).clicks) / days[1];
-      rows.push({ to, from: froms, was, now, left, kept: was ? now / was : null, seen: get(fresh, to).impressions > 0 });
+      rows.push({ to: shown.get(to), from: froms.map((one) => shown.get(one)), known: earlier.some((one) => old.has(one)), was, now, left, kept: was ? now / was : null, seen: get(fresh, to).impressions > 0 });
     }
-    const missing = [...old].filter(([page, one]) => one.clicks && !given.has(page) && !fresh.has(page)).map(([page, one]) => ({ page, was: one.clicks / days[0] })).sort((a, b) => b.was - a.was);
+    const missing = [...old].filter(([page, one]) => one.clicks && !given.has(page) && !fresh.has(page)).map(([page, one]) => ({ page: shown.get(page), was: one.clicks / days[0] })).sort((a, b) => b.was - a.was);
     return { rows: rows.sort((a, b) => (a.now - a.was) - (b.now - b.was)), was: total(rows, (row) => row.was), now: total(rows, (row) => row.now), left: total(rows, (row) => row.left), missing };
   };
 
@@ -387,6 +444,6 @@ const Measure = (() => {
     return '"' + (typeof value !== "number" && /^[=+\-@\t\r]/.test(text) ? "'" + text : text).replace(/"/g, '""') + '"';
   }).join(",")).join("\r\n");
 
-  return { parseCsv, number, readTable, unzip, curve, neverRising, expectedRate, against, lowRate, noClicks, striking, shortlist, pair, moved, toRegex, writeRegex, brandShare, group, scenario, significance, daily, drop, competing, decay, seasons, migration, toCsv, normalAt, iso };
+  return { parseCsv, number, readTable, unzip, sumBy, pick, brandOf, curve, neverRising, expectedRate, against, lowRate, noClicks, striking, shortlist, pair, moved, toRegex, writeRegex, brandShare, group, scenario, significance, daily, drop, competing, decay, seasons, migration, toCsv, normalAt, iso };
 })();
 if (typeof module !== "undefined") module.exports = Measure;

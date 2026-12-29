@@ -85,7 +85,7 @@ class Parts(Case):
                     continue
                 said = []
                 # These leave brand searches out unless you ask for them, so the site with nothing else has to be asked without a brand.
-                plain = wanted.get("brand") == "brand" and name in ("ctr_curve", "ctr_gap", "near_page_one", "page_queries", "traffic_scenarios")
+                plain = wanted.get("brand") == "brand" and name in ("ctr_curve", "ctr_gap", "near_page_one", "page_queries", "traffic_scenarios", "content_gaps", "seasonal_calendar")
                 for cfg, opts in ((self.cfg, wanted), (dict(only, query_classes=dict(only["query_classes"], brand_regex="")) if plain else only, {})):
                     try:
                         said.append(self.report(name, cfg, **opts)["rows"])
@@ -371,14 +371,15 @@ class Served(Case):
             return str(path)
         self.start(build, first={"period": "28", "compare": "previous"})
         go = lambda **fields: self.ask("POST", "/view", fields)[1]["Location"]
-        self.assertEqual(go(**{"from": 0}, device="MOBILE", period="91", start="2026-01-01"), "/v/1")
-        self.assertEqual(go(**{"from": 1}, page=PAGES[0]), "/v/2")
-        self.assertEqual(go(**{"from": 2}, query="a secret"), "/v/3")
-        self.assertEqual(go(**{"from": 3}, open=PAGES[0]), "/v/2")                     # the same view has the same number
-        self.assertEqual(go(**{"from": 3}, whole="1"), "/v/1"); self.assertEqual(go(**{"from": 1}, device="", period="28"), "/")
-        self.assertIn("view 3", self.ask("GET", "/v/3")[2])
-        self.assertEqual(seen[-1], ({"period": "91", "compare": "previous", "device": "MOBILE", "query": "a secret"}, 3))
-        self.assertEqual(self.ask("GET", "/v/99")[1]["Location"], "/"); self.assertEqual(self.ask("GET", "/v/1x")[0], 404)
+        first = go(**{"from": 0}, device="MOBILE", period="91", start="2026-01-01")
+        one = int(first[len("/v/"):])                                                  # it starts anywhere, so that a number from an earlier session means nothing
+        self.assertEqual(go(**{"from": one}, page=PAGES[0]), f"/v/{one + 1}")
+        self.assertEqual(go(**{"from": one + 1}, query="a secret"), f"/v/{one + 2}")
+        self.assertEqual(go(**{"from": one + 2}, open=PAGES[0]), f"/v/{one + 1}")      # the same view has the same number
+        self.assertEqual(go(**{"from": one + 2}, whole="1"), first); self.assertEqual(go(**{"from": one}, device="", period="28"), "/")
+        self.assertIn(f"view {one + 2}", self.ask("GET", f"/v/{one + 2}")[2])
+        self.assertEqual(seen[-1], ({"period": "91", "compare": "previous", "device": "MOBILE", "query": "a secret"}, one + 2))
+        self.assertEqual(self.ask("GET", f"/v/{one + 9}")[0], 410); self.assertEqual(self.ask("GET", "/v/1x")[0], 404)
         self.assertEqual(self.ask("GET", "/")[1]["Referrer-Policy"], "same-origin")          # with no-referrer a browser sends "Origin: null" and the buttons are refused
 
     def test_only_its_own_page_can_open_a_view_and_old_ones_go(self):
@@ -391,9 +392,10 @@ class Served(Case):
             self.assertEqual(self.ask("POST", "/view", {"query": "x"}, **headers)[0], 403, headers)
         self.assertEqual(self.ask("POST", "/view", {"query": "x" * 30000})[0], 413)
         self.assertEqual(built, [])                                                  # opening a view costs nothing until it's looked at
+        first = self.ask("POST", "/view", {"from": "0", "query": "first"})[1]["Location"]
         for n in range(serve.KEEP + 5):
             last = self.ask("POST", "/view", {"from": "0", "query": f"q{n}"})[1]["Location"]
-        self.assertEqual(self.ask("GET", last)[0], 200); self.assertEqual(self.ask("GET", "/v/1")[1]["Location"], "/"); self.assertEqual(self.ask("GET", "/")[0], 200)
+        self.assertEqual(self.ask("GET", last)[0], 200); self.assertEqual(self.ask("GET", first)[0], 410); self.assertEqual(self.ask("GET", "/")[0], 200)
 
     def test_an_old_tab_is_told_so(self):
         """BUG-1284: it used to get the start page's filters, or those of another view after a restart."""

@@ -175,6 +175,12 @@ The full map from a question to a command is `docs/questions.md`. The rows below
 | How long do new pages take to get traffic? | `run new_pages` ([guide](docs/new-content.md)) |
 | What traffic should we expect next month? | `run forecast` with all your data ([guide](docs/traffic-forecast.md)) |
 | Which topics are growing? What kinds of query do we get? | `run topics` and `run query_types` ([guide](docs/query-topics-and-types.md)) |
+| What should we do with each page? Which pages should we update or merge? | `ask content_audit --start --end` with the latest 28 days, and `--file` with a sitemap or CMS list. Give the reason with each page and never say that a page should be deleted ([guide](docs/content-audit.md)) |
+| Did our migration work? How much traffic did we keep? | `ask migration --start <first day after the move> --end --file <old and new addresses>` ([guide](docs/site-migration.md)) |
+| What should we write about next? | `run content_gaps`. Say that Search Console only knows searches the site already appeared for ([guide](docs/content-gaps.md)) |
+| Which pages should link to this one? Which pages have no links? | `run internal_links --page` and `run orphan_pages`, with `--file` for a crawl. Without one call them candidates ([guide](docs/internal-links.md)) |
+| When should we prepare our seasonal content? | `run seasonal_calendar`. It needs two full years ([guide](docs/seasonal-calendar.md)) |
+| Which pages dropped out of the index? What's missing from the sitemap? | `run index_changes` and `run sitemap_gaps` after more than one `GSC-setup/basic_index_check.py` ([guide](docs/index-status.md)) |
 | Which pages aren't indexed? | `run index_status` after `GSC-setup/basic_index_check.py` ([guide](docs/index-status.md)) |
 | Are the sitemaps working? | `GSC-setup/basic_index_check.py` prints the errors and the pages it found in each one |
 | How many clicks are missing from the query reports? | `run coverage` after `GSC-setup/basic_totals.py` ([guide](docs/anonymised-queries.md)) |

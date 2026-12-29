@@ -66,6 +66,32 @@ python3 -m toolkit.run ask opportunities \
   --start 2026-11-02 --end 2026-11-29
 ```
 
+**What should we do with each page?** Add a sitemap or a list from your CMS with [`--file`](docs/content-audit.md).
+```
+python3 -m toolkit.run ask content_audit \
+  --start 2026-11-02 --end 2026-11-29 --file pages.csv
+```
+
+**Did our migration work?** Start on the first day after the move. The file has the [old and new addresses](docs/site-migration.md).
+```
+python3 -m toolkit.run ask migration \
+  --start 2026-10-05 --end 2026-11-29 --file moves.csv
+```
+
+**What should we write about, and when?** The calendar needs [two full years](docs/seasonal-calendar.md).
+```
+python3 -m toolkit.run run content_gaps \
+  --start 2026-11-02 --end 2026-11-29
+python3 -m toolkit.run run seasonal_calendar \
+  --start 2026-11-02 --end 2026-11-29
+```
+
+**Which pages could link to this one?** `--file` with a crawl leaves out [the links you have](docs/internal-links.md).
+```
+python3 -m toolkit.run run internal_links \
+  --start 2026-11-02 --end 2026-11-29 --page https://www.example.com/a/
+```
+
 **Did a Google update hit us?** Start your dates a few weeks before the update.
 ```
 python3 -m toolkit.run ask update_impact \

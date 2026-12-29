@@ -12,6 +12,11 @@ from .config import is_day
 D = dt.date.fromisoformat
 
 
+def week_of(d, first):
+    """The number of the week since a day."""
+    return f"DIV(DATE_DIFF(data_date, {d.date(str(first))}, DAY), 7)" if d.engine == "bigquery" else f"CAST(julianday(data_date) - julianday({d.date(str(first))}) AS INTEGER) / 7"
+
+
 def periods(start, end, compare, cfg):
     """Returns (current, previous) as two (start, end) date pairs. compare is 'previous' for the same number of days
     just before, or 'yoy'."""
@@ -1154,4 +1159,4 @@ REPORTS = {
                               plan=plan_conversational, table=AI, days=ai_match_days_sql, local=True),
 }
 
-from . import cohorts, explore, insights, rankings, scenarios  # noqa: E402,F401  (they add their reports to REPORTS)
+from . import cohorts, content, explore, indexing, insights, moves, rankings, scenarios  # noqa: E402,F401  (they add their reports to REPORTS)

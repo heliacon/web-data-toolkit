@@ -31,7 +31,7 @@ def derive_expected(raw, cfg, a, b, excluded, ndays):
     cells, _rows = I.ctr_cells(raw)
     mine = [row for row in I.by_page_and_query(raw) if row["url"] == this_page(cfg)]
     if not mine:
-        raise ValueError(f"no named searches with {LEAST} impressions or more for this page" + (", and brand searches are left out" if I.brand_of(cfg) else ""))
+        raise ValueError(f"no named searches with {LEAST} impressions or more for this page" + (", and brand searches are left out" if I.brand_of(cfg) and not I.brand_wanted(cfg) else ""))
     out, known = [], [0, 0, 0.0]
     for row in sorted(mine, key=lambda row: (-row["impressions"], row["query"])):
         clicks, shown, place = row["clicks"] or 0, row["impressions"], S.position(row)

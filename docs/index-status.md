@@ -54,6 +54,40 @@ also has a row for each state, both canonicals and when Google last crawled the 
 | `its canonical is another page` | Your page named a different address when Google last read it. Look at the page again, because it might be right today and have been wrong on the day Google came |
 | `Google chose another page` | Google thinks it's a copy of another page or it was redirected there |
 
+## See what changed between checks
+
+Each check is kept, so if you run the script every week you can see which pages dropped out of the index and which came in:
+
+```
+python3 -m toolkit.run run index_changes \
+  --start 2026-11-02 --end 2026-11-29
+```
+
+| what | page | clicks | state_now | days_least | days_most |
+|---|---|---|---|---|---|
+| dropped out | https://www.example.com/guides/pack-midge-net/ | 141 | Duplicate, Google chose different canonical than user |  |  |
+| dropped out | https://www.example.com/shop/trail-shoes-old/ | 0 | Page with redirect |  |  |
+| came in | https://www.example.com/guides/clean-tent-peg/ | 531 | Submitted and indexed | 20 | 50 |
+
+It compares the last check before your dates with the latest one, up to a week after them. `days_least` and `days_most` are how long the page took
+to get in after it was first in your sitemap. The real number is somewhere between them, because it's only known at each check.
+
+It also lists pages that are indexed and had no clicks.
+
+## Compare your sitemap with what Google shows
+
+```
+python3 -m toolkit.run run sitemap_gaps \
+  --start 2026-11-02 --end 2026-11-29
+```
+
+| what | page | clicks | state |
+|---|---|---|---|
+| shown, not in the sitemap | https://www.example.com/shop/cool-box/ | 1778 | Submitted and indexed |
+| in the sitemap, not shown | https://www.example.com/shop/roof-boxes/ | 0 | Server error (5xx) |
+
+Add the pages that are missing from your sitemap if you want them in Google. The ones that weren't shown can still be in the index.
+
 ## What each state means
 
 | `state` | What to do |
@@ -76,6 +110,7 @@ pages.
 | `No sitemaps in Search Console` | Submit one in Search Console or put its address in `EXTRA_SITEMAPS` |
 | `COULD NOT READ` | The script couldn't open that sitemap. Try its address in a browser |
 | `no pages checked for this property` | Run `basic_index_check.py` first |
+| `of them have one check only` | Run the script again in a week, because one check can't show a change |
 
 ## What this can't tell you
 

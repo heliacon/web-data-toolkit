@@ -59,6 +59,13 @@ Once you have the numbers, `skills/seo-diagnosis/SKILL.md` helps you work out wh
 | How long do new pages take to get traffic? | `run new_pages` ([guide](new-content.md)) |
 | What traffic should we expect next month? | `run forecast` with all your data ([guide](traffic-forecast.md)) |
 | Which topics are growing? What kinds of query do we get? | `run topics` and `run query_types` ([guide](query-topics-and-types.md)) |
+| What should we do with each page? | `ask content_audit` with a sitemap or a list of your pages ([guide](content-audit.md)) |
+| Which growing topics don't have a page? | `run content_gaps` ([guide](content-gaps.md)) |
+| Which pages could link to this one? Which have no links? | `run internal_links` and `run orphan_pages` ([guide](internal-links.md)) |
+| Did our migration keep its traffic, and when did it come back? | `ask migration` with a file of old and new addresses ([guide](site-migration.md)) |
+| When does each topic start to rise? | `run seasonal_calendar` with two full years of data ([guide](seasonal-calendar.md)) |
+| Which pages dropped out of the index or came in? | `run index_changes` ([guide](index-status.md#see-what-changed-between-checks)) |
+| Which pages in the sitemap does Google never show? | `run sitemap_gaps` ([guide](index-status.md#compare-your-sitemap-with-what-google-shows)) |
 | Which pages aren't indexed? | `run index_status` after `GSC-setup/basic_index_check.py` ([guide](index-status.md)) |
 | Are the sitemaps working? | `GSC-setup/basic_index_check.py` prints the errors and the pages it found in each one |
 | How many clicks are missing from the query reports? | `run coverage` after `GSC-setup/basic_totals.py` ([guide](anonymised-queries.md)) |
@@ -109,7 +116,7 @@ buffet](https://medium.com/@petedainty/welcome-to-my-free-all-you-can-eat-sql-bu
 |---|---|
 | How has my search footprint changed over the last five years? | `queries/url/trends/url_footprint_trend.sql` |
 | Is this growth seasonal? | `ask yoy_health`, although you need three complete years to be sure |
-| What happened after a site migration or redesign? | `event add` to save the date, then `impact` |
+| What happened after a site migration or redesign? | `ask migration` if addresses changed ([guide](site-migration.md)). Otherwise `event add` to save the date, then `impact` |
 | How does search performance relate to conversions, revenue or crawler activity? | Export the other data with a URL column and [join it by page](page-tests.md#join-any-data-by-url) |
 
 `python3 -m toolkit.run playbooks` lists the playbooks and `python3 -m toolkit.run list` lists every report.

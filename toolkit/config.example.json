@@ -116,6 +116,9 @@
   },
   "page_data": [],
   "watchlist": [],
+  "files": {
+    "_note": "Optional CSV files, so that you don't need --file each time: pages (a sitemap or a list of your pages), links (a crawler's list of links) and moves (old and new addresses)."
+  },
   "tests": [],
   "events": {
     "_note": "Google ranking updates from the Search Status Dashboard (https://status.search.google.com/incidents.json), checked 17 Dec 2026. Refresh with: python3 -m toolkit.run events sync --write",

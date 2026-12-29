@@ -21,32 +21,17 @@ import os
 import random
 import re
 import sqlite3
-import urllib.parse
 
 from . import stats
 from .config import ROOT
 from .dialect import Dialect
 from .fetch import check_date, run_sqlite, runner_for
+from .lists import segment_of, url_key
 from .reports import AI, URL, ai_error_days, pct
 
 METRICS = ("clicks", "impressions", "ctr", "position", "ai_impression_share")
 LEAST_PAGES = 10         # in each group: with fewer, a random split of pages has too few outcomes to test against
 FIELDS = 6               # clicks, impressions, position sum, impressions behind the position, AI impressions, impressions behind the AI share
-
-
-def url_key(url, host=""):
-    """The address without the parts that differ between sources: http or https, capitals in the host, a default port, the
-    #fragment and a slash at the end. The path and the query string keep their capitals. A path alone gets the host."""
-    text = url.strip()
-    if text.startswith("/") and not text.startswith("//"):
-        text = f"https://{host}{text}"
-    elif "://" not in text and not text.startswith("//"):
-        text = "https://" + text
-    parts = urllib.parse.urlsplit(text)
-    netloc = re.sub(r":(80|443)$", "", parts.netloc.lower())
-    # Letters outside ASCII are escaped, and an escape has capital letters, so both ways to write one are the same.
-    same = lambda part: re.sub(r"%[0-9a-fA-F]{2}", lambda code: code[0].upper(), urllib.parse.quote(part, safe="/%:@!$&'()*+,;=~-._?"))
-    return netloc + same(parts.path).rstrip("/") + ("?" + same(parts.query) if parts.query else "")
 
 
 def some(items, most=3):
@@ -213,11 +198,6 @@ def source_note(complete, engine, search_type="WEB"):
         return "clicks and impressions are from the BigQuery export, with the queries that Google does not name"
     return ("clicks and impressions are Google's full figures for each page (from basic_ai_pull.py); position is from the queries that Google names" if complete else
             "clicks and impressions are from the queries that Google names, so they can be well below Search Console's page figures; GSC-setup/basic_ai_pull.py for the same days gives the full ones (from 18 May 2026)")
-
-
-def segment_of(cfg, url):
-    segments = cfg["segments"]
-    return next((name for name in segments["order"] if re.search(segments["patterns"][name].replace("{host}", cfg.get("host", "").replace(".", "\\.")), url)), segments.get("other", "other"))
 
 
 def page_table(cfg, engine, current, previous, search_type, excluded, by=None):

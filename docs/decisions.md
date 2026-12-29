@@ -39,5 +39,5 @@ says what was decided, why and what it costs.
 | `appearance` has not run on a real BigQuery export | ROADMAP Next |
 | The demo config holds an absolute database path | D9 above |
 | The v1.3 reports have not run on a real BigQuery export | ROADMAP Next |
-| `opportunities`, `near_page_one`, `page_queries`, `explain_metrics` and its three reports and the three ranking reports, `traffic_scenarios`, the filters and the reports on one page or search have not run on a real BigQuery export | ROADMAP Next |
+| `opportunities`, `near_page_one`, `page_queries`, `explain_metrics` and its three reports and the three ranking reports, `traffic_scenarios`, the filters, the reports on one page or search, and the content, migration and season reports have not run on a real BigQuery export | ROADMAP Next |
 | The GA4 join has not been tried with a real export file | ROADMAP Next |

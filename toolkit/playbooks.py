@@ -9,12 +9,16 @@ invented thresholds and it never claims a cause from timing.
   python3 -m toolkit.run ask visibility --start 2026-11-01 --end 2026-11-28
   python3 -m toolkit.run ask opportunities --start 2026-11-01 --end 2026-11-28
   python3 -m toolkit.run ask explain_metrics --start 2026-11-01 --end 2026-11-28 [--compare previous|yoy]
+  python3 -m toolkit.run ask content_audit --start 2026-11-01 --end 2026-11-28 [--file pages.csv]
+  python3 -m toolkit.run ask migration --start DAY-AFTER-THE-MOVE --end 2026-11-28 --file moves.csv
 """
 import datetime as dt
 
+from .audit import content_audit
 from .diagnose import diagnose
 from .explain import explain_metrics
 from .findings import Findings, add_headline, add_ranked, against_dates, as_number, changed, ctr_parts, moves, pct_change, percent, reach_figures
+from .migration import migration
 from .opportunities import opportunities
 from .reports import calendar_days
 
@@ -34,6 +38,10 @@ PLAYBOOKS = {
                      "and pages that swap places, ordered by extra clicks a month. Reads up to 16 months back.",
     "explain_metrics": "Why do the numbers disagree, such as impressions up and clicks down? Names the pattern, then gives the evidence for and "
                        "against each explanation from the searches seen in both periods, the new ones and the lost ones.",
+    "content_audit": "What should we do with each page? Sorts every page into protect, refresh, improve, consolidate, check indexing, seasonal, too early, review "
+                     "and a few more, with the reason. --file adds a sitemap or a CMS list. Reads up to 16 months back.",
+    "migration": "Did the move to new addresses work? Clicks and searches kept, the week they were back, searches that show another page, by page group. "
+                 "Needs --file with old and new addresses, and --start is the first day after the move.",
 }
 # The fixed reports each playbook runs, used for cost estimates. A compare of None means the playbook's --compare.
 STEPS = {
@@ -46,6 +54,8 @@ STEPS = {
     "visibility": [("reach", "previous"), ("reach", "yoy"), ("page_lifecycle", "previous"), ("contribution", "previous")],
     "opportunities": [("ctr_gap", "previous"), ("near_page_one", "previous"), ("page_queries", "previous"), ("fading_pages", "previous"), ("page_switching", "previous")],
     "explain_metrics": [("daily_devices", None), ("query_cohorts", None), ("same_on_devices", None)],
+    "content_audit": [("page_list", "previous"), ("fading_pages", "previous"), ("page_switching", "previous"), ("ctr_gap", "previous"), ("near_page_one", "previous")],
+    "migration": [("moved_pages", None), ("moved_weeks", None)],
 }
 # How an agent routes a user's question. The first match is the playbook to run.
 QUESTIONS = {
@@ -56,6 +66,8 @@ QUESTIONS = {
     "visibility": ["are we showing for fewer pages", "is our footprint shrinking", "are we losing rankings breadth"],
     "opportunities": ["what should I work on first", "which pages have the most to gain", "where are the quick wins"],
     "explain_metrics": ["why are impressions up but clicks down", "why did position improve while clicks fell", "why did CTR go up and clicks go down", "why is mobile down and desktop not"],
+    "content_audit": ["which pages should I update, merge or leave alone", "run a content audit", "which pages get no traffic"],
+    "migration": ["did our migration work", "how much traffic did we keep after the redesign", "are the redirects right"],
 }
 
 
@@ -63,7 +75,8 @@ def run_playbook(name, ctx):
     """ctx holds run(report, start, end, compare="previous", exclude=(), **opts), which returns a result dict with
     rows, notes and folder. It also holds start, end, compare, search_type and cfg. Returns Findings."""
     return {"traffic_change": traffic_change, "update_impact": update_impact, "yoy_health": yoy_health,
-            "visibility": visibility, "diagnose": diagnose, "opportunities": opportunities, "explain_metrics": explain_metrics}[name](ctx)
+            "visibility": visibility, "diagnose": diagnose, "opportunities": opportunities, "explain_metrics": explain_metrics,
+            "content_audit": content_audit, "migration": migration}[name](ctx)
 
 
 def traffic_change(ctx):

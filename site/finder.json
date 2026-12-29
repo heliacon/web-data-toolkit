@@ -6,7 +6,9 @@
 "yoy_health": ["How am I doing against last year?", "Trends and seasons", "An explanation", ""],
 "visibility": ["Am I showing for fewer searches?", "What changed", "An explanation", ""],
 "opportunities": ["Which pages should I work on first?", "Pages", "A list of pages", ""],
-"explain_metrics": ["Why are impressions up but clicks down?", "What changed", "An explanation", ""]
+"explain_metrics": ["Why are impressions up but clicks down?", "What changed", "An explanation", ""],
+"content_audit": ["Which pages should I update, merge or leave alone?", "Pages", "A list of pages", ""],
+"migration": ["Did my site migration keep its traffic?", "Updates and your changes", "An explanation", ""]
 },
 "reports": {
 "overview": ["What are my headline numbers against the period before?", "What changed", "Totals", "", "questions"],
@@ -28,6 +30,15 @@
 "ctr_curve": ["What's my own CTR at each position?", "Click rate and position", "Totals", "", "guides/ctr-by-position-search-console"],
 "ctr_gap": ["Which pages get fewer clicks than their position should bring?", "Click rate and position", "A list of pages", "", "guides/ctr-by-position-search-console"],
 "traffic_scenarios": ["How many more clicks could we get from better rankings?", "Click rate and position", "A list of queries", "", "guides/seo-traffic-potential"],
+"page_list": ["What does the data say about every page I have?", "Pages", "A list of pages", "", "guides/content-audit-search-console"],
+"content_gaps": ["Which growing topics don't have a clear page?", "Queries", "A list of queries", "", "guides/content-gap-analysis-search-console"],
+"internal_links": ["Which of my pages could link to this one?", "Pages", "A list of pages", "", "guides/internal-linking-opportunities"],
+"orphan_pages": ["Which pages in Google have no links to them?", "Pages", "A list of pages", "", "guides/internal-linking-opportunities"],
+"seasonal_calendar": ["When does each topic start to rise and peak?", "Trends and seasons", "A list of queries", "", "guides/seasonal-seo-calendar"],
+"moved_pages": ["What did each page keep after a migration?", "Updates and your changes", "A list of pages", "", "guides/seo-migration-traffic"],
+"moved_weeks": ["How many weeks did it take to recover from a migration?", "Updates and your changes", "A trend", "", "guides/seo-migration-traffic"],
+"index_changes": ["Which pages dropped out of Google's index?", "Indexing and missing data", "A list of pages", "An extra pull", "guides/index-status-url-inspection-api"],
+"sitemap_gaps": ["Which pages in my sitemap does Google not show?", "Indexing and missing data", "A list of pages", "An extra pull", "guides/index-status-url-inspection-api"],
 "ranking_bands": ["How many searches are in the top 3 and top 10 each week?", "Click rate and position", "A trend", "", "guides/ranking-history-search-console"],
 "ranking_changes": ["Which searches entered or left the top 10?", "Click rate and position", "A list of queries", "", "guides/ranking-history-search-console"],
 "page_expected": ["Does this page get the clicks its positions should bring?", "Click rate and position", "A list of queries", "", "guides/search-console-dashboard"],

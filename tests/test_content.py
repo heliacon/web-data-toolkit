@@ -1,0 +1,278 @@
+"""Content audit, gaps, links, migrations, index history and seasons. Each test has an answer that's known from how its data was made."""
+import datetime as dt
+import gzip
+import json
+import pathlib
+import sqlite3
+import sys
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(1, str(ROOT / "site"))
+
+from toolkit import audit, demo, fetch, lists, migration  # noqa: E402
+from toolkit.config import load_config  # noqa: E402
+import showcase  # noqa: E402
+
+HOME = "https://www.example.com"
+SITE = "sc-domain:example.com"
+
+
+class Files(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+
+    def file(self, content, name="f.csv"):
+        path = pathlib.Path(self.tmp.name, name)
+        path.write_bytes(content if isinstance(content, bytes) else content.encode())
+        return str(path)
+
+    def test_a_sitemap_a_cms_list_and_a_plain_list(self):
+        xml = b'<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://a.example/x/</loc><lastmod>2026-11-01</lastmod></url></urlset>'
+        for content in (xml, gzip.compress(xml), "url\nhttps://a.example/x/\n", "https://a.example/x/\n", "ID;Page URL\n1;https://A.example/x\n", "\ufeffAddress,Status\nhttp://a.example/x/#top,200\n", "url\n/x/\n".encode("utf-16")):
+            with self.subTest(content=content[:30]):
+                self.assertEqual(list(lists.pages_in(self.file(content), "a.example")), ["a.example/x"])
+        self.assertEqual(lists.pages_in(self.file(xml))["a.example/x"]["published"], "")                 # a sitemap says when a page changed
+        self.assertEqual(lists.pages_in(self.file("url,Publish_Date\nhttps://a.example/x/,2026-11-01T10:00\n"))["a.example/x"]["published"], "2026-11-01")
+
+    def test_what_is_refused(self):
+        bomb = '<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]><urlset><url><loc>&a;</loc></url></urlset>'
+        index = '<sitemapindex><sitemap><loc>https://a.example/s.xml</loc></sitemap></sitemapindex>'
+        for content, words, read in ((bomb, "isn't a sitemap this can read", lists.pages_in), (bomb.encode("utf-16"), "", lists.pages_in), (index, "is a list of sitemaps", lists.pages_in), ("name,price\nx,1\n", "has no column for the address", lists.pages_in),
+                                     ("url\n", "has no addresses", lists.pages_in), ("", "is empty", lists.pages_in), ("old,new\n/a,/b\n/a,/c\n", "goes to two addresses", lists.moves_in),
+                                     ("old,new\n/a,/b\n/b,/a\n", "goes round in a circle", lists.moves_in), ("old,new\n/a,/a/\n", "has no moves in it", lists.moves_in), ("source,destination\n/a,/a#x\n", "has no links between pages", lists.links_in)):
+            with self.subTest(content=content[:40]), self.assertRaises(ValueError) as said:
+                read(self.file(content), "a.example")
+            self.assertIn(words, str(said.exception))
+        with self.assertRaises(ValueError):
+            lists.pages_in("nothing-here.csv")
+
+    def test_a_page_that_moved_twice_gets_its_last_address(self):
+        got = lists.moves_in(self.file("old,new\n/a,/b\n/b,/c\n/x,/c\n"), "a.example")
+        self.assertEqual({old: new for old, (_first, new, _written) in got.items()}, {"a.example/a": "a.example/c", "a.example/b": "a.example/c", "a.example/x": "a.example/c"})
+
+    def test_only_links_between_pages_count(self):
+        text = "Type,Source,Destination\nHyperlink,/a,/b\nImage,/a,/pic\nHyperlink,/a,/a#part\nHyperlink,/a,mailto:x@example.com\n"
+        self.assertEqual(lists.links_in(self.file(text), "a.example"), {("a.example/a", "a.example/b")})
+
+
+class Site(unittest.TestCase):
+    """A small site made for one test."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.folder = pathlib.Path(self.tmp.name)
+        self.db = sqlite3.connect(self.folder / "s.db"); self.addCleanup(self.db.close)
+        self.db.executescript(demo.schema()); self.db.executescript(demo.schema("basic_index_check.py"))
+        self.cfg = dict(demo.demo_config(self.folder / "s.db"), site_url=SITE, host="www.example.com", known_breaks=[])
+        self.cfg["query_classes"] = {"brand_regex": "acme"}
+
+    def show(self, first, days, *rows):
+        """rows are (path, query, impressions, clicks, position) for every one of the days."""
+        for n in range(days):
+            day = str(dt.date.fromisoformat(first) + dt.timedelta(days=n))
+            for path, query, shown, clicks, position in rows:
+                self.db.execute("INSERT INTO searchdata_url_impression VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (day, SITE, HOME + path, query, int(query is None), 0, "gbr", "WEB", "MOBILE", shown, clicks, (position - 1) * shown))
+                self.db.execute("INSERT OR IGNORE INTO searchdata_site_impression VALUES (?,?,?,?,?,?,?,?,?,?)", (day, SITE, query, int(query is None), "gbr", "WEB", "MOBILE", shown, clicks, (position - 1) * shown))
+        self.db.commit()
+
+    def file(self, text, name="f.csv"):
+        (self.folder / name).write_text(text)
+        return str(self.folder / name)
+
+    def report(self, name, start, end, compare="previous", **opts):
+        return fetch.run_report(name, self.cfg, "sqlite", start, end, compare, "WEB", [], opts)
+
+    def checked(self, day, *pages):
+        """pages are (path, verdict, state)."""
+        for path, verdict, state in pages:
+            row = (day + "T09:00:00+00:00", SITE, HOME + path, verdict, state, "ALLOWED", "INDEXING_ALLOWED", "SUCCESSFUL", None, HOME + path if verdict == "PASS" else None, None, 1)
+            for table in ("index_status", "index_history"):
+                self.db.execute(f"INSERT OR REPLACE INTO {table} VALUES ({','.join('?' * 12)})", row)
+        self.db.commit()
+
+    # ---- every page
+
+    def test_never_shown_shown_before_and_shown_now(self):
+        self.show("2026-09-01", 10, ("/old/", "old thing", 10, 1, 3))
+        self.show("2026-11-01", 28, ("/now/", "now thing", 10, 2, 3), ("/now/#part", "now thing part", 5, 0, 4))
+        listed = self.file("url\n/now\n/old/\n/never/\n")
+        rows = {row["page"].replace(HOME, ""): row for row in self.report("page_list", "2026-11-01", "2026-11-28", file=listed)["rows"]}
+        self.assertEqual({page: (row["seen"], row["clicks"], row["clicks_all"], row["in_list"]) for page, row in rows.items()},
+                         {"/now/": ("in these dates", 56, 56, "yes"), "/old/": ("before these dates", 0, 10, "yes"), "/never/": ("never", 0, 0, "yes")})
+        self.assertEqual(rows["/now/"]["impressions"], 28 * 15)
+        self.assertEqual((rows["/now/"]["first_seen"], rows["/now/"]["last_seen"], rows["/now/"]["data_start"]), ("2026-11-01", "2026-11-28", "2026-09-01"))
+        self.assertIn("CHECK: none of the pages in your list are in the data", " ".join(self.report("page_list", "2026-11-01", "2026-11-28", file=self.file("url\nhttps://other.example/a\n"))["notes"]))
+
+    # ---- topics without a page
+
+    def test_only_growing_topics_past_page_one_without_a_clear_page(self):
+        def topic(name, pages, shown, position):
+            return [(page, f"{word} {name}", shown, 0, position) for page, word in zip(pages, ("red", "blue", "green"))]
+        three = ("/a/", "/b/", "/c/")
+        self.show("2026-10-04", 28, *topic("kayak", three, 10, 15), *topic("canoe", three, 20, 15), *topic("paddle", three, 10, 5), *topic("helmet", ("/a/",) * 3, 10, 15), *topic("acme", three, 10, 15))
+        self.show("2026-11-01", 28, *topic("kayak", three, 20, 15), *topic("canoe", three, 23, 15), *topic("paddle", three, 20, 5), *topic("helmet", ("/a/",) * 3, 20, 15), *topic("acme", three, 90, 15))
+        got = self.report("content_gaps", "2026-11-01", "2026-11-28")
+        self.assertEqual([row["topic"] for row in got["rows"]], ["kayak"])                 # canoe grew 15%, paddle is on page one, helmet has a page and acme is the brand
+        self.assertEqual({key: got["rows"][0][key] for key in ("queries", "impressions_per_day_now", "impressions_per_day_prev", "change_pct", "position", "pages", "main_page_share_pct")},
+                         {"queries": 3, "impressions_per_day_now": 60.0, "impressions_per_day_prev": 30.0, "change_pct": 100.0, "position": 15.0, "pages": 3, "main_page_share_pct": 33.3})
+        self.assertIn("1 growing topic has a weak position and a clear page", " ".join(got["notes"]))
+        self.assertIn("a topic you have nothing about isn't here at all", " ".join(got["notes"]))
+        with self.assertRaises(SystemExit) as said:
+            self.report("content_gaps", "2026-10-04", "2026-10-31")
+        self.assertIn("this needs data in both periods", str(said.exception))
+
+    # ---- links
+
+    def test_pages_that_could_link_and_the_ones_that_do(self):
+        self.show("2026-11-01", 28, ("/tents/", "family tent", 10, 1, 5), ("/tents/", "blue family tents", 5, 0, 5), ("/a/", "family tent", 5, 0, 9), ("/b/", "cheap family tent", 9, 1, 9), ("/c/", "tent", 50, 5, 9), ("/d/", "family tent", 3, 0, 9))
+        found = lambda **opts: [(row["page"].replace(HOME, ""), row["shared_searches"], row["similar_searches"]) for row in self.report("internal_links", "2026-11-01", "2026-11-28", page=HOME + "/tents/", **opts)["rows"]]
+        self.assertEqual(found(), [("/a/", 1, 0), ("/d/", 1, 0), ("/b/", 0, 1)])          # one word in common isn't enough
+        links = self.file("source,destination\n/a/,/tents/\n/tents/,/d/\n")
+        self.assertEqual(found(file=links), [("/d/", 1, 0), ("/b/", 0, 1)])                # a link the other way doesn't count
+        self.assertIn("1 page that already links to it is left out", " ".join(self.report("internal_links", "2026-11-01", "2026-11-28", page=HOME + "/tents/", file=links)["notes"]))
+        self.assertIn("these are candidates", " ".join(self.report("internal_links", "2026-11-01", "2026-11-28", page=HOME + "/tents/")["notes"]))
+
+    def test_orphans(self):
+        self.show("2026-11-01", 28, ("/", "acme", 10, 5, 1), ("/a/", "a thing", 5, 1, 9), ("/b/", "b thing", 9, 2, 9), ("/c/", "c thing", 9, 3, 9))
+        got = self.report("orphan_pages", "2026-11-01", "2026-11-28", file=self.file("source,destination\n/,/a/\n/b/,/a/\n"))
+        self.assertEqual([(row["page"].replace(HOME, ""), row["clicks"], row["links_out"]) for row in got["rows"]], [("/c/", 84, "no"), ("/b/", 56, "yes")])        # not the home page
+        self.assertIn("CHECK: the crawl only has 3 of those 4 pages", " ".join(got["notes"]))
+        with self.assertRaises(SystemExit) as said:
+            self.report("orphan_pages", "2026-11-01", "2026-11-28")
+        self.assertIn("a crawler's list of links", str(said.exception))
+
+    # ---- the index
+
+    def test_what_changed_between_checks(self):
+        self.show("2026-11-01", 28, ("/gone/", "x y", 10, 2, 3), ("/in/", "z", 10, 1, 3))
+        bad, good = ("NEUTRAL", "Crawled - currently not indexed"), ("PASS", "Submitted and indexed")
+        self.checked("2026-10-20", ("/gone/", *good), ("/in/", *bad), ("/quiet/", *good), ("/back/", *good))
+        self.checked("2026-11-10", ("/gone/", *bad), ("/in/", *bad), ("/back/", *bad))
+        self.checked("2026-11-20", ("/in/", *good), ("/back/", *good), ("/once/", *bad))
+        self.checked("2026-12-20", ("/in/", *bad))                                           # long after the dates
+        self.db.executemany("INSERT INTO sitemap_pages VALUES (?,?,?,?)", [(SITE, HOME + "/quiet/", "2026-10-01T09", "2026-11-20T09"), (SITE, HOME + "/in/", "2026-10-15T09", "2026-11-20T09")]); self.db.commit()
+        got = self.report("index_changes", "2026-11-01", "2026-11-28")
+        self.assertEqual([(row["what"], row["page"].replace(HOME, ""), row["checked_before"], row["checked_now"], row["days_least"], row["days_most"]) for row in got["rows"]],
+                         [("dropped out", "/gone/", "2026-10-20", "2026-11-10", None, None), ("came in", "/in/", "2026-10-20", "2026-11-20", 26, 36), ("indexed, no clicks", "/back/", "2026-10-20", "2026-11-20", None, None),
+                          ("indexed, no clicks", "/quiet/", "2026-10-20", "2026-10-20", None, None)])
+        self.assertIn("CHECK: 2 of them have one check only", " ".join(got["notes"]))
+
+    def test_the_sitemap_against_the_search_data(self):
+        self.show("2026-11-01", 28, ("/both/", "x y", 10, 2, 3), ("/data/", "z", 10, 1, 3), ("/left/", "w", 10, 0, 3))
+        self.checked("2026-11-20", ("/map/", "NEUTRAL", "URL is unknown to Google"))
+        self.db.executemany("INSERT INTO sitemap_pages VALUES (?,?,?,?)", [(SITE, HOME + path, "2026-10-01T09", seen) for path, seen in (("/both", "2026-11-20T09"), ("/map/", "2026-11-20T09"), ("/left/", "2026-10-20T09"))]); self.db.commit()
+        rows = lambda: [(row["what"], row["page"].replace(HOME, ""), row["clicks"], row["state"]) for row in self.report("sitemap_gaps", "2026-11-01", "2026-11-28")["rows"]]
+        out, missing = "shown, not in the sitemap", ("in the sitemap, not shown", "/map/", 0, "URL is unknown to Google")
+        self.assertEqual(rows(), [(out, "/data/", 28, ""), (out, "/left/", 0, ""), missing])
+        # a sitemap that couldn't be read may still hold the page that seems to have left
+        self.db.execute("INSERT INTO sitemap_status VALUES ('t', ?, 's.xml', NULL, NULL, 0, 0, 0, 0, 0, 'timeout')", (SITE,)); self.db.commit()
+        self.assertEqual(rows(), [(out, "/data/", 28, ""), missing])
+
+    # ---- a move
+
+    def move(self, **more):
+        self.show("2026-10-04", 28, ("/old-a/", "a one", 100, 10, 3), ("/old-a/", "a two", 50, 5, 3), ("/old-b/", "b one", 40, 4, 3), ("/new/", "n one", 10, 1, 3), ("/rest/", "r", 100, 10, 3), ("/old-c/", "c one", 20, 2, 3))
+        self.show("2026-11-01", 14, ("/old-a/", "a one", 100, 5, 3), ("/new/", "b one", 40, 4, 3), ("/new/", "n one", 10, 1, 3), ("/rest/", "r", 100, 10, 3), ("/rest/", "c one", 20, 2, 9))
+        self.show("2026-11-15", 14, ("/new/", "a one", 100, 15, 3), ("/new/", "b one", 40, 4, 3), ("/new/", "n one", 10, 1, 3), ("/rest/", "r", 100, 10, 3), ("/rest/", "c one", 20, 2, 9))
+        return self.file("old,new\n/old-a/,/new/\n/old-b/,/new/\n/old-c/,/new-c/\n")
+
+    def test_what_a_move_kept(self):
+        got = self.report("moved_pages", "2026-11-01", "2026-11-28", file=self.move())
+        rows = {row["key"].replace(HOME, ""): row for row in got["rows"]}
+        # /new/ had 15 + 4 + 1 clicks a day with its two old pages. It has 10 for two weeks and then 20.
+        want = {"clicks_per_day_before": 20.0, "clicks_per_day_now": 15.0, "kept_pct": 75.0, "searches_before": 4, "searches_kept": 3, "old_pages": 2, "searches_elsewhere": 0, "old_address_pct": 33.3}
+        self.assertEqual({key: rows["/new/"][key] for key in want}, want)
+        self.assertEqual((rows["/new-c/"]["kept_pct"], rows["/new-c/"]["searches_elsewhere"], rows["/new-c/"]["shown_instead"]), (0.0, 1, HOME + "/rest/"))
+        self.assertEqual((rows["all moved pages"]["clicks_per_day_before"], rows["all moved pages"]["clicks_per_day_now"], rows["all moved pages"]["old_pages"]), (22.0, 15.0, 3))
+        self.assertEqual((rows["pages that didn't move"]["clicks_per_day_before"], rows["pages that didn't move"]["clicks_per_day_now"]), (10.0, 12.0))
+
+    def test_week_by_week_after_a_move(self):
+        rows = [row for row in self.report("moved_weeks", "2026-11-01", "2026-11-28", file=self.move())["rows"] if row["group"] == "all moved pages"]
+        self.assertEqual([(row["week"], row["days"], row["clicks_per_day"], row["pct_of_before"], row["from_new_address_pct"]) for row in rows], [(1, 7, 10.0, 45.5, 50.0), (2, 7, 10.0, 45.5, 50.0), (3, 7, 20.0, 90.9, 100.0), (4, 7, 20.0, 90.9, 100.0)])
+
+    def test_back_means_two_full_weeks_in_a_row(self):
+        weeks = lambda *shares: [{"group": "g", "week": n + 1, "days": days, "pct_of_before": share} for n, (share, days) in enumerate(shares)]
+        for shares, want in ((((80, 7), (101, 7), (90, 7), (100, 7), (100, 7)), 4), (((100, 7), (120, 3)), None), (((None, 7), (None, 7)), None), (((100, 7), (100, 7)), 1)):
+            self.assertEqual(migration.back_in(weeks(*shares), "g"), want, shares)
+
+    def test_a_move_needs_its_file_and_both_sides(self):
+        path = self.move()
+        with self.assertRaises(SystemExit) as said:
+            self.report("moved_pages", "2026-11-01", "2026-11-28")
+        self.assertIn("a file with the old and new addresses", str(said.exception))
+        for start, opts, words in (("2026-10-04", {}, "before and after the move"), ("2026-11-01", {"file": self.file("old,new\n/x,/y\n", "o.csv")}, "none of the pages in the file are in the data")):
+            with self.assertRaises(SystemExit) as said:
+                self.report("moved_pages", start, "2026-11-28" if start > "2026-10-30" else "2026-10-31", **{"file": path, **opts})
+            self.assertIn(words, str(said.exception))
+
+    # ---- seasons
+
+    def test_a_season_needs_two_years(self):
+        self.show("2025-08-01", 480, ("/a/", "red kite", 10, 1, 3))
+        with self.assertRaises(SystemExit) as said:
+            self.report("seasonal_calendar", "2026-11-01", "2026-11-23")
+        self.assertIn("the data has about 16 months", str(said.exception))
+
+
+class Examples(unittest.TestCase):
+    """The example sites were made with these answers."""
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(); cls.folder = pathlib.Path(cls.tmp.name)
+        for make in (showcase.make_years, showcase.make_moved, showcase.make_growth):
+            make(cls.folder)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def ctx(self, example, start, end, **more):
+        self.saved = {}
+        cfg = load_config(str(self.folder / f"{example}.json"))
+        run = lambda report, start, end, compare="previous", **opts: dict(fetch.run_report(report, cfg, "sqlite", start, end, compare, "WEB", [], opts), folder=report)
+        return {"run": run, "table": lambda name, rows, notes, start, end: self.saved.update({name: rows}) or name, "start": start, "end": end, "compare": "previous", "search_type": "WEB", "cfg": cfg}
+
+    def test_the_seasons_are_found_where_they_were_put(self):
+        ctx = self.ctx("years", *showcase.LAST_28)
+        rows = {row["topic"]: row for row in ctx["run"]("seasonal_calendar", *showcase.LAST_28)["rows"]}
+        self.assertEqual(set(rows), set(showcase.SEASONS))                                    # and not the two that sell all year
+        begin = showcase.YEARS_LAST + dt.timedelta(days=1)
+        for topic, peak in showcase.SEASONS.items():
+            self.assertEqual(rows[topic]["years"], 3)
+            self.assertLessEqual(abs((dt.date.fromisoformat(rows[topic]["peak_week"]) - begin).days - 7 * peak), 7, topic)
+            rise, prepare = (dt.date.fromisoformat(rows[topic][name]) for name in ("starts_to_rise", "prepare_from"))
+            self.assertEqual((rise - prepare).days, 56); self.assertLess(rise, dt.date.fromisoformat(rows[topic]["peak_week"]))
+
+    def test_the_migration(self):
+        found = migration.migration(self.ctx("moved", str(showcase.MOVED_ON), str(showcase.MOVED_LAST)))
+        self.assertEqual(found.figures("move_wrong_destination")["first"], [{"old": f"{HOME}/guides/hammock/", "goes_to": f"{HOME}/", "planned": f"{HOME}/learn/hammock/"}])
+        self.assertEqual((found.figures("move_no_redirect")["pages"], found.figures("move_many_to_one")["pages"], found.figures("move_recovery")["week"]), (1, 1, None))
+        self.assertAlmostEqual(found.figures("move_clicks")["rest_pct"], 100, delta=1)
+        self.assertNotIn("delete", " ".join(text for text, _source in found.items))
+
+    def test_every_page_is_in_one_group(self):
+        found = audit.content_audit(self.ctx("growth", *showcase.LAST_28))
+        rows = self.saved["audit_pages"]; group = {row["page"].replace(HOME, ""): row["group"] for row in rows}
+        self.assertEqual(len(group), len(rows)); self.assertEqual(sum(one["figures"]["pages"] for one in found.data), len(rows))
+        for page, want in {"/guides/checklist/": "no data", "/guides/pack-midge-net/": "check indexing", "/guides/keeping-cool/": "seasonal", "/guides/best-tents-2025/": "refresh", "/guides/camp-coffee/": "improve",
+                           "/shop/trail-shoes-old/": "review", "/": "protect"}.items():
+            self.assertEqual(group[page], want, page)
+        said = " ".join([text for text, _source in found.items] + found.limits + list(audit.NEXT.values()) + list(audit.GROUPS.values()))
+        self.assertNotRegex(said, r"(?i)\bdelete")
+        early = audit.content_audit(self.ctx("growth", "2026-08-31", "2026-09-27"))
+        self.assertGreater(early.figures("audit_group")["pages"], 0); self.assertGreater(sum(row["group"] == "too early" for row in self.saved["audit_pages"]), 15)
+
+    def test_the_age_of_a_page(self):
+        row = lambda **more: dict({"published": "", "first_seen": "2026-10-01", "data_start": "2025-08-01"}, **more)
+        for given, want in ((row(), True), (row(first_seen="2026-08-01"), False), (row(published="2020-01-01"), False), (row(published="2026-11-01", first_seen="2026-08-01"), True), (row(data_start="2026-09-10"), False)):
+            self.assertEqual(audit.is_new(given, "2026-11-29"), want, given)
+
+    def test_the_pages_to_protect_are_the_fewest_that_bring_most_clicks(self):
+        pages = [{"page": name, "clicks": clicks} for name, clicks in (("a", 50), ("b", 30), ("c", 15), ("d", 5), ("e", 0))]
+        self.assertEqual(audit.to_protect(pages), {"a", "b"}); self.assertEqual(audit.to_protect([{"page": "e", "clicks": 0}]), set())
+
+
+if __name__ == "__main__":
+    unittest.main()

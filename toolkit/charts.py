@@ -829,6 +829,19 @@ def chart_for(report, rows, bands=(), window=None):
     elif report == "query_cohorts":
         words = {"different": "new and lost", "shown": "kept, shown more or less", "mix": "kept, other devices or countries", "moved": "kept, changed places", "same_place": "kept, click rate at the same place", "not_named": "not named by Google"}
         chart = diverging([{"part": words[name], "v": round(parts["clicks"], 2)} for name, parts in splits(rows).items() if round(parts["clicks"], 2)], "part", "v")
+    elif report == "moved_weeks":
+        groups = [name for name in dict.fromkeys(row["group"] for row in rows)]
+        drawn = [name for name in groups if name in (groups[0], groups[-1])] if len(groups) < 4 else [groups[0], groups[1], groups[-1]]
+        weeks = {}
+        for row in rows:
+            weeks.setdefault(row["week_start"], {"week_start": row["week_start"]})[row["group"]] = row["pct_of_before"]
+        chart = shares(list(weeks.values()), [(name, name) for name in drawn], "clicks a day against the days before the move")
+    elif report == "moved_pages":
+        chart = diverging([dict(row, change=round(num(row["clicks_per_day_now"]) - num(row["clicks_per_day_before"]), 2)) for row in rows if row["level"] == "page"], "key", "change")
+    elif report == "audit_pages":
+        chart = diverging([{"group": name, "pages": sum(row["group"] == name for row in rows)} for name in dict.fromkeys(row["group"] for row in rows)], "group", "pages", "pages in each group", changes=False)
+    elif report == "content_gaps":
+        chart = diverging([dict(row, change=round(num(row["impressions_per_day_now"]) - num(row["impressions_per_day_prev"]), 1)) for row in rows], "topic", "change", "impressions per day against the period before")
     elif report == "traffic_scenarios":
         chart = ranges(rows)
     elif report == "ranking_bands":

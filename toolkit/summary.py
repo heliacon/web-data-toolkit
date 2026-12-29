@@ -172,6 +172,16 @@ def summary(data):
         elif name == "other_index_problems":
             count = figures["pages"]
             line = f"{count:,} page{' that isn' if count == 1 else 's that aren'}'t in the list {'has' if count == 1 else 'have'} an index problem."
+        elif name == "audit_group":
+            line = f"{figures['group'].capitalize()}: {figures['pages']:,} page{'' if figures['pages'] == 1 else 's'} with {figures['clicks']:,} clicks."
+        elif name == "move_clicks":
+            line = (f"The moved pages kept {figures['kept_pct']}% of their clicks a day." if figures["kept_pct"] is not None else "The moved pages had no clicks before.") + (f" The rest of the site is at {figures['rest_pct']}%." if figures["rest_pct"] is not None else "")
+        elif name == "move_recovery":
+            line = f"Clicks were back in week {figures['week']}." if figures["week"] else "Clicks aren't back to the level before the move yet." if figures["last_pct"] is not None else None
+        elif name == "move_wrong_destination":
+            line = f"{figures['pages']} old address{' goes' if figures['pages'] == 1 else 'es go'} to another page than the one in your file."
+        elif name == "move_no_redirect":
+            line = f"{figures['pages']} old address{' has' if figures['pages'] == 1 else 'es have'} no redirect that Google saw."
         elif name == "nothing_to_work_on":
             line = "No page stands out in these dates."
         elif name == "pattern" and "pattern" not in told:

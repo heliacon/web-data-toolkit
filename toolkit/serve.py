@@ -49,7 +49,7 @@ def serve(build, host="127.0.0.1", port=8765, max_age_minutes=60, min_refresh_mi
     session = secrets.token_hex(8)
     named = f"<input type=hidden name=session value={session}>"
     fresh = lambda view, came=0: {"view": view, "came": came, "page": None, "built": 0.0, "tried": None, "error": None}
-    views, last = {0: fresh(first or {})}, [0]
+    views, last = {0: fresh(first or {})}, [secrets.randbelow(9 * 10 ** 8)]      # a number from an earlier session means nothing here
     lock = threading.Lock()
     headers = {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
                "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
@@ -115,7 +115,7 @@ def serve(build, host="127.0.0.1", port=8765, max_age_minutes=60, min_refresh_mi
             token = int(view.group(1)) if view else 0
             found = current(token)
             if found is None:
-                return self._send(303, b"", {"Location": "/"})
+                return self._send(410, OLD_TAB)
             page, error, built, came = found
             button = (f"built {time.strftime('%H:%M', time.localtime(built))}, refresh" if page else "try again")
             refresh = f"<form id=refresh method=post action='/refresh'><input type=hidden name=from value={token}>{named}</form>"

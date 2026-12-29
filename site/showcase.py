@@ -263,9 +263,22 @@ def make_growth(folder):
     for url in sorted(set(pages) | set(states)):
         verdict, state, fetched, google, page = states.get(url, ("PASS", good, "SUCCESSFUL", url, url))
         db.execute("INSERT INTO index_status VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (checked, SITE, url, verdict, state, "ALLOWED", "INDEXING_ALLOWED", fetched, "2026-11-24T06:00:00Z" if fetched else None, google, page, 1))
+    # What an earlier check found. The pages with a problem dropped out since, two guides came in and one of them took at least 12 days.
+    out_then = {f"{home}/guides/clean-tent-peg/": "2026-10-12", f"{home}/guides/repair-hammock/": "2026-10-20"}
+    db.execute("INSERT INTO index_history SELECT * FROM index_status")
+    db.execute("INSERT INTO index_history SELECT '2026-11-01T09:00:00+00:00', site_url, url, 'PASS', ?, robots_txt_state, indexing_state, page_fetch_state, last_crawl, url, url, 1 FROM index_status WHERE url NOT IN (?, ?)", (good, *out_then))
+    db.execute("INSERT INTO index_history SELECT '2026-11-01T09:00:00+00:00', site_url, url, 'NEUTRAL', 'Discovered - currently not indexed', robots_txt_state, indexing_state, NULL, NULL, NULL, NULL, 1 FROM index_status WHERE url IN (?, ?)", tuple(out_then))
+    in_map = [url for url in sorted(set(pages) | set(states)) if url not in (f"{home}/shop/trail-shoes-old/", f"{home}/guides/knots/", f"{home}/shop/cool-box/")]
+    db.executemany("INSERT INTO sitemap_pages VALUES (?,?,?,?)", [(SITE, url, out_then.get(url, "2026-09-07") + "T09:00:00+00:00", checked) for url in in_map])
+    db.execute("INSERT INTO sitemap_status VALUES (?,?,?,?,?,?,?,?,?,?,?)", (checked, SITE, f"{home}/sitemap.xml", "2026-09-07", "2026-11-30", 0, 0, 0, len(in_map), len(in_map), ""))
     db.commit()
     db.close()
-    cfg = dict(config(out / "growth.db"), watchlist=["knots for camping", "camping chair", "best tents 2025", "tent pole repair"])          # nobody searched for the last one
+    # A list of pages as a CMS writes it, and the links a crawler found. Nothing links to the knots guide.
+    written = {f"{home}{path}": str(first) for path, _query, _volume, first in new}
+    (out / "pages.csv").write_text("url,published\n" + "".join(f"{url},{written.get(url, '2024-05-01')}\n" for url in sorted((set(pages) | set(states) | {f"{home}/guides/checklist/", f"{home}/help/returns/"}) - {f"{home}/shop/trail-shoes-old/"})))
+    links = [(home + "/", url) for url in pages if "knots" not in url and url != home + "/"] + [(f"{home}/guides/camp-coffee/", f"{home}/guides/best-tents-2025/"), (f"{home}/guides/knots/", home + "/")]
+    (out / "links.csv").write_text("Type,Source,Destination\n" + "".join(f"Hyperlink,{source},{target}\n" for source, target in links))
+    cfg = dict(config(out / "growth.db"), watchlist=["knots for camping", "camping chair", "best tents 2025", "tent pole repair"], files={"pages": str(out / "pages.csv"), "links": str(out / "links.csv")})          # nobody searched for the last one
     (out / "growth.json").write_text(json.dumps(cfg, indent=2) + "\n")
 
 
@@ -304,6 +317,80 @@ def make_mixed(folder):
     (out / "mixed.json").write_text(json.dumps(config(out / "mixed.db"), indent=2) + "\n")
 
 
+MOVED_FIRST, MOVED_ON, MOVED_LAST = dt.date(2026, 8, 10), dt.date(2026, 10, 5), dt.date(2026, 11, 29)
+
+
+def make_moved(folder):
+    """16 weeks of a made-up site that moves its guides from /guides/ to /learn/ on 5 October. The answers are built in: the moved pages have
+    60% of their clicks in the first week and gain 10 points a week until they're all back. Three guides about tents became one page that keeps
+    half. The hammock guide redirects to the home page, so it keeps nothing. The shop doesn't move."""
+    out, rng = pathlib.Path(folder).resolve(), random.Random(20261005)
+    (out / "moved.db").unlink(missing_ok=True)
+    db = sqlite3.connect(out / "moved.db")
+    db.executescript(demo.schema())
+    db.executescript(demo.schema("basic_index_check.py"))
+    slug, home = (lambda text: text.replace(" ", "-")), f"https://{HOST}"
+    guides = [(f"/guides/{slug(item)}/", f"/learn/{slug(item)}/", f"how to use a {item}", rng.uniform(300, 700)) for item in KIT]
+    tents = [(f"/guides/{name}/", "/learn/tents/", f"{name.replace('-', ' ')} guide", 500) for name in ("tent-sizes", "tent-types", "tent-seasons")]
+    shop = [(f"/shop/{slug(item)}/", f"buy {item}", rng.uniform(200, 500)) for item in KIT]
+    for n in range((MOVED_LAST - MOVED_FIRST).days + 1):
+        day = MOVED_FIRST + dt.timedelta(days=n)
+        week, rows = (day - MOVED_ON).days // 7, [(path, query, volume) for path, query, volume in shop]
+        for old, new, query, volume in guides + tents:
+            back = 1 if week < 0 else min(1, .6 + .1 * week) * (.5 if new == "/learn/tents/" else 1)
+            if "hammock" in old and week >= 0:
+                rows.append(("/", query, volume * .1))
+                continue
+            left = {0: .5, 1: .2}.get(week, 0) if week >= 0 else 1             # some searches still show the old address at first
+            rows += [(path, query, volume * back * part) for path, part in ((old, left), (new, 1 - left)) if part]
+        site = {}
+        for path, query, volume in rows:
+            shown = round(volume * WEEKDAY[day.weekday()] * rng.gauss(1, .03))
+            if shown < 1:
+                continue
+            clicks = round(shown * .1)
+            row = (shown, clicks, round(3.0 * shown, 2))
+            db.execute("INSERT INTO searchdata_url_impression VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (day.isoformat(), SITE, home + path, query, 0, 0, "gbr", "WEB", "MOBILE", *row))
+            site[query] = [old + new for old, new in zip(site.get(query, (0, 0, 0)), row)]
+        db.executemany("INSERT INTO searchdata_site_impression VALUES (?,?,?,?,?,?,?,?,?,?)", [(day.isoformat(), SITE, query, 0, "gbr", "WEB", "MOBILE", *row) for query, row in site.items()])
+    for old, new, _query, _volume in guides + tents:
+        goes = "/" if "hammock" in old else new
+        db.execute("INSERT INTO index_status VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", ("2026-11-30T09:00:00+00:00", SITE, home + old, *(("NEUTRAL", "Not found (404)", "ALLOWED", "INDEXING_ALLOWED", "NOT_FOUND", "2026-11-20T06:00:00Z", None, None) if "compass" in old
+                   else ("NEUTRAL", "Page with redirect", "ALLOWED", "INDEXING_ALLOWED", "SUCCESSFUL", "2026-11-20T06:00:00Z", home + goes, None)), 0))
+    db.commit()
+    db.close()
+    (out / "moves.csv").write_text("old,new\n" + "".join(f"{home}{old},{home}{new}\n" for old, new, _query, _volume in guides + tents))
+    cfg = config(out / "moved.db")
+    cfg["segments"]["patterns"]["guides"] = "/(guides|learn)/"
+    (out / "moved.json").write_text(json.dumps(dict(cfg, files={"moves": str(out / "moves.csv")}), indent=2) + "\n")
+
+
+YEARS_FIRST, YEARS_LAST = dt.date(2023, 12, 4), dt.date(2026, 11, 29)
+SEASONS = {"tent": 28, "sleeping bag": 36, "gift": 50, "thermal": 3}        # the week of the year, counted from the first of December, in which each one peaks
+
+
+def make_years(folder):
+    """Three years of a made-up site where four topics have a season and two don't. SEASONS has the answers."""
+    out = pathlib.Path(folder).resolve()
+    (out / "years.db").unlink(missing_ok=True)
+    db = sqlite3.connect(out / "years.db")
+    db.executescript(demo.schema())
+    words = ("best {}", "cheap {}", "{} for camping", "{} reviews")
+    for n in range((YEARS_LAST - YEARS_FIRST).days + 1):
+        day, (year, days) = YEARS_FIRST + dt.timedelta(days=n), divmod(n, 364)
+        for topic, peak in {**SEASONS, "water filter": None, "walking pole": None}.items():
+            away = 0 if peak is None else min(abs(days / 7 - peak), 52 - abs(days / 7 - peak))
+            level = 1 if peak is None else .3 + 3 * math.exp(-(away / 5) ** 2)
+            for place, shape in enumerate(words):
+                clicks = round((14 - 2 * place) * level * (1 + .2 * year) * WEEKDAY[day.weekday()])
+                row = (day.isoformat(), SITE, shape.format(topic), 0, "gbr", "WEB", "MOBILE", clicks * 12, clicks, clicks * 48)
+                db.execute("INSERT INTO searchdata_site_impression VALUES (?,?,?,?,?,?,?,?,?,?)", row)
+                db.execute("INSERT INTO searchdata_url_impression VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (row[0], SITE, f"https://{HOST}/shop/{topic.replace(' ', '-')}/", row[2], 0, 0, "gbr", "WEB", "MOBILE", *row[7:]))
+    db.commit()
+    db.close()
+    (out / "years.json").write_text(json.dumps(config(out / "years.db"), indent=2) + "\n")
+
+
 def config(db_path):
     cfg = demo.demo_config(db_path)
     cfg["host"] = HOST
@@ -322,10 +409,12 @@ def main(folder):
     make_test(out)
     make_growth(out)
     make_mixed(out)
+    make_moved(out)
+    make_years(out)
     return out / "config.json"
 
 
 if __name__ == "__main__":
     made = main(sys.argv[1])
     print(made)
-    print(f"{made.with_name('growth.json')} for the guides to CTR, fading pages, forecasts and index status\n{made.with_name('titles.json')} for the guide to page tests\n{made.with_name('mixed.json')} for the guide to numbers that disagree")
+    print(f"{made.with_name('growth.json')} for the guides to CTR, fading pages, forecasts and index status\n{made.with_name('titles.json')} for the guide to page tests\n{made.with_name('mixed.json')} for the guide to numbers that disagree\n{made.with_name('moved.json')} for the guide to a site migration\n{made.with_name('years.json')} for the guide to the seasonal calendar")

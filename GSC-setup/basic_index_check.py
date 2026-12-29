@@ -8,7 +8,7 @@ It uses the property, the credentials and the database file from basic_gsc_pull.
    of each run is the pages with the most impressions and half is pages in the sitemap that nobody sees. A page checked in
    the last RECHECK_DAYS days is skipped, so run the script each day to work through a bigger site.
 
-It writes sitemap_status and index_status, and index_failures for the pages that Google gave an error for. This is what Google's index holds. It does not test the live page.
+It writes sitemap_status, sitemap_pages, index_status and index_history (every check), and index_failures for the pages that Google gave an error for. This is what Google's index holds. It does not test the live page.
 """
 import datetime as dt
 import gzip
@@ -54,6 +54,18 @@ CREATE TABLE IF NOT EXISTS index_status (
     last_crawl TEXT, google_canonical TEXT, user_canonical TEXT,
     -- NULL when a sitemap could not be read, because the page might be in that one.
     in_sitemap INTEGER,
+    PRIMARY KEY (site_url, url)
+);
+-- Every check, so that a page that drops out can be found later.
+CREATE TABLE IF NOT EXISTS index_history (
+    checked_at TEXT, site_url TEXT, url TEXT,
+    verdict TEXT, coverage_state TEXT, robots_txt_state TEXT, indexing_state TEXT, page_fetch_state TEXT,
+    last_crawl TEXT, google_canonical TEXT, user_canonical TEXT, in_sitemap INTEGER,
+    PRIMARY KEY (site_url, url, checked_at)
+);
+-- The pages in your sitemaps, with the first and the last time this script found them there.
+CREATE TABLE IF NOT EXISTS sitemap_pages (
+    site_url TEXT, url TEXT, first_seen TEXT, last_seen TEXT,
     PRIMARY KEY (site_url, url)
 );
 CREATE TABLE IF NOT EXISTS index_failures (
@@ -233,6 +245,10 @@ def main():
         with db:
             db.execute("DELETE FROM sitemap_status WHERE site_url=?", (settings.SITE_URL,))
             db.executemany("INSERT INTO sitemap_status VALUES (?,?,?,?,?,?,?,?,?,?,?)", [(*row, *read[row[2]]) for row in rows])
+            # Checks from before the history was kept.
+            db.execute("INSERT OR IGNORE INTO index_history SELECT * FROM index_status")
+            now = stamp()
+            db.executemany("INSERT INTO sitemap_pages VALUES (?,?,?,?) ON CONFLICT (site_url, url) DO UPDATE SET last_seen=excluded.last_seen", [(settings.SITE_URL, url, now, now) for url in pages])
         for row in rows:
             count, error = read[row[2]]
             print(f"{row[2]}: Google last read it {(row[4] or 'never')[:10]}, {row[6]} errors, {row[7]} warnings; {count:,} pages found now" + (f"; COULD NOT READ {error}" if error else ""))
@@ -266,7 +282,8 @@ def main():
                             faults.append((stamp(), settings.SITE_URL, url, str(error)[:200]))
                         print(f"  {url}: {error}")
                 with db:
-                    db.executemany(f"INSERT OR REPLACE INTO index_status VALUES ({','.join('?' * 12)})", results)
+                    for table in ("index_status", "index_history"):
+                        db.executemany(f"INSERT OR REPLACE INTO {table} VALUES ({','.join('?' * 12)})", results)
                     db.executemany("DELETE FROM index_failures WHERE site_url=? AND url=?", [row[1:3] for row in results])
                     db.executemany("INSERT OR REPLACE INTO index_failures VALUES (?,?,?,?)", faults)
                 if stop:

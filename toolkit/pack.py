@@ -91,8 +91,8 @@ def pack(folder, redact=False):
     labels = {}
     if redact:
         for _run, manifest, rows in data:
-            asked = (manifest.get("filters") or {}).get("query")            # also in the label, and written as somebody typed it
-            for query in [*([asked, typed(asked)] if asked else []), *_queries(rows)]:
+            asked = (manifest.get("filters") or {}).get("query") or (manifest.get("options") or {}).get("query")            # also in the label, and written as somebody typed it
+            for query in [*([asked, asked.strip(), typed(asked), typed(asked).lower()] if asked else []), *_queries(rows)]:
                 if query and query not in labels:
                     labels[query] = f"query-{len(labels) + 1:03d}"
     # Longest first, so "red shoes" is replaced before "shoes".

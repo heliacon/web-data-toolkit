@@ -43,7 +43,7 @@ def save(res, out_root, name, extra):
             writer.writeheader()
             writer.writerows(rows)
     write_text(os.path.join(folder, "query.sql"), res["sql"] + "\n")
-    manifest = {key: res[key] for key in ("report", "label", "notes", "windows", "bytes_processed", "search_type", "excluded_days") if key in res}
+    manifest = {key: res[key] for key in ("report", "label", "notes", "windows", "bytes_processed", "search_type", "excluded_days", "filters") if key in res}
     manifest.update(extra)
     manifest["rows"] = len(rows)
     manifest["query_sha256"] = hashlib.sha256(res["sql"].encode()).hexdigest()

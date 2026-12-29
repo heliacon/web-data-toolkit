@@ -55,7 +55,7 @@ class Job:
         self.engine = engine_of(cfg, args.engine)
         self.search_type = (args.search_type or cfg.get("default_search_type") or "WEB").upper()
         self.excluded = sorted(set(cfg.get("exclude_days") or []) | {day.strip() for day in args.exclude.split(",") if day.strip()})
-        self.opts = {"day": args.day, "years": args.years, "grouping": args.grouping, "query_grouping": args.query_grouping, "segment": args.segment, "days": args.days, **{name: getattr(args, name) for name in FILTERS}}
+        self.opts = {"day": args.day, "years": args.years, "grouping": args.grouping, "query_grouping": args.query_grouping, "segment": args.segment, "days": args.days, "file": args.file, **{name: getattr(args, name) for name in FILTERS}}
 
 
 def estimate(playbook, cfg, engine, start, end, compare, st, excl, opts):
@@ -64,7 +64,7 @@ def estimate(playbook, cfg, engine, start, end, compare, st, excl, opts):
         return
     total, lines = 0, []
     for report, step_compare in STEPS[playbook]:
-        for label, sql, days_query, _current, _comparison in windows(report, cfg, engine, start_for(report, start, end) if playbook == "opportunities" else start, end, step_compare or compare, st, excl, opts):
+        for label, sql, days_query, _current, _comparison in windows(report, cfg, engine, start_for(report, start, end) if playbook in ("opportunities", "content_audit") else start, end, step_compare or compare, st, excl, opts):
             query_bytes = dry_run_bytes(strip_comments(sql), cfg) + dry_run_bytes(strip_comments(days_query), cfg)
             total += query_bytes
             lines.append(f"  {report}{' ' + label if label else ''}: {query_bytes / 1e9:.2f} GB")
@@ -82,7 +82,7 @@ def portfolio(job):
         else [path.strip() for path in a.configs.split(",") if path.strip()]
     known_report(a.target)
     rows, notes, measured = [], [], 0
-    opts = {"day": a.day, "years": a.years, "grouping": a.grouping, "query_grouping": a.query_grouping, "segment": a.segment, **{name: getattr(a, name) for name in FILTERS}}
+    opts = {"day": a.day, "years": a.years, "grouping": a.grouping, "query_grouping": a.query_grouping, "segment": a.segment, "file": a.file, **{name: getattr(a, name) for name in FILTERS}}
     extra_excluded = {day.strip() for day in a.exclude.split(",") if day.strip()}
     for path in paths:
         try:
@@ -100,7 +100,7 @@ def portfolio(job):
     if not measured:
         raise SystemExit("no site could be measured:\n" + "\n".join(notes))
     res = {"report": f"portfolio_{a.target}", "label": f"portfolio {a.target}; {len(paths)} sites; {a.start}..{a.end} ({a.compare})" + "".join(f"; {name} {opts[name]}" for name in FILTERS if opts[name]),
-           "rows": rows, "notes": notes, "sql": "-- see each site's run", "bytes_processed": None}
+           "rows": rows, "notes": notes, "sql": "-- see each site's run", "bytes_processed": None, "filters": {name: opts[name] for name in FILTERS if opts[name]}}
     show(res, save(res, a.out, f"portfolio_{a.target}", {"configs": paths}), a.json)
 
 
@@ -424,7 +424,15 @@ def ask(job):
         res = run_report(report, cfg, engine, start, end, compare, search_type, sorted(set(excluded) | set(exclude)), dict(opts, **report_opts))
         res["folder"] = os.path.relpath(save(res, output_folder, report, {"engine": engine, "start": start, "end": end, "compare": compare}), ROOT)
         return res
-    findings = run_playbook(args.target, {"run": run, "start": args.start, "end": args.end, "compare": args.compare, "search_type": search_type,
+
+    def table(name, rows, notes, start, end):
+        """Saves a table that a playbook made itself, next to the reports it came from."""
+        res = {"report": name, "label": f"{name}; search type {search_type}; {start}..{end}", "rows": rows, "notes": notes, "sql": "-- made from the other reports in this run", "bytes_processed": None,
+               "windows": [{"label": "", "current": [start, end], "comparison": [start, end], "days_with_data": {}, "error": None}], "search_type": search_type, "excluded_days": excluded}
+        return os.path.relpath(save(res, output_folder, name, {"engine": engine, "start": start, "end": end}), ROOT)
+    if args.file:
+        cfg = dict(cfg, _file=args.file)
+    findings = run_playbook(args.target, {"run": run, "table": table, "start": args.start, "end": args.end, "compare": args.compare, "search_type": search_type,
                                           "cfg": cfg, "exclude": excluded, "engine": engine})
     write_text(os.path.join(output_folder, "FINDINGS.md"), findings.markdown())
     write_json(os.path.join(output_folder, "findings.json"),
@@ -458,7 +466,7 @@ def one_report(job):
     res = run_report(args.target, cfg, engine, args.start, args.end, args.compare, search_type, excluded, opts)
     res["notes"] += break_notes(cfg, res)
     saved_folder = save(res, args.out, args.target, {"engine": "sqlite" if REPORTS[args.target].local else engine, "start": args.start, "end": args.end, "compare": args.compare,
-                                                     "search_type": search_type, "excluded_days": excluded, "options": opts,
+                                                     "search_type": search_type, "excluded_days": excluded, "options": dict(opts, file=os.path.basename(opts["file"]) if opts["file"] else None),
                                                      "seconds": round(time.time() - started, 2)})
     show(res, saved_folder, args.json)
 
@@ -502,6 +510,7 @@ def main(argv=None):
     parser.add_argument("--query", help="reports: only this search. dashboard: everything about it")
     parser.add_argument("--grouping", help="a named URL grouping from the config's groupings (default: segments)")
     parser.add_argument("--query-grouping", help="a named query grouping from the config's query_groups (default: the first)")
+    parser.add_argument("--file", help="page_list, internal_links, orphan_pages, moved_pages, content_audit and migration: a sitemap, a list of pages, a crawler's list of links, or old and new addresses")
     parser.add_argument("--days", type=int, default=28, help="refresh: length of the latest period; forecast: days ahead")
     parser.add_argument("--exclude", default="", help="comma-separated YYYY-MM-DD days to leave out (named and justified)")
     parser.add_argument("--set", action="append", default=[], help="sqlfile: replace text OLD=NEW (dates, url pattern)")

@@ -63,10 +63,17 @@ companion article's questions. Use it to pick the playbook or report. All comman
 - **What to work on.** `ask opportunities` puts the click-rate, near page one, fading and swapping reports in one list by page. Its
   estimates can be for the same clicks, so never add them up. Give the next check with each page. See
   `docs/pages-to-work-on.md`.
+- **Every page.** `ask content_audit` sorts pages into groups with a reason. Give the reason and never say that a page should be deleted. No data
+  (never shown) and no traffic (shown, not clicked) are different. See `docs/content-audit.md`.
+- **A migration.** `ask migration` with `--file` (old and new addresses) and `--start` on the first day after the move. Compare it with the pages that
+  didn't move. Redirects are only known for inspected addresses. See `docs/site-migration.md`.
+- **Gaps, links and seasons.** `content_gaps` only knows searches the site appeared for. `internal_links` gives candidates unless there's a crawl.
+  `seasonal_calendar` needs two full years, and three to be sure.
 - **Click rate.** Judge a CTR with `ctr_gap` and never against a published curve. It shows a gap and not the reason.
 - **Named queries.** `topics`, `query_types`, `ctr_gap` and `page_switching` only have the queries Google names. `coverage` says how
   much that is.
-- **Index status.** `index_status` covers the pages that were checked. Say how many that is and when.
+- **Index status.** `index_status` covers the pages that were checked. Say how many that is and when. `index_changes` compares checks, and a change happened at
+  some point between two of them.
 - **Reach.** Before saying visibility is unchanged, run `reach`. Flat impressions can hide a shrinking footprint.
 
 ## Rules that stop wrong conclusions

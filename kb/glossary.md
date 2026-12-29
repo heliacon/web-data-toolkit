@@ -31,6 +31,10 @@
 | **Fading page** | A page that's down 30% or more from its best 12 weeks and hasn't come back. It's seasonal if it was just as low at this time last year. |
 | **Position band** | Searches grouped by average position to the nearest place: 1, 2 to 3, 4 to 10, 11 to 20, 21 to 50 and 51 or more. |
 | **Traffic scenario** | What your impressions would bring at another position or click rate, as a low and a high figure from your own queries. |
+| **Orphan page** | A page that no other page of the site links to, as far as a crawl could see. |
+| **Content gap** | A growing topic where you're past page one and none of your pages has most of the impressions. It only covers searches you already appeared for. |
+| **No data, no traffic** | A page with no data was never shown for a search Google names. A page with no traffic was shown and nobody clicked. |
+| **Kept** | For a migration, the clicks a day of the old and new address together as a share of what they were before. |
 | **Volatility** | How many places the average position of a search moves from one week to the next. |
 | **Swapping** | Two pages taking turns to show for the same query. |
 | **Control** | The pages you didn't change in a test. What happened to them is what would probably have happened to the others. |

@@ -318,7 +318,8 @@ class FindingsAsData(unittest.TestCase):
             from toolkit.playbooks import PLAYBOOKS
             for playbook in PLAYBOOKS:
                 with self.subTest(playbook=playbook):
-                    done = subprocess.run([sys.executable, "-m", "toolkit.run", "ask", playbook, "--start", "2026-11-03", "--end", "2026-11-30", "--json",
+                    (folder / "moves.csv").write_text("old,new\nhttps://example.com/a,https://example.com/new\n")
+                    done = subprocess.run([sys.executable, "-m", "toolkit.run", "ask", playbook, "--start", "2026-11-03", "--end", "2026-11-30", "--json", *(["--file", str(folder / "moves.csv")] if playbook == "migration" else []),
                                            "--config", str(folder / "demo" / "config.json"), "--out", str(folder / playbook)], cwd=ROOT, check=True, capture_output=True, text=True)
                     said = json.loads(done.stdout.strip().splitlines()[-1])
                     no_nan = lambda text: self.fail(f"{text} is not JSON")

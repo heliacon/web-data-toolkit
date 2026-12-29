@@ -192,7 +192,8 @@ class Sums(unittest.TestCase):
         few = self.out("M.significance(given[0], given[1])", [[{"date": "2026-01-12", "clicks": 90}, {"date": "2026-01-13", "clicks": 90}], [{"date": "2026-01-05", "clicks": 1}, {"date": "2026-01-06", "clicks": 1}]])
         self.assertEqual(few["verdict"], "too few days to tell")
         self.refused("7 days or more", "M.drop(read(given), 3)", days(20, lambda n: 5))
-        self.refused("7 days or more", "M.drop(read(given))", days(30, lambda n: 5))
+        self.assertEqual(self.out("[M.drop(read(given)).length, M.drop(read(given)).days]", days(30, lambda n: 5)), [14, [14, 14]])       # what fits, in whole weeks
+        self.refused("7 days or more", "M.drop(read(given))", days(13, lambda n: 5))
         self.refused("file with dates", "M.drop(read(given))", "query,clicks,impressions\na,1,2\n")
 
     def test_competing_pages_need_both_on_a_row(self):

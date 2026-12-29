@@ -88,7 +88,7 @@ class AiSearchGuide(unittest.TestCase):
 
 class GuideTables(unittest.TestCase):
     """The guides quote the example shop. Each row of a table that follows a command must be in that command's result."""
-    CONFIG = re.compile(r"--config demo/shop/(growth|mixed)\.json")
+    CONFIG = re.compile(r"--config demo/shop/(growth|mixed|moved|years)\.json")
     COMMAND = re.compile(r"```\n(python3 -m toolkit\.run (?:run|ask) .*?)```", re.S)
 
     @classmethod
@@ -104,7 +104,7 @@ class GuideTables(unittest.TestCase):
 
     def output(self, command, example="growth"):
         """What the command prints and the rows of its result.csv, on one of the example sites."""
-        words = command.replace("\\\n", " ").split()[1:]
+        words = command.replace("\\\n", " ").replace("demo/shop/", f"{self.folder}/").split()[1:]
         done = subprocess.run([sys.executable, *words, "--config", str(self.folder / f"{example}.json"), "--out", str(self.folder / "runs")], cwd=ROOT, check=True, capture_output=True, text=True).stdout
         if " ask " in command:
             return done, []
@@ -130,7 +130,7 @@ class GuideTables(unittest.TestCase):
                     with self.subTest(guide=path.name, row=row):
                         self.assertIn(tuple(row), real)
                         checked[path.name] = checked.get(path.name, 0) + 1
-        self.assertEqual(len(checked), 11, checked)
+        self.assertEqual(len(checked), 16, checked)
 
     def test_the_list_of_pages_is_what_the_playbook_prints(self):
         text = (ROOT / "docs" / "pages-to-work-on.md").read_text(encoding="utf-8")
@@ -158,6 +158,21 @@ class GuideTables(unittest.TestCase):
         from toolkit.explain import PATTERNS
         for _needs, words, _numbers in PATTERNS.values():         # every pattern is in the guide
             self.assertIn(f"| {words} |", text)
+
+
+    def test_the_audit_and_the_migration_say_what_the_guides_quote(self):
+        text = (ROOT / "docs" / "content-audit.md").read_text(encoding="utf-8")
+        printed = self.output(self.COMMAND.search(text).group(1))[0]
+        quoted = re.findall(r"^\| ([A-Z][a-z ]+) \| ([\d,]+) \| ([\d,]+) \|$", text, re.M)
+        self.assertEqual(len(quoted), len(re.findall(r"^\d+\. .*pages?.*clicks\.", printed, re.M)))
+        for group, pages, clicks in quoted:
+            self.assertRegex(printed, rf"\d+\. {group} \(.*?\): {pages} pages? with {clicks} clicks\.")
+        from toolkit.audit import GROUPS
+        for name in GROUPS:                                       # every group is explained
+            self.assertIn(f"\n| {name.capitalize()} | ", text.split("## What each group means")[1])
+        printed = self.output(self.COMMAND.search((ROOT / "docs" / "site-migration.md").read_text(encoding="utf-8")).group(1), "moved")[0]
+        for piece in ("kept 79.8% of their clicks a day", "are at 100.3% of theirs", "has 3 and kept 43.9%", "goes to https://www.example.com/ and not", "Not found (404)"):
+            self.assertIn(piece, printed)
 
 
 class QuestionsPage(unittest.TestCase):
@@ -207,4 +222,4 @@ class SkillDescriptions(unittest.TestCase):
             for message in re.findall(r"^\| `(.+?)` \|", table.split("\n## ")[0], re.M):
                 with self.subTest(guide=path.name, message=message):
                     self.assertIn(re.sub(r"^\d+ ", "", message), code)
-        self.assertEqual(guides, 15)
+        self.assertEqual(guides, 20)

@@ -235,6 +235,22 @@ the estimates. Do not tell me to rewrite a title before you have said what is ab
 on the results page.
 ```
 
+**What should we do with each page?** - leads to `ask content_audit`
+
+```
+Use content_audit for the last 28 days with the pages in <sitemap or CSV file>. Give me each group with
+the number of pages, the clicks and the reason for the first three. Do not tell me to delete
+anything, and list what the data can't know about these pages.
+```
+
+**Did our migration work?** - leads to `ask migration`
+
+```
+We moved on <date>. The old and new addresses are in <file>. Use migration from the day after the
+move until now. Tell me what the moved pages kept against the rest of the site, which redirects
+look wrong and whether the clicks are back.
+```
+
 **What should we expect next month?** - leads to `run forecast`
 
 ```

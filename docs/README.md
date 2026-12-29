@@ -24,6 +24,11 @@ These live in the repository with the code, so they match the version you have.
 | [The dashboard](dashboard.md) | Filters, one page or one search, and a copy to keep |
 | [Keyword cannibalisation](keyword-cannibalisation.md) | Queries where Google keeps swapping your pages |
 | [New content](new-content.md) | How long your new pages take to get traffic |
+| [Content audit](content-audit.md) | Every page sorted by what the data says about it |
+| [Content gaps](content-gaps.md) | Growing topics without a clear page |
+| [Internal links](internal-links.md) | Pages that could link to a page, and pages with no links |
+| [Site migration](site-migration.md) | What each page kept, when it came back and wrong redirects |
+| [Seasonal calendar](seasonal-calendar.md) | When each topic starts to rise and peaks |
 | [Forecast](traffic-forecast.md) | Clicks for the next weeks with a tested range |
 | [Index status](index-status.md) | Check sitemaps and index status in bulk |
 | [Anonymised queries](anonymised-queries.md) | How much the query reports leave out |

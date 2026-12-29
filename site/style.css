@@ -876,6 +876,13 @@ main summary {
   background: var(--yellow);
   color: var(--on);
 }
+.tool-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 [data-tool] .tool-say {
   font-weight: 400;
   font-size: 14px;

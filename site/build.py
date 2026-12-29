@@ -64,6 +64,8 @@ PLAYBOOK_TITLES = {                                    # h1, description
     "visibility": ("Is my site showing for fewer searches?", "Count the pages and queries you show up for against the previous period and last year."),
     "opportunities": ("Which pages should I work on first?", "Get one list of pages with the most clicks to gain, the searches behind each one and what to check next."),
     "explain_metrics": ("Why do my numbers disagree?", "Find out why your clicks, impressions, CTR and position disagree, with the evidence for and against each explanation."),
+    "content_audit": ("What should I do with each of my pages?", "Sort every page into groups such as protect, refresh, improve and consolidate, with the reason for each one."),
+    "migration": ("Did my site migration keep its traffic?", "Follow every old address to its new one and see what each page kept, when it came back and which redirects are wrong."),
 }
 PLAYBOOK_CHART = {                                     # report, caption
     "diagnose": ("daily_both", "Each day against the same day in the period before. 20 October was so big that it lifts the average for a week, which is the tall yellow block."),
@@ -73,6 +75,8 @@ PLAYBOOK_CHART = {                                     # report, caption
     "visibility": ("reach", "How many different pages and queries got impressions, before and now."),
     "opportunities": ("near_page_one", "Queries just off page one and the clicks they'd bring around position 8 with the impressions they have now."),
     "explain_metrics": ("query_cohorts", "Where the change in clicks came from. The new searches brought a few and the ones the site already had lost far more."),
+    "content_audit": ("audit_pages", "How many pages the example site has in each group."),
+    "migration": ("moved_weeks", "Clicks a day after the move against the days before it, for the moved pages and the rest of the site."),
 }
 # What the page says. The strings in toolkit/playbooks.py are for routing an agent, not for reading.
 PLAYBOOK_TEXT = {
@@ -96,6 +100,12 @@ PLAYBOOK_TEXT = {
     "explain_metrics": ("Averages move when the mix of searches changes, even if nothing happened to the ones you already had. This keeps the searches you had in both periods apart from the new and lost ones. "
                         "Then it tells you which part of the change each explanation accounts for and which part goes against it.",
                         ["Why are impressions up but clicks down?", "Why did our average position improve while clicks fell?", "Why is mobile down when desktop isn't?"]),
+    "content_audit": ("You give it a sitemap or a list of your pages and it looks at each one in five ways: whether it's indexed, new, fading, taking turns with another page or short of clicks for its position. "
+                      "A page goes in the first group that fits and you get the reason. It never tells you to delete one, because search data doesn't know what a page is for.",
+                      ["Which pages should I update, merge or leave alone?", "Which pages get no traffic?", "Which pages do I have to be careful with?"]),
+    "migration": ("It needs a file with the old and new addresses. The old and the new one are counted together, so you see what really went missing, and the pages that didn't move show you how much of it is the season. "
+                  "If you've inspected your old addresses then it also tells you which redirects go to the wrong page.",
+                  ["Did our migration work?", "How much traffic did we keep?", "Which redirects are wrong?"]),
 }
 PLAYBOOK_SEARCH_TITLES = {                             # the <title>: the h1 question alone does not name Search Console
     "diagnose": "Is this traffic change real? Test Search Console data",
@@ -105,18 +115,21 @@ PLAYBOOK_SEARCH_TITLES = {                             # the <title>: the h1 que
     "visibility": "Is my site showing for fewer searches? How to check",
     "opportunities": "SEO opportunities: which pages to work on first",
     "explain_metrics": "Impressions up but clicks down? Find out why",
+    "content_audit": "Content audit with Search Console: what to do per page",
+    "migration": "Site migration SEO check: did you keep your traffic?",
 }
 FIRST_PUBLISHED = "2026-12-24"                         # no page is older than the site, whatever its source file says
 GENERATED_TEXT = "2026-12-28"                          # change this when the text this script writes on report and playbook pages changes
 TITLE_LIMIT = 60                                       # search results cut longer titles, so the site name goes first
-PLAYBOOK_CODE = ["toolkit/playbooks.py", "toolkit/opportunities.py", "toolkit/explain.py", "toolkit/diagnose.py", "toolkit/findings.py"]
+PLAYBOOK_CODE = ["toolkit/playbooks.py", "toolkit/opportunities.py", "toolkit/explain.py", "toolkit/audit.py", "toolkit/migration.py", "toolkit/diagnose.py", "toolkit/findings.py"]
 GUIDES_FOR = [                                         # part of a report's name -> the guides its page links to
     (("compare", "movers", "new_lost"), ("guides/search-traffic-statistics", "guides/seo-traffic-diagnosis", "guides/search-console-data-anomalies")),
     (("trend",), ("guides/search-data-charts", "guides/search-console-data-anomalies")),
     (("discover", "search_type"), ("guides/discover-and-google-news-data",)),
 ]
-PLAYBOOK_DATES = {**dict.fromkeys(PLAYBOOKS, demo.MONTH), "update_impact": demo.AUTUMN, "yoy_health": ("2026-09-01", "2026-11-30"), "opportunities": showcase.LAST_28, "explain_metrics": showcase.LAST_28}
-OTHER_EXAMPLE = {"opportunities": ("growth", "an example site with 16 months of data"), "explain_metrics": ("mixed", "an example site where impressions rose and clicks fell")}      # the others run on the demo data
+PLAYBOOK_DATES = {**dict.fromkeys(PLAYBOOKS, demo.MONTH), "update_impact": demo.AUTUMN, "yoy_health": ("2026-09-01", "2026-11-30"), "opportunities": showcase.LAST_28, "explain_metrics": showcase.LAST_28, "content_audit": showcase.LAST_28, "migration": (showcase.MOVED_ON.isoformat(), showcase.MOVED_LAST.isoformat())}
+OTHER_EXAMPLE = {"opportunities": ("growth", "an example site with 16 months of data"), "explain_metrics": ("mixed", "an example site where impressions rose and clicks fell"),
+                 "content_audit": ("growth", "an example site with 16 months of data"), "migration": ("moved", "an example site that moved its guides")}      # the others run on the demo data
 esc = lambda s: html.escape(str(s), quote=True)
 
 
@@ -508,6 +521,9 @@ class Site:
         self.figures["docs/anonymised-queries.md"] = [("measure-whats-missing", grown("coverage", "The share of clicks and impressions that named queries hold, by week.", ("2026-06-01", "2026-11-29")))]
         self.figures["docs/query-topics-and-types.md"] = [("let-it-find-the-topics", grown("topics", "Topics against the four weeks before."))]
         self.figures["docs/metrics-that-disagree.md"] = [("see-what-each-group-did", layout.figure(draw(shop_cfg.parent / "mixed.json", "query_cohorts", *showcase.LAST_28), "Where the change in clicks came from at the example site."))]
+        moved = (showcase.MOVED_ON.isoformat(), showcase.MOVED_LAST.isoformat())
+        self.figures["docs/site-migration.md"] = [("see-when-it-came-back", layout.figure(draw(shop_cfg.parent / "moved.json", "moved_weeks", *moved), "The example site after its move. The guides moved and the shop didn't."))]
+        self.figures["docs/content-gaps.md"] = [("find-topics-without-a-clear-page", layout.figure(draw(shop_cfg.parent / "mixed.json", "content_gaps", *showcase.LAST_28), "Impressions a day against the four weeks before, for the topics in the list."))]
         lesson = lambda report, caption, dates=month: layout.figure(draw(demo_cfg, report, *dates), caption)
         self.figures["docs/tutorial.md"] = [
             ("step-2-ask-why-clicks-changed", lesson("daily_both", "The tall yellow block is there because 20 October was big enough to lift the average for a week.")),
@@ -545,7 +561,7 @@ class Site:
                       search_title=PLAYBOOK_SEARCH_TITLES[name], since=GENERATED_TEXT)
             listing += f'<tr><td><a href="{url_of(slug)}">{esc(title)}</a></td><td><code>{name}</code></td><td>{esc(description)}</td></tr>'
         self.page("playbooks", "Playbooks for Search Console analysis",
-                  "Seven ready made analyses for the questions people ask most about their search traffic. Each one runs several reports for you.",
+                  "Nine ready made analyses for the questions people ask most about their search traffic. Each one runs several reports for you.",
                   "<p>A playbook runs several reports in order and tells you what it found, so the same data, "
                   'dates, config and version of the toolkit give the same answer.</p><div class="scroll"><table><thead><tr><th>Question</th><th>Playbook</th>'
                   f"<th>What it does</th></tr></thead><tbody>{listing}</tbody></table></div>", PLAYBOOK_CODE)
@@ -599,7 +615,8 @@ class Site:
             f'<img src="{BASE}img/{name}-light.webp" width="2560" height="{1520 if name == "dashboard" else 1280}" alt="{esc(alt)}"' + (' fetchpriority="high"' if eager else ' loading="lazy"') + "></picture></a></figure>")
         facts = {**facts, "install_prompt": prompt.strip(), "report_count": len(self.reports), "medium": MEDIUM,
                  "article_buffet": ARTICLES["buffet"][1], "article_ways": ARTICLES["ways"][1],
-                 "playbooks": "\n".join(f"- [{t}]({url_of('playbooks/' + p.replace('_', '-'))}) {d}" for p, (t, d) in PLAYBOOK_TITLES.items()),
+                 "playbooks": "\n".join(f"- [{t}]({url_of('playbooks/' + p.replace('_', '-'))}) {d}" for p, (t, d) in PLAYBOOK_TITLES.items() if p not in ("content_audit", "migration"))      # the home page stays short, and the playbooks page has them all
+                 + f"\n- [All {len(PLAYBOOK_TITLES)} playbooks]({url_of('playbooks')})",
                  "picture:dashboard": picture("dashboard", f"Open the live demo: clicks per day down {facts['fall']}, impressions, CTR and average position, a daily chart and the top queries", True),
                  "picture:detail": picture("detail", "Open the live demo: tables of what drove the change, guides down, shop up, with the pages and queries that gained and lost most clicks", False)}
         text = re.sub(r"\{\{(.+?)\}\}", lambda m: str(facts[m[1]]), (HERE / "home.md").read_text(encoding="utf-8"))

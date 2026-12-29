@@ -561,7 +561,7 @@ def plan_forecast(cfg, start, end, compare, opts):
 STOP = set("a an the and or of for to in on at by with from is are was be do does did can could should would will what how why when where who which i you my your me it its this that "
            "vs versus near best top not no de la le el en und der die das".split())
 # These only mean something next to another word, such as sit up.
-WEAK = set("up ups out off one two all new get day set buy sale cheap price".split())
+WEAK = set("up ups out off one two all new get day set buy sale cheap price use used using".split())
 TOPICS, SAMPLE = 30, 50000
 
 
@@ -618,6 +618,15 @@ def find_topics(weights, count=TOPICS, generic=.25):
     return chosen
 
 
+def topic_names(weights):
+    """{query: its topic} for {query: impressions}."""
+    chosen, out = find_topics(weights), {}
+    for query in weights:
+        found = phrases(query)
+        out[query] = next((written for phrase, written in chosen if phrase in found), "(no topic)")
+    return out
+
+
 def derive_topics(raw, cfg, a, b, excluded, ndays):
     if not raw:
         raise ValueError("no named queries in these periods")
@@ -625,12 +634,11 @@ def derive_topics(raw, cfg, a, b, excluded, ndays):
     for row in raw:
         if not (brand and brand.search(row["query"])):
             weights[row["query"]] = weights.get(row["query"], 0) + (row["impressions"] or 0)
-    chosen, topic_of, sums, held = find_topics(weights), {}, {}, {}
+    names, topic_of, sums, held = topic_names(weights), {}, {}, {}
     for row in raw:
         query = row["query"]
         if query not in topic_of:
-            found = phrases(query)
-            topic_of[query] = "(brand)" if query not in weights else next((written for phrase, written in chosen if phrase in found), "(no topic)")
+            topic_of[query] = names.get(query, "(brand)")
             held.setdefault(topic_of[query], []).append(query)
         cell = sums.setdefault((topic_of[query], row["period"]), [0, 0, 0.0])
         for index, name in enumerate(("clicks", "impressions", "position_sum")):
@@ -772,7 +780,7 @@ def derive_index(raw, cfg, a, b, excluded, ndays):
 
 
 MAKE_TOTALS, MAKE_INDEX = "GSC-setup/basic_totals.py", "GSC-setup/basic_index_check.py"
-LOCAL_SCRIPTS = {TOTALS: MAKE_TOTALS, INDEX: MAKE_INDEX}
+LOCAL_SCRIPTS = {TOTALS: MAKE_TOTALS, INDEX: MAKE_INDEX, "index_history": MAKE_INDEX, "sitemap_pages": MAKE_INDEX, "sitemap_status": MAKE_INDEX}
 CURRENT_ONLY = ("ctr_curve", "ctr_gap", "near_page_one", "page_queries", "fading_pages", "page_switching", "new_pages", "forecast", "coverage", "index_status")
 
 R.REPORTS.update({

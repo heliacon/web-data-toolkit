@@ -336,6 +336,8 @@ To try these on the demo data first, run `python3 -m toolkit.demo` and add `--co
 | `yoy_health` | How are we doing against the same weekdays last year? Is it seasonal? |
 | `visibility` | Are we showing up for fewer pages and searches? |
 | `explain_metrics` | [Why are impressions up but clicks down?](docs/metrics-that-disagree.md) The evidence for and against each explanation when the numbers disagree |
+| `content_audit` | [What should we do with each page?](docs/content-audit.md) Sorts every page by what the data says, with the reason |
+| `migration` | [Did the move to new addresses work?](docs/site-migration.md) Clicks and searches kept, weeks to recover and wrong redirects |
 | `opportunities` | [Which pages should we work on first?](docs/pages-to-work-on.md) One list with the extra clicks a month, the queries and what to check next |
 
 The named reports behind them (`python3 -m toolkit.run list`) run on their own too: `overview` (cross-checks both
@@ -374,12 +376,18 @@ Some questions need more than two periods next to each other:
 | `ranking_bands` and `ranking_changes` | [How many searches are in the top 3 and 10, and which came in or dropped out?](docs/ranking-history.md) |
 | `page_expected`, `page_competing` and `page_index` | [How is this page doing, and which of your others compete with it?](docs/dashboard.md#open-one-page) |
 | `query_related` | [Which other searches show the same pages?](docs/dashboard.md#open-one-search) |
+| `page_list` | [What does the data say about every page you have?](docs/content-audit.md#see-everything-about-every-page) |
+| `content_gaps` | [Which growing topics have no clear page?](docs/content-gaps.md) |
+| `internal_links` and `orphan_pages` | [Which pages could link to this one, and which have no links at all?](docs/internal-links.md) |
+| `moved_pages` and `moved_weeks` | [What did each page keep after a migration, and when did it come back?](docs/site-migration.md) |
+| `seasonal_calendar` | [When does each topic start to rise?](docs/seasonal-calendar.md) |
 | `query_ranking` | [Where do the searches on your watchlist rank each week?](docs/ranking-history.md#watch-the-searches-that-matter) |
 | `page_switching` | [Which queries keep swapping between two pages?](docs/keyword-cannibalisation.md) |
 | `new_pages` | [How long do new pages take to get traffic?](docs/new-content.md) |
 | `forecast` | [What should we expect next month?](docs/traffic-forecast.md) |
 | `topics` and `query_types` | [What do people search for and what's growing?](docs/query-topics-and-types.md) |
 | `index_status` | [Which pages aren't indexed?](docs/index-status.md) Run `GSC-setup/basic_index_check.py` first |
+| `index_changes` and `sitemap_gaps` | [Which pages dropped out of the index, and which in your sitemap are never shown?](docs/index-status.md#see-what-changed-between-checks) Run it every week |
 | `coverage` | [How much do the query reports leave out?](docs/anonymised-queries.md) Run `GSC-setup/basic_totals.py` first |
 
 Other commands:

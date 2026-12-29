@@ -100,6 +100,8 @@ def check_config(cfg):
         affects = entry.get("affects", [])
         need(isinstance(affects, list) and all(one in ("clicks", "impressions", "ctr", "position") for one in affects), f"known_breaks, entry {number},", "has an affects that isn't a list of clicks, impressions, ctr or position")
     need(all(isinstance(query, str) for query in cfg.get("watchlist", [])), "watchlist", "must be a list of searches in quotes")
+    files = cfg.get("files", {})
+    need(isinstance(files, dict) and all(name.startswith("_") or name in ("pages", "links", "moves") and isinstance(path, str) for name, path in files.items()), "files", "can have pages, links and moves, each with the name of a file")
     for number, day in enumerate(cfg.get("exclude_days", []), 1):
         need(is_day(day), f"exclude_days, entry {number},", "must be a day as YYYY-MM-DD")
     for key in ("page_data", "tests"):
