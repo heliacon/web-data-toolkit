@@ -46,6 +46,14 @@ python3 -m toolkit.run ask explain_metrics \
   --start 2026-11-02 --end 2026-11-29
 ```
 
+**How do our rankings move?** Put the searches you care about in `watchlist` in your config first ([guide](docs/ranking-history.md)).
+```
+python3 -m toolkit.run run ranking_bands \
+  --start 2026-06-01 --end 2026-11-29
+python3 -m toolkit.run run query_ranking \
+  --start 2026-06-01 --end 2026-11-29 --device MOBILE
+```
+
 **Which pages should we work on first?** Use the latest 28 days and [don't add the estimates up](docs/pages-to-work-on.md).
 ```
 python3 -m toolkit.run ask opportunities \

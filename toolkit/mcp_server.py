@@ -43,7 +43,9 @@ TOOLS = [
      "inputSchema": {"type": "object", "required": ["report", "start", "end"],
                      "properties": {"report": {"type": "string"}, **DATES,
                                     "day": {"type": "string", "description": "outlier_drivers: the day, YYYY-MM-DD"},
-                                    "segment": {"type": "string", "description": "segment_drill: the segment"}}}},
+                                    "segment": {"type": "string", "description": "segment_drill: the segment"},
+                                    "device": {"type": "string", "description": "ranking reports: MOBILE, DESKTOP or TABLET"},
+                                    "country": {"type": "string", "description": "ranking reports: a three letter code such as gbr"}}}},
     {"name": "get_sql", "description": "The SQL a report runs, and the days-with-data query to divide by.",
      "inputSchema": {"type": "object", "required": ["report", "start", "end"],
                      "properties": {"report": {"type": "string"}, **DATES}}},
@@ -109,7 +111,7 @@ def call(cfg, name, a):
                                          for number, (text, source) in enumerate(result["findings"], 1)]
         return "\n".join(lines + ["", "Limits:"] + [f"- {limit}" for limit in result["limits"]] + ["", f"Saved: {result['saved']} (findings.json in there has the main figures by name)"])
     if name == "run_report":
-        extra = [part for option in ("day", "segment") if a.get(option) for part in (f"--{option}", a[option])]
+        extra = [part for option in ("day", "segment", "device", "country") if a.get(option) for part in (f"--{option}", a[option])]
         result = json.loads(cli(cfg, "run", str(a.get("report", "")), *_dates(a), *extra).strip().splitlines()[-1])
         return json.dumps({"label": result["label"], "notes": result["notes"], "rows": result["rows"][:200],
                            "rows_total": len(result["rows"]), "saved": result["saved"]}, default=str)

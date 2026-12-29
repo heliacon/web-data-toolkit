@@ -48,6 +48,9 @@ Once you have the numbers, `skills/seo-diagnosis/SKILL.md` helps you work out wh
 | Which queries are just off page one? | `run near_page_one` ([guide](ctr-by-position.md#find-queries-just-off-page-one)) |
 | Which queries bring each page its clicks? | `run page_queries` |
 | Which pages are slowly fading? | `run fading_pages` with all your data ([guide](content-decay.md)) |
+| How many of our searches are in the top 3 and top 10, and is it changing? | `run ranking_bands` ([guide](ranking-history.md)) |
+| Which searches entered or left the top 10? | `run ranking_changes` ([guide](ranking-history.md#see-what-came-in-and-what-dropped-out)) |
+| Where do the searches I care about rank? | `run query_ranking` ([guide](ranking-history.md#watch-the-searches-that-matter)) |
 | Are two pages competing for the same query? | `run page_switching` ([guide](keyword-cannibalisation.md)) |
 | How long do new pages take to get traffic? | `run new_pages` ([guide](new-content.md)) |
 | What traffic should we expect next month? | `run forecast` with all your data ([guide](traffic-forecast.md)) |

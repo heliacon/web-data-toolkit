@@ -115,6 +115,7 @@
     "_note": "Optional. Your own query types for the query_types report, in the same shape as a query_groups entry: order, patterns, other. With none, the toolkit uses follow_up, local, buying, comparison and question."
   },
   "page_data": [],
+  "watchlist": [],
   "tests": [],
   "events": {
     "_note": "Google ranking updates from the Search Status Dashboard (https://status.search.google.com/incidents.json), checked 17 Dec 2026. Refresh with: python3 -m toolkit.run events sync --write",

@@ -8,7 +8,7 @@ import sqlite3
 import subprocess
 from contextlib import closing
 
-from . import insights
+from . import insights, rankings
 from .config import ROOT, check_patterns, did_you_mean
 from .dialect import Dialect
 from .events import breaks_in
@@ -18,7 +18,7 @@ from .reports import AI, REPORTS, SITE, URL
 
 TEXT_COLUMNS = {"key", "query", "url", "page", "segment", "query_class", "site_url", "period", "source_table", "level",
                 "week_start", "day", "last_day", "year_month", "year", "week", "country", "device", "search_type", "name",
-                "bucket", "query_group", "query_type", "appearance", "value", "state"}
+                "bucket", "query_group", "query_type", "appearance", "value", "state", "band", "best_week", "last_seen", "by_week", "top_3", "top_10"}
 
 
 def check_date(text, what):
@@ -35,7 +35,7 @@ def check_date(text, what):
 # Clicks only, or no dates to compare, or they list the breaks themselves.
 ONE_SEARCH_TYPE = "one search type per result (for example WEB); ALL would mix web, image, video, news and Discover"
 ONE_PERIOD = ("brand_helper", "outlier_days", "weekly", "segment_helper", "ai_share", "conversational_share",
-              "conversational_queries", "ai_signal_check") + insights.CURRENT_ONLY
+              "conversational_queries", "ai_signal_check") + insights.CURRENT_ONLY + rankings.CURRENT_ONLY
 NO_BREAK_NOTE = ("forecast", "weekly", "index_status", "segment_helper", "brand_helper", "outlier_days", "outlier_drivers")
 
 
@@ -107,6 +107,14 @@ def windows(report, cfg, engine, start, end, compare, search_type, exclude, opts
             raise SystemExit(f"no grouping {grouping!r} in the config (groupings: {', '.join(name for name in cfg.get('groupings', {}) if not name.startswith('_')) or 'none'})")
         cfg = dict(cfg, segments=cfg["groupings"][grouping])
     spec, dialect, search_type_upper = REPORTS[report], Dialect(engine, cfg.get("project"), cfg.get("dataset"), shell), search_type.upper()
+    chosen = {name: str(opts[name]).strip() for name in ("device", "country") if (opts or {}).get(name)}
+    if chosen and not spec.filters:
+        raise SystemExit(f"{report} has no --{next(iter(chosen))}: only {', '.join(name for name in REPORTS if REPORTS[name].filters)} do")
+    if chosen.get("device", "MOBILE").upper() not in ("MOBILE", "DESKTOP", "TABLET"):
+        raise SystemExit(f"no device {chosen['device']!r}: it is MOBILE, DESKTOP or TABLET")
+    if not re.fullmatch(r"[A-Za-z]{3}", chosen.get("country", "gbr")):
+        raise SystemExit(f"--country {chosen['country']!r} is not a three letter code such as gbr or usa")
+    cfg = dict(cfg, **{f"_{name}": value for name, value in chosen.items()})
     if spec.local:
         # The BigQuery export does not have these tables, so the report always reads the local copy.
         dialect = Dialect("sqlite", shell=shell)
@@ -229,7 +237,7 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
     engine = "sqlite" if spec.local else engine
     runner = runner_for(engine)
     # Notes such as approximate counts describe the engine that ran.
-    cfg = dict(cfg, engine=engine, _ahead=(opts or {}).get("days"), _search_type=search_type.upper())
+    cfg = dict(cfg, engine=engine, _ahead=(opts or {}).get("days"), _search_type=search_type.upper(), **{f"_{name}": opts[name] for name in ("device", "country") if (opts or {}).get(name)})
     all_rows, notes, queries, window_records, bytes_processed = [], [], [], [], 0
     for label, sql, days_query, current, comparison in windows(report, cfg, engine, start, end, compare, search_type, exclude, opts):
         sql, days_query = strip_comments(sql), strip_comments(days_query)
@@ -273,6 +281,7 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
         f"{first_window['current'][0]}..{first_window['current'][1]}" if current_only and len(window_records) == 1 else
         f"current {first_window['current'][0]}..{first_window['current'][1]}; compared with {first_window['comparison'][0]}..{first_window['comparison'][1]} ({compare})"
         if len(window_records) == 1 else f"{len(window_records)} windows in {start}..{end}")
+    label += "".join(f"; {name} {opts[name]}" for name in ("device", "country") if (opts or {}).get(name))
     if exclude:
         label += f"; excluded days {', '.join(exclude)}"
     return {"report": report, "label": label, "rows": all_rows, "notes": notes, "sql": "\n;\n".join(queries),

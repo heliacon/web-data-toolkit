@@ -71,7 +71,7 @@ def check_config(cfg):
     need(cfg.get("engine", "sqlite") in ("sqlite", "bigquery"), "engine", "must be sqlite or bigquery")
     for key in SECTIONS:
         need(isinstance(cfg.get(key, {}), dict), key, "must be an object, in { }")
-    for key in ("exclude_days", "site_events", "known_breaks", "page_data", "tests", "known_periods"):
+    for key in ("exclude_days", "site_events", "known_breaks", "page_data", "tests", "known_periods", "watchlist"):
         need(isinstance(cfg.get(key, []), list), key, "must be a list, in [ ]")
 
     check_groups("segments", cfg["segments"])
@@ -99,6 +99,7 @@ def check_config(cfg):
     for number, entry in enumerate(cfg.get("known_breaks", []), 1):
         affects = entry.get("affects", [])
         need(isinstance(affects, list) and all(one in ("clicks", "impressions", "ctr", "position") for one in affects), f"known_breaks, entry {number},", "has an affects that isn't a list of clicks, impressions, ctr or position")
+    need(all(isinstance(query, str) for query in cfg.get("watchlist", [])), "watchlist", "must be a list of searches in quotes")
     for number, day in enumerate(cfg.get("exclude_days", []), 1):
         need(is_day(day), f"exclude_days, entry {number},", "must be a day as YYYY-MM-DD")
     for key in ("page_data", "tests"):

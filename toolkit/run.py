@@ -54,7 +54,7 @@ class Job:
         self.engine = engine_of(cfg, args.engine)
         self.search_type = (args.search_type or cfg.get("default_search_type") or "WEB").upper()
         self.excluded = sorted(set(cfg.get("exclude_days") or []) | {day.strip() for day in args.exclude.split(",") if day.strip()})
-        self.opts = {"day": args.day, "years": args.years, "grouping": args.grouping, "query_grouping": args.query_grouping, "segment": args.segment, "days": args.days}
+        self.opts = {"day": args.day, "years": args.years, "grouping": args.grouping, "query_grouping": args.query_grouping, "segment": args.segment, "days": args.days, "device": args.device, "country": args.country}
 
 
 def estimate(playbook, cfg, engine, start, end, compare, st, excl, opts):
@@ -81,7 +81,7 @@ def portfolio(job):
         else [path.strip() for path in a.configs.split(",") if path.strip()]
     known_report(a.target)
     rows, notes, measured = [], [], 0
-    opts = {"day": a.day, "years": a.years, "grouping": a.grouping, "query_grouping": a.query_grouping, "segment": a.segment}
+    opts = {"day": a.day, "years": a.years, "grouping": a.grouping, "query_grouping": a.query_grouping, "segment": a.segment, "device": a.device, "country": a.country}
     extra_excluded = {day.strip() for day in a.exclude.split(",") if day.strip()}
     for path in paths:
         try:
@@ -445,6 +445,8 @@ def main(argv=None):
     parser.add_argument("--day")
     parser.add_argument("--years", type=int)
     parser.add_argument("--segment", help="segment_drill: the segment to look inside")
+    parser.add_argument("--device", help="ranking reports: MOBILE, DESKTOP or TABLET only")
+    parser.add_argument("--country", help="ranking reports: one country only, by its three letter code such as gbr")
     parser.add_argument("--grouping", help="a named URL grouping from the config's groupings (default: segments)")
     parser.add_argument("--query-grouping", help="a named query grouping from the config's query_groups (default: the first)")
     parser.add_argument("--days", type=int, default=28, help="refresh: length of the latest period; forecast: days ahead")

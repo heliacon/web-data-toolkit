@@ -369,6 +369,8 @@ Some questions need more than two periods next to each other:
 | `near_page_one` | [Which queries are just off page one and what would they bring around position 8?](docs/ctr-by-position.md#find-queries-just-off-page-one) |
 | `page_queries` | Which queries bring each page its clicks? |
 | `fading_pages` | [Which pages have been losing clicks for months?](docs/content-decay.md) |
+| `ranking_bands` and `ranking_changes` | [How many searches are in the top 3 and 10, and which came in or dropped out?](docs/ranking-history.md) |
+| `query_ranking` | [Where do the searches on your watchlist rank each week?](docs/ranking-history.md#watch-the-searches-that-matter) |
 | `page_switching` | [Which queries keep swapping between two pages?](docs/keyword-cannibalisation.md) |
 | `new_pages` | [How long do new pages take to get traffic?](docs/new-content.md) |
 | `forecast` | [What should we expect next month?](docs/traffic-forecast.md) |

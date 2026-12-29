@@ -3,13 +3,11 @@ come and go, even when nothing happened to the ones you keep, so these split eac
 They register themselves in reports.REPORTS and follow the same rules."""
 from . import reports as R
 from .measures import KEPT
-from .reports import SITE, URL, Report, named
+from .reports import NAMED_NOTE, NO_QUERIES, SITE, URL, Report, named
 
 SAME_PLACE = .5                                 # positions closer than this are the same place
 PHONE, DESKTOP = "MOBILE", "DESKTOP"
 STATES = (*KEPT, "new", "lost", "not named")
-NO_QUERIES = ("DISCOVER", "GOOGLE_NEWS")
-NAMED_NOTE = "only queries that Google names are in here"
 
 
 def source(search_type):

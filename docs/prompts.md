@@ -210,6 +210,14 @@ pattern it found, then each explanation with the evidence for it and the evidenc
 it. Say what this data can't show and what to check next.
 ```
 
+**How do our rankings move?** - leads to `run ranking_bands` and `run query_ranking`
+
+```
+Put <first search> and <second search> in the watchlist in toolkit/config.json. Run query_ranking and
+ranking_bands for the last six months. Tell me where each search was in the first and the last
+four weeks. Call them average positions and do not guess a rank for a week with no impressions.
+```
+
 **Which pages should we work on?** - leads to `ask opportunities`
 
 ```

@@ -39,7 +39,7 @@ def page_of(url):
     return url.split("#")[0]
 
 
-NAMED_NOTE = "only queries that Google names are in here"
+NAMED_NOTE = R.NAMED_NOTE
 
 
 # ---------- click rate by position ----------

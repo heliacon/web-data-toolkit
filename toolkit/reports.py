@@ -35,6 +35,10 @@ def calendar_days(p, excluded):
     return length_days - sum(1 for day in excluded if p[0] <= D(day) <= p[1])
 
 
+NO_QUERIES = ("DISCOVER", "GOOGLE_NEWS")
+NAMED_NOTE = "only queries that Google names are in here"
+
+
 def _common(cfg, dialect, current, comparison, excluded, search_type):
     """The WHERE clause every report shares: the property, both periods, one search type and the excluded days."""
     conditions = [f"site_url = {dialect.string(cfg['site_url'])}",
@@ -1096,8 +1100,8 @@ def derive_ai_signal_check(raw, cfg, a, b, excluded, ndays, least=30):
 
 
 class Report:
-    def __init__(self, build, derive, what, plan=plan_single, table=SITE, days=days_sql, local=False):
-        self.build, self.derive, self.what, self.plan, self.table, self.days, self.local = build, derive, what, plan, table, days, local
+    def __init__(self, build, derive, what, plan=plan_single, table=SITE, days=days_sql, local=False, filters=False):
+        self.build, self.derive, self.what, self.plan, self.table, self.days, self.local, self.filters = build, derive, what, plan, table, days, local, filters
 
 
 REPORTS = {
@@ -1140,4 +1144,4 @@ REPORTS = {
                               plan=plan_conversational, table=AI, days=ai_match_days_sql, local=True),
 }
 
-from . import cohorts, insights  # noqa: E402,F401  (they add their reports to REPORTS)
+from . import cohorts, insights, rankings  # noqa: E402,F401  (they add their reports to REPORTS)

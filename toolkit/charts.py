@@ -672,6 +672,27 @@ def shares(rows, series, what):
     return f"<div class=legend>{legend}</div>" + "".join(out) + "</svg>"
 
 
+def places(rows, top=12):
+    """The average position of each search week by week, one panel each with the best place at the top. The line breaks where a week has none."""
+    out = []
+    for row in rows[:top]:
+        values = [None if value == "-" else float(value) for value in str(row.get("by_week") or "").split()]
+        known = [value for value in values if value is not None]
+        if len(known) < 2:
+            continue
+        width, height, best, worst = 420, 120, min(known), max(max(known), min(known) + 1)
+        x = lambda index: 34 + (width - 44) * index / (len(values) - 1)
+        y = lambda value: 14 + (height - 40) * (value - best) / (worst - best)
+        path = " ".join(f"{'L' if index and values[index - 1] is not None else 'M'}{x(index):.1f},{y(value):.1f}" for index, value in enumerate(values) if value is not None)
+        out.append(f"<figure style='display:inline-block;margin:0 12px 12px 0'><svg viewBox='0 0 {width} {height}' width='{width}' role='img' aria-label='Average position by week, {esc(row['query'])}'>"
+                   + "".join(f"<line x1=34 x2={width - 10} y1={y(value):.1f} y2={y(value):.1f} stroke='var(--grid)' /><text x=28 y={y(value) + 4:.1f} text-anchor=end>{value:.1f}</text>" for value in (best, worst))
+                   + f"<path d='{path}' fill=none stroke='var(--now)' stroke-width=2 stroke-linejoin=round />"
+                   + "".join(f"<circle cx={x(index):.1f} cy={y(value):.1f} r=2.5 fill='var(--now)' data-tip='{esc(f'week {index + 1} of {len(values)}: {value:.1f}')}' />" for index, value in enumerate(values) if value is not None)
+                   + f"<text x=34 y={height - 4}>first week</text><text x={width - 10} y={height - 4} text-anchor=end>week {len(values)}</text></svg><figcaption class=src>{esc(_name(str(row['query'])))}</figcaption></figure>")
+    more = f" The first {top} of {len(rows)}, and all of them are in the table." if len(rows) > top else ""
+    return f"<div class=legend>average position by week, with the best at the top. Each panel has its own scale.{esc(more)}</div>" + "".join(out) if out else ""
+
+
 # the states come from impressions and the chart shows clicks, so the label names what was counted
 LIFECYCLE = {"growing": "more impressions", "shrinking": "fewer impressions", "flat": "same impressions"}
 
@@ -739,6 +760,12 @@ def chart_for(report, rows, bands=(), window=None):
     elif report == "query_cohorts":
         words = {"different": "new and lost", "shown": "kept, shown more or less", "mix": "kept, other devices or countries", "moved": "kept, changed places", "same_place": "kept, click rate at the same place", "not_named": "not named by Google"}
         chart = diverging([{"part": words[name], "v": round(parts["clicks"], 2)} for name, parts in splits(rows).items() if round(parts["clicks"], 2)], "part", "v")
+    elif report == "ranking_bands":
+        chart = shares(rows, [("same_top_10_pct", "same, top 10"), ("searches_top_10_pct", "all, top 10"), ("same_top_3_pct", "same, top 3"), ("searches_top_3_pct", "all, top 3")], "share of the searches in the top 3 and top 10")
+    elif report == "ranking_changes":
+        chart = diverging([dict(row, places=round((num(row.get("position_prev")) or 0) - (num(row.get("position_now")) or 0), 1)) for row in rows], "query", "places", "places gained")
+    elif report == "query_ranking":
+        chart = places(rows)
     elif report == "ai_share_movers":
         level = "page" if any(row.get("level") == "page" for row in rows) else "country"
         chart = diverging([row for row in rows if row.get("level") == level], "key", "ai_impression_share_change_points", "percentage points of AI share")

@@ -55,6 +55,9 @@ companion article's questions. Use it to pick the playbook or report. All comman
 - **Numbers that disagree.** `ask explain_metrics` for impressions up and clicks down, or a position or CTR that improves while clicks
   fall. Give the evidence against each explanation as well as the evidence for it. The parts of an average aren't tested one by one. See
   `docs/metrics-that-disagree.md`.
+- **Rankings.** `ranking_bands`, `ranking_changes` and `query_ranking`, with `--device` and `--country`. Call them average positions and never
+  ranks. A search with no impressions has no known position, so don't call it a fall. For a trend use the `same` columns, because new
+  searches usually come in low. See `docs/ranking-history.md`.
 - **What to work on.** `ask opportunities` puts the click-rate, near page one, fading and swapping reports in one list by page. Its
   estimates can be for the same clicks, so never add them up. Give the next check with each page. See
   `docs/pages-to-work-on.md`.

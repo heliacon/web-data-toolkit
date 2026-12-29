@@ -1,6 +1,6 @@
 # Decisions
 
-The architectural decisions behind v1.2, written on 17 December 2026 after the work. D13 to D17 came with v1.3 and D18 to D21 with v1.4. Each
+The architectural decisions behind v1.2, written on 17 December 2026 after the work. D13 to D17 came with v1.3 and D18 to D22 with v1.4. Each
 says what was decided, why and what it costs.
 
 | ID | Decision | Why | Cost |
@@ -26,6 +26,7 @@ says what was decided, why and what it costs.
 | D19 | Fetching, calculating and drawing are separate modules and a test stops the last two from fetching | Each part can be read and tested by itself | More files |
 | D20 | `ask opportunities` orders pages by one estimate in clicks a month and has no score. Estimates that could be for the same clicks are never added up | A score can't be checked and a total would count clicks twice | Findings with no estimate, such as pages that swap, come last |
 | D21 | A change in an average is split search by search, on the same device and in the same country and weighted by the impressions a day that both periods share, 2xy / (x + y), into each search's own change, a shift between devices or countries and the change in its impressions. The parts add up to the whole change exactly and a search that didn't change has no part in it | Splitting by share of impressions blames searches that nothing happened to whenever new ones arrive. Comparing a search over all countries blames its click rate when it's only shown somewhere else. With the plain average of both periods, one leftover impression could carry half of a lost search | The parts are arithmetic and aren't tested one by one |
+| D22 | A position belongs to the nearest place, a search has to move half a place to enter or leave the top 3 or 10, and one with no impressions is never counted as a fall | An average sits on the line all the time, and no impressions can mean that nobody searched | A search that Google stops showing is only in a note, so it has to be read there |
 
 ## Known debt
 
@@ -34,5 +35,5 @@ says what was decided, why and what it costs.
 | `appearance` has not run on a real BigQuery export | ROADMAP Next |
 | The demo config holds an absolute database path | D9 above |
 | The v1.3 reports have not run on a real BigQuery export | ROADMAP Next |
-| `opportunities`, `near_page_one`, `page_queries`, `explain_metrics` and its three reports have not run on a real BigQuery export | ROADMAP Next |
+| `opportunities`, `near_page_one`, `page_queries`, `explain_metrics` and its three reports and the three ranking reports have not run on a real BigQuery export | ROADMAP Next |
 | The GA4 join has not been tried with a real export file | ROADMAP Next |

@@ -265,7 +265,8 @@ def make_growth(folder):
         db.execute("INSERT INTO index_status VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (checked, SITE, url, verdict, state, "ALLOWED", "INDEXING_ALLOWED", fetched, "2026-11-24T06:00:00Z" if fetched else None, google, page, 1))
     db.commit()
     db.close()
-    (out / "growth.json").write_text(json.dumps(config(out / "growth.db"), indent=2) + "\n")
+    cfg = dict(config(out / "growth.db"), watchlist=["knots for camping", "camping chair", "best tents 2025", "tent pole repair"])          # nobody searched for the last one
+    (out / "growth.json").write_text(json.dumps(cfg, indent=2) + "\n")
 
 
 MIXED_FIRST, MIXED_CHANGE = dt.date(2026, 10, 5), dt.date(2026, 11, 2)

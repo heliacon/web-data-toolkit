@@ -229,7 +229,7 @@ class BigQuerySQL(unittest.TestCase):
             if REPORTS[name].local:         # the export has no AI search data, so these always read the local copy
                 continue
             with self.subTest(report=name):
-                start = "2025-11-01" if name == "fading_pages" else "2026-11-01"           # it refuses a short range
+                start = {"fading_pages": "2025-11-01", "ranking_bands": "2026-10-19", "query_ranking": "2026-10-19"}.get(name, "2026-11-01")           # these refuse a short range
                 sql = "\n".join(w[1] for w in F.windows(name, CFG, "bigquery", start, "2026-11-14", "previous" if name == "fading_pages" else "yoy", "WEB",
                                                           ["2026-11-02"], {"day": "2026-11-05", "segment": "depth1"}))
                 self.assertIn("`proj.searchconsole.searchdata_", sql)
