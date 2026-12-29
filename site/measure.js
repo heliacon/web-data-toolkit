@@ -353,9 +353,9 @@ const Measure = (() => {
   };
 
   // One row for each day with data, in order. Empty cells are zero for a search, and for a day they mean that nothing was recorded.
-  const daily = (table) => {
+  const daily = (table, which = "this period") => {
     if (!table.parts.includes("date")) refuse("This needs a file with dates, such as Chart.csv or Dates.csv from the download.");
-    if (table.rows.every((one) => one.empty)) refuse("None of the days in this period have data. Export the file again a few days later.");
+    if (table.rows.every((one) => one.empty)) refuse(`None of the days in ${which} have data. ${which === "this period" ? "Export the file again a few days later." : "Choose other dates to compare with."}`);
     const days = new Map();
     for (const row of table.rows.filter((one) => !one.empty)) { const old = days.get(row.date) || { date: row.date, clicks: 0, impressions: 0, sum: 0 }; old.clicks += row.clicks; old.impressions += row.impressions; old.sum += row.position === null ? 0 : sumOf(row); days.set(row.date, old); }
     return [...days.values()].map(({ sum, ...row }) => ({ ...row, position: row.impressions ? sum / row.impressions + 1 : null })).sort((a, b) => (a.date < b.date ? -1 : 1));
@@ -371,7 +371,7 @@ const Measure = (() => {
     if (paired) {
       // Both periods are on one row and only the later date is known. When the earlier period comes just before then the two dates
       // on a row are as far apart as that period is long. A day only counts when both periods have data for it.
-      const was = daily({ parts: ["date"], rows: table.rows.map((row) => ({ date: row.date, ...row.before })) }), both = new Set(was.map((row) => row.date)), have = new Set(days.map((row) => row.date));
+      const was = daily({ parts: ["date"], rows: table.rows.map((row) => ({ date: row.date, ...row.before })) }, "the earlier period"), both = new Set(was.map((row) => row.date)), have = new Set(days.map((row) => row.date));
       const first = table.rows.reduce((least, row) => (row.date < least ? row.date : least), table.rows[0].date);
       span = (at(was.at(-1).date) - at(first)) / DAY + 1;
       apart = whole(span);
@@ -449,8 +449,8 @@ const Measure = (() => {
   const migration = (before, after, moves, days) => {
     for (const [table, word] of [[before, "before"], [after, "after"]]) if (!table.parts.includes("page")) refuse(`The file from ${word} the move has no pages in it. Use Pages.csv from the download.`);
     if (!(days[0] > 0) || !(days[1] > 0)) refuse("Give the number of days in each file.");
-    // http or https, capitals in the host and a slash at the end make no difference. An escaped slash, ?, & or another sign with a meaning isn't the same as the sign itself, and decodeURI leaves those alone. The name shown is the one from the list or the file.
-    const shown = new Map(), key = (address) => { const name = address.split("#")[0].replace(/^https?:\/\/([^/?]*)/i, (_all, host) => host.toLowerCase()).replace(/\/$/, "").replace(/(%[0-9a-f]{2})+/gi, (code) => { try { return code.toUpperCase().split(/(%25)/).map((part) => (part === "%25" ? part : decodeURI(part))).join(""); } catch { return code.toUpperCase(); } }); if (!shown.has(name)) shown.set(name, address.split("#")[0]); return name; };
+    // http or https, capitals in the host, a usual port and a slash at the end make no difference. An escaped slash, ?, & or another sign with a meaning isn't the same as the sign itself, and decodeURI leaves those alone. The name shown is the one from the list or the file.
+    const shown = new Map(), key = (address) => { const name = address.split("#")[0].replace(/^https?:\/\/([^/?]*)/i, (_all, host) => host.toLowerCase().replace(/:(80|443)$/, "")).replace(/^([^?]*?)\/*(\?.+)?\??$/, (_all, path, query) => path + (query || "")).replace(/(%[0-9a-f]{2})+/gi, (code) => { try { return code.toUpperCase().split(/(%25)/).map((part) => (part === "%25" ? part : decodeURI(part))).join(""); } catch { return code.toUpperCase(); } }); if (!shown.has(name)) shown.set(name, address.split("#")[0]); return name; };
     const sums = (table) => { const out = new Map(); for (const row of table.rows) { const name = key(row.page), old = out.get(name) || { clicks: 0, impressions: 0 }; out.set(name, { clicks: old.clicks + row.clicks, impressions: old.impressions + row.impressions }); } return out; };
     const [old, fresh] = [sums(before), sums(after)], targets = new Map(), given = new Map(); let same = 0;
     for (const [first, second] of moves) { if (!first || !second) continue; const [from, to] = [key(first), key(second)]; if (given.has(from) && given.get(from) !== to) refuse(`${first} goes to two addresses in your list, so I can't tell where its clicks went.`); if (from !== to) given.set(from, to); else same += 1; }

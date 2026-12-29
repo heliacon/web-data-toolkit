@@ -175,11 +175,19 @@ def plan_orphans(cfg, start, end, compare, opts):
 
 def own_page(cfg, key):
     """Whether a url_key is on this site: any name in a domain property, and otherwise the host with or without www."""
-    name, site = re.split(r"[/?:]", key, maxsplit=1)[0], cfg.get("site_url", "").lower()
+    def bare(address):
+        """The name alone, without www, http or a port, and in the letters that a domain is registered with."""
+        name = re.sub(r"^(https?://)?(www\.)?", "", (address or "").strip().lower())
+        name = re.split(r"[/?:]", name, maxsplit=1)[0]
+        try:
+            return name if name.isascii() else name.encode("idna").decode()
+        except UnicodeError:
+            return name
+    name, site = bare(key), cfg.get("site_url") or ""
     if site.startswith("sc-domain:"):
-        return name == site[10:] or name.endswith("." + site[10:])
-    bare = lambda host: re.sub(r"^www\.", "", host.lower())
-    return not cfg.get("host") or bare(name) == bare(cfg["host"])
+        return name == bare(site[10:]) or name.endswith("." + bare(site[10:]))
+    own = bare(cfg.get("host") or site)
+    return not own or name == own
 
 
 def derive_orphans(raw, cfg, a, b, excluded, ndays):

@@ -50,7 +50,7 @@ To find out if a change you made brought more sales, [test it against pages you 
 |---|---|
 | `needs a column called cost, revenue or conversions` | Rename the column in your file |
 | `a margin is a percentage from 0 to 100` | Write 40 for 40% |
-| `isn't a number for` | The cell can't be read as an amount. `(120.00)` is read as -120 |
+| `isn't a number for` | The cell can't be read as an amount. `(120.00)` is read as -120. Write 12000 and not 12k |
 | `amounts in two currencies can't be added up` | Change them all to one currency |
 | `none of the pages in the file are in the search data` | Compare an address in your file with one in Search Console |
 

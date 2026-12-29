@@ -21,21 +21,34 @@ FEW, WORTH = 20, 10                             # clicks before a page's ratio s
 TOTAL = re.compile(r"\s*(grand )?totals?\s*", re.I)
 
 
-EMPTY = ("", "-", "\u2013", "\u2014", "n/a", "na", "none", "null")
-MONEY = r"(?:[^\W\d_]{1,3}\.?[$\u00a3\u20ac\u00a5]?|[$\u00a3\u20ac\u00a5\u20b9\u20a9\u20ba\u20bd])?"          # GBP, US$, kr. or one sign
-SHAPE = re.compile(rf"(?P<open>\()?(?P<sign>[-+])?{MONEY}(?P<inner>-)?(?P<digits>\d[\d.,]*|[.,]\d+)(?P<power>e[+-]?\d{{1,2}})?(?P<after>%|{MONEY})(?P<close>\))?", re.I)
+EMPTY = ("", "-", "--", "\u2013", "\u2014", "n/a", "#n/a", "na", "nan", "none", "null")
+# The ways a currency is written, and what each one is. Other letters are refused, because 12k isn't 12.
+SAME = {"$": "USD", "US$": "USD", "$US": "USD", "\u20ac": "EUR", "EURO": "EUR", "EUROS": "EUR", "\u00a3": "GBP", "\u00a5": "JPY", "\u20b9": "INR", "RS": "INR", "KR": "kr", "Z\u0141": "PLN", "K\u010c": "CZK", "FT": "HUF",
+        "\u20a9": "KRW", "\u20ba": "TRY", "TL": "TRY", "\u20bd": "RUB", "R$": "BRL", "A$": "AUD", "AU$": "AUD", "C$": "CAD", "CA$": "CAD", "NZ$": "NZD", "HK$": "HKD", "S$": "SGD", "NT$": "TWD", "MX$": "MXN", "LEI": "RON", "\u20aa": "ILS",
+        "\u20ab": "VND", "\u20b1": "PHP", "\u0e3f": "THB", "\u20b4": "UAH", "\u20a6": "NGN", "\u09f3": "BDT"}
+CODES = ("AED ARS AUD BDT BGN BRL CAD CHF CLP CNY COP CZK DKK EGP EUR GBP HKD HUF IDR ILS INR ISK JPY KES KRW KWD MAD MXN MYR NGN NOK NZD PEN PHP PKR PLN QAR RON RSD RUB SAR SEK SGD THB TRY TWD UAH USD VND ZAR").split()
+MONEY = "(?:" + "|".join(sorted((re.escape(one) for one in (*SAME, *CODES)), key=len, reverse=True)) + r")\.?"
+SHAPE = re.compile(rf"(?P<sign>[-+])?(?P<front>{MONEY})?(?P<open>\()?(?P<within>-)?(?P<middle>{MONEY})?(?P<inner>-)?(?P<digits>\d[\d.,]*|[.,]\d+)(?P<power>e[+-]?\d{{1,2}})?(?P<after>%|{MONEY})?(?P<close>\))?", re.I)
+tidied = lambda text: re.sub(r"[\s'\u2019]", "", (text or "").replace("\u2212", "-"))
+
+
+def currency(text):
+    """The currency in a cell, so that \u00a3 and GBP are the same one, or None."""
+    hit = SHAPE.fullmatch(tidied(text))
+    names = {name.upper().rstrip(".") for name in (hit["front"], hit["middle"], hit["after"]) if name and name != "%"} if hit else ()
+    return " and ".join(sorted({SAME.get(name, name) for name in names})) or None
 
 
 def number(text, path, what, whole=False, comma=False, percent=False):
     """A number however it's written: 1,234.50 or 1.234,50 or \u00a312, (120.00) for -120 and 1e3 for 1,000. None for an empty cell or a dash.
     Anything else is refused, because a guess would end up in a total. 1.234 is 1,234 when the column only has whole numbers in it, or
     when comma says that the file writes 0,5 for a half. percent allows a % sign."""
-    tidy = re.sub(r"[\s'\u2019]", "", (text or "").replace("\u2212", "-"))
-    if tidy.lower() in EMPTY:
+    tidy = tidied(text)
+    if re.sub(MONEY, "", tidy, count=1, flags=re.I).lower() in EMPTY or tidy.lower() in EMPTY:          # "$ -" is how accounts write nothing
         return None
     hit = SHAPE.fullmatch(tidy)
     wrong = ValueError(f"{path}: {text!r} isn't a number for {what}")
-    if not hit or bool(hit["open"]) != bool(hit["close"]) or sum(bool(hit[name]) for name in ("open", "sign", "inner")) > 1 or hit["after"] == "%" and not percent:
+    if not hit or bool(hit["open"]) != bool(hit["close"]) or sum(bool(hit[name]) for name in ("open", "sign", "within", "inner")) > 1 or hit["front"] and hit["middle"] or hit["after"] == "%" and not percent:
         raise wrong
     plain = hit["digits"]
     if (whole or comma) and re.fullmatch(r"[1-9]\d{0,2}(\.\d{3})+", plain):
@@ -50,7 +63,13 @@ def number(text, path, what, whole=False, comma=False, percent=False):
         value = float(plain + (hit["power"] or ""))
     except ValueError:
         raise wrong from None
-    return -value if hit["open"] or hit["sign"] == "-" or hit["inner"] else value
+    return -value if hit["open"] or hit["sign"] == "-" or hit["within"] or hit["inner"] else value
+
+
+def first_table(rows):
+    """The rows up to a line that starts with #. Google Analytics puts one between its tables, and the next table isn't about the same thing."""
+    end = next((n for n, row in enumerate(rows) if re.match(r"#(\s|-|$)", next(iter(row.values()), ""))), len(rows))
+    return rows[:end]
 
 
 def visits_of(row, count, path, name):
@@ -137,8 +156,8 @@ def analytics(cfg):
     heads, rows = lists.table(path)
     where, count = lists.column(heads, lists.ADDRESS, path, "the landing page"), lists.column(heads, SESSIONS, path, "the sessions")
     host, out, unknown = cfg.get("host", ""), {}, 0
-    for row in rows:
-        if TOTAL.fullmatch(row.get(where) or ""):
+    for row in first_table(rows):
+        if TOTAL.fullmatch(row.get(where) or "") or not lists.is_address(row.get(where)) and not (row.get(count) or "").strip():
             continue
         visits = visits_of(row, count, path, row.get(where) or "a row without a page")
         if lists.is_address(row.get(where)):
@@ -249,9 +268,9 @@ def worth(cfg):
         raise ValueError(f"{path} needs a column called cost, revenue or conversions (it has {', '.join(heads)})")
     rows = [row for row in rows if lists.is_address(row.get(where))]
     thousands_or_not(rows, (columns["cost"], columns["revenue"], columns["conversions"]), path)
-    signs = sorted({sign for row in rows for name in ("cost", "revenue") if columns[name] for sign in re.findall(r"[$\u00a3\u20ac\u00a5\u20b9]", row.get(columns[name]) or "")})
-    if len(signs) > 1:
-        raise ValueError(f"{path} has {' and '.join(signs)} in it, and amounts in two currencies can't be added up")
+    money = sorted({name for row in rows for column in ("cost", "revenue") if columns[column] and (name := currency(row.get(columns[column])))})
+    if len(money) > 1:
+        raise ValueError(f"{path} has {' and '.join(money)} in it, and amounts in two currencies can't be added up")
     out, comma, partly = {}, with_commas(rows, columns.values()), set()
     margins = [value for row in rows if columns["margin"] and (value := number(row.get(columns["margin"]), path, columns["margin"], comma=comma, percent=True)) is not None]
     signs = any("%" in (row.get(columns["margin"]) or "") for row in rows)
@@ -396,6 +415,7 @@ def visits_in(path, first, last, own=(), skip=(), inside=None):
     heads, rows = lists.table(path)
     source, count = lists.column(heads, SOURCE, path, "the source"), lists.column(heads, SESSIONS, path, "the sessions")
     where, sold, when, total, others = find(heads, lists.ADDRESS), find(heads, EVENTS), find(heads, ("date", "day")), 0, 0
+    rows = first_table(rows)
     comma, bad = with_commas(rows, [sold]), 0
     thousands_or_not(rows, [sold], path)
     for row in rows:
@@ -409,7 +429,10 @@ def visits_in(path, first, last, own=(), skip=(), inside=None):
             if not first <= day <= last or str(day) in skip:
                 continue
             days.add(day)
-        visits, name = visits_of(row, count, path, row[source]), assistant(row[source])
+        name = assistant(row[source])
+        if not name and not (row.get(count) or "").strip():          # a line of text under the table
+            continue
+        visits = visits_of(row, count, path, row[source])
         total += visits
         others += not name
         if name:

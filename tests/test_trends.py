@@ -366,7 +366,9 @@ class Parts(unittest.TestCase):
                            ("12.50 €", 12.5), ("US$1,200", 1200), ("kr. 40", 40), ("GBP 5", 5), ("0", 0), (".5", .5), ("1.234.567", 1234567), ("1'234", 1234), ("-", None)):
             self.assertEqual(outside.number(text, "f", "x"), want, text)
         self.assertEqual(outside.number("40%", "f", "x", percent=True), 40)
-        for text in ("unknown", "12 of 40", "1,23,4", "1.2.3", "(12", "12)", "(-12)", "--3", "40%", "3 to 4", "2026-11-02", "1e999x", "12abcd"):
+        for text, want in (("$ (120.00)", -120), ("$(120.00)", -120), ("$ -", None), ("--", None), ("#N/A", None), ("NaN", None), ("12,50 Euro", 12.5), ("100 euros", 100), ("₱500", 500), ("$US 5", 5), ("(12 EUR)", -12), ("Rs. 500", 500), ("R$ 1.234,50", 1234.5)):
+            self.assertEqual(outside.number(text, "f", "x"), want, text)
+        for text in ("unknown", "12 of 40", "1,23,4", "1.2.3", "(12", "12)", "(-12)", "--3", "40%", "3 to 4", "2026-11-02", "1e999x", "12abcd", "12k", "1.5M", "€12k", "3 bn", "2 Mio", "12 hr", "5 pct", "120 CR", "$12$x", "£ $5"):
             with self.assertRaisesRegex(ValueError, "isn't a number for sessions", msg=text):
                 outside.number(text, "f", "sessions")
 
@@ -391,9 +393,18 @@ class Parts(unittest.TestCase):
             write("url,cost,revenue,margin\n/a,100,500,0.5\n")
             rows, notes = outside.derive_worth(raw, cfg, both, both, [], {})
             self.assertEqual((rows[0]["roi_pct"], rows[0]["margin_pct"]), (150, 50)); self.assertIn("read as fractions and 0.5 is 50%", " ".join(notes))
-            write("url,cost,revenue\n/a,£100,500\n/z,€5,6\n")
-            with self.assertRaisesRegex(ValueError, "two currencies"):
-                outside.derive_worth(raw, cfg, both, both, [], {})
+            for cells in ("£100,500\n/z,€5,6", "100 EUR,200 GBP", "£100,200 EUR", "US$100,A$200", "1 USD,2\n/z,3 EUR,4"):
+                write(f"url,cost,revenue\n/a,{cells}\n")
+                with self.assertRaisesRegex(ValueError, "two currencies", msg=cells):
+                    outside.derive_worth(raw, cfg, both, both, [], {})
+            write("url,cost,revenue\n/a,£100,200 GBP\n/z,1,2\n")
+            self.assertEqual(outside.derive_worth(raw, cfg, both, both, [], {})[0][0]["cost"], 101)
+            # what Google Analytics writes under a table: a total, a line of text, another table
+            under = ",80\nGrand total,80\n(not set),\n# end of file\n# -----\nNth day,Sessions\n0,5\n"
+            write("Landing page,Sessions\n/a,50\n/z,30\n" + under)
+            self.assertEqual({key: one[1] for key, one in next(one for one in outside.analytics(cfg) if isinstance(one, dict)).items()}, {"example.com/a": 50, "example.com/z": 30})
+            write("Session source,Sessions\nchatgpt.com,10\ngoogle,20\n" + under.replace(",80\n", "", 1))
+            self.assertEqual(outside.derive_visits([{"clicks": 100}], cfg, both, both, [], {})[0][0]["share_of_visits_pct"], 33.33)
 
     def test_which_assistant_a_source_is(self):
         for source, want in (("chatgpt.com / referral", "ChatGPT"), ("https://chatgpt.com/c/1", "ChatGPT"), ("www.perplexity.ai", "Perplexity"), ("google / organic", None), ("notchatgpt.com", None), ("https://example.com/chatgpt.com", None), ("", None)):

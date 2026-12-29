@@ -199,8 +199,8 @@ class Sums(unittest.TestCase):
         got = self.out(code, ["page,clicks,impressions\nhttps://a.com/x/y,70,100\nhttps://a.com/x%2Fy,10,100\n", "page,clicks,impressions\nhttps://a.com/new,10,100\n"])
         self.assertEqual((got["was"], got["now"]), (10, 10))
         same = "(([a, b]) => { try { return M.migration(read('page,clicks,impressions\\n' + a + ',1,1\\n'), read('page,clicks,impressions\\n' + a + ',1,1\\n'), [[a, b]], [1, 1]).rows.length === 0; } catch (error) { return /apart from http/.test(error.message); } })(given)"
-        for one, two in (("%26", "&"), ("%3d", "="), ("%2B", "+"), ("%3F", "?"), ("%252F", "%2F"), ("%25", "%2525"), ("%2f", "%2F"), ("%C3%A9", "é"), ("%c3%a9", "%C3%A9")):
-            pair = [f"https://a.com/x{part}y" for part in (one, two)]
+        for one, two in (("%26", "&"), ("%3d", "="), ("%2B", "+"), ("%3F", "?"), ("%252F", "%2F"), ("%25", "%2525"), ("%2f", "%2F"), ("%C3%A9", "é"), ("%c3%a9", "%C3%A9"), ("/", "//"), ("/?q=1", "?q=1"), ("?", ""), (":443/", "/"), ("?q=/", "?q=")):
+            pair = [f"https://a.com{part}" if one[:1] in "/?:" else f"https://a.com/x{part}y" for part in (one, two)]
             self.assertEqual(self.out(same, pair), lists.url_key(pair[0]) == lists.url_key(pair[1]), (one, two))
 
     def test_other_files_are_refused(self):
@@ -229,7 +229,7 @@ class Sums(unittest.TestCase):
             got = self.out("M.drop(read(given[0]), given[1])", [text, asked])
             self.assertEqual((got["clicks"], got["shown"], got["days"], got["verdict"]), ([100, 100], [1000, 1000], [held, held], "within normal day-to-day variation"))
         self.assertEqual(self.out("M.drop(read(given)).gap", both(31, earlier=lambda n: n < 30)), 30)                       # October next to September
-        self.refused("None of the days in this period have data", "M.drop(read(given))", both(28, earlier=lambda n: False))
+        self.refused("None of the days in the earlier period have data", "M.drop(read(given))", both(28, earlier=lambda n: False))
         self.assertEqual(self.out("M.moved(read(given).rows).lost.length", "Query,Last 28 days Clicks,Previous 28 days Clicks,Last 28 days Impressions,Previous 28 days Impressions\ntent,,8,,80\n"), 1)
         # a week with quiet weekends, and the first or last row gone: the weekdays still have to match, or the 20% fall drowns
         rows = [f"{dt.date(2026, 10, 1) + dt.timedelta(n)},{(8 if n % 7 in (2, 3) else 80) + n % 3},{(10 if n % 7 in (2, 3) else 100) + n % 2},1000,1000\n" for n in range(28)]

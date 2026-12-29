@@ -229,7 +229,8 @@ class Site(unittest.TestCase):
         self.assertEqual([row["page"] for row in got["rows"]], [HOME + "/a/"]); self.assertIn("2 links from other websites are left out", " ".join(got["notes"]))
         from toolkit import content
         for site, host, key, want in (("sc-domain:example.com", "www.example.com", "shop.example.com/x", True), ("sc-domain:example.com", "www.example.com", "notexample.com/x", False),
-                                      ("https://www.example.com/", "www.example.com", "example.com/x?y=1", True), ("https://www.example.com/", "www.example.com", "shop.example.com/x", False)):
+                                      ("https://www.example.com/", "www.example.com", "example.com/x?y=1", True), ("https://www.example.com/", "www.example.com", "shop.example.com/x", False), ("https://www.example.com/", "", "elsewhere.example/x", False), ("https://www.example.com/", "", "example.com/x", True),
+                                      ("http://localhost:8080/", "https://localhost:8080/", "localhost:8080/x", True), ("sc-domain:münchen.de", "", "xn--mnchen-3ya.de/x", True)):
             self.assertEqual(content.own_page({"site_url": site, "host": host}, key), want, (site, key))
 
     # ---- the index
