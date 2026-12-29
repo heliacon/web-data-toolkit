@@ -227,7 +227,8 @@ def worth(cfg):
     margins = [value for row in rows if columns["margin"] and (value := number(row.get(columns["margin"]), path, columns["margin"], comma=comma)) is not None]
     signs = any("%" in (row.get(columns["margin"]) or "") for row in rows)
     part = 1 if not signs and any(0 < value < 1 for value in margins) and max(margins) <= 1 else 100              # 0.4 or 40, and the whole column decides
-    mixed = not signs and max(margins, default=0) > 1 and any(0 < value < 1 for value in margins)
+    plain = [row[columns["margin"]] for row in rows if columns["margin"] and "%" not in (row.get(columns["margin"]) or "%")]
+    mixed = part == 100 and any(0 < (number(text, path, columns["margin"], comma=comma) or 0) < 1 for text in plain)
     for row in rows:
         one = out.setdefault(lists.url_key(row[where], cfg.get("host", "")), {"page": row[where], "cost": None, "revenue": None, "conversions": None, "gross": None})
         got = {name: number(row.get(column), path, column, comma=comma) if column else None for name, column in columns.items()}

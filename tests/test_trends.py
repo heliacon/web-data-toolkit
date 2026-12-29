@@ -329,6 +329,8 @@ class Small(unittest.TestCase):
         self.assertEqual([row["roi_pct"] for row in value("url,cost,revenue,margin\n/a/,100,1000,0.4\nTotal,100,1000,1.3\n")["rows"][:1]], [300])
         self.assertIn("0.4 is read as 0.4%", " ".join(value("url,cost,revenue,margin\n/a/,100,1000,0.4\n/b/,100,1000,40\n")["notes"]))
         self.assertEqual([row["roi_pct"] for row in value("url,cost,revenue,margin\n/a/,1,1000,0.5%\n/b/,1,1000,0.9%\n")["rows"] if row["level"] == "page"], [800, 400])
+        self.assertIn("0.4 is read as 0.4%", " ".join(value("url,cost,revenue,margin\n/a/,100,1000,0.4\n/b/,100,1000,40%\n")["notes"]))
+        self.assertFalse([note for note in value("url,cost,revenue,margin\n/a/,100,1000,0.4%\n/b/,100,1000,40%\n")["notes"] if "read as" in note])
         self.assertIsNone(value("url,cost,revenue,margin\n/a/,100,1000,50\n/a/,100,1000,\n")["rows"][0]["return"])
 
     def test_a_row_without_a_date_is_not_counted(self):
