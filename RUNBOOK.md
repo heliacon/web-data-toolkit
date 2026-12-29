@@ -46,6 +46,12 @@ python3 -m toolkit.run ask explain_metrics \
   --start 2026-11-02 --end 2026-11-29
 ```
 
+**What could better rankings bring?** Each scenario has a low and a high figure ([guide](docs/traffic-scenarios.md)).
+```
+python3 -m toolkit.run run traffic_scenarios \
+  --start 2026-11-02 --end 2026-11-29
+```
+
 **How do our rankings move?** Put the searches you care about in `watchlist` in your config first ([guide](docs/ranking-history.md)).
 ```
 python3 -m toolkit.run run ranking_bands \

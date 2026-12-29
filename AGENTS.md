@@ -169,6 +169,7 @@ The full map from a question to a command is `docs/questions.md`. The rows below
 | Which queries are just off page one? | `run near_page_one --start --end` ([guide](docs/ctr-by-position.md#find-queries-just-off-page-one)) |
 | Which pages get fewer clicks than their position should bring? What's our own CTR curve? | `run ctr_gap` and `run ctr_curve` ([guide](docs/ctr-by-position.md)) |
 | Which pages are slowly fading? | `run fading_pages` with all your data ([guide](docs/content-decay.md)) |
+| How many more clicks could we get if this ranked higher? What is the potential? | `run traffic_scenarios`. Give the low and the high figure, say that impressions are held still and never add the scenarios up ([guide](docs/traffic-scenarios.md)) |
 | How do our rankings move over time? Which queries entered or left the top 10? Where does this query rank? | `run ranking_bands`, `run ranking_changes` or `run query_ranking`, with `--device` and `--country` if asked. These are Search Console averages, and a query with no impressions has no known rank ([guide](docs/ranking-history.md)) |
 | Are two pages competing for the same query? | `run page_switching` ([guide](docs/keyword-cannibalisation.md)) |
 | How long do new pages take to get traffic? | `run new_pages` ([guide](docs/new-content.md)) |

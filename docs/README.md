@@ -18,6 +18,7 @@ These live in the repository with the code, so they match the version you have.
 | [Test a change on some of your pages](page-tests.md) | Compare groups of pages before and after a change and join any data by URL |
 | [CTR by position](ctr-by-position.md) | Your own click rate curve, the pages below it and the queries just off page one |
 | [Content decay](content-decay.md) | Pages that have been fading for months |
+| [Traffic scenarios](traffic-scenarios.md) | A low and a high figure for moving up, going back to an old position or fixing a low CTR |
 | [Ranking history](ranking-history.md) | Searches in the top 3 and 10 over time, and a watchlist |
 | [Keyword cannibalisation](keyword-cannibalisation.md) | Queries where Google keeps swapping your pages |
 | [New content](new-content.md) | How long your new pages take to get traffic |

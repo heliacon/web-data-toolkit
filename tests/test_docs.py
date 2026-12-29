@@ -130,7 +130,7 @@ class GuideTables(unittest.TestCase):
                     with self.subTest(guide=path.name, row=row):
                         self.assertIn(tuple(row), real)
                         checked[path.name] = checked.get(path.name, 0) + 1
-        self.assertEqual(len(checked), 10, checked)
+        self.assertEqual(len(checked), 11, checked)
 
     def test_the_list_of_pages_is_what_the_playbook_prints(self):
         text = (ROOT / "docs" / "pages-to-work-on.md").read_text(encoding="utf-8")
@@ -207,4 +207,4 @@ class SkillDescriptions(unittest.TestCase):
             for message in re.findall(r"^\| `(.+?)` \|", table.split("\n## ")[0], re.M):
                 with self.subTest(guide=path.name, message=message):
                     self.assertIn(re.sub(r"^\d+ ", "", message), code)
-        self.assertEqual(guides, 13)
+        self.assertEqual(guides, 14)

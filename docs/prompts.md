@@ -210,6 +210,14 @@ pattern it found, then each explanation with the evidence for it and the evidenc
 it. Say what this data can't show and what to check next.
 ```
 
+**What could better rankings bring?** - leads to `run traffic_scenarios`
+
+```
+Run traffic_scenarios for <dates>. For each scenario give me the low and the high figure and the three
+queries that matter most. Say that impressions are held still. Do not add the scenarios up and do not
+call it a forecast.
+```
+
 **How do our rankings move?** - leads to `run ranking_bands` and `run query_ranking`
 
 ```

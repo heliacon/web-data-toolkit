@@ -693,6 +693,26 @@ def places(rows, top=12):
     return f"<div class=legend>average position by week, with the best at the top. Each panel has its own scale.{esc(more)}</div>" + "".join(out) if out else ""
 
 
+def ranges(rows):
+    """The extra clicks of each scenario as a bar from its low to its high figure. The bars aren't stacked, because they can't be added up."""
+    rows = [row for row in rows if row.get("level") == "all" and num(row.get("extra_high"))]
+    if not rows:
+        return ""
+    width, left, right, step = 900, 210, 150, 46
+    highest = nice_ceiling(max(num(row["extra_high"]) for row in rows) * 1.02)
+    height, x = step * len(rows) + 34, lambda value: left + (width - left - right) * value / highest
+    out = [f"<svg viewBox='0 0 {width} {height}' width='100%' role='img' aria-label='Extra clicks in each scenario, low to high'>"]
+    for gridline in range(5):
+        value = highest * gridline / 4
+        out.append(f"<line x1={x(value):.1f} x2={x(value):.1f} y1=4 y2={height - 26} stroke='var(--grid)' /><text x={x(value):.1f} y={height - 8} text-anchor=middle>{value:,.10g}</text>")
+    for index, row in enumerate(rows):
+        low, high, y = num(row["extra_low"]) or 0, num(row["extra_high"]), 12 + step * index
+        said = f"{low:,.0f} to {high:,.0f}"
+        out.append(f"<text x={left - 10} y={y + 16} text-anchor=end>{esc(row['scenario'])}</text><rect x={x(low):.1f} y={y} width={max(x(high) - x(low), 3):.1f} height=22 fill='var(--now)' data-tip='{esc(said)} extra clicks' />"
+                   f"<text x={x(high) + 8:.1f} y={y + 16} style='font-weight:700'>{said}</text>")
+    return "<div class=legend>extra clicks in the period, from the low figure to the high one. Don't add them up, because one query can be in more than one</div>" + "".join(out) + "</svg>"
+
+
 # the states come from impressions and the chart shows clicks, so the label names what was counted
 LIFECYCLE = {"growing": "more impressions", "shrinking": "fewer impressions", "flat": "same impressions"}
 
@@ -760,6 +780,8 @@ def chart_for(report, rows, bands=(), window=None):
     elif report == "query_cohorts":
         words = {"different": "new and lost", "shown": "kept, shown more or less", "mix": "kept, other devices or countries", "moved": "kept, changed places", "same_place": "kept, click rate at the same place", "not_named": "not named by Google"}
         chart = diverging([{"part": words[name], "v": round(parts["clicks"], 2)} for name, parts in splits(rows).items() if round(parts["clicks"], 2)], "part", "v")
+    elif report == "traffic_scenarios":
+        chart = ranges(rows)
     elif report == "ranking_bands":
         chart = shares(rows, [("same_top_10_pct", "same, top 10"), ("searches_top_10_pct", "all, top 10"), ("same_top_3_pct", "same, top 3"), ("searches_top_3_pct", "all, top 3")], "share of the searches in the top 3 and top 10")
     elif report == "ranking_changes":

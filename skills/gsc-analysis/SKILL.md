@@ -55,6 +55,8 @@ companion article's questions. Use it to pick the playbook or report. All comman
 - **Numbers that disagree.** `ask explain_metrics` for impressions up and clicks down, or a position or CTR that improves while clicks
   fall. Give the evidence against each explanation as well as the evidence for it. The parts of an average aren't tested one by one. See
   `docs/metrics-that-disagree.md`.
+- **What it could bring.** `traffic_scenarios` has a low and a high figure for each what-if. Give both, name the queries behind them, say that
+  impressions are held still and never add two scenarios up. It isn't a forecast. See `docs/traffic-scenarios.md`.
 - **Rankings.** `ranking_bands`, `ranking_changes` and `query_ranking`, with `--device` and `--country`. Call them average positions and never
   ranks. A search with no impressions has no known position, so don't call it a fall. For a trend use the `same` columns, because new
   searches usually come in low. See `docs/ranking-history.md`.

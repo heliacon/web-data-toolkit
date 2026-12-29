@@ -30,6 +30,7 @@
 | **Just off page one** | A query with an average position past 10 and up to 20. |
 | **Fading page** | A page that's down 30% or more from its best 12 weeks and hasn't come back. It's seasonal if it was just as low at this time last year. |
 | **Position band** | Searches grouped by average position to the nearest place: 1, 2 to 3, 4 to 10, 11 to 20, 21 to 50 and 51 or more. |
+| **Traffic scenario** | What your impressions would bring at another position or click rate, as a low and a high figure from your own queries. |
 | **Volatility** | How many places the average position of a search moves from one week to the next. |
 | **Swapping** | Two pages taking turns to show for the same query. |
 | **Control** | The pages you didn't change in a test. What happened to them is what would probably have happened to the others. |

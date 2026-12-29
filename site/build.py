@@ -482,6 +482,7 @@ class Site:
         grown = lambda report, caption, dates=showcase.LAST_28: layout.figure(draw(shop_cfg.parent / "growth.json", report, *dates), caption)
         everything = (showcase.GROWTH_FIRST.isoformat(), showcase.GROWTH_LAST.isoformat())
         self.figures["docs/ctr-by-position.md"] = [("work-out-your-own-ctr-curve", grown("ctr_curve", "The example site's curve. The grey bars show how far apart queries at the same position are."))]
+        self.figures["docs/traffic-scenarios.md"] = [("get-the-figures", grown("traffic_scenarios", "Extra clicks in four weeks at the example site.", ("2026-07-06", "2026-08-02")))]
         self.figures["docs/ranking-history.md"] = [("see-the-whole-site", grown("ranking_bands", "New guides come in low and climb, so the share of all searches dips first. The searches that were always there hardly move.", ("2026-06-01", "2026-11-29"))),
                                                    ("watch-the-searches-that-matter", grown("query_ranking", "The watchlist at the example site.", ("2026-06-01", "2026-11-29")))]
         self.figures["docs/content-decay.md"] = [("find-the-pages-that-are-fading", grown("fading_pages", "What each page has lost since its best 12 weeks. The biggest one is only out of season.", everything))]

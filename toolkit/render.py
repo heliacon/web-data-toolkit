@@ -74,6 +74,7 @@ QUESTIONS = {
     "conversational_queries": "Do the conversational patterns match the right queries?",
     "ctr_curve": "What click rate does each position get on this site?",
     "near_page_one": "Which queries are just off page one?",
+    "traffic_scenarios": "What could better positions or click rates bring?",
     "ranking_bands": "How many searches are in the top 3 and top 10?",
     "ranking_changes": "Which searches entered or left the top 10?",
     "query_ranking": "Where do your searches rank each week?",
