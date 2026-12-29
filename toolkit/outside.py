@@ -23,11 +23,12 @@ TOTAL = re.compile(r"\s*(grand )?totals?\s*", re.I)
 
 EMPTY = ("", "-", "--", "\u2013", "\u2014", "n/a", "#n/a", "na", "nan", "none", "null")
 # The ways a currency is written, and what each one is. Other letters are refused, because 12k isn't 12.
-SAME = {"$": "USD", "US$": "USD", "$US": "USD", "\u20ac": "EUR", "EURO": "EUR", "EUROS": "EUR", "\u00a3": "GBP", "\u00a5": "JPY", "\u20b9": "INR", "RS": "INR", "KR": "kr", "Z\u0141": "PLN", "K\u010c": "CZK", "FT": "HUF",
-        "\u20a9": "KRW", "\u20ba": "TRY", "TL": "TRY", "\u20bd": "RUB", "R$": "BRL", "A$": "AUD", "AU$": "AUD", "C$": "CAD", "CA$": "CAD", "NZ$": "NZD", "HK$": "HKD", "S$": "SGD", "NT$": "TWD", "MX$": "MXN", "LEI": "RON", "\u20aa": "ILS",
-        "\u20ab": "VND", "\u20b1": "PHP", "\u0e3f": "THB", "\u20b4": "UAH", "\u20a6": "NGN", "\u09f3": "BDT"}
+SAME = {"$": "USD", "US$": "USD", "$US": "USD", "\u20ac": "EUR", "EURO": "EUR", "EUROS": "EUR", "\u00a3": "GBP", "\u00a5": "JPY", "\u20b9": "INR", "\u20a9": "KRW", "\u20ba": "TRY", "\u20bd": "RUB", "R$": "BRL", "A$": "AUD",
+        "AU$": "AUD", "C$": "CAD", "CA$": "CAD", "NZ$": "NZD", "HK$": "HKD", "S$": "SGD", "NT$": "TWD", "MX$": "MXN", "\u20aa": "ILS", "\u20ab": "VND", "\u20b1": "PHP", "\u0e3f": "THB", "\u20b4": "UAH", "\u20a6": "NGN", "\u09f3": "BDT", "R": "ZAR"}
+SHORT = {"RS": "INR", "KR": "kr", "Z\u0141": "PLN", "ZL": "PLN", "K\u010c": "CZK", "FT": "HUF", "TL": "TRY", "LEI": "RON", "RM": "MYR", "RP": "IDR", "FR": "CHF", "SFR": "CHF", "\u0420\u0423\u0411": "RUB"}          # these can have a point after them
 CODES = ("AED ARS AUD BDT BGN BRL CAD CHF CLP CNY COP CZK DKK EGP EUR GBP HKD HUF IDR ILS INR ISK JPY KES KRW KWD MAD MXN MYR NGN NOK NZD PEN PHP PKR PLN QAR RON RSD RUB SAR SEK SGD THB TRY TWD UAH USD VND ZAR").split()
-MONEY = "(?:" + "|".join(sorted((re.escape(one) for one in (*SAME, *CODES)), key=len, reverse=True)) + r")\.?"
+either = lambda names: "|".join(sorted(map(re.escape, names), key=len, reverse=True))
+MONEY = rf"(?:(?:{either(SHORT)})\.?|{either((*SAME, *CODES))})"               # in $.50 the point belongs to the number
 SHAPE = re.compile(rf"(?P<sign>[-+])?(?P<front>{MONEY})?(?P<open>\()?(?P<within>-)?(?P<middle>{MONEY})?(?P<inner>-)?(?P<digits>\d[\d.,]*|[.,]\d+)(?P<power>e[+-]?\d{{1,2}})?(?P<after>%|{MONEY})?(?P<close>\))?", re.I)
 tidied = lambda text: re.sub(r"[\s'\u2019]", "", (text or "").replace("\u2212", "-"))
 
@@ -35,8 +36,10 @@ tidied = lambda text: re.sub(r"[\s'\u2019]", "", (text or "").replace("\u2212", 
 def currency(text):
     """The currency in a cell, so that \u00a3 and GBP are the same one, or None."""
     hit = SHAPE.fullmatch(tidied(text))
-    names = {name.upper().rstrip(".") for name in (hit["front"], hit["middle"], hit["after"]) if name and name != "%"} if hit else ()
-    return " and ".join(sorted({SAME.get(name, name) for name in names})) or None
+    names = {name.upper().rstrip(".") for name in (hit["front"], hit["middle"], hit["after"]) if name and name != "%"} if hit else set()
+    if len(names) > 1:                                        # in "$5 CAD" the code says which dollar it is
+        names -= {"$"} if any(name.endswith("D") for name in names & set(CODES)) else {"\u00a5"} if "CNY" in names else set()
+    return " and ".join(sorted({{**SAME, **SHORT}.get(name, name) for name in names})) or None
 
 
 def number(text, path, what, whole=False, comma=False, percent=False):
@@ -432,7 +435,7 @@ def visits_in(path, first, last, own=(), skip=(), inside=None):
                 continue
             days.add(day)
         name = assistant(row[source])
-        if not name and not (row.get(count) or "").strip():          # a line of text under the table
+        if row[source].startswith("(") and not (row.get(count) or "").strip():          # (not set) and no visits
             continue
         visits = visits_of(row, count, path, row[source])
         total += visits
