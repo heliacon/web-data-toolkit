@@ -2,6 +2,7 @@
 to and when topics are in season. The reports register themselves in reports.REPORTS."""
 import datetime as dt
 import math
+import re
 
 from . import insights as I
 from . import lists
@@ -172,10 +173,20 @@ def plan_orphans(cfg, start, end, compare, opts):
     return I.only_current(cfg, start, end, compare, opts)
 
 
+def own_page(cfg, key):
+    """Whether a url_key is on this site: any name in a domain property, and otherwise the host with or without www."""
+    name, site = re.split(r"[/?:]", key, maxsplit=1)[0], cfg.get("site_url", "").lower()
+    if site.startswith("sc-domain:"):
+        return name == site[10:] or name.endswith("." + site[10:])
+    bare = lambda host: re.sub(r"^www\.", "", host.lower())
+    return not cfg.get("host") or bare(name) == bare(cfg["host"])
+
+
 def derive_orphans(raw, cfg, a, b, excluded, ndays):
     host = cfg.get("host", "")
-    links, pages = lists.links_in(lists.path_of(cfg, "links", "a crawler's list of links"), host), {}
-    linked, crawled = {to for _from, to in links}, {one for pair in links for one in pair}
+    every, pages = lists.links_in(lists.path_of(cfg, "links", "a crawler's list of links"), host), {}
+    links = {pair for pair in every if own_page(cfg, pair[0])}                # a link on somebody else's site doesn't help a visitor of yours to find the page
+    linked, linking, crawled = {to for _from, to in links}, {source for source, _to in links}, {one for pair in links for one in pair}
     for row in raw:
         if row["url"]:
             page = pages.setdefault(lists.url_key(row["url"], host), {"page": I.page_of(row["url"]), "clicks": 0, "impressions": 0})
@@ -186,11 +197,12 @@ def derive_orphans(raw, cfg, a, b, excluded, ndays):
     known = sum(key in crawled for key in pages)
     if not known:
         raise ValueError("none of the pages in the search data are in this crawl, so look at the addresses first")
-    out = [dict(page, links_out="yes" if key in {one for one, _to in links} else "no") for key, page in pages.items() if key not in linked and "/" in key]        # the home page has no path
+    out = [dict(page, links_out="yes" if key in linking else "no") for key, page in pages.items() if key not in linked and "/" in key]        # the home page has no path
     out.sort(key=lambda row: (-row["clicks"], -row["impressions"], row["page"]))
     return out, [f"{len(out)} of the {len(pages)} pages that Google showed {'has' if len(out) == 1 else 'have'} no link from another page in the crawl",
                  *([f"CHECK: the crawl only has {known} of those {len(pages)} pages, so a page can have links the crawl never saw"] if known < .9 * len(pages) else []),
-                 "links_out says whether the crawler read the page itself. A link that only a script adds may not be in the file"]
+                 "links_out says whether the crawl has a link from the page. A link that only a script adds may not be in the file",
+                 *([f"{len(every) - len(links):,} links from other websites are left out"] if len(links) < len(every) else [])]
 
 
 # ---------- when topics are in season ----------

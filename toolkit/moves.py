@@ -122,12 +122,14 @@ def derive_weeks(raw, cfg, a, b, excluded, ndays):
                 one[0] += row["clicks"] or 0
                 one[1] += (row["clicks"] or 0) * (side == "new")
     out = []
+    # 99.96% isn't 100%: a rounded figure must not say that the clicks are back when they aren't
+    share = lambda now, before: 99.9 if now < before and R.pct(now, before, 1) == 100 else R.pct(now, before, 1)
     for name in sorted(sums, key=lambda name: (name != ALL, name == REST, -sums[name].get(-1, [0])[0], name)):
         before = sums[name].get(-1, [0, 0])[0] / days[-1]
         for week in sorted(week for week in days if week >= 0):
             clicks, new = sums[name].get(week, [0, 0])
             out.append({"group": name, "week": week + 1, "week_start": str(a[0] + R.dt.timedelta(days=7 * week)), "days": days[week], "clicks_per_day": round(clicks / days[week], 2), "clicks_per_day_before": round(before, 2),
-                        "pct_of_before": R.pct(clicks / days[week], before, 1), "from_new_address_pct": R.pct(new, clicks, 1) if name != REST else None})
+                        "pct_of_before": share(clicks / days[week], before), "from_new_address_pct": R.pct(new, clicks, 1) if name != REST else None})
     return out, R.day_notes(ndays, a, b, excluded, URL) + ["week 1 starts on the first day after the move, and pct_of_before is against the average day before it", "a week with fewer than 7 days can be high or low only because of its weekdays"]
 
 
@@ -154,20 +156,20 @@ def derive_checked(raw, cfg, a, b, excluded, ndays):
         chosen = (row or {}).get("google_canonical") or ""
         there = lists.url_key(chosen, moved.host) if chosen else ""
         what = ("not checked" if not row else "no redirect" if row["coverage_state"] != "Page with redirect" else "redirect, Google named no page" if there in ("", key)
-                else "goes where you meant" if there == target else "goes to another page")
+                else "Google chose the page you meant" if there == target else "Google chose another page")
         out.append({"what": what, "old_page": old, "planned": new, "google_chose": chosen if there != key else "", "state": (row or {}).get("coverage_state") or "", "checked": ((row or {}).get("checked_at") or "")[:10],
                     "clicks": (row or {}).get("clicks"), "impressions": (row or {}).get("impressions")})
-    order = ("goes to another page", "no redirect", "redirect, Google named no page", "not checked", "goes where you meant")
+    order = ("Google chose another page", "no redirect", "redirect, Google named no page", "not checked", "Google chose the page you meant")
     out.sort(key=lambda row: (order.index(row["what"]), -(row["clicks"] or 0), row["old_page"]))
     waiting = sum(row["what"] == "not checked" for row in out)
     return out, [*([f"CHECK: {waiting} of the {len(out)} old addresses haven't been checked. Put the file in EXTRA_PAGES_FILE in GSC-setup/basic_index_check.py and run it"] if waiting else []),
                  *([f"CHECK: {len(circles)} of them {'was' if len(circles) == 1 else 'were'} only checked at an address that redirects to another spelling of the same old page, such as {min(row['google_canonical'] for row in circles.values())}. Check that one, because it says whether the page redirects"] if circles else []),
-                 "it's what Google saw when it last read each address, which can be from before the redirect was made. It isn't a live test"]
+                 "it's what Google saw when it last read each address, which can be from before the redirect was made. It isn't a live test, and it gives the page Google chose and not where the redirect goes"]
 
 
 CURRENT_ONLY = ("moved_index",)
 R.REPORTS.update({
-    "moved_index": Report(lambda *asked: I.index_sql(*asked), derive_checked, "a move to new addresses (--file with old and new): where Google was sent from each old address you've checked (local copy; needs basic_index_check.py)",
+    "moved_index": Report(lambda *asked: I.index_sql(*asked), derive_checked, "a move to new addresses (--file with old and new): which page Google chose for each old address you've checked (local copy; needs basic_index_check.py)",
                           plan=lambda *asked: I.only_current(*asked), table="index_status", days=lambda *asked: I.index_days(*asked), local=True),
     "moved_pages": Report(moved_sql, derive_moved, "a move to new addresses (--file with old and new): clicks and searches kept, by page and page group", plan=plan_moves, table=URL),
     "moved_weeks": Report(weeks_sql, derive_weeks, "a move to new addresses (--file with old and new): clicks a day for each week after it, against the days before", plan=plan_moves, table=URL),

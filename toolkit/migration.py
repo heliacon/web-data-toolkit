@@ -7,7 +7,8 @@ def back_in(rows, group):
     """The first full week in which a group had its old clicks a day again and kept them in the week after, or None."""
     weeks = [row for row in rows if row["group"] == group and row["days"] == 7]
     good = [as_number(row["pct_of_before"]) is not None and as_number(row["pct_of_before"]) >= 100 for row in weeks]
-    return next((weeks[n]["week"] for n in range(len(weeks) - 1) if good[n] and good[n + 1]), None)
+    follows = lambda n: weeks[n + 1]["week"] == weeks[n]["week"] + 1           # a week without all of its days was left out above, and nobody knows how that one was
+    return next((weeks[n]["week"] for n in range(len(weeks) - 1) if good[n] and good[n + 1] and follows(n)), None)
 
 
 def migration(ctx, top=5):
@@ -59,7 +60,7 @@ def migration(ctx, top=5):
             findings.limit(note[len("CHECK: "):])
     findings.limit("the comparison is with the same weekdays last year, so anything else that changed in that year is in it. Pages that didn't move show how much of that there was" if ctx["compare"] == "yoy" else
                    "the comparison is with the days before the move, so a season or a Google update is in it. Pages that didn't move show how much of that there was")
-    findings.limit("redirects are only known for old addresses you've inspected. Search data alone can't show where an address goes")
+    findings.limit("a redirect is only known for old addresses you've inspected, and the inspection gives the page Google chose and not each step of the redirect. A crawl of the old addresses shows that")
     return findings
 
 
@@ -68,13 +69,13 @@ def inspected(ctx, findings):
     try:
         checked = ctx["run"]("moved_index", ctx["start"], ctx["end"])
     except (SystemExit, ValueError) as error:
-        return findings.limit(f"where Google was sent from the old addresses wasn't checked ({error})")
+        return findings.limit(f"which page Google chose for the old addresses wasn't checked ({error})")
     findings.sources.append(checked["folder"])
-    wrong, still = ([row for row in checked["rows"] if row["what"] == what] for what in ("goes to another page", "no redirect"))
+    wrong, still = ([row for row in checked["rows"] if row["what"] == what] for what in ("Google chose another page", "no redirect"))
     more = lambda rows: (f"; and {len(rows) - 3} more" if len(rows) > 3 else "") + "."
     if wrong:
-        findings.add(f"Google was sent to another page than the one in your file for {len(wrong)} old address{'' if len(wrong) == 1 else 'es'}: "
-                     + "; ".join(f"{row['old_page']} goes to {row['google_chose']} and not to {row['planned']}" for row in wrong[:3]) + more(wrong), "moved_index", "move_wrong_destination",
+        findings.add(f"{len(wrong)} old address{' redirects and Google chose' if len(wrong) == 1 else 'es redirect and Google chose'} another page than the one in your file: "
+                     + "; ".join(f"{row['old_page']} has {row['google_chose']} and not {row['planned']}" for row in wrong[:3]) + more(wrong) + " Open them to see where the redirect goes, because Google can choose another page than the one it was sent to.", "moved_index", "move_wrong_destination",
                      pages=len(wrong), first=[{"old": row["old_page"], "goes_to": row["google_chose"], "planned": row["planned"]} for row in wrong[:3]])
     if still:
         findings.add(f"{len(still)} old address{' has' if len(still) == 1 else 'es have'} no redirect that Google saw: "

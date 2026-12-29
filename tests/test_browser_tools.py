@@ -54,7 +54,7 @@ class Node_ {
   async fire(name) { for (const use of this.on[name] || []) await use({}); }
 }
 const fs = require("fs"), root = new Node_("div"), days = (n, from) => new Date(Date.UTC(2024, 0, 1) + (from + n) * 864e5).toISOString().slice(0, 10);
-globalThis.window = { innerWidth: 1000 };
+globalThis.window = { innerWidth: 1000, ...JSON.parse(process.argv[5] || "{}") };
 globalThis.document = { body: new Node_("body"), createElement: (tag) => new Node_(tag), createElementNS: (_space, tag) => new Node_(tag), querySelectorAll: () => [root] };
 const [measure, tools, tool, steps] = [process.argv[1], process.argv[2], process.argv[3], JSON.parse(process.argv[4])];
 root.dataset.tool = tool;
@@ -64,8 +64,9 @@ new Function("Measure", fs.readFileSync(tools, "utf8"))(require(measure));
   for (const step of steps) {
     if (step.type) { boxes[step.type[0]].value = step.type[1]; await boxes[step.type[0]].fire("input"); await boxes[step.type[0]].fire("change"); }
     if (step.paste) { const from = sources[step.from || 0]; from.all((one) => one.tag === "textarea")[0].value = step.paste; await from.all((one) => one.tag === "button" && one.textContent === "Use these rows")[0].fire("click"); }
+    if (step.example) for (const button of root.all((one) => one.tag === "button" && one.textContent === "Try it with an example")) await button.fire("click");
     if (step.files) { const picker = sources[step.from || 0].all((one) => one.set.type === "file")[0]; picker.files = Object.entries(step.files).map(([name, text]) => ({ name, size: text.length, text: async () => text })); await picker.fire("change"); }
-    out.push({ says: sources.map((one) => one.all((two) => two.set.role === "status")[0].textContent), shows: root.querySelector(".tool-out").textContent });
+    out.push({ boxes: boxes.map((one) => one.value), says: sources.map((one) => one.all((two) => two.set.role === "status")[0].textContent), shows: root.querySelector(".tool-out").textContent });
   }
   console.log(JSON.stringify(out));
 })();"""
@@ -73,8 +74,8 @@ new Function("Measure", fs.readFileSync(tools, "utf8"))(require(measure));
 
 @unittest.skipUnless(NODE, "Node isn't installed")
 class Page(unittest.TestCase):
-    def use(self, tool, *steps):
-        done = subprocess.run([NODE, "-e", PAGE, str(SITE / "measure.js"), str(SITE / "tools.js"), tool, json.dumps(steps)], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    def use(self, tool, *steps, window=None):
+        done = subprocess.run([NODE, "-e", PAGE, str(SITE / "measure.js"), str(SITE / "tools.js"), tool, json.dumps(steps), json.dumps(window or {})], capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual((done.returncode, done.stderr), (0, ""))
         return json.loads(done.stdout)
 
@@ -118,6 +119,21 @@ class Page(unittest.TestCase):
             self.assertIn("tent", one["shows"]); self.assertNotIn("kite", one["shows"])
         self.assertEqual(refused["shows"], "")
 
+    def test_the_example_brings_its_own_brand_and_takes_it_away_again(self):
+        given = {"WDT_EXAMPLES": {"queries": self.QUERIES.replace("tent 1,", "fernway,")}, "WDT_BRAND": "fernway"}
+        for tool, box in (("brand", 0), ("curve", 2), ("analyser", 0)):
+            shown, own = self.use(tool, {"example": 1}, {"paste": self.QUERIES}, window=given)
+            self.assertEqual((shown["boxes"][box], own["boxes"][box] or ""), ("fernway", ""), tool); self.assertTrue(shown["shows"])
+        self.assertEqual(self.use("brand", {"example": 1}, {"type": [0, "mine"]}, {"paste": self.QUERIES}, window=given)[-1]["boxes"][0], "mine")
+
+    def test_the_text_says_which_days_were_compared(self):
+        head = "Date,Last 28 days Clicks,Previous 28 days Clicks,Last 28 days Impressions,Previous 28 days Impressions\n"
+        text = head + "".join(f"{dt.date(2026, 10, 1) + dt.timedelta(n)},{100 if n < 14 else 50},{100 if n < 14 else ''},1000,{1000 if n < 14 else ''}\n" for n in range(28))
+        got = self.use("drop", {"paste": text})[0]["shows"]
+        self.assertIn("14 days of the later period, from 2026-10-01 to 2026-10-14", got); self.assertIn("14 later days from 2026-10-01 on are left out, because one of the periods has no data there", got)
+        blank = head + "".join(f"{dt.date(2026, 10, 1) + dt.timedelta(n)},,5,,100\n" for n in range(28))
+        self.assertIn("None of the days in this period have data", self.use("updates", {"paste": blank}, window={"WDT_UPDATES": [{"name": "x", "start": "2026-10-02", "end": "2026-10-03"}]})[0]["shows"])
+
     def test_files_and_rows_that_are_left_out_are_named(self):
         got = self.use("significance", {"files": {"Dates.csv": days(60, lambda n: 5) + "soon,1,2,3\n", "Notes.csv": "a,b\n1,2\n", "Filters.csv": "Filter,Value\nDate,x\n"}})[0]
         self.assertIn("Dates.csv (60 rows, 1 row left out: 1 with a date that can't be read, such as soon)", got["says"][0])
@@ -126,7 +142,7 @@ class Page(unittest.TestCase):
     def test_the_calculator_shows_the_impressions_of_the_days_it_compares(self):
         text = "Date,Current clicks,Previous clicks,Current impressions,Previous impressions\n" + "".join(f"2026-11-{n + 1:02},1,1,{1000 if n < 2 else 100},100\n" for n in range(30))
         for asked, got in zip((28, 7, 14), self.use("significance", {"paste": text}, {"type": [0, "7"]}, {"type": [0, "14"]})):
-            self.assertRegex(got["shows"], r"impressions\s+100\.0\s+100\.0\s+0\.0"); self.assertIn(f"the last {asked} days of each period", got["shows"])
+            self.assertRegex(got["shows"], r"impressions\s+100\.0\s+100\.0\s+0\.0"); self.assertIn(f"compares {asked} days of the later period", got["shows"])
             self.assertNotIn("Mondays are only compared", got["shows"])
 
 
@@ -159,6 +175,27 @@ class Sums(unittest.TestCase):
         self.assertEqual((row["clicks"], row["impressions"], row["position"]), (1, 30, 5))
         self.assertEqual(row["before"], {"clicks": 2, "impressions": 40, "position": 6})
 
+    def test_a_date_has_to_exist(self):
+        got = self.out("read(given)", "Date,Clicks,Impressions\n2026-02-28,1,10\n2026-02-30,1,10\n2026-13-01,1,10\n2024-02-29,1,10\n")
+        self.assertEqual(([row["date"] for row in got["rows"]], got["skipped"]), (["2026-02-28", "2024-02-29"], 2))
+
+    def test_the_position_does_not_depend_on_the_order_of_the_rows(self):
+        rows = ["boots,US,1,100,2", "boots,GB,1,900,", "boots,CA,1,100,8"]
+        for some in (rows, rows[::-1], [rows[1], rows[0], rows[2]], [rows[0], rows[2], rows[1]]):
+            got = self.out("M.pick([{ table: read(given) }], \"query\").rows[0]", "query,country,clicks,impressions,position\n" + "\n".join(some))
+            self.assertEqual((got["impressions"], got["placed"]), (1100, 200)); self.assertAlmostEqual(got["position"], 5)
+
+    def test_the_averages_are_the_ones_that_are_tested(self):
+        # Every day the same for its weekday, and two Sundays gone from the earlier period: nothing changed.
+        text = "Date,Clicks,Impressions\n" + "".join(f"{day},{10 if day.weekday() == 6 else 100},1000\n" for n in range(28) if (day := dt.date(2026, 11, 2) + dt.timedelta(n)) not in (dt.date(2026, 11, 8),))
+        got = self.out("M.drop(read(given), 14)", text)
+        self.assertEqual((got["days"], got["change"]), ([13, 14], 0)); self.assertEqual(got["clicks"][0], got["clicks"][1])
+
+    def test_an_escaped_slash_is_not_a_slash(self):
+        code = "M.migration(read(given[0]), read(given[1]), [['https://a.com/x%2fy', 'https://a.com/new']], [1, 1]).rows[0]"
+        got = self.out(code, ["page,clicks,impressions\nhttps://a.com/x/y,70,100\nhttps://a.com/x%2Fy,10,100\n", "page,clicks,impressions\nhttps://a.com/new,10,100\n"])
+        self.assertEqual((got["was"], got["now"]), (10, 10))
+
     def test_other_files_are_refused(self):
         self.refused("isn't a Search Console export", "read(given)", "name,price\nchair,3\n")
         self.refused("no rows", "read(given)", "Top queries,Clicks,Impressions,CTR,Position\n")
@@ -185,7 +222,7 @@ class Sums(unittest.TestCase):
             got = self.out("M.drop(read(given[0]), given[1])", [text, asked])
             self.assertEqual((got["clicks"], got["shown"], got["days"], got["verdict"]), ([100, 100], [1000, 1000], [held, held], "within normal day-to-day variation"))
         self.assertEqual(self.out("M.drop(read(given)).gap", both(31, earlier=lambda n: n < 30)), 30)                       # October next to September
-        self.refused("7 days or more", "M.drop(read(given))", both(28, earlier=lambda n: False))
+        self.refused("None of the days in this period have data", "M.drop(read(given))", both(28, earlier=lambda n: False))
         self.assertEqual(self.out("M.moved(read(given).rows).lost.length", "Query,Last 28 days Clicks,Previous 28 days Clicks,Last 28 days Impressions,Previous 28 days Impressions\ntent,,8,,80\n"), 1)
         # a week with quiet weekends, and the first or last row gone: the weekdays still have to match, or the 20% fall drowns
         rows = [f"{dt.date(2026, 10, 1) + dt.timedelta(n)},{(8 if n % 7 in (2, 3) else 80) + n % 3},{(10 if n % 7 in (2, 3) else 100) + n % 2},1000,1000\n" for n in range(28)]

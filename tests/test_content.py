@@ -176,7 +176,7 @@ class Site(unittest.TestCase):
             self.assertEqual((got["rows"][0]["what"], got["rows"][0]["state"]), ("no redirect", "Submitted and indexed"), address)
         insert("http://www.example.com/old/", "2026-11-10", "PASS", "Submitted and indexed", "http://www.example.com/old/"); insert(f"{HOME}/old/", "2026-11-25", "NEUTRAL", "Page with redirect", f"{HOME}/new/"); self.db.commit()
         got = self.report("moved_index", "2026-11-01", "2026-11-28", file=self.file(f"old,new\nhttp://www.example.com/old/,{HOME}/new/\n"))
-        self.assertEqual(got["rows"][0]["what"], "goes where you meant")                    # a check from before the move says nothing about it
+        self.assertEqual(got["rows"][0]["what"], "Google chose the page you meant")                    # a check from before the move says nothing about it
 
     # ---- topics without a page
 
@@ -222,7 +222,31 @@ class Site(unittest.TestCase):
             self.report("orphan_pages", "2026-11-01", "2026-11-28")
         self.assertIn("a crawler's list of links", str(said.exception))
 
+    def test_a_link_on_another_website_does_not_count(self):
+        self.show("2026-11-01", 28, ("/", "acme", 10, 5, 1), ("/a/", "a thing", 5, 1, 9))
+        file = self.file("source,destination\nhttps://elsewhere.example/x,/a/\nhttps://notexample.com/x,/a/\n/,/b/\n")
+        got = self.report("orphan_pages", "2026-11-01", "2026-11-28", file=file)
+        self.assertEqual([row["page"] for row in got["rows"]], [HOME + "/a/"]); self.assertIn("2 links from other websites are left out", " ".join(got["notes"]))
+        from toolkit import content
+        for site, host, key, want in (("sc-domain:example.com", "www.example.com", "shop.example.com/x", True), ("sc-domain:example.com", "www.example.com", "notexample.com/x", False),
+                                      ("https://www.example.com/", "www.example.com", "example.com/x?y=1", True), ("https://www.example.com/", "www.example.com", "shop.example.com/x", False)):
+            self.assertEqual(content.own_page({"site_url": site, "host": host}, key), want, (site, key))
+
     # ---- the index
+
+    def test_a_page_that_was_in_the_index_before_has_no_time_to_index(self):
+        from toolkit import indexing, migration
+        check = lambda day, verdict: dict(url=HOME + "/a/", checked_at=day, verdict=verdict, coverage_state=verdict, google_canonical=None, first_seen="2026-10-05", sitemap_start="2026-10-01", clicks=1, impressions=10)
+        both = (dt.date(2026, 11, 1), dt.date(2026, 11, 28))
+        rows = indexing.derive_changes([check("2026-08-01", "FAIL"), check("2026-09-01", "PASS"), check("2026-10-10", "FAIL"), check("2026-11-10", "PASS")], self.cfg, both, both, [], {})[0]
+        self.assertEqual([row["what"] for row in rows], ["came in"]); self.assertIsNone(rows[0].get("days_most"))
+        page = lambda path, first, last, kind="sitemap": dict(kind=kind, url=HOME + path, clicks=1, impressions=100, first_seen=first, last_seen=last)
+        rows = [page("/a", "2026-10-01", "2026-10-01"), page("/a/", "2026-11-20", "2026-11-20"), page("/b", "2026-11-20", "2026-11-20"), page("/a", None, None, "shown")]
+        both_ways = [indexing.derive_sitemap(some, self.cfg, both, both, [], {})[0] for some in (rows, rows[::-1])]
+        self.assertEqual(both_ways[0], both_ways[1])
+        week = lambda number, pct, days=7: {"group": "all", "week": number, "days": days, "pct_of_before": pct}
+        self.assertIsNone(migration.back_in([week(1, 102), week(3, 102)], "all")); self.assertIsNone(migration.back_in([week(1, 102), week(2, 50, 3), week(3, 102)], "all"))
+        self.assertEqual(migration.back_in([week(1, 102), week(3, 102), week(4, 101)], "all"), 3)
 
     def test_what_changed_between_checks(self):
         self.show("2026-11-01", 28, ("/gone/", "x y", 10, 2, 3), ("/in/", "z", 10, 1, 3))

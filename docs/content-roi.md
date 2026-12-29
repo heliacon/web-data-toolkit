@@ -12,7 +12,8 @@ python3 site/showcase.py demo/shop
 
 ## Put cost and revenue next to clicks
 
-Your CSV file needs a `url` column and one or more of `cost`, `revenue`, `conversions` and `margin`. Margin is a percentage, and here it's 40. A page without one gets no return if the others have it. The file has to be for
+Your CSV file needs a `url` column and one or more of `cost`, `revenue`, `conversions` and `margin`. Margin is a percentage, and here it's 40. If no margin in the
+file is over 1 and there's no % sign then they're read as fractions, so 0.5 is 50%, and a note says so. Each row also has the `margin_pct` that was used. A page without one gets no return if the others have it. The file has to be for
 the same dates as the ones you use here.
 
 ```
@@ -49,6 +50,8 @@ To find out if a change you made brought more sales, [test it against pages you 
 |---|---|
 | `needs a column called cost, revenue or conversions` | Rename the column in your file |
 | `a margin is a percentage from 0 to 100` | Write 40 for 40% |
+| `isn't a number for` | The cell can't be read as an amount. `(120.00)` is read as -120 |
+| `amounts in two currencies can't be added up` | Change them all to one currency |
 | `none of the pages in the file are in the search data` | Compare an address in your file with one in Search Console |
 
 ## What this can't tell you

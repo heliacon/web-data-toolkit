@@ -75,7 +75,7 @@ def page(found, folder):
         if row["problem"]:
             lines.append(f"<tr><th scope=row>{name}</th><td colspan=6>Not measured: {esc(row['problem'])}</td></tr>")
             continue
-        fresh = esc(row["last_day"]) + (f" <b>({row['days_behind']} days ago)</b>" if row["late"] == "yes" else "") + (f"<br><b>{row['missing_days']} days without data</b>" if row["missing_days"] else "")
+        fresh = esc(row["last_day"]) + (f"<br><span class=sub>from {esc(row['start'])}</span>" if row.get("start") else "") + (f" <b>({row['days_behind']} days ago)</b>" if row["late"] == "yes" else "") + (f"<br><b>{row['missing_days']} days without data</b>" if row["missing_days"] else "")
         change = "nothing to compare" if row["clicks_change_pct"] is None else f"{'▲' if row['clicks_change_pct'] > 0 else '▼' if row['clicks_change_pct'] < 0 else ''} {row['clicks_change_pct']:+}%"
         lines.append(f"<tr><th scope=row>{name}</th><td>{esc(row.get('look_at', '')) or 'nothing stands out'}</td><td>{fresh}</td><td class=n>{row['clicks_per_day_now']:,}</td><td class=n>{change}</td><td>{esc(row['which_odd_days']) or ('none' if row['odd_days'] is not None else 'too few days to say')}</td><td>{line(series, odd)}</td></tr>")
     text = (f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Your sites</title><style>{CSS}</style><body><main><h1>Your sites</h1>"

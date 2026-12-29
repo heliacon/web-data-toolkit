@@ -48,7 +48,8 @@ You can try the reports on an example shop before you connect anything:
 python3 site/showcase.py demo/shop
 ```
 
-Add `--config demo/shop/config.json` to any command on this page to use it. The numbers below are all from that shop, so please
+Add `--config demo/shop/config.json` to any command on this page to use it. Two reports need more than the shop has: `ai_and_clicks` wants 30
+pages and it has 15, and `ai_signal_check` wants days where a page was only in AI answers. The numbers below are all from that shop, so please
 don't read them as a benchmark.
 
 ## How much traffic comes from AI Overviews and AI Mode?

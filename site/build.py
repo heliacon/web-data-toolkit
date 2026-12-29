@@ -353,6 +353,20 @@ class Site:
         head = ",".join(f"{when} 28 days {name}" for name in ("Clicks", "Impressions", "CTR", "Position") for when in ("Last", "Previous"))
         self.examples = {"queries": f"Top queries,{head}\n" + "".join(f"{q},{c1},{c0},{i1},{i0},{rate(c1, i1)},{rate(c0, i0)},{place(p1, i1)},{place(p0, i0)}\n" for q, c1, c0, i1, i0, p1, p0 in queries),
                          "dates": "Date,Clicks,Impressions,CTR,Position\n" + "".join(f"{d},{c},{i},{rate(c, i)},{place(p, i)}\n" for d, c, i, p in days)}
+        self.brand = json.loads(database.with_suffix(".json").read_text(encoding="utf-8"))["query_classes"]["brand_regex"]
+        folder, csv_of = database.parent, lambda head, rows: head + "\n" + "".join(",".join(map(str, row)) + "\n" for row in rows)
+        def ask(name, sql, *values):
+            with contextlib.closing(sqlite3.connect(folder / name)) as db:
+                return db.execute(sql, values).fetchall()
+        url, sums = "FROM searchdata_url_impression WHERE search_type = 'WEB' AND", "SUM(clicks), SUM(impressions), ROUND(1.0 * SUM(sum_position) / SUM(impressions) + 1, 1)"
+        self.examples["competing"] = csv_of("query,page,clicks,impressions,position", ask(database.name, f"SELECT query, url, {sums} {url} query IS NOT NULL AND query != '' AND data_date BETWEEN ? AND ? GROUP BY 1, 2 ORDER BY 1, 2", first, last))
+        # Three pages that fall for months, one that's only out of season and two that don't fall.
+        pages = [f"https://www.example.com{path}" for path in ("/guides/knots/", "/guides/best-tents-2025/", "/guides/keeping-cool/", "/guides/camp-coffee/", "/shop/camping-chairs/")]
+        self.examples["decay"] = csv_of("page,date,clicks,impressions", ask(database.name, f"SELECT url, data_date, SUM(clicks), SUM(impressions) {url} url IN ({','.join('?' * len(pages))}) GROUP BY 1, 2 ORDER BY 1, 2", *pages))
+        self.examples["seasons"] = csv_of("Date,Clicks,Impressions", ask("years.db", "SELECT data_date, SUM(clicks), SUM(impressions) FROM searchdata_site_impression WHERE search_type = 'WEB' GROUP BY 1 ORDER BY 1"))
+        for name, days_of in (("before", ("2026-09-07", "2026-10-04")), ("after", ("2026-11-02", "2026-11-29"))):
+            self.examples[name] = csv_of("Top pages,Clicks,Impressions,Position", ask("moved.db", f"SELECT url, {sums} {url} data_date BETWEEN ? AND ? GROUP BY 1 ORDER BY 2 DESC, 1", *days_of))
+        self.examples["moves"] = (folder / "moves.csv").read_text(encoding="utf-8").partition("\n")[2]
 
     def docs(self):
         checked = json.loads((HERE / "checked.json").read_text(encoding="utf-8"))
@@ -649,14 +663,14 @@ class Site:
             "author": AUTHOR, "isPartOf": {"@type": "WebSite", "@id": f"{ORIGIN}{BASE}#site", "name": NAME, "url": ORIGIN + BASE}})
 
     def tool_data(self):
-        """Google's updates from the example config and two example files, for the tools that run in the browser."""
+        """Google's updates from the example config and the example files, for the tools that run in the browser."""
         cfg = json.loads((ROOT / "toolkit" / "config.example.json").read_text(encoding="utf-8"))
         updates = [{"name": f"{one['type']} update", "start": one["start"], "end": one.get("end")} for one in cfg["events"]["google"] if one["type"] != "discover"]
         text = json.dumps(self.examples).replace("</", "<\\/")
-        (self.out / "tool-data.js").write_text(f"window.WDT_UPDATES = {json.dumps(updates)};\nwindow.WDT_EXAMPLES = {text};\n", encoding="utf-8")
+        (self.out / "tool-data.js").write_text(f"window.WDT_UPDATES = {json.dumps(updates)};\nwindow.WDT_EXAMPLES = {text};\nwindow.WDT_BRAND = {json.dumps(self.brand)};\n", encoding="utf-8")
 
     def finish(self):
-        (self.out / "search.json").write_text(json.dumps(self.index + finder.commands(self.finder), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        (self.out / "search.json").write_text(json.dumps(finder.with_phrases(self.index + finder.commands(self.finder)), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         self.tool_data()
         for name in ("copy.js", "find.js", "measure.js", "tools.js", "icon.svg"):
             shutil.copy(HERE / name, self.out / name)

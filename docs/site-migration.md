@@ -81,11 +81,12 @@ python3 -m toolkit.run run moved_index \
 
 | what | old_page | planned | google_chose | state |
 |---|---|---|---|---|
-| goes to another page | https://www.example.com/guides/hammock/ | https://www.example.com/learn/hammock/ | https://www.example.com/ | Page with redirect |
+| Google chose another page | https://www.example.com/guides/hammock/ | https://www.example.com/learn/hammock/ | https://www.example.com/ | Page with redirect |
 | no redirect | https://www.example.com/guides/compass/ | https://www.example.com/learn/compass/ |  | Not found (404) |
 
 `ask migration` has these in it too. An old page that still works counts as no redirect, and so does one where Google only chose another
-page as the canonical. It's what Google saw when it last read the address, so a redirect you fixed yesterday won't be in it yet.
+page as the canonical. It's what Google saw when it last read the address, so a redirect you fixed yesterday won't be in it yet. `google_chose` is the page Google
+indexes and that isn't always where your redirect goes, so open the old address to see that.
 
 ## If it doesn't work
 

@@ -331,7 +331,7 @@ def outcomes(cfg, windows, excluded):
         if window and str(day) not in excluded:
             cell = found.setdefault(url_key(row[where], cfg.get("host", "")), {name: [0, 0] for name in windows})[window]
             for index, column in enumerate(columns):
-                cell[index] += (outside.number(row.get(column), path, column) or 0) if column else 0
+                cell[index] += (outside.number(row.get(column), path, column) or 0) if column else 0           # an empty cell on a day is no sale
     if not days:
         raise ValueError(f"{path} has no rows with an address and a date")
     return found, columns, {name: min(days) <= first and max(days) >= last for name, (first, last) in windows.items()}

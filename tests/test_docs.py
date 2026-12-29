@@ -171,7 +171,7 @@ class GuideTables(unittest.TestCase):
         for name in GROUPS:                                       # every group is explained
             self.assertIn(f"\n| {name.capitalize()} | ", text.split("## What each group means")[1])
         printed = self.output(self.COMMAND.search((ROOT / "docs" / "site-migration.md").read_text(encoding="utf-8")).group(1), "moved")[0]
-        for piece in ("kept 79.8% of their clicks a day", "are at 100.3% of theirs", "has 3 and kept 43.9%", "goes to https://www.example.com/ and not", "Not found (404)"):
+        for piece in ("kept 79.8% of their clicks a day", "are at 100.3% of theirs", "has 3 and kept 43.9%", "has https://www.example.com/ and not", "Not found (404)"):
             self.assertIn(piece, printed)
 
 

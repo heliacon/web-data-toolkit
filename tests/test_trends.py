@@ -362,8 +362,38 @@ class Parts(unittest.TestCase):
         self.assertTrue(outside.with_commas([{"a": "1.234,50"}], ["a"])); self.assertFalse(outside.with_commas([{"a": "1,234.50"}, {"a": "1,234"}], ["a", None]))
 
     def test_numbers_however_they_are_written(self):
-        for text, want in (("1,234.50", 1234.5), ("1.234,50", 1234.5), ("£12", 12), ("12,5", 12.5), ("1,234", 1234), ("-3", -3), ("", None), ("n/a", None), ("40%", 40)):
+        for text, want in (("1,234.50", 1234.5), ("1.234,50", 1234.5), ("£12", 12), ("12,5", 12.5), ("1,234", 1234), ("-3", -3), ("", None), ("n/a", None), ("(120.00)", -120), ("(£1,234.50)", -1234.5), ("1e3", 1000), ("1.5E+2", 150), ("−7", -7), ("-£3", -3), ("£-3", -3),
+                           ("12.50 €", 12.5), ("US$1,200", 1200), ("kr. 40", 40), ("GBP 5", 5), ("0", 0), (".5", .5), ("1.234.567", 1234567), ("1'234", 1234), ("-", None)):
             self.assertEqual(outside.number(text, "f", "x"), want, text)
+        self.assertEqual(outside.number("40%", "f", "x", percent=True), 40)
+        for text in ("unknown", "12 of 40", "1,23,4", "1.2.3", "(12", "12)", "(-12)", "--3", "40%", "3 to 4", "2026-11-02", "1e999x", "12abcd"):
+            with self.assertRaisesRegex(ValueError, "isn't a number for sessions", msg=text):
+                outside.number(text, "f", "sessions")
+
+    def test_what_a_file_does_not_say_stays_unknown(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "f.csv"
+            both = (dt.date(2026, 11, 2), dt.date(2026, 11, 29))
+            cfg = {"site_url": "sc-domain:example.com", "host": "example.com", "_file": str(path), "segments": {"order": [], "patterns": {}}}
+            raw = [dict(url="https://example.com/" + name, query="boots", impressions=100, position_sum=200, clicks=40) for name in ("a", "z")]
+            write = lambda text: path.write_text(text, encoding="utf-8")
+            write("Session source,Sessions\nchatgpt.com,10\ngoogle,20\n")
+            self.assertIsNone(outside.derive_visits([{"clicks": 100}], cfg, both, both, [], {})[0][0]["key_events"])
+            for cell in ("unknown", ""):
+                write(f"Landing page,Sessions\n/a,50\n/z,{cell}\n")
+                with self.assertRaisesRegex(ValueError, "sessions"):
+                    outside.derive_analytics(raw, cfg, both, both, [], {})
+            write("Landing page,Users\n/a,50\n/z,0\n")
+            self.assertIn("has 'users' and not sessions", " ".join(outside.derive_analytics(raw, cfg, both, both, [], {})[1]))
+            write("query,page\nboots,/a\n")
+            rows, notes = outside.derive_targets(raw, cfg, both, both, [], {})
+            self.assertEqual((rows[0]["state"], rows[0]["page_shown"]), ("level with another page", "https://example.com/a | https://example.com/z")); self.assertTrue(notes[0].startswith("0 of"))
+            write("url,cost,revenue,margin\n/a,100,500,0.5\n")
+            rows, notes = outside.derive_worth(raw, cfg, both, both, [], {})
+            self.assertEqual((rows[0]["roi_pct"], rows[0]["margin_pct"]), (150, 50)); self.assertIn("read as fractions and 0.5 is 50%", " ".join(notes))
+            write("url,cost,revenue\n/a,£100,500\n/z,€5,6\n")
+            with self.assertRaisesRegex(ValueError, "two currencies"):
+                outside.derive_worth(raw, cfg, both, both, [], {})
 
     def test_which_assistant_a_source_is(self):
         for source, want in (("chatgpt.com / referral", "ChatGPT"), ("https://chatgpt.com/c/1", "ChatGPT"), ("www.perplexity.ai", "Perplexity"), ("google / organic", None), ("notchatgpt.com", None), ("https://example.com/chatgpt.com", None), ("", None)):

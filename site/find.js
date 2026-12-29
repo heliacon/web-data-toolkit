@@ -18,14 +18,19 @@ if (opener && window.HTMLDialogElement) {
   document.body.append(box);
   const [input, status, list] = ["input", "p", "ul"].map((name) => box.querySelector(name));
 
-  const starts = (text, word) => words(text).some((found) => found.startsWith(word));
+  // A number has to be the whole word, or "2" would find every page with 2026 on it.
+  const fits = (found, word) => (/^\d+$/.test(word) ? found === word : found.startsWith(word));
+  const starts = (text, word) => words(text).some((found) => fits(found, word));
+  // The page has the phrase under another name, such as "low hanging fruit" for searches just off page one.
+  const called = (page, asked) => (page.a || []).some((phrase) => { const known = words(phrase); return asked.length > 1 && asked.every((word) => known.some((found) => fits(found, word))); });
 
   // Every word has to be on the page. A word in the title counts most, then the headings, then the rest.
   const score = (page, asked) => {
+    if (called(page, asked)) return 100;
     let total = asked.length === 1 && page.n === asked[0] ? 50 : 0;
     for (const word of asked) {
       const points = (starts(page.t, word) ? 12 : 0) + (page.h.some(([, head]) => starts(head, word)) ? 5 : 0)
-        + (starts(page.d, word) ? 3 : 0) + ((" " + page.w).includes(" " + word) ? 1 : 0);
+        + (starts(page.d, word) ? 3 : 0) + ((/^\d+$/.test(word) ? ` ${page.w} `.includes(` ${word} `) : ` ${page.w}`.includes(` ${word}`)) ? 1 : 0);
       if (!points) return 0;
       total += points;
     }
@@ -33,7 +38,7 @@ if (opener && window.HTMLDialogElement) {
   };
 
   const show = () => {
-    const asked = words(input.value).filter((word) => word.length > 1 && !["the", "of", "to", "is", "my", "in", "do", "how", "why", "what", "and", "for", "vs", "or", "on", "it", "are", "does", "did"].includes(word));
+    const asked = words(input.value).filter((word) => (word.length > 1 || /\d/.test(word)) && !["the", "of", "to", "is", "my", "in", "do", "how", "why", "what", "and", "for", "vs", "or", "on", "it", "are", "does", "did"].includes(word));
     list.replaceChildren();
     if (!asked.length || !pages) { status.textContent = ""; return; }
     const found = pages.map((page) => [score(page, asked), page]).filter(([points]) => points)

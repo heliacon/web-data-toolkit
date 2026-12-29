@@ -11,6 +11,10 @@ const Measure = (() => {
 
   // ---- files
 
+  const DAY = 86400000, at = (iso) => Date.parse(iso + "T00:00:00Z"), iso = (time) => new Date(time).toISOString().slice(0, 10);
+  // 2026-02-30 has the shape of a date and isn't one: some browsers read it as 2 March and others don't read it.
+  const isDay = (text) => /^\d{4}-\d\d-\d\d$/.test(text) && !Number.isNaN(at(text)) && iso(at(text)) === text;
+
   // Rows of cells. The file can use commas, semicolons or tabs, and a quoted cell can hold any of them and line breaks.
   const parseCsv = (text) => {
     const clean = text.replace(/^\ufeff/, ""), first = clean.split(/\r?\n/, 1)[0];
@@ -91,7 +95,7 @@ const Measure = (() => {
       const sides = Array.from({ length: periods }, (_one, turn) => take(row, turn));
       const names = Object.fromEntries(parts.map((name) => [name, (row[at[name][0]] || "").trim()]));
       if (names.date) names.date = names.date.slice(0, 10);
-      const why = names.date !== undefined && !/^\d{4}-\d\d-\d\d$/.test(names.date) ? "a date that can't be read" : sides.map(wrong).find(Boolean);
+      const why = names.date !== undefined && !isDay(names.date) ? "a date that can't be read" : sides.map(wrong).find(Boolean);
       if (why) { const old = left.get(why) || { why, rows: 0, first: row[at[parts[0]]?.[0]] || "" }; old.rows += 1; left.set(why, old); continue; }
       rows.push({ ...names, ...sides[0], ...(periods === 2 ? { before: sides[1] } : {}) });
     }
@@ -101,10 +105,15 @@ const Measure = (() => {
 
   // One row for each search or page. A file with dates or devices in it has several.
   const sumBy = (rows, part) => {
-    const add = (one, two) => { const shown = one.impressions + two.impressions, placed = [one, two].filter((row) => row.position !== null && row.impressions), weight = total(placed, (row) => row.impressions); return { clicks: one.clicks + two.clicks, impressions: shown, position: weight ? total(placed, sumOf) / weight + 1 : null }; };
-    const out = new Map();
-    for (const row of rows) { const old = out.get(row[part]); out.set(row[part], old ? { ...old, ...add(old, row), ...(row.before ? { before: add(old.before, row.before) } : {}) } : row); }
-    return out.size === rows.length ? rows : [...out.values()];
+    const groups = new Map();
+    for (const row of rows) { const some = groups.get(row[part]); if (some) some.push(row); else groups.set(row[part], [row]); }
+    if (groups.size === rows.length) return rows;
+    // The position only comes from impressions that have one. placed says how many those are.
+    const sum = (some) => {
+      const known = some.filter((row) => row.position !== null && row.impressions), placed = total(known, (row) => row.impressions);
+      return { clicks: total(some, (row) => row.clicks), impressions: total(some, (row) => row.impressions), position: placed ? total(known, sumOf) / placed + 1 : null, placed };
+    };
+    return [...groups.values()].map((some) => ({ ...some[0], ...sum(some), ...(some[0].before ? { before: sum(some.map((row) => row.before)) } : {}) }));
   };
   // The table for a part, such as the searches. Two files with the same part would hide each other, so it asks.
   const pick = (files, part) => {
@@ -144,7 +153,8 @@ const Measure = (() => {
   const LAST = 20, LEAST = 10, AIM = 8;
   const sumOf = (row) => (row.position - 1) * row.impressions;
   const place = (row) => Math.floor(row.position + 0.5);
-  const usable = (rows, brand) => rows.filter((row) => row.impressions >= LEAST && row.position !== null && !(brand && brand.test(row.query || "")));
+  // A position that's known for less than half of the impressions says too little about the rest.
+  const usable = (rows, brand) => rows.filter((row) => row.impressions >= LEAST && row.position !== null && !(row.placed < row.impressions / 2) && !(brand && brand.test(row.query || "")));
 
   const cellsOf = (rows) => {
     const cells = new Map();
@@ -318,7 +328,7 @@ const Measure = (() => {
 
   // ---- days. The same test as toolkit/stats.py: whole days are swapped between the periods, Mondays with Mondays.
 
-  const DAY = 86400000, at = (iso) => Date.parse(iso + "T00:00:00Z"), iso = (time) => new Date(time).toISOString().slice(0, 10), weekday = (day) => (new Date(at(day)).getUTCDay() + 6) % 7;
+  const weekday = (day) => (new Date(at(day)).getUTCDay() + 6) % 7;
   const chance = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const ways = (n, k) => { let out = 1; for (let one = 1; one <= k; one += 1) out = out * (n - k + one) / one; return out; };
   const significance = (now, before, name = "clicks", turns = 5000) => {
@@ -339,12 +349,13 @@ const Measure = (() => {
       if (Math.abs(gap / weight) >= Math.abs(seen) - 1e-12) hits += 1;
     }
     const p = (hits + 1) / (turns + 1);
-    return { now: side(a), before: side(b), change: seen, p, verdict: smallest >= 0.05 ? "too few days to tell" : p < 0.05 ? "more than normal day-to-day variation" : "within normal day-to-day variation" };
+    return { now: side(a), before: side(b), change: seen, p, weekdays: days, verdict: smallest >= 0.05 ? "too few days to tell" : p < 0.05 ? "more than normal day-to-day variation" : "within normal day-to-day variation" };
   };
 
   // One row for each day with data, in order. Empty cells are zero for a search, and for a day they mean that nothing was recorded.
   const daily = (table) => {
     if (!table.parts.includes("date")) refuse("This needs a file with dates, such as Chart.csv or Dates.csv from the download.");
+    if (table.rows.every((one) => one.empty)) refuse("None of the days in this period have data. Export the file again a few days later.");
     const days = new Map();
     for (const row of table.rows.filter((one) => !one.empty)) { const old = days.get(row.date) || { date: row.date, clicks: 0, impressions: 0, sum: 0 }; old.clicks += row.clicks; old.impressions += row.impressions; old.sum += row.position === null ? 0 : sumOf(row); days.set(row.date, old); }
     return [...days.values()].map(({ sum, ...row }) => ({ ...row, position: row.impressions ? sum / row.impressions + 1 : null })).sort((a, b) => (a.date < b.date ? -1 : 1));
@@ -356,13 +367,14 @@ const Measure = (() => {
     const paired = table.periods === 2, reach = (rows) => (rows.length ? (at(rows.at(-1).date) - at(rows[0].date)) / DAY + 1 : 0);
     // 27 days is nearly always 28 with the first or last one missing. Taken as 27, each Monday would be set against a Tuesday.
     const whole = (days) => ([6, 13, 27].includes(days) ? days + 1 : days);
-    let days = daily(table), earlier = days, apart = 0;
+    let days = daily(table), earlier = days, apart = 0, span = 0;
     if (paired) {
       // Both periods are on one row and only the later date is known. When the earlier period comes just before then the two dates
       // on a row are as far apart as that period is long. A day only counts when both periods have data for it.
       const was = daily({ parts: ["date"], rows: table.rows.map((row) => ({ date: row.date, ...row.before })) }), both = new Set(was.map((row) => row.date)), have = new Set(days.map((row) => row.date));
       const first = table.rows.reduce((least, row) => (row.date < least ? row.date : least), table.rows[0].date);
-      if (was.length) apart = whole((at(was.at(-1).date) - at(first)) / DAY + 1);
+      span = (at(was.at(-1).date) - at(first)) / DAY + 1;
+      apart = whole(span);
       days = days.filter((row) => both.has(row.date));
       earlier = was.filter((row) => have.has(row.date)).map((row) => ({ ...row, date: iso(at(row.date) - apart * DAY) }));
     }
@@ -371,9 +383,12 @@ const Measure = (() => {
     const last = at(days.at(-1).date), gap = paired ? apart : length;
     const upTo = (rows, end) => rows.filter((row) => at(row.date) > end - length * DAY && at(row.date) <= end), [before, now] = [upTo(earlier, last - gap * DAY), upTo(days, last)];
     if (now.length < 7 || before.length < 7) refuse(`This needs 7 days or more with data in each period, and there are ${now.length} and ${before.length}. Export more days.`);
-    const per = (rows, name) => total(rows, (row) => row[name]) / rows.length, shown = [per(before, "impressions"), per(now, "impressions")], clicks = [per(before, "clicks"), per(now, "clicks")];
+    // The averages are the ones the test compares: each weekday counts the same in both periods, so a missing Sunday can't look like a rise.
+    const test = significance(now, before), seen = significance(now, before, "impressions"), clicks = [test.before, test.now], shown = [seen.before, seen.now];
     const rate = shown[0] ? clicks[0] / shown[0] : shown[1] ? clicks[1] / shown[1] : 0, fromImpressions = (shown[1] - shown[0]) * rate;
-    return { ...significance(now, before), clicks, shown, days: [before.length, now.length], from: before[0].date, to: now.at(-1).date, start: now[0].date, fromImpressions, fromRate: clicks[1] - clicks[0] - fromImpressions, length, paired, held, gap, rows: [before, now] };
+    // Days since the start of the comparison that the file names and that aren't in it, because a period has no data for them.
+    const used = new Set(now.map((row) => row.date)), left = paired ? new Set(table.rows.map((row) => row.date).filter((date) => date >= now[0].date && !used.has(date))).size : 0;
+    return { ...test, impressionsTest: seen, clicks, shown, days: [before.length, now.length], from: before[0].date, to: now.at(-1).date, start: now[0].date, fromImpressions, fromRate: clicks[1] - clicks[0] - fromImpressions, length, paired, held, gap, left, span, taken: apart, rows: [before, now] };
   };
 
   const competing = (table) => {
@@ -434,8 +449,8 @@ const Measure = (() => {
   const migration = (before, after, moves, days) => {
     for (const [table, word] of [[before, "before"], [after, "after"]]) if (!table.parts.includes("page")) refuse(`The file from ${word} the move has no pages in it. Use Pages.csv from the download.`);
     if (!(days[0] > 0) || !(days[1] > 0)) refuse("Give the number of days in each file.");
-    // http or https, capitals in the host and a slash at the end make no difference. The name shown is the one from the list or the file.
-    const shown = new Map(), key = (address) => { const name = address.split("#")[0].replace(/^https?:\/\/([^/?]*)/i, (_all, host) => host.toLowerCase()).replace(/\/$/, "").replace(/(%[0-9a-f]{2})+/gi, (code) => { try { return decodeURIComponent(code); } catch { return code.toUpperCase(); } }); if (!shown.has(name)) shown.set(name, address.split("#")[0]); return name; };
+    // http or https, capitals in the host and a slash at the end make no difference. An escaped slash, ? or # isn't the same as the sign itself. The name shown is the one from the list or the file.
+    const shown = new Map(), key = (address) => { const name = address.split("#")[0].replace(/^https?:\/\/([^/?]*)/i, (_all, host) => host.toLowerCase()).replace(/\/$/, "").replace(/(%[0-9a-f]{2})+/gi, (code) => { try { return code.toUpperCase().split(/(%2F|%3F|%23|%25)/).map((part) => (/^%(2F|3F|23|25)$/.test(part) ? part : decodeURIComponent(part))).join(""); } catch { return code.toUpperCase(); } }); if (!shown.has(name)) shown.set(name, address.split("#")[0]); return name; };
     const sums = (table) => { const out = new Map(); for (const row of table.rows) { const name = key(row.page), old = out.get(name) || { clicks: 0, impressions: 0 }; out.set(name, { clicks: old.clicks + row.clicks, impressions: old.impressions + row.impressions }); } return out; };
     const [old, fresh] = [sums(before), sums(after)], targets = new Map(), given = new Map(); let same = 0;
     for (const [first, second] of moves) { if (!first || !second) continue; const [from, to] = [key(first), key(second)]; if (given.has(from) && given.get(from) !== to) refuse(`${first} goes to two addresses in your list, so I can't tell where its clicks went.`); if (from !== to) given.set(from, to); else same += 1; }

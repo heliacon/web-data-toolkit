@@ -345,7 +345,7 @@ def derive_ai_clicks(raw, cfg, a, b, excluded, ndays, least=30):
                     "clicks_change_pct": pct(now[0] / days["now"] - prev[0] / days["prev"], prev[0] / days["prev"], 1), "impressions_change_pct": pct(now[2] / days["now"] - prev[2] / days["prev"], prev[2] / days["prev"], 1), "ctr_prev": round(ctr[1], 4), "ctr_now": round(ctr[0], 4),
                     "ctr_change_pct": pct(ctr[0] - ctr[1], ctr[1], 1), "position_prev": place(prev), "position_now": place(now)})
     linked, chance = together([change[url] for url in ordered], [rate[url] for url in ordered])
-    verdict = "nothing to compare, because one of them didn't change" if linked is None else (f"page by page, the change in AI share and the change in CTR have a rank correlation of {linked:+.2f} (p={chance:.3f}): " +
+    verdict = "nothing to compare, because the change in one of them was the same on every page" if linked is None else (f"page by page, the change in AI share and the change in CTR have a rank correlation of {linked:+.2f} (p={chance:.3f}): " +
               ("no link beyond chance" if chance >= .05 else "CTR fell more where AI share rose more" if linked < 0 else "CTR held up better where AI share rose more"))
     kind = cfg.get("_search_type", "WEB")
     return out, [verdict, f"{len(fair)} pages with clicks before and {AI_FLOOR} impressions or more in both periods, in three groups by how their AI share changed. Read the position beside the CTR, because a page that also dropped has another reason",

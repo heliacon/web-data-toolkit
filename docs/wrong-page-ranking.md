@@ -32,6 +32,8 @@ wants a comparison and not a shelf. So the thing to change there is my list.
 Look at "camping chair" too. It has the right page, but only for 50.8% of the impressions, so two pages are
 [taking turns](keyword-cannibalisation.md).
 
+If two pages have just as many impressions as each other, the state is `level with another page` and `page_shown` has both.
+
 ## What to do about it
 
 1. Search for it yourself. If the other results are all guides, then a product page is unlikely to take their place.

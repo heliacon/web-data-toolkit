@@ -12,6 +12,12 @@ HERE = pathlib.Path(__file__).resolve().parent
 esc = lambda text: html.escape(str(text), quote=True)
 INPUTS_ONLY = {"daily_both", "daily_segments"}          # these only feed other reports
 BOTH, LOCAL, BIGQUERY = "Local database or BigQuery", "Local database", "BigQuery"
+# What people type for a page or report that calls it something else. The key is a report's name or the end of an address.
+ALSO = {"near_page_one": ["page 2", "page two", "second page", "low hanging fruit", "striking distance", "quick wins"],
+        "guides/seo-quick-wins-search-console": ["low hanging fruit", "quick wins", "striking distance", "page 2", "second page"],
+        "ctr_gap": ["zero clicks", "no clicks", "impressions but no clicks", "low ctr"],
+        "tools/search-console-csv-analyser": ["zero clicks", "no clicks", "impressions but no clicks", "low hanging fruit", "striking distance", "page 2"],
+        "guides/seo-migration-traffic": ["redirects", "domain change", "replatform"], "wrong_page": ["wrong page ranking"]}
 KINDS = {"playbooks": "Playbook", "reports": "Report", "commands": "Command", "sql": "SQL report"}
 
 
@@ -19,7 +25,7 @@ def runs_on(name, needs=""):
     """The extra pulls go into tables that only the local database has. Search appearance is only in the bulk export."""
     if name in ("appearance", "url_appearance_breakdown"):
         return BIGQUERY
-    return LOCAL if needs == "An extra pull" else BOTH
+    return LOCAL if "extra pull" in needs else BOTH
 
 
 def entries(url_of, report_slug, sql_files, names):
@@ -61,11 +67,23 @@ def commands(rows):
              "n": r["name"].split()[0]} for r in rows if r["kind"] in ("Report", "Command")]
 
 
+def with_phrases(pages):
+    """The search list with the phrases of ALSO on the pages they belong to. A key that fits no page is a mistake in ALSO."""
+    left = set(ALSO)
+    for page in pages:
+        for key in [key for key in ALSO if page.get("n") == key or "/" in key and page["u"].endswith(f"/{key}/")]:
+            page["a"] = ALSO[key]
+            left.discard(key)
+    if left:
+        raise ValueError(f"no page for {sorted(left)} in ALSO")
+    return pages
+
+
 def index_entry(url, kind, title, description, content):
     """What the search box knows about a page: its title, headings with their addresses and each different word once."""
     text = re.sub(r"<(style|script|svg).*?</\1>", " ", content, flags=re.S)
     plain = html.unescape(re.sub(r"<[^>]+>", " ", text)).lower()
-    words = sorted({word for word in re.findall(r"[a-z][a-z0-9_]+|\b\d{2,4}\b", plain)} | {part for word in re.findall(r"[a-z0-9_]+_[a-z0-9_]+", plain) for part in word.split("_") if len(part) > 2})
+    words = sorted({word for word in re.findall(r"[a-z][a-z0-9_]+|\b\d{1,4}\b", plain)} | {part for word in re.findall(r"[a-z0-9_]+_[a-z0-9_]+", plain) for part in word.split("_") if len(part) > 2})
     heads = [[anchor, layout.plain(head)] for anchor, head in re.findall(r'<h2 id="([^"]+)"[^>]*>(.*?)</h2>', content, re.S)
              if not anchor.startswith("related")]           # a list of links is never the answer
     return {"u": url, "k": kind, "t": title, "d": description, "h": heads, "w": " ".join(words)}

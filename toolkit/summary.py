@@ -194,7 +194,7 @@ def summary(data):
         elif name == "move_recovery":
             line = f"Clicks were back in week {figures['week']}." if figures["week"] else "Clicks aren't back to the level before the move yet." if figures["last_pct"] is not None else None
         elif name == "move_wrong_destination":
-            line = f"{figures['pages']} old address{' goes' if figures['pages'] == 1 else 'es go'} to another page than the one in your file" + first_of(figures, "old")
+            line = f"{figures['pages']} old address{' redirects and Google chose' if figures['pages'] == 1 else 'es redirect and Google chose'} another page than the one in your file" + first_of(figures, "old")
         elif name == "move_no_redirect":
             line = f"{figures['pages']} old address{' has' if figures['pages'] == 1 else 'es have'} no redirect that Google saw" + first_of(figures)
         elif name == "nothing_to_work_on":

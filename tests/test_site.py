@@ -1,9 +1,12 @@
 """The documentation site (site/build.py). Needs the packages in site/requirements.txt, so it is skipped without them."""
+import datetime
 import html
 import importlib.util
 import json
 import pathlib
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -99,6 +102,7 @@ class TheSite(unittest.TestCase):
         sys.path[:0] = [str(ROOT / "site"), str(ROOT)]
         import finder
         from toolkit import playbooks, reports
+        from toolkit.dialect import Dialect
         data = json.loads((ROOT / "site" / "finder.json").read_text())
         self.assertEqual(set(data["reports"]) | finder.INPUTS_ONLY, set(reports.REPORTS))
         self.assertEqual(set(data["playbooks"]), set(playbooks.PLAYBOOKS))
@@ -107,8 +111,23 @@ class TheSite(unittest.TestCase):
         self.assertEqual(page.count("<tr role=\"row\" data-about="), sum(map(len, data.values())))
         self.assertEqual(len(re.findall(r'data-title="[^"]*cannibalisation[^"]*"', page)), 2)         # the words people use, not only the question
         # the ones that need another pull say so, and that pull only goes into the local database
-        self.assertEqual({name for name, entry in data["reports"].items() if entry[3] == "An extra pull"},
+        self.assertEqual({name for name, entry in data["reports"].items() if "extra pull" in entry[3]},
                          {"ai_share", "ai_share_movers", "ai_signal_check", "coverage", "index_status", "index_changes", "sitemap_gaps", "moved_index", "ai_groups", "ai_and_clicks"})
+        # a report that stops without --file says so in the finder
+        # moved_index asks for the checks of the index first, so it can't be found with no rows
+        cfg, asks = {"site_url": "sc-domain:example.com", "host": "example.com", "segments": {"order": [], "patterns": {}}, "query_classes": {}}, {"moved_index"}
+        for name, report in reports.REPORTS.items():
+            for step in (lambda r=report: r.build(cfg, Dialect("sqlite", None, None), *[(datetime.date(2026, 11, 1), datetime.date(2026, 11, 28))] * 2, [], "WEB"),
+                         lambda r=report: r.derive([], cfg, *[(datetime.date(2026, 11, 1), datetime.date(2026, 11, 28))] * 2, [], {})):
+                try:
+                    step()
+                except ValueError as error:
+                    asks |= {name} if "add --file" in str(error) else set()
+                except (Exception, SystemExit):                    # it needs rows or a database, and not a file
+                    pass
+        self.assertGreaterEqual(len(asks), 8)
+        self.assertEqual({name for name, entry in data["reports"].items() if "input file" in entry[3].lower()}, asks)
+        self.assertIn("file", data["playbooks"]["migration"][3])
         self.assertEqual([finder.runs_on(*pair) for pair in (("appearance", ""), ("coverage", "An extra pull"), ("overview", ""))],
                          [finder.BIGQUERY, finder.LOCAL, finder.BOTH])
 
@@ -125,6 +144,22 @@ class TheSite(unittest.TestCase):
         self.assertFalse([head for page in index for head in page["h"] if head[0].startswith("related")])
         known = {word for page in index for word in page["w"].split()}
         self.assertLessEqual({"is_anonymized_query", "is_anonymized_discover", "16", "ui", "ai"}, known)
+
+    @unittest.skipUnless(shutil.which("node"), "Node isn't installed")
+    def test_what_people_type_finds_the_page(self):
+        code = (ROOT / "site" / "find.js").read_text(encoding="utf-8")
+        cut = code[code.index("const words"):code.index("// ---- search")] + code[code.index("  const fits"):code.index("  const show = ")]
+        ask = cut + """const pages = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).map((page) => ({ ...page, w: words(page.w).join(" ") }));
+            console.log(JSON.stringify(process.argv.slice(2).map((text) => pages.map((page) => [score(page, words(text)), page.n || page.u]).filter(([points]) => points).sort((a, b) => b[0] - a[0]).slice(0, 4).map((one) => one[1]))));"""
+        out = json.loads(subprocess.run(["node", "-e", ask, str(self.out / "search.json"), "page 2", "low hanging fruit", "zero clicks", "cannibalization"], capture_output=True, text=True, encoding="utf-8", check=True).stdout)
+        for found, want in zip(out, ("near_page_one", "near_page_one", "ctr_gap", "cannibalisation")):
+            self.assertTrue(any(want in one for one in found), (want, found))
+
+    def test_the_examples_give_every_file_tool_something_to_show(self):
+        data = (self.out / "tool-data.js").read_text(encoding="utf-8")
+        self.assertLess(len(data), 300_000)
+        for name in ("queries", "dates", "competing", "decay", "seasons", "before", "after", "moves"):
+            self.assertIn(f'"{name}": "', data)
 
     def test_the_home_page_leads_with_the_demo(self):
         page = self.pages["."]

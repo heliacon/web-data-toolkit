@@ -42,7 +42,8 @@ def derive_changes(raw, cfg, a, b, excluded, ndays):
             row = dict(base, what="came in" if inside(now) else "dropped out")
             first = next((n for n, check in enumerate(checks) if inside(check)), None)
             # The day a page was put in the sitemap is only known when an earlier read didn't have it.
-            if inside(now) and first and now["first_seen"] and now["first_seen"][:10] > now["sitemap_start"][:10]:
+            # A page that was in the index before that came back, so there's no time to the first index to give.
+            if inside(now) and first and now["first_seen"] and now["first_seen"][:10] > now["sitemap_start"][:10] and day(checks[first]) >= now["first_seen"][:10]:
                 since = D(now["first_seen"][:10])
                 row.update(days_least=max(0, (D(day(checks[first - 1])) - since).days), days_most=(D(day(checks[first])) - since).days)
             out.append(row)
@@ -70,10 +71,10 @@ def sitemap_sql(cfg, d, a, b, excluded, st):
 
 def derive_sitemap(raw, cfg, a, b, excluded, ndays):
     host, kinds = cfg.get("host", ""), {"sitemap": {}, "shown": {}, "state": {}, "unread": {}}
-    for row in raw:
-        if row["url"]:
-            kept = kinds[row["kind"]].setdefault(lists.url_key(row["url"], host), dict(row, clicks=0, impressions=0))
-            kept["clicks"], kept["impressions"] = kept["clicks"] + (row["clicks"] or 0), kept["impressions"] + (row["impressions"] or 0)
+    for row in sorted((row for row in raw if row["url"]), key=lambda row: (row["last_seen"] or "", row["url"]), reverse=True):        # /a and /a/ are one page, and the latest read says whether it's in there
+        kept = kinds[row["kind"]].setdefault(lists.url_key(row["url"], host), dict(row, clicks=0, impressions=0))
+        kept["first_seen"] = min(kept["first_seen"] or "", row["first_seen"] or "")
+        kept["clicks"], kept["impressions"] = kept["clicks"] + (row["clicks"] or 0), kept["impressions"] + (row["impressions"] or 0)
     listed, shown, states, unread = kinds["sitemap"], kinds["shown"], kinds["state"], kinds["unread"]
     if not listed:
         raise ValueError("no sitemap pages for this property: run GSC-setup/basic_index_check.py")
