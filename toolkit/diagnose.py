@@ -79,12 +79,17 @@ def diagnose(ctx):
     if round(ctr_test["mix"], 4):
         ctr_range += f", after taking out {ctr_test['mix']:+.4f} because the periods hold different weekdays"
     impressions_adjusted, impressions_base, _weights = S._adjusted(impressions_now, impressions_prev, S._strata(days_now), S._strata(days_prev))
+    position_text, position = "", {}
+    if any(row["position_sum"] is not None for row in daily["rows"]):                   # Discover has no positions
+        before, now = (sum(sums) / sum(shown) + 1 for sums, shown in ((position_sums_prev, impressions_prev), (position_sums_now, impressions_now)))
+        position_text = f"; average position {before:.2f} -> {now:.2f} ({S.p_text(position_test['p'])}, tested with weekdays matched; lower is higher on the page)"
+        position = {"position": {"prev": before, "now": now, "p": known_p(position_test["p"])}}
     findings.add(f"Level 0 - the other headline measures: impressions {impressions_base:.0f} -> {impressions_adjusted:.0f}/day ({S.describe(impressions_test['p'], alpha, lowest)}); "
-                 f"CTR {sum(clicks_prev) / sum(impressions_prev):.4f} -> {sum(clicks_now) / sum(impressions_now):.4f} ({ctr_range}, {S.p_text(ctr_test['p'])}); "
-                 f"average position {sum(position_sums_prev) / sum(impressions_prev) + 1:.2f} -> {sum(position_sums_now) / sum(impressions_now) + 1:.2f} ({S.p_text(position_test['p'])}, tested with weekdays matched; lower is higher on the page).", "daily_both",
+                 f"CTR {sum(clicks_prev) / sum(impressions_prev):.4f} -> {sum(clicks_now) / sum(impressions_now):.4f} ({ctr_range}, {S.p_text(ctr_test['p'])})"
+                 + position_text + ".", "daily_both",
                  "other_tests", impressions={"prev": impressions_base, "now": impressions_adjusted, "p": known_p(impressions_test["p"])},
                  ctr={"prev": sum(clicks_prev) / sum(impressions_prev), "now": sum(clicks_now) / sum(impressions_now), "interval": list(ctr_test["ci"]), "p": known_p(ctr_test["p"])},
-                 position={"prev": sum(position_sums_prev) / sum(impressions_prev) + 1, "now": sum(position_sums_now) / sum(impressions_now) + 1, "p": known_p(position_test["p"])})
+                 **position)
     outlier_days = _outlier_days(daily["rows"], ctx["cfg"])
     hidden = False          # a change that only shows without the outlier days
     if outlier_days:
@@ -143,7 +148,7 @@ def diagnose(ctx):
         devices = ctx["run"]("devices", start, end, compare)
         findings.sources.append(devices["folder"])
         findings.add("Level 2b - by device (a shift towards a device with a lower click rate lowers site CTR with no change on any device): " + "; ".join(
-            f"{row['device']} impressions {row['impressions_per_day_prev']} -> {row['impressions_per_day_now']}/day, CTR {row['ctr_prev']:.4f} -> {row['ctr_now']:.4f}"
+            f"{row['device'] or 'no device given'} impressions {row['impressions_per_day_prev']} -> {row['impressions_per_day_now']}/day, CTR {row['ctr_prev']:.4f} -> {row['ctr_now']:.4f}"
             for row in devices["rows"]) + ".", "devices", "by_device", rows=[{column: row[column] for column in (
                 "device", "impressions_per_day_prev", "impressions_per_day_now", "ctr_prev", "ctr_now")} for row in devices["rows"]])
         if ctx.get("engine", ctx["cfg"].get("engine")) == "bigquery":

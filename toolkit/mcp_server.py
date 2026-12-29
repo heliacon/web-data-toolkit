@@ -75,13 +75,16 @@ def cli(cfg, *args, json_out=True):
     return process.stdout
 
 
-def _plain(a):
-    """Every argument value is a plain value, never an option. The command line would read a value that starts with
+def _plain(tool, a):
+    """Every argument is one the tool has, and its value is a plain value, never an option. The command line would read a value that starts with
     '-' as an option."""
+    known = next((list(one["inputSchema"]["properties"]) for one in TOOLS if one["name"] == tool), None)
     for name, value in a.items():
+        if known is not None and name not in known:
+            raise ToolError(f"{tool} has no argument {name!r}; it takes {', '.join(known) or 'none'}")
         if isinstance(value, str) and value.startswith("-"):
             raise ToolError(f"{name}: a value cannot start with '-'")
-        if name != "redact_queries" and (not isinstance(value, (str, type(None))) or "\0" in (value or "")):
+        if name != "redact_queries" and (not isinstance(value, str) or "\0" in value):
             raise ToolError(f"{name}: the value must be plain text")
 
 
@@ -93,7 +96,8 @@ def _dates(a):
 
 
 def call(cfg, name, a):
-    _plain(a)
+    a = {argument: value for argument, value in a.items() if value is not None}
+    _plain(name, a)
     if name == "list_playbooks":
         return cli(cfg, "playbooks", json_out=False)
     if name == "list_reports":

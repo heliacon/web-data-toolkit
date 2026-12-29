@@ -173,6 +173,13 @@ class V12(unittest.TestCase):
         term = next(row for row in rows if row["segment"] == "term")
         self.assertEqual((term["alert"], term["expected_clicks"]), (False, 0.0)); self.assertIn("either", term["seasonal_adjustment"])
 
+    def test_an_outage_is_an_alert_when_last_year_had_almost_no_clicks(self):
+        # one click in the same weeks last year isn't a yearly closure
+        new = lambda day: 0 if day >= dt.date(2026, 11, 23) else 215 if day.year == 2026 else int(day == dt.date(2025, 10, 21))
+        rows, _notes = self.alert_rows({"steady": lambda day: 100, "new": new})
+        row = next(row for row in rows if row["segment"] == "new")
+        self.assertEqual((row["alert"], row["expected_clicks"], row["seasonal_adjustment"]), (True, 1505.0, "none (too few clicks last year)"))
+
     def test_alerts_compare_only_weekdays_that_have_an_earlier_day(self):
         # 100 a day for 17 days and then 50; with 3 baseline days it can't tell, with 10 it can
         young = lambda first: {"all": lambda day: None if day < first else 50 if day >= dt.date(2026, 11, 23) else 100}

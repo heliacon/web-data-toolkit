@@ -268,7 +268,7 @@ def derive_weekly(raw, cfg, a, b, excluded, ndays):
         out.append({"week_start": week_start.isoformat(), "days": row["days"], "clicks": row["clicks"],
                     "clicks_per_day": round(row["clicks"] / row["days"], 2) if row["days"] else None, "impressions": row["impressions"],
                     "ctr": round(row["clicks"] / row["impressions"], 4) if row["impressions"] else None,
-                    "position": round(row["position_sum"] / row["impressions"] + 1, 2) if row["impressions"] else None,
+                    "position": round(row["position_sum"] / row["impressions"] + 1, 2) if row["impressions"] and row["position_sum"] is not None else None,
                     "events": "; ".join(events)})
     breaks = [f"known break {known_break['date']}{'..' + known_break['end'] if known_break.get('end') else ''}: {known_break['what']}" for known_break in cfg.get("known_breaks", [])]
     return out, ["compare weeks by clicks_per_day: a week at either end of the range, or with an excluded or missing day, has fewer than 7 days"] + breaks
@@ -377,9 +377,10 @@ def derive_update_window(raw, cfg, a, b, excluded, ndays, top=15):
     by_segment = {}
     for row in raw:
         totals = by_segment.setdefault((row["segment"], row["period"]),
-                                       {"segment": row["segment"], "period": row["period"], "clicks": 0, "impressions": 0, "position_sum": 0.0})
+                                       {"segment": row["segment"], "period": row["period"], "clicks": 0, "impressions": 0, "position_sum": None})
         for column in ("clicks", "impressions", "position_sum"):
-            totals[column] += row[column] or 0
+            if row[column] is not None:                                 # Discover has no positions
+                totals[column] = (totals[column] or 0) + row[column]
     rows = [dict(level="segment", key=row.pop("segment"), **row) for row in change_rows(list(by_segment.values()), "segment", url_days)]
     pages = change_rows([dict(row, key=row["url"]) for row in raw], "key", url_days)
     movers = sorted(pages, key=lambda row: abs(row["clicks_change_per_day"]), reverse=True)[:top]
@@ -434,6 +435,9 @@ def derive_outlier_drivers(raw, cfg, a, b, excluded, ndays, top=15):
 BUCKETS = [(1, 1.5, "1"), (1.5, 2.5, "2"), (2.5, 3.5, "3"), (3.5, 5.5, "4-5"), (5.5, 10.5, "6-10"), (10.5, 20.5, "11-20"), (20.5, 1e9, "21+")]
 
 
+NO_POSITION = "no position"             # every row of Discover and Google News
+
+
 def ctr_drivers(cfg, d, a, b, excluded, st):
     """Clicks, impressions and average position per query and period from the site table, then grouped into buckets by
     that position. Anonymised rows have no position per query, so they form a group of their own."""
@@ -441,7 +445,7 @@ def ctr_drivers(cfg, d, a, b, excluded, st):
                  f"SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_top_position) AS position_sum "
                  f"FROM {d.table(SITE)} WHERE {_common(cfg, d, a, b, excluded, st)} GROUP BY 1, 2")
     bucket_case = " ".join(f"WHEN position_sum / NULLIF(impressions, 0) + 1 < {high} THEN '{label}'" for _low, high, label in BUCKETS)
-    return (f"SELECT CASE WHEN q = '(anonymised)' THEN 'anonymised' {bucket_case} ELSE '21+' END AS bucket, period, "
+    return (f"SELECT CASE WHEN q = '(anonymised)' THEN 'anonymised' WHEN position_sum IS NULL THEN '{NO_POSITION}' {bucket_case} ELSE '21+' END AS bucket, period, "
             f"SUM(clicks) AS clicks, SUM(impressions) AS impressions FROM ({per_query}) t GROUP BY 1, 2")
 
 
@@ -463,6 +467,10 @@ def derive_ctr_drivers(raw, cfg, a, b, excluded, ndays):
     clicks_prev_total = sum(totals["prev"][0] for totals in buckets.values())
     if not impressions_now_total or not impressions_prev_total:
         raise ValueError("a period has no impressions")
+    ctr_change = clicks_now_total / impressions_now_total - clicks_prev_total / impressions_prev_total
+    ctr_text = f"CTR {clicks_prev_total / impressions_prev_total:.4f} -> {clicks_now_total / impressions_now_total:.4f} ({ctr_change:+.4f})"
+    if NO_POSITION in buckets:
+        return [], [ctr_text + ". It can't be split by position, because Discover and Google News have no positions"]
     bucket_order = [label for _low, _high, label in BUCKETS] + ["anonymised"]
     rows, from_mix, from_rate, from_anonymised = [], 0.0, 0.0, 0.0
     for bucket in sorted(buckets, key=lambda bucket: bucket_order.index(bucket) if bucket in bucket_order else 99):
@@ -489,8 +497,7 @@ def derive_ctr_drivers(raw, cfg, a, b, excluded, ndays):
                      "ctr_now": round(clicks_now / impressions_now, 4) if impressions_now else None,
                      "from_position_mix": round(mix_part, 5) + 0.0, "from_same_position_ctr": round(rate_part, 5) + 0.0,
                      "from_anonymised": round(from_anonymised if bucket == "anonymised" else 0.0, 5) + 0.0})
-    ctr_change = clicks_now_total / impressions_now_total - clicks_prev_total / impressions_prev_total
-    note = (f"CTR {clicks_prev_total / impressions_prev_total:.4f} -> {clicks_now_total / impressions_now_total:.4f} ({ctr_change:+.4f}): "
+    note = (ctr_text + ": "
             f"{from_mix:+.4f} from position mix (impressions moving between "
             f"position buckets: rankings shifting, or the query set changing), {from_rate:+.4f} from click rate at the same position "
             f"(titles, snippets, SERP features, intent), {from_anonymised:+.4f} from the anonymised group")

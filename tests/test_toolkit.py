@@ -185,18 +185,23 @@ class Toolkit(unittest.TestCase):
                  ("site_events", [{"date": "2026-11-05", "what": "x"}, {"what": "x"}], "site_events, entry 2"),
                  ("known_breaks", [{"date": "2026-13", "what": "x"}], "known_breaks, entry 1"), ("known_breaks", [{"date": "2026-11"}], "needs a what"),
                  ("exclude_days", "2026-11-05", "exclude_days"), ("exclude_days", ["2026-11-31"], "exclude_days, entry 1"),
-                 ("tests", ["x"], "tests, entry 1"), ("page_data", {}, "page_data"), ("stats", {"alpha": "x"}, "stats.alpha"), ("stats", {"alpha": 5}, "stats.alpha"), ("engine", "mysql", "engine")]
+                 ("events", {"google": [{"type": "core", "start": "<YYYY-MM-DD>"}]}, "events.google, entry 1"), ("periods", {"yoy_alignment_days": "364"}, "periods.yoy_alignment_days"),
+                 ("checks", [], "checks"), ("tests", ["x"], "tests, entry 1"), ("page_data", {}, "page_data"), ("stats", {"alpha": "x"}, "stats.alpha"), ("stats", {"alpha": 5}, "stats.alpha"), ("engine", "mysql", "engine")]
         for key, value, named in wrong:
             p.write_text(json.dumps(dict(self.cfg, **{key: value})))
             with self.subTest(key=key, value=value), self.assertRaises(SystemExit) as stopped:
-                C.load_config(str(p))
+                F.engine_of(C.load_config(str(p)), None)
             self.assertIn(named, str(stopped.exception))
         # an empty section counts as left out, and a month or a placeholder date is fine where the reports take one
         p.write_text(json.dumps(dict(self.cfg, events=None, known_breaks=[{"date": "2025-09", "what": "x"}], site_events=[{"date": "<YYYY-MM-DD>"}])))
         self.assertNotIn("events", C.load_config(str(p)))
+        p.write_text(json.dumps(dict(self.cfg, events={"google": None}, groupings={"section": None})))
+        self.assertEqual([C.load_config(str(p))[key] for key in ("events", "groupings")], [{}, {}])
         # BigQuery has its own pattern rules, so \\pL is left for it to check
-        p.write_text(json.dumps(dict(self.cfg, engine="bigquery", project="p", query_classes={"brand_regex": r"\pL"})))
-        self.assertEqual(C.load_config(str(p))["query_classes"]["brand_regex"], r"\pL")
+        p.write_text(json.dumps(dict(self.cfg, query_classes={"brand_regex": r"\pL"})))
+        self.assertEqual(F.engine_of(C.load_config(str(p)), "bigquery"), "bigquery")
+        with self.assertRaises(SystemExit):
+            F.engine_of(C.load_config(str(p)), None)
 
     def test_wrong_arguments_get_one_plain_line(self):
         p = pathlib.Path(self.tmp.name) / "right.json"; p.write_text(json.dumps(self.cfg))
@@ -204,7 +209,7 @@ class Toolkit(unittest.TestCase):
         dates = ["--start", "2026-11-01", "--end", "2026-11-14"]
         for config, arguments, said in ((p, ["run", "overview", "--engine", "x"] + dates, "sqlite or bigquery"), (not_a_database, ["run", "overview"] + dates, "not a database"),
                                         (p, ["sqlfile", "queries/site/site_overview.sql", "--set", "x"], "OLD=NEW"), (p, ["dashboard", "nope"], "no folder nope"),
-                                        (p, ["portfolio", "nope", "--configs", str(p)] + dates, "unknown report"), (p, ["portfolio", "overview", "--configs", "nope"] + dates, "no site could be measured"),
+                                        (p, ["portfolio", "nope", "--configs", str(p)] + dates, "unknown report"), (p, ["portfolio", "diagnose", "--configs", str(p)] + dates, "use `ask diagnose`"), (p, ["portfolio", "overview", "--configs", "nope"] + dates, "no site could be measured"),
                                         (p, ["run", "outlier_drivers", "--day", "x"] + dates, "--day 'x'")):
             with self.subTest(arguments=arguments):
                 done = subprocess.run([sys.executable, "-m", "toolkit.run", *arguments, "--config", str(config), "--out", self.tmp.name], cwd=ROOT, capture_output=True, text=True)

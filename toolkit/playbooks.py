@@ -88,7 +88,7 @@ def traffic_change(ctx):
     ctr_drivers = ctx["run"]("ctr_drivers", start, end, compare)
     findings.sources.append(ctr_drivers["folder"])
     if ctr_drivers["notes"]:
-        findings.add(ctr_drivers["notes"][0] + ". By position bucket: " + "; ".join(ctr_move(row) for row in ctr_drivers["rows"]) + ".", "ctr_drivers", "position_buckets", **ctr_parts(ctr_drivers["rows"]), rows=[{column: row[column] for column in (
+        findings.add(ctr_drivers["notes"][0] + (". By position bucket: " + "; ".join(ctr_move(row) for row in ctr_drivers["rows"]) if ctr_drivers["rows"] else "") + ".", "ctr_drivers", "position_buckets", **ctr_parts(ctr_drivers["rows"]), rows=[{column: row[column] for column in (
                 "bucket", "ctr_prev", "ctr_now", "impression_share_prev", "impression_share_now", "from_position_mix")} for row in ctr_drivers["rows"]])
     reach = ctx["run"]("reach", start, end, compare)
     findings.sources.append(reach["folder"])

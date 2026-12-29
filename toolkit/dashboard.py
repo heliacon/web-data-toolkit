@@ -179,6 +179,8 @@ def dashboard(folder, cfg=None):
               for key, label, value_format, change_format, lower in METRICS]
     heroes = []
     for key, label, value_format, _change, lower in METRICS:
+        if key == "position" and headline(series, "now", key) is None:
+            continue
         badge = value_format.format(headline(series, "now", key) or 0)
         heroes.append(f"<div class='hero{' on' if key == 'clicks' else ''}' data-metric={key}><h2>{esc(label)}<span class=badge>{esc(badge)}</span></h2>"
                       + time_chart(key, label, calendar["now"], calendar["prev"], chart, bands, invert=lower) + "</div>")
@@ -196,7 +198,7 @@ def dashboard(folder, cfg=None):
         panels.append("<section class='panel w6'><h2>What drove the change<span class=badge>clicks per day by segment</span></h2>"
                       + diverging_table(runs["contribution"][0][1], "segment", "clicks_per_day_prev", "clicks_per_day_now", "clicks_change_per_day",
                                         "per day", floor=max(0.5, clicks_now * 0.02)) + "</section>")
-    if "ctr_drivers" in runs:
+    if "ctr_drivers" in runs and runs["ctr_drivers"][0][1]:
         part_rows = runs["ctr_drivers"][0][1]
         parts = [{"part": label, "pts": sum(num(row.get(column)) or 0 for row in part_rows) * 100} for label, column in
                  (("position mix", "from_position_mix"), ("click rate at the same position", "from_same_position_ctr"),

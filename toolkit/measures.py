@@ -32,10 +32,11 @@ def series_of(by_period):
         clicks = [num(row["clicks"]) or 0 for row in rows]
         impressions = [num(row["impressions"]) or 0 for row in rows]
         positions = [num(row["position_sum"]) or 0 for row in rows]
+        has_positions = any(num(row["position_sum"]) is not None for row in rows)             # Discover has none
         out[period] = {"clicks": clicks, "impressions": impressions,
                        "ctr": [c / i * 100 if i else None for c, i in zip(clicks, impressions)],
-                       "position": [p / i + 1 if i else None for p, i in zip(positions, impressions)],
-                       "position_sum": positions, "_totals": (sum(clicks), sum(impressions), sum(positions), len(rows))}
+                       "position": [p / i + 1 if i and has_positions else None for p, i in zip(positions, impressions)],
+                       "position_sum": positions, "_totals": (sum(clicks), sum(impressions), sum(positions) if has_positions else None, len(rows))}
     return out
 
 
@@ -46,7 +47,7 @@ def aligned(series, days, window):
 
     def with_averages(values):
         ctr = rolling(values["clicks"], values["impressions"])
-        position = rolling(values["position_sum"], values["impressions"])
+        position = rolling(values["position_sum"], values["impressions"]) if any(value is not None for value in values["position"]) else [None] * len(values["position"])
         values["average"] = {"clicks": rolling(values["clicks"]), "impressions": rolling(values["impressions"]),
                              "ctr": [None if value is None else value * 100 for value in ctr],
                              "position": [None if value is None else value + 1 for value in position]}
@@ -76,7 +77,7 @@ def headline(series, period, key):
         return impressions / days
     if key == "ctr":
         return clicks / impressions * 100 if impressions else None
-    return positions / impressions + 1 if impressions else None
+    return positions / impressions + 1 if impressions and positions is not None else None
 
 
 def verdicts_of(series, days, alpha):

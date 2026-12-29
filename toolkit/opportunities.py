@@ -235,10 +235,10 @@ def opportunities(ctx, top=10):
         findings.add(f"{left} more page{' is' if left == 1 else 's are'} in the reports, with a smaller estimate or none.", looked_at, "more_pages", pages=left)
     listed = {page for page, _figures, _text in found}
     shown = {page for page, _items in pages[:top]}
-    others = [(page, row) for page, row in problems.items() if page not in shown and page not in gone]
+    others = [(page, row) for page, row in problems.items() if page not in shown and not (page in gone and page in listed)]
     if others:
         findings.add(f"Pages with an index problem that aren't in the list above: {len(others)}. " + "; ".join(f"{page} ({row['state']})" for page, row in others[:3])
-                     + (f"; and {len(others) - 3} more" if len(others) > 3 else "") + ". That's right for pages you marked noindex or removed. The report index_status has them all.",
+                     + (f"; and {len(others) - 3} more" if len(others) > 3 else "") + ". That's right for pages you redirected, removed or marked noindex. The report index_status has them all.",
                      "index_status", "other_index_problems", pages=len(others), first=[{"page": page, "state": row["state"]} for page, row in others[:3]])
     for name, why, after, those in (("redirected", "they redirect", "", redirects),
                                     ("gone", "Google hardly shows them any more", " That's right for a page you redirected or removed, or one that's out of season. If it's neither, inspect it in Search Console first.", hardly)):

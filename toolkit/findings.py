@@ -79,7 +79,9 @@ def reach_figures(reach, pages_prev, pages_now):
 
 
 def ctr_parts(rows):
-    """The three parts of a change in click rate, from the rows of ctr_drivers."""
+    """The three parts of a change in click rate, from the rows of ctr_drivers. Discover has no positions and no rows."""
+    if not rows:
+        return {}
     parts = {name: round(sum(as_number(row[column]) for row in rows), 5) for name, column in (
         ("from_position_mix", "from_position_mix"), ("from_same_position", "from_same_position_ctr"), ("from_anonymised", "from_anonymised"))}
     return dict(parts, ctr_change=round(sum(parts.values()), 5))
@@ -92,8 +94,9 @@ def add_headline(findings, result, source):
         return None
     findings.add(f"Clicks per day {site['clicks_per_day_prev']} -> {site['clicks_per_day_now']} "
                  f"({percent(site['clicks_change_pct'])}); impressions per day {site['impressions_per_day_prev']} -> "
-                 f"{site['impressions_per_day_now']}; CTR {site['ctr_prev']} -> {site['ctr_now']}; average position "
-                 f"{site['position_prev']} -> {site['position_now']} (lower is higher on the page).", source, "headline",
+                 f"{site['impressions_per_day_now']}; CTR {site['ctr_prev']} -> {site['ctr_now']}"
+                 + (f"; average position {site['position_prev']} -> {site['position_now']} (lower is higher on the page)."
+                    if site["position_prev"] is not None or site["position_now"] is not None else "."), source, "headline",
                  **{column: site[column] for column in ("clicks_per_day_prev", "clicks_per_day_now", "clicks_change_pct", "impressions_per_day_prev",
                                                         "impressions_per_day_now", "ctr_prev", "ctr_now", "position_prev", "position_now")})
     for note in result["notes"]:

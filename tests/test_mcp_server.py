@@ -75,6 +75,7 @@ class MCPServerSurvivesBadInput(unittest.TestCase):
                      call(15, {"report": "overview", "start": "2026-11-03", "end": "2026-11-30", "compare": 5}),
                      call(16, {"report": "over\0view", "start": "2026-11-03", "end": "2026-11-30"}),
                      call(17, {"report": "nope", "start": "2026-11-03", "end": "2026-11-30"}),
+                     call(18, {"report": "overview", "start": "2026-11-03", "end": "2026-11-30", "limit": 5}),
                      json.dumps({"jsonrpc": "2.0", "id": 99, "result": {}}),          # a response from the client: no reply
                      call(14, {"report": "overview", "start": "2026-11-03", "end": "2026-11-30"})]
             p = subprocess.run([sys.executable, str(ROOT / "toolkit" / "mcp_server.py"), "--config", str(pathlib.Path(t) / "config.json")],
@@ -88,5 +89,6 @@ class MCPServerSurvivesBadInput(unittest.TestCase):
             text = lambda i: by_id[i]["result"]["content"][0]["text"]
             self.assertEqual([text(15), text(16)], ["compare: the value must be plain text", "report: the value must be plain text"])
             self.assertIn("list_reports tool", text(17))
+            self.assertIn("run_report has no argument 'limit'", text(18))
             self.assertNotIn(99, by_id)
             self.assertIn("cross-check", by_id[14]["result"]["content"][0]["text"])

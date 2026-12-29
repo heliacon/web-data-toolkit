@@ -29,7 +29,7 @@ from . import monitor, pages
 from .config import HERE, ROOT, did_you_mean, load_config, write_config
 from .dashboard import REPORTS_USED, dashboard
 from .events import events_sync
-from .fetch import (break_notes, check_date, check_dates, dry_run_bytes, engine_of, latest_day, period_totals, run_report, runner_for,
+from .fetch import (break_notes, check_date, check_dates, dry_run_bytes, engine_of, known_report, latest_day, period_totals, run_report, runner_for,
                     strip_comments, translate, windows)
 from .files import read_csv, read_text, write_json, write_text
 from .pack import pack
@@ -79,8 +79,7 @@ def portfolio(job):
         raise SystemExit("portfolio <report> --configs ... --start ... --end ...")
     paths = sorted(os.path.join(a.configs, name) for name in os.listdir(a.configs) if name.endswith(".json")) if os.path.isdir(a.configs) \
         else [path.strip() for path in a.configs.split(",") if path.strip()]
-    if a.target not in REPORTS:
-        raise SystemExit(f"unknown report {a.target!r}{did_you_mean(a.target, REPORTS)}; see `list`")
+    known_report(a.target)
     rows, notes, measured = [], [], 0
     opts = {"day": a.day, "years": a.years, "grouping": a.grouping, "query_grouping": a.query_grouping, "segment": a.segment}
     extra_excluded = {day.strip() for day in a.exclude.split(",") if day.strip()}

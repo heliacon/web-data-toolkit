@@ -326,8 +326,10 @@ def derive_switching(raw, cfg, a, b, excluded, ndays, top=50, least=10, clear=.6
         for index, name in enumerate(("clicks", "impressions", "position_sum")):
             cell[index] += row[name] or 0
     out = []
+    last_week = a[1] - dt.timedelta(days=a[1].weekday()) if a else None
+    unfinished = str(last_week) if a and a[1].weekday() < 6 else None
     for query, weeks in queries.items():
-        led, shared, totals = [], 0, {}
+        led, led_weeks, shared, totals = [], [], 0, {}
         for week in sorted(weeks):
             shown = sum(cell[1] for cell in weeks[week].values())
             if shown < least:
@@ -337,8 +339,9 @@ def derive_switching(raw, cfg, a, b, excluded, ndays, top=50, least=10, clear=.6
                 shared += 1
                 continue
             led.append((url, cell))
-        # The last week can be one day long, so a change of leader in it doesn't count yet.
-        if len(led) > 1 and led[-1][0] != led[-2][0]:
+            led_weeks.append(week)
+        # The last week can be one day long. A change of leader in an unfinished week doesn't count yet.
+        if unfinished and led and led_weeks[-1] == unfinished and len(led) > 1 and led[-1][0] != led[-2][0]:
             led.pop()
         for url, cell in led:
             totals[url] = [x + y for x, y in zip(totals.get(url, [0, 0, 0.0]), cell)]
@@ -355,7 +358,7 @@ def derive_switching(raw, cfg, a, b, excluded, ndays, top=50, least=10, clear=.6
     out.sort(key=lambda row: (row["kind"] != "swapping", -row["impressions"]))
     return out[:top], [brand_note(cfg), NAMED_NOTE,
                        f"a page leads a week when it has {clear:.0%} of the query's impressions, and its clicks are from the weeks it led; weeks with fewer than {least} impressions are skipped and weeks with no clear leader are in shared_weeks",
-                       "swapping: a page lost the lead and got it back. replaced: the lead moved on and never came back, which is normal after a redirect or a better page. A change of leader in the last week isn't counted yet, because that week can be one day long",
+                       "swapping: a page lost the lead and got it back. replaced: the lead moved on and never came back, which is normal after a redirect or a better page. A change of leader in a last week that isn't finished isn't counted yet",
                        f"{len(out)} queries found" + (f", the first {top} are listed" if len(out) > top else "")]
 
 

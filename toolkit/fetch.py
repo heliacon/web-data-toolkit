@@ -9,7 +9,7 @@ import subprocess
 from contextlib import closing
 
 from . import insights
-from .config import ROOT, did_you_mean
+from .config import ROOT, check_patterns, did_you_mean
 from .dialect import Dialect
 from .events import breaks_in
 from .playbooks import PLAYBOOKS
@@ -85,7 +85,7 @@ def check_dates(cfg, engine, start, end, search_type):
         raise SystemExit(f"no data for {cfg['site_url']} in the local copy: it has {', '.join(sorted(sites))}. Check site_url in the config")
 
 
-def _known(report):
+def known_report(report):
     """Refuses an unknown report. When the name is a playbook it says which command to use."""
     if report not in REPORTS:
         raise SystemExit(f"{report!r} is a playbook, not a report: use `ask {report}`" if report in PLAYBOOKS
@@ -94,7 +94,7 @@ def _known(report):
 
 def windows(report, cfg, engine, start, end, compare, search_type, exclude, opts=None, shell=False):
     """Returns a list of (label, report sql, days sql, current, comparison). Ambiguous input is refused up front."""
-    _known(report)
+    known_report(report)
     if search_type.upper() == "ALL":
         raise SystemExit(ONE_SEARCH_TYPE)
     check_date(start, "--start")
@@ -212,6 +212,8 @@ def engine_of(cfg, engine):
     engine = engine or cfg.get("engine", "sqlite")
     if engine not in ("sqlite", "bigquery"):
         raise SystemExit(f"no engine {engine!r}: it is sqlite or bigquery")
+    if engine == "sqlite":
+        check_patterns(cfg)
     return engine
 
 
@@ -221,7 +223,7 @@ def runner_for(engine):
 
 def run_report(report, cfg, engine, start, end, compare="previous", search_type="WEB", exclude=(), opts=None):
     """Returns a dict of label, rows, notes, sql, windows and bytes. Multi-window reports get a 'window' column."""
-    _known(report)
+    known_report(report)
     exclude = list(exclude)
     spec = REPORTS[report]
     engine = "sqlite" if spec.local else engine

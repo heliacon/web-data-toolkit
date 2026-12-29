@@ -7,8 +7,11 @@ History (site sc-domain:example.com, host example.com), every day 2024-11-01..20
   Spike: 2026-10-20 has +300 clicks on /spike and "spike" (an outlier in October).
 So in Nov 2026 vs Oct 2026 the fall is all depth1 and all non-brand, all from click rate (impressions unchanged).
 """
+import contextlib
+import datetime as dt
 import json
 import pathlib
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -238,6 +241,44 @@ class ReviewFixes(unittest.TestCase):
         # the position groups are names, so they stay text and in their own order
         raw = coerce([{"bucket": bucket, "period": period, "clicks": "1", "impressions": "9"} for bucket in ("4-5", "2", "1", "anonymised") for period in ("now", "prev")])
         self.assertEqual([row["bucket"] for row in derive_ctr_drivers(raw, {}, None, None, [], {})[0]], ["1", "2", "4-5", "anonymised"])
+
+    def test_discover_never_gets_a_position(self):
+        # Discover rows have no position. A missing one must not turn into position 1.00
+        from toolkit import dashboard, measures
+        from toolkit.findings import Findings, add_headline, ctr_parts
+        from toolkit.reports import derive_ctr_drivers, derive_update_window, derive_weekly
+        counts = {"clicks": 4, "impressions": 100, "position_sum": None}
+        self.assertIsNone(derive_weekly([dict(counts, week_start="2026-11-02", days=7)], {}, None, None, [], {})[0][0]["position"])
+        periods = [dict(counts, period=period, segment="s", url="u") for period in ("now", "prev")]
+        a, b = ((dt.date(2026, 11, 8), dt.date(2026, 11, 14)), (dt.date(2026, 11, 1), dt.date(2026, 11, 7)))
+        rows = derive_update_window(periods, {}, a, b, [], {"searchdata_url_impression": {"now": 7, "prev": 7}})[0]
+        self.assertEqual([(row["level"], row["position_now"]) for row in rows], [("segment", None), ("page", None)])
+        rows, notes = derive_ctr_drivers([dict(counts, bucket="no position", period=period) for period in ("now", "prev")], {}, None, None, [], {})
+        self.assertEqual((rows, ctr_parts(rows)), ([], {})); self.assertIn("can't be split by position", notes[0])
+        series = measures.series_of({period: [dict(counts, day="2026-11-02")] for period in ("now", "prev")})
+        self.assertIsNone(measures.headline(series, "now", "position"))
+        chart, _calendar = measures.aligned(series, {"now": ["2026-11-02"], "prev": ["2026-11-01"]}, {})
+        self.assertEqual(chart["now"]["average"]["position"], [None])
+        self.assertEqual(dashboard.tile("position", "Average position", "{:.1f}", "{:+.1f}", True, series, "", False, chart), "")
+        site = dict.fromkeys(("clicks_per_day_prev", "clicks_per_day_now", "clicks_change_pct", "impressions_per_day_prev", "impressions_per_day_now", "ctr_prev", "ctr_now"), 1)
+        findings = Findings("t"); add_headline(findings, {"rows": [dict(site, source_table="searchdata_site_impression", position_prev=None, position_now=None)], "notes": []}, "overview")
+        self.assertNotIn("position", findings.items[0][0])
+
+    def test_every_playbook_and_the_dashboard_run_on_discover_without_positions(self):
+        folder = pathlib.Path(self.tmp.name) / "discover"; folder.mkdir()
+        shutil.copy(self.cfg["sqlite_db"], folder / "d.db")
+        with contextlib.closing(sqlite3.connect(folder / "d.db")) as db:
+            db.execute("UPDATE searchdata_site_impression SET search_type = 'DISCOVER', sum_top_position = NULL")
+            db.execute("UPDATE searchdata_url_impression SET search_type = 'DISCOVER', sum_position = NULL"); db.commit()
+        (folder / "c.json").write_text(json.dumps(dict(self.cfg, sqlite_db=str(folder / "d.db"))))
+        for command in (["ask", "diagnose"], ["ask", "traffic_change"], ["dashboard"], ["run", "weekly"]):
+            with self.subTest(command=command):
+                done = subprocess.run([sys.executable, "-m", "toolkit.run", *command, "--start", "2026-11-03", "--end", "2026-11-30", "--search-type", "DISCOVER", "--config", str(folder / "c.json"),
+                                       "--out", str(folder)], cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual(done.returncode, 0, done.stderr[-500:]); self.assertNotRegex(done.stdout, r"average position (1\.00|None)")
+                self.assertEqual("can't be split by position" in done.stdout, command[0] == "ask")
+        page = next(folder.glob("*_dashboard/dashboard.html")).read_text()
+        self.assertNotIn("Average position", page); self.assertIn("Impressions per day", page)
 
     def test_the_order_the_database_returns_makes_no_difference(self):
         from toolkit import fetch

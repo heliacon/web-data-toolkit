@@ -30,6 +30,9 @@ def _span(start, end):
     return [(start + dt.timedelta(days=offset)).isoformat() for offset in range((end - start).days + 1)]
 
 
+YEARLY = 5              # a closure a year earlier shows only when at least this many clicks were expected in those days
+
+
 def alerts(fetch, cfg, end, recent_days=7, baseline_weeks=8, drop_pct=None, min_clicks=0, alpha=None):
     """fetch(start, end) -> daily_segments rows. Returns (rows, notes). drop_pct is YOUR threshold. None reports only."""
     alpha = alpha if alpha is not None else cfg.get("stats", {}).get("alpha", 0.05)
@@ -83,7 +86,9 @@ def alerts(fetch, cfg, end, recent_days=7, baseline_weeks=8, drop_pct=None, min_
             last_year_expected_sum = sum(value for value in last_year_expected if value is not None)
             factor = sum(last_year_recent_values) / last_year_expected_sum if last_year_expected_sum else 0
             seasonal = f"x{factor:.3f} from last year"
-            if not factor and not any(recent_values):       # closed in these days every year
+            if not factor and last_year_expected_sum < YEARLY:          # new or tiny last year, so its 0 says nothing
+                factor, seasonal = 1.0, "none (too few clicks last year)"
+            elif not factor and not any(recent_values):     # closed in these days every year
                 closed = True
                 seasonal = "no clicks in the same days last year either"
             elif not factor:                                # it has clicks now, so last year says nothing about how many to expect

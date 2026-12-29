@@ -362,11 +362,12 @@ class ByHand(unittest.TestCase):
         self.assertEqual(I.derive_switching(raw, CFG, None, None, [], {})[0], [])
 
     def test_two_moves_in_a_row_are_not_a_swap(self):
-        kind = lambda pages: [r["kind"] for r in I.derive_switching([{"query": "q", "url": f"https://a.com/{page}", "week_start": str(day("2026-06-01") + dt.timedelta(days=7 * n)), "clicks": 1, "impressions": 50,
-                                                                       "position_sum": 0} for n, page in enumerate(pages)], CFG, None, None, [], {})[0]]
+        kind = lambda pages, finished=True: [r["kind"] for r in I.derive_switching([{"query": "q", "url": f"https://a.com/{page}", "week_start": str(day("2026-06-01") + dt.timedelta(days=7 * n)), "clicks": 1, "impressions": 50,
+                                                                       "position_sum": 0} for n, page in enumerate(pages)], CFG, (day("2026-06-01"), day("2026-06-01") + dt.timedelta(days=7 * len(pages) - (1 if finished else 4))), None, [], {})[0]]
         self.assertEqual([kind("aabbcc"), kind("aabbaa"), kind("aaabbb"), kind("aaaaaa")], [["replaced"], ["swapping"], ["replaced"], []])
-        # a change in the last week doesn't count yet, whichever page it is
-        self.assertEqual([kind("aaaab"), kind("aaabbc"), kind("aaabba"), kind("aaabbaa")], [[], ["replaced"], ["replaced"], ["swapping"]])
+        # a change in a last week that isn't finished doesn't count yet, whichever page it is
+        self.assertEqual([kind(pages, False) for pages in ("aaaab", "aaabbc", "aaabba", "aaabbaa")], [[], ["replaced"], ["replaced"], ["swapping"]])
+        self.assertEqual([kind("aaaab"), kind("aaaaabbbba")], [["replaced"], ["swapping"]])
 
     def test_every_page_with_a_problem_is_listed(self):
         page = dict(verdict="NEUTRAL", coverage_state="Excluded by 'noindex' tag", clicks=0, impressions=0, checked_at="2026-11-29", **dict.fromkeys(

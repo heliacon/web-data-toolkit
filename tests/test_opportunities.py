@@ -160,6 +160,13 @@ class OnePage(unittest.TestCase):
         self.assertEqual((found.figures("other_index_problems")["pages"], len(found.figures("other_index_problems")["first"])), (5, 3))
         self.assertIn("P2 (Not found (404)); and 2 more", " ".join(text for text, _source in found.items))
 
+    def test_a_redirect_or_an_unseasonal_page_in_no_list_is_still_counted(self):
+        found = O.opportunities(context(index_status=[{"level": "page", "key": "old", "problem": "not indexed", "state": "Page with redirect", "google_canonical": "new"}]))
+        self.assertEqual((found.figures("other_index_problems")["pages"], found.figures("redirected")), (1, None))
+        moved = {"level": "page", "key": "S", "problem": "Google chose another page", "state": "Duplicate", "google_canonical": "Z"}
+        found = O.opportunities(context(fading_pages=[fading("S", kind="seasonal", shown_last_4_weeks_pct=1.0)], index_status=[moved]))
+        self.assertEqual(found.figures("other_index_problems")["pages"], 1)
+
     def test_an_index_problem_is_named_for_a_page_that_is_not_shown_in_the_list(self):
         problem = lambda page: [{"level": "page", "key": page, "problem": "not indexed", "state": "Not found (404)", "google_canonical": None}]
         # its only finding was taking turns with a page that's gone
