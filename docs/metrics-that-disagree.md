@@ -105,7 +105,7 @@ above the result.
 | `The numbers don't disagree` | Clicks changed and none of the six patterns fits. Use `ask traffic_change` to see what's behind it |
 | `nothing for the other numbers to disagree with` | Your clicks didn't change by more than normal. Try a longer period if you think there's a slow change |
 | `fewer than 7 days with data` | It needs at least a week in both periods, and four weeks is better |
-| `don't have the same weekdays` | A period with an extra weekend has a lower average even if nothing changed. Run it again with the whole weeks it suggests |
+| `don't have the same weekdays` | A period with an extra weekend has a lower average even if nothing changed. It happens a lot with calendar months. Run it again with the dates or the `--exclude` it suggests |
 | `which these days can't tell from chance` | The position moved, but not by more than chance could. Try a longer period |
 | `Known break` | Google counted something differently in your dates, so look at [what you can still compare](../skills/search-console-data/reference/anomalies.md) first. What the break affects isn't used as evidence |
 | `Odd days in these dates` | Run it again with the `--exclude` it gives you and see if you get the same answer |

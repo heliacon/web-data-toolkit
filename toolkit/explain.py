@@ -9,13 +9,14 @@ import datetime as dt
 from . import stats as S
 from .cohorts import DESKTOP, NO_QUERIES, PHONE, SAME_PLACE
 from .diagnose import _outlier_days
-from .events import breaks_in
+from .events import affects, breaks_in
 from .findings import Findings, against_dates, as_number, known_p
 from .measures import KEPT, splits
-from .reports import calendar_days, periods
+from .reports import periods
 from .summary import signed, sizes
 
 LITTLE = 10                                      # a part under this % of the change doesn't explain it
+FEW = 3                                          # this many odd days are always worth a look, however short the periods
 SEEN = .05                                       # Search Console shows positions to one decimal, so less than this can't be seen
 UNIT = {"clicks": "clicks a day", "impressions": "impressions a day", "ctr": "points of CTR", "position": "places"}
 # What has to have happened, the words for it and the numbers its explanations are held against.
@@ -58,15 +59,12 @@ def about(name, rows, what):
         kept = sum(count(state) for state in KEPT)
         return f"The {counted(kept, what)} you had in both periods {'was' if kept == 1 else 'were'} shown more or less often", {"kept": kept}
     if name == "moved":
-        higher, lower, less = (count(f"both, {way}") for way in ("higher", "lower", "same place"))
-        return f"Places changed: {higher:,} {what} moved up and {lower:,} down by {SAME_PLACE} or more, and {less:,} by less than that", {"higher": higher, "lower": lower, "less": less}
+        higher, lower, less, unknown = (count(state) for state in ("both, higher", "both, lower", "both, same place", "both"))
+        return (f"Places changed: {counted(higher, what)} moved up and {lower:,} down by {SAME_PLACE} or more, and {less:,} by less than that or not at all"
+                + (f". {unknown:,} can't be compared, because no device and country had {'it' if unknown == 1 else 'them'} in both periods" if unknown else "")), {"higher": higher, "lower": lower, "less": less, "unknown": unknown}
     if name == "same_place":
-        state = "both, same place" if "both, same place" in site else "both"
-        if state not in site:
-            return "The click rate changed at the same place", {}
-        before, now = (100 * (as_number(site[state][f"ctr_{period}"]) or 0) for period in ("prev", "now"))
-        place = " at the same place" if state != "both" else ""
-        return f"The click rate changed{place}: {counted(count(state), what)}, CTR {before:.2f}% -> {now:.2f}%", {"kept": count(state), "ctr_pct_prev": before, "ctr_pct_now": now}
+        kept = sum(count(state) for state in ("both, same place", "both"))
+        return f"The click rate changed{' at the same place' if what == 'searches' else ''}: {counted(kept, what)}", {"kept": kept}
     return {"not_named": "Searches that Google doesn't name", "mix": f"The {what} you had in both periods were shown on other devices or in other countries"}[name], {}
 
 
@@ -193,31 +191,36 @@ def not_comparable(ctx, findings, windows):
         except ValueError:
             findings.limit(f"known break with an unreadable date ({known_break['date']}), not checked: {known_break.get('what', '')}")
             continue
-        affects = known_break.get("affects")
-        if hit and affects != []:
-            lost |= set(affects or [])
+        numbers = affects(known_break)
+        if hit and numbers != []:
+            lost |= set(numbers or [])
             findings.add(f"Known break {known_break['date']}{'..' + known_break['end'] if known_break.get('end') else ''}: {known_break['what'].rstrip('.')}. "
-                         + ("What it affects isn't used as evidence here." if affects else "Rule this out first, because then the numbers disagree in the data and not on your site."),
-                         "config known_breaks", "data_break", date=known_break["date"], what=known_break["what"], affects=affects)
+                         + ("What it affects isn't used as evidence here." if numbers else "Rule this out first, because then the numbers disagree in the data and not on your site."),
+                         "config known_breaks", "data_break", date=known_break["date"], what=known_break["what"], affects=numbers)
     return lost
 
 
 def odd_days(ctx, findings, rows):
-    """Days far from the rest. When there are many it's the site's rhythm, such as quiet weekends, and there's nothing to leave out."""
+    """Days far from the rest. When there are more than a few it's the site's rhythm, such as quiet weekends, and there's nothing to leave out."""
     odd = sorted({row["day"] for row in _outlier_days(rows, ctx["cfg"])})
-    if odd and len(odd) <= LITTLE / 100 * len(rows):
+    if odd and len(odd) <= max(FEW, LITTLE / 100 * len(rows)):
         without = sorted({*odd, *ctx.get("exclude", ())})
         findings.add(f"Odd days in these dates: {', '.join(odd)}. They're in all the figures here. See what's left without them by adding `--exclude {','.join(without)}`.", "outlier days", "odd_days", days=odd)
 
 
-def whole_weeks(ctx):
-    """What to run instead when the two periods hold different weekdays."""
-    current, _before = periods(ctx["start"], ctx["end"], ctx["compare"], ctx["cfg"])
-    days = calendar_days(current, [])
-    if days % 7 and days > 7:
-        first = dt.date.fromisoformat(ctx["end"]) - dt.timedelta(days=days // 7 * 7 - 1)
-        return f"Use whole weeks, such as `--start {first} --end {ctx['end']}`"
-    return "Leave out the same weekdays in both periods with `--exclude`, or use dates that have data on every day"
+def same_weekdays(ctx, days):
+    """What to run instead when the two periods don't have the same weekdays with data."""
+    current, before = periods(ctx["start"], ctx["end"], ctx["compare"], ctx["cfg"])
+    apart, length = (current[0] - before[0]).days, (current[1] - current[0]).days + 1
+    if apart % 7:
+        first = current[1] - dt.timedelta(days=length // 7 * 7 - 1)
+        return f"Use whole weeks, such as `--start {first} --end {current[1]}`"
+    calendar = {"now": current[0], "prev": before[0]}
+    held = {period: {(dt.date.fromisoformat(day) - first).days for day in days[period]} for period, first in calendar.items()}
+    match = {str(first + dt.timedelta(days=number)) for period, first in calendar.items() for number in held[period] - held["prev" if period == "now" else "now"]}
+    if len(match) <= length / 7:
+        return f"Leave out the days that the other period doesn't have with `--exclude {','.join(sorted({*match, *ctx.get('exclude', ())}))}`"
+    return "Use dates that have data on every day"
 
 
 def explain_metrics(ctx):
@@ -246,12 +249,17 @@ def explain_metrics(ctx):
     adjusted = {number: tests[number]["diff"] * (100 if number == "ctr" else 1) for number in figures}
     moves = {number: direction(change, tests[number]["p"], alpha, *((SEEN, SAME_PLACE) if number == "position" else ())) for number, change in adjusted.items()}
     changes = {number: pair[1] - pair[0] for number, pair in figures.items()}
+    window = daily["windows"][0]
+    lost = not_comparable(ctx, findings, [window["current"], window["comparison"]])
+    if "clicks" in lost:
+        findings.add("Clicks can't be compared across the known break, so there's nothing to hold the other numbers against. Use dates on one side of it.", "daily_devices", "clicks_not_comparable")
+        return findings
     clicks, split = sizes(*figures["clicks"]), device_split(daily["rows"], alpha)
     skewed = [number for number in moves if moves[number] in ("up", "down") and uneven(changes[number], adjusted[number])]
     if skewed or split and split["uneven"]:                  # before anything is said about the averages, because they can go the other way
         like_for_like = f"rose by {amount(adjusted['clicks'], 'clicks').lstrip('+')}" if moves["clicks"] == "up" else f"fell by {amount(-adjusted['clicks'], 'clicks').lstrip('+')}" if moves["clicks"] == "down" else "didn't change by more than normal day-to-day variation"
         findings.add(f"The two periods don't have the same weekdays with data, and that alone moves the averages too much to explain the rest. Clicks went from {clicks[0]} to {clicks[1]} a day, but with the same weekdays compared they {like_for_like}. "
-                     + whole_weeks(ctx) + ".", "daily_devices", "weekday_mix", numbers=skewed, clicks=moves["clicks"], clicks_per_day_prev=figures["clicks"][0], clicks_per_day_now=figures["clicks"][1], clicks_like_for_like=adjusted["clicks"])
+                     + same_weekdays(ctx, {period: site[period][0] for period in site}) + ".", "daily_devices", "weekday_mix", numbers=skewed, clicks=moves["clicks"], clicks_per_day_prev=figures["clicks"][0], clicks_per_day_now=figures["clicks"][1], clicks_like_for_like=adjusted["clicks"])
         return findings
     findings.add(f"Clicks {clicks[0]} -> {clicks[1]} a day: {S.describe(tests['clicks']['p'], alpha, lowest)}.", "daily_devices", "clicks_test", clicks_per_day_prev=figures["clicks"][0], clicks_per_day_now=figures["clicks"][1],
                  p=known_p(tests["clicks"]["p"]), alpha=alpha, smallest_p=lowest, beyond_normal_variation=moves["clicks"] != "level")
@@ -259,8 +267,6 @@ def explain_metrics(ctx):
     findings.add("The other numbers: " + "; ".join(words.format(*(sizes(*figures[number]) if number == "impressions" else figures[number])) + f", {S.describe(tests[number]['p'], alpha, lowest)}"
                                                     for number, words in others.items() if number in figures) + ".", "daily_devices", "other_numbers",
                  **{f"{number}_{period}": figures[number][index] for number in others if number in figures for index, period in enumerate(("prev", "now"))}, moves=moves)
-    window = daily["windows"][0]
-    lost = not_comparable(ctx, findings, [window["current"], window["comparison"]])
     odd_days(ctx, findings, [{"period": period, "day": day, "clicks": count, "impressions": shown} for period in ("prev", "now") for day, count, shown in zip(*site[period][:3])])
     patterns = fitting({number: way for number, way in moves.items() if number not in lost})
     if not patterns and not split:
@@ -272,9 +278,13 @@ def explain_metrics(ctx):
                      "daily_devices", "no_conflict", too_few_days=lowest >= alpha, clicks=moves["clicks"], not_comparable=sorted(lost), position_unclear=moves.get("position") == "unclear")
         findings.limit("within normal variation is not the same as no change: a small change can need a longer range to show")
         return findings
-    if lost:                                                 # the parts are made from impressions, so they can't be used either
-        explain_devices(ctx, findings, None, split, what)
-        findings.limit("what's behind the change on that device isn't told, because the impressions can't be compared across the known break")
+    if lost:                                                 # the parts need all four numbers, so only what happened is told
+        for name in patterns:
+            findings.add(PATTERNS[name][1] + ".", "daily_devices", "pattern", pattern=name)
+        if split:
+            explain_devices(ctx, findings, None, split, what)
+        names = [{"ctr": "CTR"}.get(number, number) for number in UNIT if number in lost]
+        findings.limit(f"what's behind it isn't told, because {', '.join(names[:-1]) + ' and ' * (len(names) > 1) + names[-1]} can't be compared across the known break")
         return findings
     cohorts = ctx["run"]("query_cohorts", start, end, compare)
     findings.sources.append(cohorts["folder"])
@@ -286,9 +296,7 @@ def explain_metrics(ctx):
         for name, parts in sorted(heard(splits(cohorts["rows"]), cohorts["rows"], what), key=toward, reverse=True):
             fits, against = weigh(parts, changes, numbers)
             text, described = about(name, cohorts["rows"], what)
-            if name == "same_place" and not fits:              # its CTR covers all devices and countries, so it can fall when no click rate did
-                text, described = "The click rate changed" + (" at the same place" if what == "searches" else ""), {}
-            findings.add(f"{text}.{said(fits, True)}{said(against, False)} Next: {next_check(name, what)}." if fits else f"{text}.{said(against, False)}", "query_cohorts", "explanation", explanation=name, about=what,
+            findings.add(f"{text}.{said(fits, True)}{said(against, False)} Next: {next_check(name, what)}." if fits else f"Doesn't explain it: {text[0].lower()}{text[1:]}.{said(against, False)}", "query_cohorts", "explanation", explanation=name, about=what,
                          next_check=next_check(name, what) if fits else None, **described,
                          evidence=[{"number": number, "part": part, "change": change, "side": side} for side, found in (("for", fits), ("against", against)) for number, part, change in found])
     if split:

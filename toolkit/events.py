@@ -1,6 +1,7 @@
 """What happened when: Google's own list of ranking updates and the known breaks in Google's data."""
 import datetime as dt
 import json
+import os
 import re
 
 from .config import write_config
@@ -15,6 +16,16 @@ def break_day(text, last=False):
             return first
         return (first.replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1)
     return dt.date.fromisoformat(text)
+
+
+def affects(known_break):
+    """The numbers a known break makes hard to compare, or None when nothing says. A config from before "affects" gets it from the
+    same entry in the example config."""
+    if "affects" in known_break:
+        return known_break["affects"]
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.example.json"), encoding="utf-8") as file:
+        shipped = json.load(file)["known_breaks"]
+    return next((entry["affects"] for entry in shipped if all(entry[name] == known_break.get(name) for name in ("date", "what"))), None)
 
 
 def breaks_in(cfg, windows):

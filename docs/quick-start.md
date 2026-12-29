@@ -73,7 +73,7 @@ If you're not sure, start with the API to get the history and move to BigQuery t
 The API leaves out anonymised queries, so your totals will be lower than the chart in Search Console. The toolkit's
 cross-check won't notice because both of its tables are missing the same rows. BigQuery has them, which means clicks and
 impressions step up on the day you switch. Add that date to `known_breaks` in your config and don't compare across it.
-With `"affects": ["impressions", "ctr"]` in the entry, `ask explain_metrics` leaves those numbers out.
+With `"affects": ["clicks", "impressions", "ctr", "position"]` in the entry, `ask explain_metrics` doesn't compare those numbers across it.
 
 Going straight to BigQuery? Skip steps 1 to 3, sign in with `gcloud init` and set `"engine": "bigquery"`, `project` and
 `dataset` when you get to step 4. The [credentials page](credentials.md#5-bigquery-from-your-own-machine-with-the-toolkit)

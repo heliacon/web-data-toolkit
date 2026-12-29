@@ -99,7 +99,7 @@ class SixPatterns(Case):
         self.assertEqual(said["explained"].pop("different"), {("clicks", "for"), ("position", "for")})
         self.assertEqual(set(said["explained"]), {"shown", "mix", "moved", "same_place"})          # each rival is there and ruled out
         self.assertFalse([sides for sides in said["explained"].values() if any(side == "for" for _number, side in sides)])
-        self.assertIn("Places changed: 0 searches moved up and 0 down by 0.5 or more, and 1 by less than that. Against: 0.0 clicks a day", said["text"])
+        self.assertIn("Doesn't explain it: places changed: 0 searches moved up and 0 down by 0.5 or more, and 1 by less than that or not at all. Against: 0.0 clicks a day", said["text"])
 
     def test_ctr_improves_because_poor_impressions_went(self):
         said = self.ask([phone("a", (1000, 100, 3), (1000, 99, 3)), phone("b", (2000, 20, 9), None)])
@@ -229,12 +229,41 @@ class WhenNotToExplain(Case):
         broken = lambda affects: [{"date": "2026-11-02", "what": "Counted another way.", "affects": affects}]
         said = self.ask(searches, known_breaks=broken(["impressions", "ctr", "position"]))
         self.assertEqual((said["patterns"], said["explained"]), ([], {}))
-        self.assertEqual([name for name in said["names"] if name not in ("odd_days",)][2:], ["data_break", "device_pattern"])          # clicks can still be compared
+        self.assertEqual([name for name in said["names"] if name != "odd_days"], ["data_break", "clicks_test", "other_numbers", "device_pattern"])          # clicks can still be compared
         self.assertNotIn("..", said["text"])
         self.assertIn("so what it affects isn't used here.", " ".join(said["summary"]))
         alone = self.ask(searches[:2], known_breaks=broken(["impressions", "ctr", "position"]))
         self.assertIn("can't be compared across the known break", alone["text"])
         self.assertNotIn("data_break", self.ask(searches, known_breaks=broken([]))["names"])
+        some = self.ask(searches[:2], known_breaks=broken(["position"]))          # a pattern that doesn't need the position still holds
+        self.assertEqual((some["patterns"], some["explained"]), (["impressions_up_clicks_down"], {}))
+        self.assertTrue(any("because position can't be compared" in line for line in some["limits"]), some["limits"])
+        level = self.ask([phone("a", (1000, 100, 3), (1000, 60, 3))], known_breaks=broken(["impressions", "ctr"]))
+        self.assertEqual(level["patterns"], ["position_level_clicks_down"])
+        clicks = self.ask(searches, known_breaks=broken(["clicks"]))
+        self.assertEqual(clicks["names"], ["data_break", "clicks_not_comparable"])
+        self.assertNotIn("fell", " ".join([clicks["text"], *clicks["summary"]]))
+
+    def test_an_older_config_gets_what_a_break_affects(self):
+        from toolkit.events import affects
+        shipped = json.loads((ROOT / "toolkit" / "config.example.json").read_text(encoding="utf-8"))["known_breaks"]
+        older = [{name: value for name, value in entry.items() if name != "affects"} for entry in shipped]
+        self.assertEqual([affects(entry) for entry in older], [entry["affects"] for entry in shipped])
+        self.assertIsNone(affects({"date": "2026-01-01", "what": "mine"}))
+
+    def test_the_weekday_advice_works_when_you_follow_it(self):
+        weekend = lambda n: (FIRST + dt.timedelta(days=n)).weekday() > 4
+        cfg = build(self.folder / "t.db", [phone("a", (1000, 100, 3), (1000, 95, 3))], lambda n: (.3 if weekend(n) else 1) * (1 + .002 * (n % 7)))
+        first = self.ask_config(cfg, START, END, "--exclude", "2026-11-04")
+        self.assertEqual(first["names"], ["weekday_mix"])
+        self.assertIn("`--exclude 2026-10-07,2026-11-04`", first["text"])
+        second = self.ask_config(cfg, START, END, "--exclude", "2026-10-07,2026-11-04")
+        self.assertEqual(second["patterns"], ["position_level_clicks_down"])
+
+    def test_two_odd_days_in_two_weeks_are_told(self):
+        cfg = build(self.folder / "t.db", [phone("a", (1000, 100, 3), (1000, 60, 3))], lambda n: 9 if n in (24, 31) else 1 + .01 * (n % 5))
+        said = self.ask_config(cfg, "2026-11-02", "2026-11-08")
+        self.assertIn("Odd days in these dates: 2026-10-29, 2026-11-05.", said["text"])
 
     def test_missing_days_are_told(self):
         said = self.ask([phone("a", (1000, 100, 3), (1000, 60, 3))], daily=lambda n: 0 if 7 <= n < 14 else ripple(n))
@@ -296,6 +325,23 @@ class PartsAddUp(Case):
         self.assertEqual([rows["both, same place"][f"{name}_{part}"] for name in ("ctr_points", "position") for part in ("own", "from_device_country", "from_mix")], [0] * 6)
         self.assertEqual({state: row["items"] for state, row in rows.items()}, {"all": 3, "both, same place": 1, "new": 1, "lost": 1})
 
+    def test_a_few_leftover_impressions_say_nothing_about_a_click_rate(self):
+        for left in (None, (1, 0, 3)):
+            with self.subTest(left=left):
+                said = self.ask([("a", "DESKTOP", "gbr", (1000, 100, 3), left), ("a", "MOBILE", "ind", None, (1000, 10, 3))], daily=lambda n: 1)
+                part = {entry["figures"]["explanation"]: entry["figures"]["evidence"][0] for entry in said["data"] if entry["name"] == "explanation"}
+                self.assertAlmostEqual(part["mix"]["part"], -90, delta=.3)
+                self.assertEqual(part["same_place"]["side"], "against")
+        rows = build(self.folder / "t.db", [phone("a", (1000, 100, 3), (1, 0, 3))])          # and the same for a search that nearly went
+        site = {row["state"]: row for row in fetch.run_report("query_cohorts", rows, "sqlite", START, END)["rows"] if row["level"] == "site"}
+        self.assertLess(abs(site["both, same place"]["from_click_rate"]), .3)
+
+    def test_a_search_with_nothing_to_compare_has_no_place(self):
+        cfg = build(self.folder / "t.db", [("a", "DESKTOP", "gbr", (100, 9, 20), (0, 0, 1)), ("a", "MOBILE", "ind", (0, 0, 1), (100, 9, 3))])          # a row can have no impressions
+        rows = fetch.run_report("query_cohorts", cfg, "sqlite", START, END)["rows"]
+        self.assertEqual({row["state"] for row in rows if row["level"] == "site"}, {"all", "both"})
+        self.assertIn("1 can't be compared", explain.about("moved", rows, "searches")[0])
+
     def test_a_small_move_still_counts_toward_the_position(self):
         cfg = build(self.folder / "t.db", [phone("a", (1000, 100, 3), (1000, 100, 3.4)), phone("b", (1000, 100, 9), (1000, 100, 7))])
         parts = explain.splits(fetch.run_report("query_cohorts", cfg, "sqlite", START, END)["rows"])
@@ -308,7 +354,8 @@ class PartsAddUp(Case):
                 self.assertEqual((said["patterns"], next(iter(said["explained"]))), (["position_level_clicks_down"], "mix"))
                 self.assertEqual({name: sides for name, sides in said["explained"].items() if ("clicks", "for") in sides}, {"mix": {("clicks", "for")}})
                 self.assertIn("other devices or in other countries", " ".join(said["summary"]))
-                self.assertIn("The click rate changed at the same place. Against:", said["text"])
+                self.assertIn("Doesn't explain it: the click rate changed at the same place: ", said["text"])
+                self.assertNotIn("CTR 1", said["text"].split("at the same place: ")[1].split(" Against")[0])
                 self.assertNotIn("title", said["text"])                # the advice for a click rate that fell
 
     def test_each_group_is_what_a_count_by_hand_gives(self):
@@ -330,15 +377,16 @@ class PartsAddUp(Case):
             expected = {}
             for query, (old, new) in total.items():
                 same = [(before, after) for before, after in cells[query].values() if before and after]          # on the same device in the same country
-                own = lambda change: sum((before[0] + after[0]) / 2 * change(before, after) for before, after in same)
+                share = lambda before, after: 2 * before[0] * after[0] / (before[0] + after[0])
+                own = lambda change: sum(share(before, after) * change(before, after) for before, after in same)
                 own_rate, own_place = own(lambda before, after: after[1] / after[0] - before[1] / before[0]), own(lambda before, after: after[2] - before[2])
-                moved = own_place / (sum(before[0] + after[0] for before, after in same) / 2) if same else 0
-                state = "not named" if not query else "new" if not old[0] else "lost" if not new[0] else "both, higher" if moved <= -.5 else "both, lower" if moved >= .5 else "both, same place"
+                moved = own_place / sum(share(before, after) for before, after in same) if same else None
+                state = "not named" if not query else "new" if not old[0] else "lost" if not new[0] else "both" if moved is None else "both, higher" if moved <= -.5 else "both, lower" if moved >= .5 else "both, same place"
                 group = expected.setdefault(state, {"items": 0, "clicks": 0.0, "from_impressions": 0.0, "from_click_rate": 0.0, "from_device_country": 0.0, "ctr_own": 0.0, "position_own": 0.0})
                 group["items"] += 1
                 group["clicks"] += new[1] - old[1]
                 if old[0] and new[0]:
-                    impressions = (new[0] - old[0]) * (old[1] / old[0] + new[1] / new[0]) / 2
+                    impressions = (new[0] - old[0]) * (old[1] + new[1]) / (old[0] + new[0])          # at the click rate of both together
                     group["from_impressions"] += impressions
                     group["from_click_rate"] += own_rate
                     group["from_device_country"] += new[1] - old[1] - impressions - own_rate

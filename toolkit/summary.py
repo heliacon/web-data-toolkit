@@ -185,6 +185,8 @@ def summary(data):
             line = f"Clicks fell on {figures['fell']}" + (f" and rose on {figures['other']}." if figures["rose"] else f", while the change on {figures['other']} was within normal variation.")
         elif name == "data_break":
             line = f"There's a known break in the data ({figures['date']}), so " + ("what it affects isn't used here." if figures["affects"] else "rule that out first.")
+        elif name == "clicks_not_comparable":
+            line = "Clicks can't be compared across it, so use dates on one side of it."
         elif name == "weekday_mix":
             line = "The two periods don't have the same weekdays with data, so their averages can't be compared. " + {"up": "On the same weekdays clicks rose.", "down": "On the same weekdays clicks fell."}.get(figures["clicks"], "On the same weekdays clicks stayed within normal variation.")
         elif name == "no_conflict" and not figures["too_few_days"]:
