@@ -41,6 +41,22 @@ def number(text, path, what, whole=False, comma=False):
         raise ValueError(f"{path}: {text!r} isn't a number for {what}")
 
 
+def thousands_or_not(rows, columns, path):
+    """Stops when 1.234 can be 1,234 or a bit over 1, because nothing else in the file has a decimal point or a decimal comma."""
+    if with_commas(rows, columns):
+        return
+    values = [re.sub(r"[^\d.,\-]", "", row.get(column) or "") for row in rows for column in columns if column]
+    dotted = [value for value in values if re.fullmatch(r"-?\d*\.\d+", value)]
+    if dotted and all(re.fullmatch(r"-?[1-9]\d{0,2}\.\d{3}", value) for value in dotted):
+        raise ValueError(f"{path}: {dotted[0]} can be {dotted[0].replace('.', '')} or a bit over {dotted[0].split('.')[0]}, so write it as {dotted[0].replace('.', '')} or with two decimals")
+
+
+def still_in(a, excluded):
+    """A note when days are left out of the search data that a file without dates still has."""
+    out = sum(str(a[0]) <= str(day) <= str(a[1]) for day in excluded or ())
+    return [f"CHECK: {out} day{' is' if out == 1 else 's are'} left out of the search data and your file still has {'it' if out == 1 else 'them'}, so the clicks are too low next to the file. Leave out --exclude (and exclude_days in the config)"] if out else []
+
+
 def with_commas(rows, columns):
     """Whether these columns have a comma where English has a point, as in 12,50 or 1.234,50."""
     return any(re.search(r"\d,\d{1,2}\D*$|\.\d{3},\d+\D*$", row.get(column) or "") for row in rows for column in columns if column)
@@ -135,7 +151,7 @@ def derive_analytics(raw, cfg, a, b, excluded, ndays):
     clicks, sessions = sum(row["clicks"] for row in out), sum(row["sessions"] for row in out)
     top = {"level": "all", "page": "", "state": "", "clicks": clicks, "sessions": sessions, "sessions_per_100_clicks": pct(sessions, clicks, 1)}
     broken = sum(row["state"] in ("clicks but no sessions", "far fewer sessions than usual") for row in out)
-    return [top] + out, file_dates(path, a) + [*([f"{broken} page{'' if broken == 1 else 's'} with clicks and hardly any sessions: see first whether the Google Analytics tag is on {'it' if broken == 1 else 'them'}"] if broken else []),
+    return [top] + out, still_in(a, excluded) + file_dates(path, a) + [*([f"{broken} page{'' if broken == 1 else 's'} with clicks and hardly any sessions: see first whether the Google Analytics tag is on {'it' if broken == 1 else 'them'}"] if broken else []),
         "only in Google Analytics means that Google didn't show the page in these dates, which is normal for a page such as a login", f"usual is {100 * usual:.0f} sessions for 100 clicks, the middle of your pages with {FEW} clicks or more. Far is half of that or double" if usual else f"no page has {FEW} clicks or more, so nothing says what's usual",
         f"sessions is the column {count!r} of your file" + (f", and {unknown:,.0f} of them had no landing page, which is a session where Google Analytics recorded no page view" if unknown else ""),
         "the two never match. A click is one press on a result, and a session can start without one or have several. People who refuse cookies or block scripts are clicks and not sessions",
@@ -205,12 +221,13 @@ def worth(cfg):
     columns = {"cost": find(heads, COST), "revenue": find(heads, REVENUE), "conversions": find(heads, EVENTS), "margin": find(heads, MARGIN)}
     if not columns["cost"] and not columns["revenue"] and not columns["conversions"]:
         raise ValueError(f"{path} needs a column called cost, revenue or conversions (it has {', '.join(heads)})")
-    out, comma = {}, with_commas(rows, columns.values())
+    rows = [row for row in rows if lists.is_address(row.get(where))]
+    thousands_or_not(rows, (columns["cost"], columns["revenue"], columns["conversions"]), path)
+    out, comma, partly = {}, with_commas(rows, columns.values()), set()
     margins = [value for row in rows if columns["margin"] and (value := number(row.get(columns["margin"]), path, columns["margin"], comma=comma)) is not None]
     part = 1 if any(0 < value < 1 for value in margins) and max(margins) <= 1 else 100              # 0.4 or 40, and the whole column decides
+    mixed = max(margins, default=0) > 1 and any(0 < value < 1 for value in margins)
     for row in rows:
-        if not lists.is_address(row.get(where)):
-            continue
         one = out.setdefault(lists.url_key(row[where], cfg.get("host", "")), {"page": row[where], "cost": None, "revenue": None, "conversions": None, "gross": None})
         got = {name: number(row.get(column), path, column, comma=comma) if column else None for name, column in columns.items()}
         got["gross"] = None
@@ -218,17 +235,21 @@ def worth(cfg):
             raise ValueError(f"{path}: a margin is a percentage from 0 to 100")
         if got["revenue"] is not None and (got["margin"] is not None or not columns["margin"]):
             got["gross"] = got["revenue"] * (got["margin"] / part if columns["margin"] else 1)
+        elif got["revenue"] is not None:
+            partly.add(id(one))                          # one of its lines has no margin, so its return isn't known
         for name in ("cost", "revenue", "conversions", "gross"):
             if got[name] is not None:
                 one[name] = (one[name] or 0) + got[name]
     if not out:
         raise ValueError(f"{path} has no pages in it")
-    return out, columns
+    for one in out.values():
+        one["gross"] = None if id(one) in partly else one["gross"]
+    return out, columns, mixed
 
 
 def derive_worth(raw, cfg, a, b, excluded, ndays):
     host = cfg.get("host", "")
-    known, columns = worth(cfg)
+    known, columns, mixed = worth(cfg)
     pages = by_key(raw, host, False)
     if not pages.keys() & known.keys():
         raise ValueError("none of the pages in the file are in the search data, so look at the addresses first")
@@ -255,6 +276,7 @@ def derive_worth(raw, cfg, a, b, excluded, ndays):
     if columns["margin"]:
         without["margin"] = sum(one["gross"] is None and one["revenue"] is not None for one in known.values())
     return head + out, [
+        *still_in(a, excluded), *(["CHECK: some margins are under 1 and others aren't, so 0.4 is read as 0.4% and not as 40%"] if mixed else []),
         *(f"{'CHECK: ' if count == len(known) else ''}{count} of the {len(known)} pages have no {name}, so they aren't in the return" for name, count in without.items() if count),
         "in the rows for all and for a group, return and roi_pct only count the pages that have both a cost and a revenue (pages_in_roi), so they can't be worked out from the cost and revenue next to them",
         "return is revenue" + (" times margin" if columns["margin"] else "") + " minus cost, and ROI is that as a share of the cost" + ("" if columns["margin"] else ". There's no margin in the file, so this is revenue and not profit"),
@@ -292,9 +314,9 @@ def day_in(text, path):
         raise ValueError(f"{path}: {text!r} isn't a date this can read, so write the dates as 2026-11-02") from None
 
 
-def visits_in(path, first, last, own=(), skip=()):
+def visits_in(path, first, last, own=(), skip=(), inside=None):
     """({(assistant, what): {page: [visits, key events]}}, every visit in the file or None, what kind of file, the days in it, lines left out).
-    own are the site's own names: somebody who comes from one of its pages is already there, so that's not another visit."""
+    own are the site's own names, and inside is the end of every name in a domain property: somebody who comes from one of its pages is already there, so that's not another visit."""
     full, found, days = lists.found_at(path), {}, set()
 
     def add(name, what, page, visits=1, events=0):
@@ -329,7 +351,7 @@ def visits_in(path, first, last, own=(), skip=()):
                     continue
                 referred = referred or hit[7] not in (None, "-", "")
                 before = (re.sub(r"^www\.", "", (re.match(r"(?i)https?://([^/:?#]+)", hit[7] or "") or ["", ""])[1].lower()))
-                if hit[4] != "GET" or before in own or re.search(r"bot\b|crawl|spider|slurp", hit[8] or "", re.I):
+                if hit[4] != "GET" or before in own or inside and before.endswith(inside) or re.search(r"bot\b|crawl|spider|slurp", hit[8] or "", re.I):
                     continue
                 total += 1
                 name = assistant(hit[7]) or assistant((urllib.parse.parse_qs(asked).get("utm_source") or [""])[0])
@@ -341,11 +363,15 @@ def visits_in(path, first, last, own=(), skip=()):
     heads, rows = lists.table(path)
     source, count = lists.column(heads, SOURCE, path, "the source"), lists.column(heads, SESSIONS, path, "the sessions")
     where, sold, when, total, others = find(heads, lists.ADDRESS), find(heads, EVENTS), find(heads, ("date", "day")), 0, 0
-    comma = with_commas(rows, [sold])
+    comma, bad = with_commas(rows, [sold]), 0
+    thousands_or_not(rows, [sold], path)
     for row in rows:
         if not row.get(source) or TOTAL.fullmatch(row[source]):                          # the line with the total
             continue
-        if when and row.get(when):
+        if when and not row.get(when):                    # nobody knows which dates it's for
+            bad += 1
+            continue
+        if when:
             day = day_in(row[when], path)
             if not first <= day <= last or str(day) in skip:
                 continue
@@ -357,7 +383,7 @@ def visits_in(path, first, last, own=(), skip=()):
             add(name, "visits", row.get(where, "") if where else "", visits, (number(row.get(sold), path, sold, comma=comma) or 0) if sold else 0)
     if when and not days:
         raise ValueError(f"{path} has no rows from {first} to {last}")
-    return found, total if others else None, "export", days, 0
+    return found, total if others else None, "export", days, bad
 
 
 def visits_sql(cfg, d, a, b, excluded, st):
@@ -367,18 +393,19 @@ def visits_sql(cfg, d, a, b, excluded, st):
 def derive_visits(raw, cfg, a, b, excluded, ndays):
     path = lists.path_of(cfg, "visits", "an export of sessions by source, or a server log")
     own = {re.sub(r"^www\.", "", name) for name in (cfg.get("host", "").lower(), re.sub(r"^sc-domain:|^https?://|/.*$", "", cfg["site_url"].lower())) if name}
-    found, total, kind, days, bad = visits_in(path, *a, own=own, skip=excluded)
+    found, total, kind, days, bad = visits_in(path, *a, own=own, skip=excluded, inside="." + cfg["site_url"][10:].lower() if cfg["site_url"].startswith("sc-domain:") else None)
     clicks, out = (raw[0]["clicks"] if raw else 0) or 0, []
     for (name, what), pages in found.items():
         visits, best = sum(one[0] for one in pages.values()), max(pages, key=lambda page: (pages[page][0], page))
         out.append({"assistant": name, "what": what, "visits": round(visits), "share_of_visits_pct": pct(visits, total) if what == "visits" and total else None, "per_100_google_clicks": pct(visits, clicks) if what == "visits" and clicks else None,
                     "pages": len(pages) if best else None, "top_page": best, "top_page_visits": round(pages[best][0]) if best else None, "key_events": round(sum(one[1] for one in pages.values()), 2) if what == "visits" and kind == "export" else None})
     out.sort(key=lambda row: (row["what"] != "visits", -row["visits"], row["assistant"], row["what"]))
-    here = f"{len(days)} of the {(a[1] - a[0]).days + 1} days are in the file" if days else "the file has no column with dates, so export it for the dates you use here"
+    want = R.calendar_days(a, excluded)
+    here = ("CHECK: " if total and len(days) < .9 * want else "") + f"{len(days)} of the {(a[1] - a[0]).days + 1} days are in the file" if days else "the file has no column with dates, so export it for the dates you use here"
     more = ["opened for a person means that the assistant read the page while it answered somebody, and the person may never have come. Anyone can write another name in a log, so those lines aren't proof"] if kind == "log" else []
-    return out, [*([] if any(row["what"] == "visits" for row in out) else ["no visits from an AI assistant were found in the file"]), here, *([f"{bad:,} lines weren't in the usual log format and are left out"] if bad else []),
+    return out, [*([] if any(row["what"] == "visits" for row in out) else ["no visits from an AI assistant were found in the file"]), here, *([f"{bad:,} lines weren't in the usual log format and are left out" if kind == "log" else f"{bad:,} row{' has' if bad == 1 else 's have'} no date and {'is' if bad == 1 else 'are'} left out"] if bad else []),
                  "these are the visits that say where they came from. Apps and copied links often don't, and those look like direct visits, so the real number is higher", "visits from AI Overviews and AI Mode come from google.com, so they're in the clicks of Search Console and not in here", *more,
-                 *([] if days else file_dates(path, a)), *missing(ndays, a, excluded, SITE),
+                 *([] if days else still_in(a, excluded) + file_dates(path, a)), *missing(ndays, a, excluded, SITE),
                  *([] if total else ["the log doesn't say where visitors came from, so there's no share of all visits and only links with a utm_source are found"] if kind == "log" else ["the file only has AI assistants in it, so there's no share of all visits"]),
                  *(["a visit in a log is a page that somebody opened from outside your site"] if kind == "log" and total else []),
                  *([] if cfg.get("engine") == "bigquery" else ["the clicks leave out searches Google doesn't name, so the real number of visits for 100 clicks is lower"]), "Google clicks are for your dates, and a visit and a click aren't the same thing"]

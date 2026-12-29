@@ -164,6 +164,27 @@ class Monthly(Examples):
         cfg = json.loads(pathlib.Path(path).read_text()); cfg["sqlite_db"] = str(db); pathlib.Path(path).write_text(json.dumps(cfg))
         said = self.go("ask", "monthly_report", "--month", "2026-10", "--search-type", "DISCOVER", "--config", path)
         self.assertRegex(said, rf"Clicks went from [\d,.]+ to {round(now, 2):,} a day")
+        self.assertIn("isn't tested for Discover", said); self.assertNotIn("searchdata_site_impression", said)
+        with mock.patch.object(run.watching, "LATE", 10 ** 6):
+            self.assertIn("pulls: nothing found", self.go("alerts", "--alert-drop", "90", "--also", "pulls", "--search-type", "DISCOVER", "--end", "2026-11-29", "--config", path))
+            with contextlib.closing(sqlite3.connect(db)) as open_db, open_db:
+                open_db.execute("DELETE FROM searchdata_url_impression WHERE data_date = '2026-11-20'")
+            self.assertIn("pulls: 2026-11-20", self.go("alerts", "--alert-drop", "90", "--also", "pulls", "--search-type", "DISCOVER", "--end", "2026-11-29", "--config", path, code=3))
+        for command in (("refresh",), ("dashboard",), ("sites", "--configs", path)):
+            self.assertIn("the local copy only has it by page", self.refused(*command, "--search-type", "DISCOVER", *(() if command[0] == "sites" else ("--config", path))))
+
+    def test_an_alert_is_new_once_whatever_the_refresh_between_checked(self):
+        path = self.copy(); said = []
+        for also in ("pulls", "falls", "pulls"):
+            with contextlib.suppress(SystemExit), contextlib.redirect_stdout(io.StringIO()) as out:
+                run.main(["refresh", "--also", also, "--config", path, "--out", str(self.out / "again")])
+            said.append(out.getvalue())
+        self.assertIn("ALERT NEW pulls", said[0]); self.assertIn("ALERT ONGOING pulls", said[2]); self.assertNotIn("ALERT NEW pulls", said[2])
+
+    def test_a_linked_config_and_null_in_notify(self):
+        path = pathlib.Path(self.copy(notify={"webhook": None, "name": None})); link = path.with_name("link.json"); link.symlink_to(path)
+        self.go("event", "add", "--date", "2026-11-12", "--what", "new menu", "--config", str(link))
+        self.assertTrue(link.is_symlink()); self.assertIn("new menu", path.read_text()); self.assertIn('"webhook": null', path.read_text())
 
     def test_a_test_that_ran_is_in_it(self):
         path = self.copy(tests=[{"name": "short titles", "start": "2026-10-10", "end": "2026-10-20", "groups": {}}, {"name": "older one", "start": "2026-01-10", "end": "2026-02-20", "groups": {}}])

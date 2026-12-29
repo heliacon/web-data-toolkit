@@ -23,19 +23,24 @@ def chosen(text):
     return [name for name in CHECKS if name in names]
 
 
-def late(run, end, today, excluded=()):
+def late(run, end, today, excluded=(), only_pages=False):
     """The last day with data against today, and days with none in the four weeks before it."""
     behind = (today - dt.date.fromisoformat(end)).days if today else 0
     if behind > LATE:
         yield "pulls", "the last day", f"the last day with data is {end}, {behind} days ago. Search Console is usually two or three days behind, so look at the pull"
     since = str(dt.date.fromisoformat(end) - dt.timedelta(days=RECENT - 1))
-    rows, span = run("daily_both", since, end)["rows"], [str(dt.date.fromisoformat(since) + dt.timedelta(days=n)) for n in range(RECENT)]
-    have = {str(row["day"])[:10] for row in rows if row["period"] == "now"}
-    first = since if any(row["period"] != "now" for row in rows) else min(have, default=end)              # a new site has no gap before its first day
+    span = [str(dt.date.fromisoformat(since) + dt.timedelta(days=n)) for n in range(RECENT)]
+    pages = {str(row["day"])[:10] for row in run("daily_segments", since, end)["rows"]}
+    if only_pages:                                                                                       # Discover and Google News have no searches
+        before = str(dt.date.fromisoformat(since) - dt.timedelta(days=RECENT))
+        have, earlier = pages, bool(run("daily_segments", before, str(dt.date.fromisoformat(since) - dt.timedelta(days=1)))["rows"])
+    else:
+        rows = run("daily_both", since, end)["rows"]
+        have, earlier = {str(row["day"])[:10] for row in rows if row["period"] == "now"}, any(row["period"] != "now" for row in rows)
+    first = since if earlier else min(have, default=end)              # a new site has no gap before its first day
     gone = [day for day in span if day >= first and day not in have and day not in excluded]
     for day in gone:
         yield "pulls", day, "no data on this day, so pull it again"
-    pages = {str(row["day"])[:10] for row in run("daily_segments", since, end)["rows"]}
     for day in sorted(have - pages):
         yield "pulls", f"{day}, pages", "the searches are there and the pages aren't, so pull this day again"
 
@@ -56,12 +61,12 @@ def lasting(run, end):
             yield "falls", row["page"], f"from {row['clicks_per_day_peak']} clicks a day at its best to {row['clicks_per_day_now']}, and the largest fall started around {row['biggest_drop']}"
 
 
-def look(names, run, end, today=None, excluded=()):
+def look(names, run, end, today=None, excluded=(), only_pages=False):
     """(rows of {check, subject, detail}, notes). run(report, start, end) gives a report. A check that can't be made is a note and never a clean result."""
     rows, notes = [], []
     for name in names:
         try:
-            found = list({"pulls": lambda: late(run, end, today, excluded), "index": lambda: dropped(run, end), "falls": lambda: lasting(run, end)}[name]())
+            found = list({"pulls": lambda: late(run, end, today, excluded, only_pages), "index": lambda: dropped(run, end), "falls": lambda: lasting(run, end)}[name]())
         except (SystemExit, ValueError) as error:
             notes.append(f"CHECK: {name} wasn't checked: {error}")
             continue
@@ -70,7 +75,7 @@ def look(names, run, end, today=None, excluded=()):
     return rows, notes
 
 
-def message(cfg, groups, rows, whole_site=False):
+def message(cfg, groups, rows, whole_site=False, unchecked=False):
     """Counts only. whole_site is for when no page group fell and the site as a whole did. The name is the one in notify, so the site is only in it when you put it there."""
     words = {"pulls": ("problem with the data", "problems with the data"), "index": ("page out of the index", "pages out of the index"), "falls": ("page that keeps falling", "pages that keep falling")}
     counts = [f"{groups} page group{'' if groups == 1 else 's'} below what was expected"] if groups else ["the whole site below what was expected"] if whole_site else []
@@ -78,6 +83,8 @@ def message(cfg, groups, rows, whole_site=False):
         found = sum(row["check"] == check for row in rows)
         if found:
             counts.append(f"{found} {one if found == 1 else many}")
+    if unchecked:
+        counts.append("a check that couldn't be made")
     name = str(cfg.get("notify", {}).get("name") or "").strip()
     return f"Search alerts{' for ' + name if name else ''}: {', '.join(counts)}. The details are on the computer that runs the toolkit."
 
@@ -87,7 +94,7 @@ class Stay(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def notify(cfg, groups, rows, opener=None, whole_site=False):
+def notify(cfg, groups, rows, opener=None, whole_site=False, unchecked=False):
     """Sends the message to the webhook in the config. Returns what happened, for the screen."""
     address = str(cfg.get("notify", {}).get("webhook") or "")
     if not address:
@@ -99,9 +106,9 @@ def notify(cfg, groups, rows, opener=None, whole_site=False):
         right = False
     if not right:
         raise SystemExit("the webhook has to be a whole address that starts with https:// and has no spaces in it")
-    if not groups and not rows and not whole_site:
+    if not groups and not rows and not whole_site and not unchecked:
         return "nothing was sent, because there are no alerts"
-    request = urllib.request.Request(address, json.dumps({"text": message(cfg, groups, rows, whole_site)}).encode(), {"Content-Type": "application/json", "User-Agent": "web-data-toolkit"})
+    request = urllib.request.Request(address, json.dumps({"text": message(cfg, groups, rows, whole_site, unchecked)}).encode(), {"Content-Type": "application/json", "User-Agent": "web-data-toolkit"})
     try:
         with (opener or urllib.request.build_opener(Stay)).open(request, timeout=20) as answer:
             return f"sent to your webhook ({answer.status})"

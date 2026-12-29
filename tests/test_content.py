@@ -143,6 +143,19 @@ class Site(unittest.TestCase):
         name, _respell = audit.one_name([{"page": f"{HOME}/a/"}, {"page": f"{HOME}/b/"}], "www.example.com")
         self.assertEqual(list(audit.index_problems(list(rows.values()), name)), [f"{HOME}/b/"])
 
+    def test_a_real_index_problem_is_not_hidden_by_another_spelling(self):
+        self.show("2026-11-01", 28, ("/a/", "a thing", 10, 2, 3), ("/c/", "c thing", 10, 2, 3))
+        self.checked("2025-06-01", ("/a", "PASS", "Submitted and indexed")); self.checked("2026-11-20", ("/a/", "FAIL", "Server error (5xx)"), ("/c", "PASS", "Submitted and indexed"), ("/c/", "FAIL", "Blocked by robots.txt"))
+        rows = {row["key"].replace(HOME, ""): row["another_spelling_is_fine"] for row in self.report("index_status", "2026-11-01", "2026-11-28")["rows"] if row["level"] == "page"}
+        self.assertEqual(rows, {"/a/": "no", "/c/": "no"})                    # an old check, and an address that Google shows more than the one that is fine
+
+    def test_spellings_do_not_swap_and_the_latest_one_names_the_page(self):
+        self.show("2026-09-07", 83, ("/a/", "a thing", 100, 10, 3))
+        self.db.execute("UPDATE searchdata_url_impression SET url = ? WHERE data_date < '2026-10-26' OR CAST(strftime('%W', data_date) AS INT) % 2", ("http://www.example.com/a",)); self.db.commit()
+        self.assertEqual(self.report("page_switching", "2026-09-07", "2026-11-28")["rows"], [])
+        self.db.execute("UPDATE searchdata_url_impression SET url = ? WHERE data_date >= '2026-11-01'", (f"{HOME}/a/",)); self.db.commit()
+        self.assertEqual([row["page"] for row in self.report("page_list", "2026-11-01", "2026-11-28")["rows"]], [f"{HOME}/a/"])
+
     def test_a_redirect_to_another_spelling_of_the_old_page_is_no_move(self):
         self.show("2026-10-01", 59, ("/old/", "old thing", 10, 1, 3))
         insert = lambda url, day, verdict, state, chosen: self.db.execute(f"INSERT OR REPLACE INTO index_status VALUES ({','.join('?' * 12)})", (day + "T09:00:00+00:00", SITE, url, verdict, state, "ALLOWED", "INDEXING_ALLOWED", "SUCCESSFUL", None, chosen, None, 1))
@@ -155,6 +168,9 @@ class Site(unittest.TestCase):
         for address in ("http://www.example.com/old/", "/old/", f"{HOME}/old/"):
             got = self.report("moved_index", "2026-11-01", "2026-11-28", file=self.file(f"old,new\n{address},{HOME}/new/\n"))
             self.assertEqual((got["rows"][0]["what"], got["rows"][0]["state"]), ("no redirect", "Submitted and indexed"), address)
+        insert("http://www.example.com/old/", "2026-01-01", "PASS", "Submitted and indexed", "http://www.example.com/old/"); insert(f"{HOME}/old/", "2026-11-25", "NEUTRAL", "Page with redirect", f"{HOME}/new/"); self.db.commit()
+        got = self.report("moved_index", "2026-11-01", "2026-11-28", file=self.file(f"old,new\nhttp://www.example.com/old/,{HOME}/new/\n"))
+        self.assertEqual(got["rows"][0]["what"], "goes where you meant")                    # a check from before the move says nothing about it
 
     # ---- topics without a page
 

@@ -161,8 +161,10 @@ def where_sql(cfg, d, a, b, excluded, st):
     now, where, parts = R._period_col(d, a) + " = 'now'", R._common(cfg, d, a, b, excluded, st), []
     known = "1 = 1" if st in R.NO_QUERIES else named(d)                          # Discover has pages and no searches
     each = ", ".join(f"SUM(CASE WHEN {'' if period == 'now' else 'NOT '}({now}) THEN {column} ELSE 0 END) AS {name}_{period}" for period in ("prev", "now") for name, column in (("c", "clicks"), ("i", "impressions"), ("p", "sum_position")))
-    # What each search would have had now at its click rate of before, the other way round, and its position in both periods weighted by its clicks.
-    split = {"c_then_rate": "c_prev * 1.0 * i_now / NULLIF(i_prev, 0)", "c_now_rate": "c_now * 1.0 * i_prev / NULLIF(i_now, 0)", "w": "c_prev + c_now", "w_prev": "(c_prev + c_now) * p_prev / NULLIF(i_prev, 0)", "w_now": "(c_prev + c_now) * p_now / NULLIF(i_now, 0)"}
+    # The change of each search in two parts: the impressions both periods have, at the change in click rate, and the rest at the click rate of the period
+    # with more of them. A rate from one impression never counts for thousands. Then its position in both periods, weighted by its clicks.
+    up, down = "CASE WHEN i_now >= i_prev THEN", "CASE WHEN i_now < i_prev THEN"
+    split = {"c_then_rate": f"{down} c_prev * 1.0 * i_now / NULLIF(i_prev, 0) ELSE 0 END", "c_now_rate": f"{up} c_now * 1.0 * i_prev / NULLIF(i_now, 0) ELSE 0 END", "up_now": f"{up} c_now ELSE 0 END", "down_prev": f"{down} c_prev ELSE 0 END", "w": "c_prev + c_now", "w_prev": "(c_prev + c_now) * p_prev / NULLIF(i_prev, 0)", "w_now": "(c_prev + c_now) * p_now / NULLIF(i_now, 0)"}
     again = ", ".join([*(f"SUM({name}_{period}) AS {name}_{period}" for period in ("prev", "now") for name in "cip"), *(f"SUM({formula}) AS {name}" for name, formula in split.items())])
     none = ", ".join(f"0 AS {name}" for name in split)
     for level, columns in (("device", ["device"]), ("country", ["country"]), ("country and device", ["country", "device"])):
@@ -192,8 +194,8 @@ def derive_where(raw, cfg, a, b, excluded, ndays, most=10):
             place = [rate("p", "both", period) / count + 1 if states["both"][f"p_{period}"] is not None else None for period, count in zip(("prev", "now"), shown)]
             ctr = [click / count for click, count in zip(clicks, shown)]
             # Search by search, because the average moves when a search low on the page is shown more and no search has changed.
-            same = {name: states["both"][name] or 0 for name in ("c_then_rate", "c_now_rate", "w", "w_prev", "w_now")}
-            from_shown = (same["c_then_rate"] / days["now"] - clicks[0] + clicks[1] - same["c_now_rate"] / days["prev"]) / 2
+            same = {name: states["both"][name] or 0 for name in ("c_then_rate", "c_now_rate", "up_now", "down_prev", "w", "w_prev", "w_now")}
+            from_shown = (same["up_now"] + same["c_then_rate"]) / days["now"] - (same["c_now_rate"] + same["down_prev"]) / days["prev"]
             from_rate = change("both") - from_shown
             worse = None not in place and same["w"] > 0 and (same["w_now"] - same["w_prev"]) / same["w"]
             row.update(same_impressions_change_pct=pct(shown[1] - shown[0], shown[0], 1), same_ctr_prev=round(ctr[0], 4), same_ctr_now=round(ctr[1], 4), same_position_prev=round(place[0], 1) if place[0] is not None else None,
@@ -215,18 +217,6 @@ def derive_where(raw, cfg, a, b, excluded, ndays, most=10):
 LONG_WORDS, EACH = 5, 25
 
 
-def one_name(raw, cfg):
-    """A function that gives every address the name that has most impressions, so http, https and a slash at the end don't make two of one page."""
-    from .lists import url_key
-    shown, host = {}, cfg.get("host", "")
-    for row in raw:
-        if row["url"]:
-            names = shown.setdefault(url_key(I.page_of(row["url"]), host), {})
-            names[I.page_of(row["url"])] = names.get(I.page_of(row["url"]), 0) + (row["impressions"] or 0)
-    best = {key: max(names, key=lambda name: (names[name], name)) for key, names in shown.items()}
-    return lambda url: best[url_key(I.page_of(url), host)] if url else ""
-
-
 def types_sql(cfg, d, a, b, excluded, st):
     case = R.query_group_case(dict(cfg, query_groups={"types": I.query_types(cfg)}), d, "types")
     return (f"SELECT {case} AS query_type, query, url, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_position) AS position_sum FROM {d.table(URL)} "
@@ -234,7 +224,7 @@ def types_sql(cfg, d, a, b, excluded, st):
 
 
 def derive_types(raw, cfg, a, b, excluded, ndays):
-    grouping, queries, name_of = I.query_types(cfg), {}, one_name(raw, cfg)
+    grouping, queries, name_of = I.query_types(cfg), {}, I.one_name(raw, cfg)
     for row in raw:
         one = queries.setdefault(row["query"], {"type": row["query_type"], "pages": {}, "sums": [0, 0, 0.0]})
         page = one["pages"].setdefault(name_of(row["url"] or ""), [0, 0])
@@ -275,7 +265,7 @@ def both_periods(ndays):
 
 def derive_groups(raw, cfg, a, b, excluded, ndays):
     from .lists import segment_of
-    days, groups, name_of = both_periods(ndays), {}, one_name(raw, cfg)
+    days, groups, name_of = both_periods(ndays), {}, I.one_name(raw, cfg)
     for row in raw:
         cell = groups.setdefault(segment_of(cfg, row["url"]), {"now": [0] * 4, "prev": [0] * 4, "pages": set()})
         for index, name in enumerate(("ai_clicks", "clicks", "ai_impressions", "impressions")):
@@ -330,7 +320,7 @@ def together(one, other, n=2000):
 
 
 def derive_ai_clicks(raw, cfg, a, b, excluded, ndays, least=30):
-    days, pages, name_of = both_periods(ndays), {}, one_name(raw, cfg)
+    days, pages, name_of = both_periods(ndays), {}, I.one_name(raw, cfg)
     for row in raw:
         if row["url"]:
             cell = pages.setdefault(name_of(row["url"]), {"now": [0] * 5, "prev": [0] * 5})[row["period"]]

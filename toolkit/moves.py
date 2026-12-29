@@ -1,5 +1,7 @@
 """A move of pages to new addresses: what was kept, page by page and week by week. --file has the old and the new addresses, --start is the
 first day after the move, and everything is compared with the days before it. The reports register themselves in reports.REPORTS."""
+import datetime as dt
+
 from . import insights as I
 from . import lists
 from . import reports as R
@@ -141,8 +143,11 @@ def derive_checked(raw, cfg, a, b, excluded, ndays):
             if row["coverage_state"] == "Page with redirect" and chosen != row["url"] and chosen and lists.url_key(chosen, moved.host) == key:
                 circles[key] = row                          # from http to https, or to a slash at the end, and that address is still the old page
                 continue
-            # http and https can both have been checked. The one written as in the file counts, and then the latest.
-            checks[key] = max(checks.get(key, row), row, key=lambda one: (one["url"] == moved.moves[key][0], one["checked_at"]))
+            checks.setdefault(key, []).append(row)
+    for key, rows in checks.items():
+        # http and https can both have been checked. The one written as in the file counts, and then the latest. A check from long before the latest is left out.
+        since = str(dt.date.fromisoformat(max(row["checked_at"] for row in rows)[:10]) - dt.timedelta(days=I.SAME_CHECK))
+        checks[key] = max((row for row in rows if row["checked_at"][:10] >= since), key=lambda one: (one["url"] == moved.moves[key][0], one["checked_at"]))
     for key, (old, target, new) in moved.moves.items():
         row = checks.get(key)
         circles.pop(key, None) if row else None

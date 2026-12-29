@@ -31,10 +31,10 @@ from . import events, monitor, newtest, pages, sites, watching
 from .config import HERE, ROOT, did_you_mean, load_config, write_config
 from .dashboard import LONG, REPORTS_USED, dashboard, reports_for
 from .events import events_sync
-from .fetch import (break_notes, check_date, check_dates, dry_run_bytes, engine_of, known_report, latest_day, period_totals, run_report, runner_for,
+from .fetch import (break_notes, check_date, check_dates, dry_run_bytes, engine_of, known_report, latest_day, needs_whole_site, only_pages, period_totals, run_report, runner_for,
                     strip_comments, translate, windows)
 from .filters import BRANDS, NAMES as FILTERS, check as check_filters
-from .files import read_csv, read_text, write_json, write_text
+from .files import read_csv, read_json, read_text, write_json, write_text
 from .pack import pack
 from .opportunities import start_for
 from .playbooks import PLAYBOOKS, QUESTIONS, STEPS, run_playbook
@@ -233,11 +233,11 @@ def watch(job):
     groups, whole = fallen(rows)
     if args.alert_drop is None:
         print("CHECK: without --alert-drop no page group is an alert, whatever it did. Add how big a fall has to be, in percent, such as --alert-drop 20", file=sys.stderr if args.json else sys.stdout)
-    tell(job, groups, more, whole)
+    unchecked = unchecked or next((note for note in notes if note.startswith("CHECK") and "wasn't checked" in note), None)
+    tell(job, groups, more, whole, bool(unchecked))
     if groups or whole or more:
         raise SystemExit(3)
     # Not checked isn't the same as nothing found, so a scheduler gets another exit code for it.
-    unchecked = unchecked or next((note for note in notes if note.startswith("CHECK") and "wasn't checked" in note), None)
     if unchecked:
         raise SystemExit(unchecked)
 
@@ -252,15 +252,15 @@ def more_checks(job, end, today):
     """The checks in --also: pulls, index and falls."""
     run = lambda report, start, last: run_report(report, job.cfg, job.engine, start, last, "previous", job.search_type, sorted(set(job.cfg.get("exclude_days") or [])))
     try:
-        return watching.look(watching.chosen(job.args.also), run, end, today, job.excluded)
+        return watching.look(watching.chosen(job.args.also), run, end, today, job.excluded, only_pages(job.cfg, job.engine, job.search_type))
     except ValueError as error:
         raise SystemExit(str(error))
 
 
-def tell(job, groups, more, whole=False):
+def tell(job, groups, more, whole=False, unchecked=False):
     """Sends the counts to the webhook in the config, only with --notify."""
     if job.args.notify:
-        print(watching.notify(job.cfg, groups, more, whole_site=whole), file=sys.stderr if job.args.json else sys.stdout)
+        print(watching.notify(job.cfg, groups, more, whole_site=whole, unchecked=unchecked), file=sys.stderr if job.args.json else sys.stdout)
 
 
 def new_test(job):
@@ -376,6 +376,7 @@ def refresh(job):
     args, cfg, engine, search_type, excluded = job.args, job.cfg, job.engine, job.search_type, job.excluded
     if args.start or args.end:
         raise SystemExit("refresh always uses the latest day with data: leave out --start and --end, or use `alerts --end`")
+    needs_whole_site(cfg, engine, search_type, "refresh")
     end = latest_day(cfg, engine, search_type)
     start = (dt.date.fromisoformat(end) - dt.timedelta(days=args.days - 1)).isoformat()
     tag = f"{search_type}-{args.days}d"
@@ -384,7 +385,7 @@ def refresh(job):
     earlier_refreshes = [folder for folder in made if folder[8:18] < end]
     # An alert is only new the first time, also when there's no newer data since the last refresh.
     saved_in = lambda right: next((folder for folder in reversed(made) if any(right(name) for name in os.listdir(os.path.join(args.out, folder)))), None)
-    last_alerts, last_also = saved_in(lambda name: name.endswith("_alerts")), saved_in(lambda name: name == "also.json")
+    last_alerts = saved_in(lambda name: name.endswith("_alerts"))
     # A second refresh on the same day gets the time added.
     output_folder = new_folder(args.out, f"refresh-{end}-{tag}" + (dt.datetime.now().strftime("-%H%M%S") if os.path.exists(os.path.join(args.out, f"refresh-{end}-{tag}")) else ""))
     summary = [f"# Refresh {start}..{end} (search type {search_type}), compared with the previous {args.days} days", ""]
@@ -420,17 +421,22 @@ def refresh(job):
     more = []
     if args.also:
         more, told = more_checks(job, end, dt.date.today())
-        seen = set()
-        if last_also:
-            seen = {(row["check"], row["subject"]) for row in json.loads(read_text(os.path.join(args.out, last_also, "also.json")))}
-        write_json(os.path.join(output_folder, "also.json"), more)
+        # Each check is held against the last refresh that made it, because --also can differ from one to the next.
+        seen, known = set(), set()
+        for folder in reversed(made):
+            path = os.path.join(args.out, folder, "also.json")
+            last = read_json(path) if os.path.exists(path) else {"checks": [], "found": []}
+            seen |= {(row["check"], row["subject"]) for row in last["found"] if row["check"] not in known}
+            known |= set(last["checks"])
+        checked = [name for name in watching.chosen(args.also) if not any(note.startswith(f"CHECK: {name} ") for note in told)]
+        write_json(os.path.join(output_folder, "also.json"), {"checks": checked, "found": more})
         summary += ["", "## Pulls, index and lasting falls", ""] + [f"- ALERT {'ONGOING' if (row['check'], row['subject']) in seen else 'NEW'} {row['check']}: {row['subject']}: {row['detail']}" for row in more] + [f"- {note}" for note in told]
         unchecked = unchecked or next((note for note in told if note.startswith("CHECK")), None)
     write_text(os.path.join(output_folder, "SUMMARY.md"), "\n".join(summary) + "\n")
     print("\n".join(summary))
     print(f"\nsaved: {os.path.relpath(output_folder, ROOT)}")
     groups, whole = fallen(alert_rows if args.alert_drop is not None else [])
-    tell(job, groups, more, whole)
+    tell(job, groups, more, whole, bool(unchecked))
     if alert_lines or more:
         # A non-zero exit tells a scheduler there are alerts. Everything is saved before it.
         raise SystemExit(3)
@@ -459,6 +465,8 @@ def build_dashboard(job):
     # The dashboard runs its own fixed set of reports, so every panel has data whatever a playbook would decide.
     if bool(args.start) != bool(args.end):
         job.error("dashboard needs both --start and --end, or neither for the latest 28 days")
+    if not (args.page or args.segment):
+        needs_whole_site(cfg, engine, search_type, "the dashboard")
     if args.page and args.query:
         job.error("dashboard opens a page or a search and not both")
     first = {"period": "own" if args.start else "28", "start": args.start, "end": args.end, "compare": args.compare, **{name: getattr(args, name) for name in FILTERS}}
@@ -521,8 +529,9 @@ def build_dashboard(job):
         """An event from the form. The config is read again first, so that a change somebody made in the file stays."""
         check_date(date, "the date")
         latest = load_config(args.config)
-        events.add_event(latest, args.config, date, what)
+        new = events.add_event(latest, args.config, date, what)
         cfg["site_events"] = latest["site_events"]
+        return new
     if args.serve:
         on_bigquery = engine == "bigquery"
         return serve(build, add=add, first=first, port=args.port, max_age_minutes=args.max_age if args.max_age is not None else (60 if on_bigquery else 0),

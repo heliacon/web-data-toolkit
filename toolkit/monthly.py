@@ -45,6 +45,8 @@ def monthly_report(ctx, top=3):
     if start.endswith("-01") and start[:7] == end[:7] and D(end) < last:
         missing = (last - D(end)).days
         findings.limit(f"this is up to {end}, so the last {f'{missing} days' if missing > 1 else 'day'} of the month {'are' if missing > 1 else 'is'}n't in it")
+    if search_type in NO_QUERIES:
+        findings.limit("whether the change is more than normal day-to-day variation isn't tested for Discover and Google News")
     faults = {}
     for compare in ("previous", "yoy"):
         site = next((row for row in get("overview", compare) if row["source_table"] == table), None)
@@ -107,6 +109,8 @@ def monthly_report(ctx, top=3):
         findings.limit(f"known break in the data ({known['date']}{' to ' + known['end'] if known.get('end') else ''}): {known['what'].rstrip('.')}" + (f". Don't compare {', '.join(numbers)} across it, in the tables either" if numbers else ""))
     for result in results.values():
         for note in result["notes"]:
+            if search_type in NO_QUERIES and "searchdata_site_impression" in note:              # it never has Discover in it
+                continue
             if note.startswith("CHECK") or "days with data" in note or "with no data" in note:
                 findings.limit(note[len("CHECK: "):] if note.startswith("CHECK: ") else note)
     findings.limit("the days before aren't the same season, so read last year next to them when there is one")

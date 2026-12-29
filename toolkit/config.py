@@ -11,7 +11,7 @@ from .files import read_json
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 FILES = ("pages", "links", "moves", "analytics", "targets", "value", "visits", "outcomes")          # what "files" can name
-SECTIONS = ("events", "query_classes", "groupings", "query_groups", "periods", "stats", "checks")          # each one is an object
+SECTIONS = ("events", "query_classes", "groupings", "query_groups", "periods", "stats", "checks", "notify")          # each one is an object
 
 
 def load_config(path):
@@ -142,6 +142,7 @@ def did_you_mean(name, known):
 def write_config(cfg, path):
     """Writes the config to a temporary file and moves it into place, so a crash part way through never leaves a
     broken config. The file keeps who can read it, because it can have a webhook in it, and its entries that are null."""
+    path = os.path.realpath(path)                          # a link stays a link
     temporary_path, mode = path + ".tmp", None
     if os.path.exists(path):
         mode, before = os.stat(path).st_mode & 0o777, read_json(path)

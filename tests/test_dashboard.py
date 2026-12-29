@@ -407,6 +407,7 @@ class Served(Case):
             if date == "2026-02-31":
                 raise SystemExit("the date 2026-02-31 doesn't exist <b>")
             added.append((date, what))
+            return added.count((date, what)) == 1
         self.start(build, add=add)
         good = {"from": "0", "date": "2026-11-20", "what": "new  shop\ntemplates"}
         for headers in ({"Origin": "https://evil.example"}, {"Origin": "null"}, {"Sec-Fetch-Site": "cross-site"}, {"Host": "evil.example"}):
@@ -419,6 +420,7 @@ class Served(Case):
         self.assertEqual(self.ask("POST", "/event", good)[0], 303); self.assertEqual(added, [("2026-11-20", "new shop templates")])
         self.assertIn("Added 2026-11-20: new shop templates", self.ask("GET", "/")[2]); self.assertNotIn("Added", self.ask("GET", "/")[2])            # said once
         self.assertEqual(self.ask("POST", "/event", dict(good, date="9999-12-31"))[0], 400); self.assertEqual(len(added), 1)
+        self.ask("POST", "/event", good); self.assertIn("Already there: 2026-11-20", self.ask("GET", "/")[2])
 
     def test_without_a_way_to_save_there_is_no_event_address(self):
         self.start(lambda view, token: self.fail("nothing to build"))

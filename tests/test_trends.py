@@ -236,6 +236,9 @@ class Small(unittest.TestCase):
         self.assertEqual(cause(("one", (1000, 300, 1), (1000, 150, 3)), ("two", (1000, 0, 10), (2000, 0, 10))), "a lower position")
         self.assertEqual(cause(("one", (1000, 300, 1), (1000, 150, 1)), ("two", (1000, 5, 40), (1000, 5, 60))), "a lower click rate at about the same position")
 
+        self.assertEqual(cause(("one", (1000, 100, 3), (700, 70, 3)), ("two", (1, 1, 4), (1960, 0, 4))), "fewer impressions")                    # one click on one impression is no click rate
+        self.assertEqual(cause(("one", (700, 70, 3), (1000, 100, 3)), ("two", (1960, 0, 4), (1, 1, 4))), "more impressions")
+
     def test_missing_days_do_not_make_or_hide_a_topic(self):
         """Up 3% every four weeks is no topic, and up 20% is one, with every day there and with days missing."""
         for rate, want in ((1.03, []), (1.2, ["red kayak"])):
@@ -303,12 +306,32 @@ class Small(unittest.TestCase):
         for day in ('"Nov 2, 2026"', "11/02/2026", "20261340"):
             self.assertIn("isn't a date this can read", self.refused("ai_visits", file=self.file(f"date,source,sessions\n{day},chatgpt.com,4\n")))
         got = get("date,source,sessions\n2026-11-02,chatgpt.com,50\n20261103,google,50\n2026110410,google,0\n,Total,100\n")
-        self.assertEqual((got["rows"][0]["visits"], got["rows"][0]["share_of_visits_pct"]), (50, 50.0)); self.assertIn("3 of the 28 days are in the file", got["notes"])
+        self.assertEqual((got["rows"][0]["visits"], got["rows"][0]["share_of_visits_pct"]), (50, 50.0)); self.assertIn("CHECK: 3 of the 28 days are in the file", got["notes"])
         self.assertTrue(any(note.startswith("CHECK: the file says 20260901") for note in get("# 20260901-20260928\nsource,sessions\nchatgpt.com,4\ngoogle,9\n")["notes"]))
         self.db.execute("DELETE FROM searchdata_site_impression WHERE data_date > '2026-11-03'"); self.db.commit()
         self.assertTrue(any("search data on 3 of the 28 days" in note for note in get("source,sessions\nchatgpt.com,4\ngoogle,9\n")["notes"]))
         total = self.fetch("analytics_compare", "2026-11-01", "2026-11-28", file=self.file("landing page,sessions\n/a/,229\nTotal,2229\n"))
         self.assertEqual(total["rows"][0]["sessions"], 229); self.assertNotIn("landing page yet", " ".join(total["notes"])); self.assertNotIn("had no landing page", " ".join(total["notes"]))
+
+    def test_days_left_out_of_one_side_are_said(self):
+        self.put("2026-11-01", HOME + "/a/", "a thing", 100, 10, 3, days=28)
+        for report, text in (("analytics_compare", "Landing page,Sessions\n/a/,300\n"), ("page_value", "url,cost,revenue\n/a/,100,200\n"), ("ai_visits", "Source,Sessions\nchatgpt.com,5\ngoogle,50\n")):
+            for left_out, want in (([], False), (["2026-11-05", "2026-11-06"], True)):
+                notes = fetch.run_report(report, self.cfg, "sqlite", "2026-11-01", "2026-11-28", "previous", "WEB", left_out, {"file": self.file(text)})["notes"]
+                self.assertEqual(any("2 days are left out of the search data and your file still has them" in note for note in notes), want, report)
+
+    def test_money_that_can_be_read_two_ways_is_refused(self):
+        self.put("2026-11-01", HOME + "/a/", "a thing", 100, 10, 3, days=28)
+        value = lambda text: self.fetch("page_value", "2026-11-01", "2026-11-28", file=self.file(text))
+        self.assertIn("1.234 can be 1234 or a bit over 1", self.refused("page_value", file=self.file("url;cost;revenue\n/a/;1.234;2.500\n/b/;800;1.750\n")))
+        self.assertEqual([value(text)["rows"][0]["cost"] for text in ("url;cost;revenue\n/a/;1.234;2.500,50\n", "url,cost,revenue\n/a/,1.234,2.5\n", "url,cost,revenue\n/a/,\"1,234\",2500\n")], [1234, 1.23, 1234])
+        self.assertEqual([row["roi_pct"] for row in value("url,cost,revenue,margin\n/a/,100,1000,0.4\nTotal,100,1000,1.3\n")["rows"][:1]], [300])
+        self.assertIn("0.4 is read as 0.4%", " ".join(value("url,cost,revenue,margin\n/a/,100,1000,0.4\n/b/,100,1000,40\n")["notes"]))
+        self.assertIsNone(value("url,cost,revenue,margin\n/a/,100,1000,50\n/a/,100,1000,\n")["rows"][0]["return"])
+
+    def test_a_row_without_a_date_is_not_counted(self):
+        got = self.fetch("ai_visits", "2026-11-01", "2026-11-28", file=self.file("Source,Date,Sessions\nchatgpt.com,20261105,5\nchatgpt.com,,500\n"))
+        self.assertEqual(got["rows"][0]["visits"], 5); self.assertIn("1 row has no date and is left out", got["notes"])
 
     def test_a_visit_in_a_log_starts_outside_the_site(self):
         self.site("2026-11-01", [10] * 28)

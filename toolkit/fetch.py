@@ -314,6 +314,20 @@ def period_totals(cfg, engine, start, end, st):
     return {row["source_table"]: {"clicks": row["clicks"] or 0, "impressions": row["impressions"] or 0} for row in rows}
 
 
+def only_pages(cfg, engine, search_type):
+    """Whether this search type is only in the page table. The API gives Discover and Google News by page, so a local copy has no rows for the whole site."""
+    if search_type not in NO_QUERIES or engine != "sqlite":
+        return False
+    d = Dialect(engine)
+    return not run_sqlite(f"SELECT 1 AS found FROM {d.table(SITE)} WHERE site_url = {d.string(cfg['site_url'])} AND search_type = {d.string(search_type)} LIMIT 1", cfg)[0]
+
+
+def needs_whole_site(cfg, engine, search_type, what):
+    """Stops before a report says that there's no data."""
+    if only_pages(cfg, engine, search_type):
+        raise SystemExit(f"{what} doesn't work with {search_type} here, because the local copy only has it by page. Use `run movers`, `alerts` or `ask monthly_report` with --search-type {search_type}")
+
+
 def latest_day(cfg, engine, st):
     dialect = Dialect(engine, cfg.get("project"), cfg.get("dataset"))
     rows, _ = runner_for(engine)(f"SELECT {dialect.day_text('MAX(data_date)')} AS last_day FROM {dialect.table(URL if st in NO_QUERIES else SITE)} "

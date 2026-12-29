@@ -4,7 +4,7 @@ import os
 
 from . import stats
 from .charts import day_label, esc
-from .fetch import engine_of, latest_day, run_report
+from .fetch import engine_of, latest_day, needs_whole_site, run_report
 from .files import write_text
 from .render import CSS
 
@@ -89,4 +89,5 @@ def page(found, folder):
 def look(cfg, engine_name, days, search_type, end, exclude=()):
     engine = engine_of(cfg, engine_name)
     kind = (search_type or cfg.get("default_search_type") or "WEB").upper()
+    needs_whole_site(cfg, engine, kind, "sites")
     return one_site(cfg, engine, days, kind, end, exclude=exclude)

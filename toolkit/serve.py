@@ -169,7 +169,7 @@ def serve(build, host="127.0.0.1", port=8765, max_age_minutes=60, min_refresh_mi
             if self.path == "/event":
                 try:
                     with lock:
-                        add(*written(fields))
+                        new = add(*written(fields))
                 except (ValueError, SystemExit, OSError) as error:
                     back = f"/v/{token}" if token else "/"
                     return self._send(400, f"<!doctype html><meta charset=utf-8><title>Dashboard</title><style>{CSS}</style><body><main><p>{esc(error)}</p><p><a href='{back}'>Go back</a></p></main></body>".encode())
@@ -177,7 +177,7 @@ def serve(build, host="127.0.0.1", port=8765, max_age_minutes=60, min_refresh_mi
                     for state in views.values():             # every page shows the timeline, and on BigQuery it waits for the next build
                         state["tried"] = state["tried"] if min_refresh_minutes else None
                     date, what = written(fields)
-                    views.get(token, {})["said"] = f"Added {date}: {what}. It has a number on the chart when that day is in the dates you're looking at. To change or remove it, edit site_events in your config."
+                    views.get(token, {})["said"] = f"{'Added' if new else 'Already there:'} {date}: {what}. It has a number on the chart when that day is in the dates you're looking at. To change or remove it, edit site_events in your config."
             if self.path in ("/refresh", "/event"):
                 current(token, force=True)
             self._send(303, b"", {"Location": f"/v/{token}" if token else "/"})

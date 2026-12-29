@@ -33,9 +33,10 @@ def derive_page_list(raw, cfg, a, b, excluded, ndays):
         if not row["url"]:                      # Google names no page for some Discover rows
             continue
         key = lists.url_key(row["url"], host)
-        page = pages.setdefault(key, {"page": I.page_of(row["url"]), "clicks": 0, "impressions": 0, "clicks_all": 0, "impressions_all": 0, "first_seen": "9", "last_seen": "", "most": -1})
-        if (row["impressions_all"] or 0) > page["most"]:                # the spelling that Google shows most
-            page["page"], page["most"] = I.page_of(row["url"]), row["impressions_all"] or 0
+        page = pages.setdefault(key, {"page": I.page_of(row["url"]), "clicks": 0, "impressions": 0, "clicks_all": 0, "impressions_all": 0, "first_seen": "9", "last_seen": "", "most": (-1, -1)})
+        most = (row["impressions"] or 0, row["impressions_all"] or 0)
+        if most > page["most"]:                 # the spelling that Google shows most, in these dates when it's in them
+            page["page"], page["most"] = I.page_of(row["url"]), most
         for name in ("clicks", "impressions", "clicks_all", "impressions_all"):
             page[name] += row[name] or 0
         page["first_seen"], page["last_seen"] = min(page["first_seen"], str(row["first_seen"])[:10]), max(page["last_seen"], str(row["last_seen"])[:10])

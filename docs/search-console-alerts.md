@@ -64,7 +64,8 @@ the script once yourself first with `sh check-search.sh`, so you can sign in to 
 ```
 
 `refresh` always uses the latest day you have, and it says NEW beside an alert the first time and ONGOING after that. You get a notification every day until the alert is gone.
-If the pull fails or something can't be checked then the title is "The search check didn't finish". Your computer has to be on at that time. If you use BigQuery then leave out the pull.
+If the pull fails or something can't be checked then the title is "The search check didn't finish". `ModuleNotFoundError` in the file means that
+the packages aren't there, so run `./setup.sh`. Your computer has to be on at that time. If you use BigQuery then leave out the pull.
 
 | Exit code | What it means |
 |---|---|

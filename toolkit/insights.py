@@ -105,7 +105,7 @@ def ctr_cells(raw):
 
 
 def derive_ctr_curve(raw, cfg, a, b, excluded, ndays):
-    cells, rows = ctr_cells(raw)
+    cells, rows = ctr_cells(by_page_and_query(raw, cfg))
     curve, out = never_rising(cells), []
     for position in sorted(cells):
         clicks, impressions, _position_sum = cells[position]
@@ -120,7 +120,7 @@ def derive_ctr_curve(raw, cfg, a, b, excluded, ndays):
 
 def derive_ctr_gap(raw, cfg, a, b, excluded, ndays, top=25, least=5, least_gap=.25):
     """What each query would get at the site's own click rate for its position. The curve leaves the query itself out."""
-    cells, rows = ctr_cells(raw)
+    cells, rows = ctr_cells(by_page_and_query(raw, cfg))
     days = ndays.get(URL, {}).get("now", 0)
     full, pages, queries, higher = never_rising(cells), {}, [], []
     for row in rows:
@@ -177,11 +177,22 @@ def derive_ctr_gap(raw, cfg, a, b, excluded, ndays, top=25, least=5, least_gap=.
 AIM, AROUND, LEAST_AROUND = 8, (7, 8, 9), (3, 500)          # the position aimed at, the ones its click rate comes from, and the fewest queries and impressions for it
 
 
-def by_page_and_query(raw):
-    """One row for each page and query. Links to a part of a page are the same page."""
-    merged = {}
+def one_name(raw, cfg):
+    """A function that gives every address the name that has most impressions, so http, https and a slash at the end don't make two of one page."""
+    shown, host = {}, cfg.get("host", "")
     for row in raw:
-        cell = merged.setdefault((page_of(row["url"]), row["query"]), dict(row, url=page_of(row["url"]), clicks=0, impressions=0, position_sum=0.0))
+        if row["url"]:
+            names = shown.setdefault(lists.url_key(page_of(row["url"]), host), {})
+            names[page_of(row["url"])] = names.get(page_of(row["url"]), 0) + (row["impressions"] or 0)
+    best = {key: max(names, key=lambda name: (names[name], name)) for key, names in shown.items()}
+    return lambda url: best[lists.url_key(page_of(url), host)] if url else ""
+
+
+def by_page_and_query(raw, cfg=None):
+    """One row for each page and query. Links to a part of a page are the same page. With cfg its spellings (http, https and a slash at the end) are too."""
+    merged, name_of = {}, one_name(raw, cfg) if cfg else page_of
+    for row in raw:
+        cell = merged.setdefault((name_of(row["url"]), row["query"]), dict(row, url=name_of(row["url"]), clicks=0, impressions=0, position_sum=0.0))
         for name in ("clicks", "impressions", "position_sum"):
             cell[name] += row[name] or 0
     return list(merged.values())
@@ -190,7 +201,7 @@ def by_page_and_query(raw):
 def derive_near_page_one(raw, cfg, a, b, excluded, ndays, top=100, least=100):
     """Queries at an average position past 10 and up to 20 and what the same impressions would bring around position 8. A query
     counts for one page only, the one Google shows most, so that its clicks are never in the list twice."""
-    raw = by_page_and_query(raw)
+    raw = by_page_and_query(raw, cfg)
     _cells, rows = ctr_cells(raw)
     near = [row for row in rows if place(row) in AROUND]
     shown = sum(row["impressions"] for row in near)
@@ -216,7 +227,7 @@ def derive_near_page_one(raw, cfg, a, b, excluded, ndays, top=100, least=100):
 
 def derive_page_queries(raw, cfg, a, b, excluded, ndays, pages=1000, each=3):
     found, shown = {}, {}
-    for row in by_page_and_query(raw):
+    for row in by_page_and_query(raw, cfg):
         page = row["url"]
         found.setdefault(page, []).append(row)
         shown[page] = shown.get(page, 0) + row["impressions"]
@@ -333,9 +344,9 @@ def switching_sql(cfg, d, a, b, excluded, st):
 
 
 def derive_switching(raw, cfg, a, b, excluded, ndays, top=50, least=10, clear=.6):
-    queries = {}
+    queries, name_of = {}, one_name(raw, cfg)
     for row in raw:
-        cell = queries.setdefault(row["query"], {}).setdefault(str(row["week_start"])[:10], {}).setdefault(page_of(row["url"]), [0, 0, 0.0])
+        cell = queries.setdefault(row["query"], {}).setdefault(str(row["week_start"])[:10], {}).setdefault(name_of(row["url"]), [0, 0, 0.0])
         for index, name in enumerate(("clicks", "impressions", "position_sum")):
             cell[index] += row[name] or 0
     out = []
@@ -743,6 +754,9 @@ def derive_coverage(raw, cfg, a, b, excluded, ndays):
 
 # ---------- index status ----------
 
+SAME_CHECK = 28                                 # days between two checks that can still be held next to each other
+
+
 def index_sql(cfg, d, a, b, excluded, st):
     return (f"SELECT i.*, COALESCE(c.clicks, 0) AS clicks, COALESCE(c.impressions, 0) AS impressions FROM {INDEX} i LEFT JOIN (SELECT url AS clicked, SUM(clicks) AS clicks, SUM(impressions) AS impressions "
             f"FROM {URL} WHERE {R._common(cfg, d, a, a, excluded, st)} GROUP BY 1) c ON c.clicked = i.url WHERE i.site_url = {d.string(cfg['site_url'])}")
@@ -768,7 +782,17 @@ def derive_index(raw, cfg, a, b, excluded, ndays):
     if not raw:
         raise ValueError("no pages checked for this property: run GSC-setup/basic_index_check.py")
     states, listed, host = {}, [], cfg.get("host", "")
-    fine = {lists.url_key(row["url"], host) for row in raw if not problem(row)}
+    fine = {}
+    for row in raw:
+        if not problem(row):
+            fine.setdefault(lists.url_key(row["url"], host), []).append(row)
+
+    def fine_elsewhere(row):
+        """Whether another spelling of the page is in the index and takes the place of this one. An older check says nothing about today, and
+        an address with an error of its own that Google shows more than the other one is a problem."""
+        swapped = row["coverage_state"] == "Page with redirect" or row["google_canonical"] and lists.url_key(row["google_canonical"], host) == lists.url_key(row["url"], host)
+        since = str(dt.date.fromisoformat(row["checked_at"][:10]) - dt.timedelta(days=SAME_CHECK))
+        return any(other["checked_at"][:10] >= since and (swapped or row["impressions"] <= other["impressions"]) for other in fine.get(lists.url_key(row["url"], host), ()))
     for row in raw:
         state = states.setdefault(row["coverage_state"] or "(no state)", [0, 0, 0])
         state[0] += 1
@@ -780,11 +804,11 @@ def derive_index(raw, cfg, a, b, excluded, ndays):
     listed.sort(key=lambda row: (-row["clicks"], -row["impressions"], row["url"]))
     out += [{"level": "page", "key": row["url"], "pages": 1, "problem": problem(row), "clicks": row["clicks"], "impressions": row["impressions"], "state": row["coverage_state"], "last_crawl": (row["last_crawl"] or "")[:10],
              "fetch": row["page_fetch_state"], "robots_txt": row["robots_txt_state"], "page_canonical": row["user_canonical"], "google_canonical": row["google_canonical"], "in_sitemap": row["in_sitemap"],
-             "another_spelling_is_fine": "yes" if lists.url_key(row["url"], host) in fine else "no"} for row in listed]
+             "another_spelling_is_fine": "yes" if fine_elsewhere(row) else "no"} for row in listed]
     checked = sorted(row["checked_at"][:10] for row in raw)
     return out, [f"{len(listed)} of the {len(raw)} pages checked have a problem; the checks are from {checked[0]} to {checked[-1]}, and it's only the pages you checked and not the whole site",
                  "clicks and impressions are for your dates. Not indexed is right for some pages, such as redirects, duplicates and pages you marked noindex",
-                 "another_spelling_is_fine is yes when Google has the same address in its index with https, http or a slash at the end"]
+                 "another_spelling_is_fine is yes when Google has the same address in its index with https, http or a slash at the end, from a check that isn't much older, and this one was swapped for it or isn't shown more"]
 
 
 MAKE_TOTALS, MAKE_INDEX = "GSC-setup/basic_totals.py", "GSC-setup/basic_index_check.py"

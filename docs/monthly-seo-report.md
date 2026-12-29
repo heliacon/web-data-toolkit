@@ -38,7 +38,7 @@ The folder has these files:
 |---|---|
 | `report.html` | The page to send or print. Each line links to the table it came from |
 | `FINDINGS.md` | The same in text, to paste into an email or a document |
-| `monthly_numbers/result.csv` | The numbers with the report each one came from. The folder name starts with the time |
+| `monthly_numbers/result.csv` | The numbers with the report each one came from. `not_compared` names the ones that a known fault in Google's data makes unsafe to compare. The folder name starts with the time |
 
 The report has your pages and searches in it. If it's going to somebody who shouldn't see the searches, use
 [pack with `--redact-queries`](ways-to-run.md).
