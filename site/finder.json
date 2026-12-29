@@ -5,7 +5,8 @@
 "update_impact": ["Did a Google update affect my site?", "Updates and your changes", "An explanation", ""],
 "yoy_health": ["How am I doing against last year?", "Trends and seasons", "An explanation", ""],
 "visibility": ["Am I showing for fewer searches?", "What changed", "An explanation", ""],
-"opportunities": ["Which pages should I work on first?", "Pages", "A list of pages", ""]
+"opportunities": ["Which pages should I work on first?", "Pages", "A list of pages", ""],
+"explain_metrics": ["Why are impressions up but clicks down?", "What changed", "An explanation", ""]
 },
 "reports": {
 "overview": ["What are my headline numbers against the period before?", "What changed", "Totals", "", "questions"],
@@ -26,6 +27,9 @@
 "ctr_drivers": ["Did CTR change through position or at the same position?", "Click rate and position", "Totals", "", "questions"],
 "ctr_curve": ["What's my own CTR at each position?", "Click rate and position", "Totals", "", "guides/ctr-by-position-search-console"],
 "ctr_gap": ["Which pages get fewer clicks than their position should bring?", "Click rate and position", "A list of pages", "", "guides/ctr-by-position-search-console"],
+"query_cohorts": ["What did the searches I kept do, and the new and lost ones?", "What changed", "Totals", "", "guides/impressions-up-clicks-down"],
+"daily_devices": ["How did each device do day by day?", "Devices, countries and types", "A trend", "", "questions"],
+"same_on_devices": ["Did mobile and desktop move differently on the same searches?", "Devices, countries and types", "Totals", "", "guides/impressions-up-clicks-down"],
 "near_page_one": ["Which queries are just off page one and what are they worth?", "Click rate and position", "A list of queries", "", "guides/ctr-by-position-search-console"],
 "page_queries": ["Which queries bring each page its clicks?", "Queries", "A list of queries", "", "guides/seo-quick-wins-search-console"],
 "fading_pages": ["Which pages have been fading for months?", "Pages", "A list of pages", "", "guides/content-decay-search-console"],

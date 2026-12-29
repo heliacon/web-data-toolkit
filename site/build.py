@@ -63,6 +63,7 @@ PLAYBOOK_TITLES = {                                    # h1, description
     "yoy_health": ("How is search traffic against last year?", "Compare your search traffic with the same weekdays last year, by brand and by page group."),
     "visibility": ("Is my site showing for fewer searches?", "Count the pages and queries you show up for against the previous period and last year."),
     "opportunities": ("Which pages should I work on first?", "Get one list of pages with the most clicks to gain, the searches behind each one and what to check next."),
+    "explain_metrics": ("Why do my numbers disagree?", "Find out why your clicks, impressions, CTR and position disagree, with the evidence for and against each explanation."),
 }
 PLAYBOOK_CHART = {                                     # report, caption
     "diagnose": ("daily_both", "Each day against the same day in the period before. 20 October was so big that it lifts the average for a week, which is the tall yellow block."),
@@ -71,6 +72,7 @@ PLAYBOOK_CHART = {                                     # report, caption
     "yoy_health": ("seasonality", "The same weeks in each year. The demo site is flat until November, so only this year drops."),
     "visibility": ("reach", "How many different pages and queries got impressions, before and now."),
     "opportunities": ("near_page_one", "Queries just off page one and the clicks they'd bring around position 8 with the impressions they have now."),
+    "explain_metrics": ("query_cohorts", "Where the change in clicks came from. The new searches brought a few and the ones the site already had lost far more."),
 }
 # What the page says. The strings in toolkit/playbooks.py are for routing an agent, not for reading.
 PLAYBOOK_TEXT = {
@@ -91,6 +93,9 @@ PLAYBOOK_TEXT = {
     "opportunities": ("It looks for pages with a low click rate for their position, queries just off page one, pages that have been losing clicks for months and pages that Google keeps swapping. "
                       "Then it puts everything it found for a page in one place. The clicks come from your own click rates and your own past, and one page's estimates are never added up.",
                       ["Which pages should we work on first?", "Which pages have the most to gain?", "Where are the quick wins?"]),
+    "explain_metrics": ("Averages move when the mix of searches changes, even if nothing happened to the ones you already had. This keeps the searches you had in both periods apart from the new and lost ones. "
+                        "Then it tells you which part of the change each explanation accounts for and which part goes against it.",
+                        ["Why are impressions up but clicks down?", "Why did our average position improve while clicks fell?", "Why is mobile down when desktop isn't?"]),
 }
 PLAYBOOK_SEARCH_TITLES = {                             # the <title>: the h1 question alone does not name Search Console
     "diagnose": "Is this traffic change real? Test Search Console data",
@@ -99,18 +104,19 @@ PLAYBOOK_SEARCH_TITLES = {                             # the <title>: the h1 que
     "yoy_health": "Year over year search traffic from Search Console data",
     "visibility": "Is my site showing for fewer searches? How to check",
     "opportunities": "SEO opportunities: which pages to work on first",
+    "explain_metrics": "Impressions up but clicks down? Find out why",
 }
 FIRST_PUBLISHED = "2026-12-24"                         # no page is older than the site, whatever its source file says
 GENERATED_TEXT = "2026-12-28"                          # change this when the text this script writes on report and playbook pages changes
 TITLE_LIMIT = 60                                       # search results cut longer titles, so the site name goes first
-PLAYBOOK_CODE = ["toolkit/playbooks.py", "toolkit/opportunities.py", "toolkit/diagnose.py", "toolkit/findings.py"]
+PLAYBOOK_CODE = ["toolkit/playbooks.py", "toolkit/opportunities.py", "toolkit/explain.py", "toolkit/diagnose.py", "toolkit/findings.py"]
 GUIDES_FOR = [                                         # part of a report's name -> the guides its page links to
     (("compare", "movers", "new_lost"), ("guides/search-traffic-statistics", "guides/seo-traffic-diagnosis", "guides/search-console-data-anomalies")),
     (("trend",), ("guides/search-data-charts", "guides/search-console-data-anomalies")),
     (("discover", "search_type"), ("guides/discover-and-google-news-data",)),
 ]
-PLAYBOOK_DATES = {**dict.fromkeys(PLAYBOOKS, demo.MONTH), "update_impact": demo.AUTUMN, "yoy_health": ("2026-09-01", "2026-11-30"), "opportunities": showcase.LAST_28}
-NEEDS_HISTORY = ("opportunities",)                     # these run on the example site with 16 months of data
+PLAYBOOK_DATES = {**dict.fromkeys(PLAYBOOKS, demo.MONTH), "update_impact": demo.AUTUMN, "yoy_health": ("2026-09-01", "2026-11-30"), "opportunities": showcase.LAST_28, "explain_metrics": showcase.LAST_28}
+OTHER_EXAMPLE = {"opportunities": ("growth", "an example site with 16 months of data"), "explain_metrics": ("mixed", "an example site where impressions rose and clicks fell")}      # the others run on the demo data
 esc = lambda s: html.escape(str(s), quote=True)
 
 
@@ -480,6 +486,7 @@ class Site:
         self.figures["docs/new-content.md"] = [("see-how-your-new-pages-grow", grown("new_pages", "Every new page in the example had a click by its second week. Yours will probably be slower.", ("2026-05-04", "2026-11-29")))]
         self.figures["docs/anonymised-queries.md"] = [("measure-whats-missing", grown("coverage", "The share of clicks and impressions that named queries hold, by week.", ("2026-06-01", "2026-11-29")))]
         self.figures["docs/query-topics-and-types.md"] = [("let-it-find-the-topics", grown("topics", "Topics against the four weeks before."))]
+        self.figures["docs/metrics-that-disagree.md"] = [("see-what-each-group-did", layout.figure(draw(shop_cfg.parent / "mixed.json", "query_cohorts", *showcase.LAST_28), "Where the change in clicks came from at the example site."))]
         lesson = lambda report, caption, dates=month: layout.figure(draw(demo_cfg, report, *dates), caption)
         self.figures["docs/tutorial.md"] = [
             ("step-2-ask-why-clicks-changed", lesson("daily_both", "The tall yellow block is there because 20 October was big enough to lift the average for a week.")),
@@ -487,13 +494,13 @@ class Site:
             ("step-5-test-the-update-timing", lesson("weekly", "Clicks per day by week, with the weeks that had a Google update shaded. The high one is our odd day.", autumn)),
         ]
 
-    def playbooks(self, demo_config, growth_config, tmp):
+    def playbooks(self, demo_config, examples, tmp):
         listing = ""
         for name in PLAYBOOKS:
             title, description = PLAYBOOK_TITLES[name]
             start, end = PLAYBOOK_DATES[name]
-            config_path = growth_config if name in NEEDS_HISTORY else demo_config
-            about = "an example site with 16 months of data" if name in NEEDS_HISTORY else "the demo data"
+            example, about = OTHER_EXAMPLE.get(name, ("", "the demo data"))
+            config_path = examples / f"{example}.json" if example else demo_config
             buffer = io.StringIO()
             with contextlib.redirect_stdout(buffer):
                 run.main(["ask", name, "--start", start, "--end", end, "--config", str(config_path), "--out", str(tmp / "runs")])
@@ -510,14 +517,14 @@ class Site:
                        f"  --start {start} --end {end}</code></pre><p>If you haven't set it up yet then start with "
                        'the <a href="' + url_of("quick-start") + '">quick start</a>.</p>'
                        '<h2 id="asks">Questions it answers</h2><ul>' + "".join(f"<li>{esc(q)}</li>" for q in PLAYBOOK_TEXT[name][1])
-                       + '</ul><h2 id="example">Example findings</h2><p>This is what it says about ' + about + ', word for word.' + ("" if name in NEEDS_HISTORY else " The demo is a small site and not the shop on the home page.") +
+                       + '</ul><h2 id="example">Example findings</h2><p>This is what it says about ' + about + ', word for word.' + ("" if example else " The demo is a small site and not the shop on the home page.") +
                        f'</p>{picture}<div class="findings">{found}</div>\n'
                        + self.related(["guides/seo-traffic-diagnosis", "guides/search-traffic-statistics", "guides/analysis-mistakes", "glossary"]))
             self.page(slug, title, description, content, PLAYBOOK_CODE, crumbs=[("playbooks", "Playbooks")], source="toolkit/playbooks.py",
                       search_title=PLAYBOOK_SEARCH_TITLES[name], since=GENERATED_TEXT)
             listing += f'<tr><td><a href="{url_of(slug)}">{esc(title)}</a></td><td><code>{name}</code></td><td>{esc(description)}</td></tr>'
         self.page("playbooks", "Playbooks for Search Console analysis",
-                  "Six ready made analyses for the questions people ask most about their search traffic. Each one runs several reports for you.",
+                  "Seven ready made analyses for the questions people ask most about their search traffic. Each one runs several reports for you.",
                   "<p>A playbook runs several reports in order and tells you what it found, so the same data, "
                   'dates, config and version of the toolkit give the same answer.</p><div class="scroll"><table><thead><tr><th>Question</th><th>Playbook</th>'
                   f"<th>What it does</th></tr></thead><tbody>{listing}</tbody></table></div>", PLAYBOOK_CODE)
@@ -650,7 +657,7 @@ def main(out="_site"):
         site.make_figures(tmp / "config.json", next((tmp / "shop").rglob("config.json")), tmp / "history" / "config.json", tmp)
         site.docs()
         site.sql_reports(history)
-        site.playbooks(tmp / "config.json", tmp / "shop" / "growth.json", tmp)
+        site.playbooks(tmp / "config.json", tmp / "shop", tmp)
         site.finish()
     print(f"{len(site.made)} pages in {out}")
 

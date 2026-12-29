@@ -52,6 +52,9 @@ companion article's questions. Use it to pick the playbook or report. All comman
   joined data. Join on `url_key` and never on the raw URL. See `docs/page-tests.md`.
 - **Long views.** `fading_pages` and `forecast` need all the data there is. Never call a page fading when `kind` is seasonal or
   the CHECK note says there is no last year. Give a forecast with its range and its error and never as one number.
+- **Numbers that disagree.** `ask explain_metrics` for impressions up and clicks down, or a position or CTR that improves while clicks
+  fall. Give the evidence against each explanation as well as the evidence for it. The parts of an average aren't tested one by one. See
+  `docs/metrics-that-disagree.md`.
 - **What to work on.** `ask opportunities` puts the click-rate, near page one, fading and swapping reports in one list by page. Its
   estimates can be for the same clicks, so never add them up. Give the next check with each page. See
   `docs/pages-to-work-on.md`.

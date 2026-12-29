@@ -261,9 +261,10 @@ class TheSite(unittest.TestCase):
             demo.make_history(t + "/demo.db"); cfg = demo.demo_config(t + "/demo.db")
             pathlib.Path(t, "config.json").write_text(json.dumps(cfg))
             self.build.showcase.make_growth(t)
+            self.build.showcase.make_mixed(t)
             for name in self.build.PLAYBOOKS:
                 start, end = self.build.PLAYBOOK_DATES[name]; printed = io.StringIO()
-                config = t + ("/growth.json" if name in self.build.NEEDS_HISTORY else "/config.json")
+                config = f"{t}/{self.build.OTHER_EXAMPLE.get(name, ('config',))[0]}.json"
                 with contextlib.redirect_stdout(printed):
                     run.main(["ask", name, "--start", start, "--end", end, "--config", config, "--out", t + "/runs"])
                 page = self.pages["playbooks/" + name.replace("_", "-")]

@@ -4,7 +4,7 @@ import html
 import json
 import math
 
-from .measures import daily_series, num
+from .measures import daily_series, num, splits
 
 FALL = "background:var(--down);box-shadow:inset 0 0 0 1px var(--edge)"
 RISE = "background:var(--up)"
@@ -736,6 +736,9 @@ def chart_for(report, rows, bands=(), window=None):
         chart = diverging([dict(row, extra=num(row.get("extra_clicks"))) for row in rows], "query", "extra", "extra clicks around position 8 with the same impressions", changes=False)
     elif report == "fading_pages":
         chart = diverging([dict(row, change=-(num(row.get("lost_per_day")) or 0)) for row in rows], "page", "change", "clicks per day since the best 12 weeks")
+    elif report == "query_cohorts":
+        words = {"different": "new and lost", "shown": "kept, shown more or less", "mix": "kept, other devices or countries", "moved": "kept, changed places", "same_place": "kept, click rate at the same place", "not_named": "not named by Google"}
+        chart = diverging([{"part": words[name], "v": round(parts["clicks"], 2)} for name, parts in splits(rows).items() if round(parts["clicks"], 2)], "part", "v")
     elif report == "ai_share_movers":
         level = "page" if any(row.get("level") == "page" for row in rows) else "country"
         chart = diverging([row for row in rows if row.get("level") == level], "key", "ai_impression_share_change_points", "percentage points of AI share")

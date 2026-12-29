@@ -93,6 +93,9 @@ If it's mostly click rate, split it again. Impressions that moved to lower posit
 as click rate. A lower click rate at the same position is about the title, the snippet, the SERP features or the intent.
 `run ctr_drivers` works this out, so run it before you tell anyone that rankings fell.
 
+If the numbers disagree, such as impressions up and clicks down, run `ask explain_metrics`. It follows the same searches from one
+period to the next and gives you the [evidence for and against](../../docs/metrics-that-disagree.md) each explanation.
+
 ## 3. What could explain it
 
 | Explanation | Evidence that supports it | Evidence against |

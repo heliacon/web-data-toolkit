@@ -183,7 +183,7 @@ class Toolkit(unittest.TestCase):
                  ("segments", dict(segments, patterns=dict(segments["patterns"], bad="(")), "segments.patterns.bad"),
                  ("query_classes", {"brand_regex": "("}, "brand_regex"), ("events", {"google": [{"type": "core"}]}, "events.google, entry 1"),
                  ("site_events", [{"date": "2026-11-05", "what": "x"}, {"what": "x"}], "site_events, entry 2"),
-                 ("known_breaks", [{"date": "2026-13", "what": "x"}], "known_breaks, entry 1"), ("known_breaks", [{"date": "2026-11"}], "needs a what"),
+                 ("known_breaks", [{"date": "2026-13", "what": "x"}], "known_breaks, entry 1"), ("known_breaks", [{"date": "2026-11", "what": "x", "affects": "ctr"}], "affects"), ("known_breaks", [{"date": "2026-11", "what": "x", "affects": ["rank"]}], "affects"), ("known_breaks", [{"date": "2026-11"}], "needs a what"),
                  ("exclude_days", "2026-11-05", "exclude_days"), ("exclude_days", ["2026-11-31"], "exclude_days, entry 1"),
                  ("events", {"google": [{"type": "core", "start": "<YYYY-MM-DD>"}]}, "events.google, entry 1"), ("periods", {"yoy_alignment_days": "364"}, "periods.yoy_alignment_days"),
                  ("checks", [], "checks"), ("tests", ["x"], "tests, entry 1"), ("page_data", {}, "page_data"), ("stats", {"alpha": "x"}, "stats.alpha"), ("stats", {"alpha": 5}, "stats.alpha"), ("engine", "mysql", "engine")]

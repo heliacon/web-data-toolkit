@@ -40,6 +40,12 @@ python3 -m toolkit.run ask traffic_change \
 ```
 Add `--compare yoy` to compare with the same weeks last year.
 
+**Why are impressions up but clicks down?** It also works when [position or CTR goes one way and clicks go the other](docs/metrics-that-disagree.md).
+```
+python3 -m toolkit.run ask explain_metrics \
+  --start 2026-11-02 --end 2026-11-29
+```
+
 **Which pages should we work on first?** Use the latest 28 days and [don't add the estimates up](docs/pages-to-work-on.md).
 ```
 python3 -m toolkit.run ask opportunities \

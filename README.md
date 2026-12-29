@@ -334,6 +334,7 @@ To try these on the demo data first, run `python3 -m toolkit.demo` and add `--co
 | `update_impact` | Did anything change during a Google update that wasn't already changing before it? |
 | `yoy_health` | How are we doing against the same weekdays last year? Is it seasonal? |
 | `visibility` | Are we showing up for fewer pages and searches? |
+| `explain_metrics` | [Why are impressions up but clicks down?](docs/metrics-that-disagree.md) The evidence for and against each explanation when the numbers disagree |
 | `opportunities` | [Which pages should we work on first?](docs/pages-to-work-on.md) One list with the extra clicks a month, the queries and what to check next |
 
 The named reports behind them (`python3 -m toolkit.run list`) run on their own too: `overview` (cross-checks both
@@ -363,6 +364,8 @@ Some questions need more than two periods next to each other:
 | Report | Answers |
 |---|---|
 | `ctr_curve` and `ctr_gap` | [What click rate does each position get here and which pages fall short of it?](docs/ctr-by-position.md) |
+| `query_cohorts` | [Did the searches you had change, or did others come and go?](docs/metrics-that-disagree.md#see-what-each-group-did) |
+| `same_on_devices` | [Did phone and desktop move differently on the same searches?](docs/metrics-that-disagree.md#when-only-one-device-falls) |
 | `near_page_one` | [Which queries are just off page one and what would they bring around position 8?](docs/ctr-by-position.md#find-queries-just-off-page-one) |
 | `page_queries` | Which queries bring each page its clicks? |
 | `fading_pages` | [Which pages have been losing clicks for months?](docs/content-decay.md) |

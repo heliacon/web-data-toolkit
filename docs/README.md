@@ -14,6 +14,7 @@ These live in the repository with the code, so they match the version you have.
 | [Questions it answers](questions.md) | Look up a question and get the command for it |
 | [Track AI Overviews and AI Mode](ai-search.md) | Track the share of your search traffic that comes from AI answers and how conversational your queries are |
 | [What to work on first](pages-to-work-on.md) | One list of the pages with the most clicks to gain |
+| [Impressions up, clicks down](metrics-that-disagree.md) | Why your clicks, impressions, CTR and position disagree |
 | [Test a change on some of your pages](page-tests.md) | Compare groups of pages before and after a change and join any data by URL |
 | [CTR by position](ctr-by-position.md) | Your own click rate curve, the pages below it and the queries just off page one |
 | [Content decay](content-decay.md) | Pages that have been fading for months |

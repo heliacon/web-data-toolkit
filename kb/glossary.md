@@ -14,6 +14,8 @@
 | **Segment** | A group of pages that match a URL pattern in your config. If a page matches several, the first one wins. The defaults go by URL depth, so `/a` is `depth1` and `/a/b` is `depth2`. Swap them for your own page types. |
 | **Contribution / share of the change** | How much of the total change per day came from one segment, as a percentage. |
 | **From impressions / from click rate** | The change in clicks split in two: what you'd get from the new impressions at the old click rate, and the rest. `overview` splits the site total while `contribution` splits each segment and adds them up, so the two can differ. |
+| **New, lost and kept searches** | A kept search had impressions in both periods. New and lost ones only had them in one, so they move an average without anything happening to the searches you kept. |
+| **Same place** | A search whose average position moved by less than half a place between the two periods. |
 | **AI share** | Clicks or impressions from AI Overviews and AI Mode divided by all clicks or impressions. It's Google's own count and the total includes it. |
 | **Conversational share** | Impressions or clicks on queries worded like a conversation, divided by those on all the queries Google names. It says nothing about whether there was an AI answer. |
 | **Reach** | How many different pages and queries got impressions. It can shrink while impressions stay flat. Anonymised queries can't be counted. |

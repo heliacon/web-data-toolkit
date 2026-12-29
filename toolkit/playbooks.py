@@ -8,10 +8,12 @@ invented thresholds and it never claims a cause from timing.
   python3 -m toolkit.run ask yoy_health --start 2026-09-01 --end 2026-11-30
   python3 -m toolkit.run ask visibility --start 2026-11-01 --end 2026-11-28
   python3 -m toolkit.run ask opportunities --start 2026-11-01 --end 2026-11-28
+  python3 -m toolkit.run ask explain_metrics --start 2026-11-01 --end 2026-11-28 [--compare previous|yoy]
 """
 import datetime as dt
 
 from .diagnose import diagnose
+from .explain import explain_metrics
 from .findings import Findings, add_headline, add_ranked, against_dates, as_number, changed, ctr_parts, moves, pct_change, percent, reach_figures
 from .opportunities import opportunities
 from .reports import calendar_days
@@ -30,6 +32,8 @@ PLAYBOOKS = {
                   "with impressions by segment.",
     "opportunities": "Which pages should we work on first? One list by page from low click rates, queries just off page one, fading pages "
                      "and pages that swap places, ordered by extra clicks a month. Reads up to 16 months back.",
+    "explain_metrics": "Why do the numbers disagree, such as impressions up and clicks down? Names the pattern, then gives the evidence for and "
+                       "against each explanation from the searches seen in both periods, the new ones and the lost ones.",
 }
 # The fixed reports each playbook runs, used for cost estimates. A compare of None means the playbook's --compare.
 STEPS = {
@@ -41,6 +45,7 @@ STEPS = {
     "yoy_health": [("overview", "yoy"), ("yoy_monthly", "yoy"), ("query_classes", "yoy"), ("contribution", "yoy"), ("seasonality", "previous")],
     "visibility": [("reach", "previous"), ("reach", "yoy"), ("page_lifecycle", "previous"), ("contribution", "previous")],
     "opportunities": [("ctr_gap", "previous"), ("near_page_one", "previous"), ("page_queries", "previous"), ("fading_pages", "previous"), ("page_switching", "previous")],
+    "explain_metrics": [("daily_devices", None), ("query_cohorts", None), ("same_on_devices", None)],
 }
 # How an agent routes a user's question. The first match is the playbook to run.
 QUESTIONS = {
@@ -50,6 +55,7 @@ QUESTIONS = {
     "yoy_health": ["how are we doing vs last year", "year over year", "is it seasonal"],
     "visibility": ["are we showing for fewer pages", "is our footprint shrinking", "are we losing rankings breadth"],
     "opportunities": ["what should I work on first", "which pages have the most to gain", "where are the quick wins"],
+    "explain_metrics": ["why are impressions up but clicks down", "why did position improve while clicks fell", "why did CTR go up and clicks go down", "why is mobile down and desktop not"],
 }
 
 
@@ -57,7 +63,7 @@ def run_playbook(name, ctx):
     """ctx holds run(report, start, end, compare="previous", exclude=(), **opts), which returns a result dict with
     rows, notes and folder. It also holds start, end, compare, search_type and cfg. Returns Findings."""
     return {"traffic_change": traffic_change, "update_impact": update_impact, "yoy_health": yoy_health,
-            "visibility": visibility, "diagnose": diagnose, "opportunities": opportunities}[name](ctx)
+            "visibility": visibility, "diagnose": diagnose, "opportunities": opportunities, "explain_metrics": explain_metrics}[name](ctx)
 
 
 def traffic_change(ctx):

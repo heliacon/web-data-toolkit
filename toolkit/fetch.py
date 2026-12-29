@@ -18,7 +18,7 @@ from .reports import AI, REPORTS, SITE, URL
 
 TEXT_COLUMNS = {"key", "query", "url", "page", "segment", "query_class", "site_url", "period", "source_table", "level",
                 "week_start", "day", "last_day", "year_month", "year", "week", "country", "device", "search_type", "name",
-                "bucket", "query_group", "query_type", "appearance"}
+                "bucket", "query_group", "query_type", "appearance", "value", "state"}
 
 
 def check_date(text, what):

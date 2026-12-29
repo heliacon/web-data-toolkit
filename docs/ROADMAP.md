@@ -93,7 +93,7 @@ Written on 28 December 2026, before the work. Pete: "put everything else from th
 The source is an outside review of v1.3.0. Its correctness faults were fixed in v1.3.1 and the rest is here. The stages are
 in the order they get built. Every feature comes with its guide, tests on data with a known answer and its limits.
 
-Built on the `v1.4` branch by 28 December 2026 and not released: stages 1 and 2 and S42. The gate comes at the end of v1.4.
+Built on the `v1.4` branch by 28 December 2026 and not released: stages 1 and 2, S42 and S43. The gate comes at the end of v1.4.
 
 ### Stage 1: website and first use
 

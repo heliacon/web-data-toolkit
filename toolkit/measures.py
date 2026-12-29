@@ -4,6 +4,9 @@ import datetime as dt
 from . import stats
 
 
+KEPT = ("both, higher", "both, same place", "both, lower", "both")          # the last one is for Discover, which has no positions
+
+
 def num(value):
     try:
         return float(value)
@@ -100,3 +103,20 @@ def daily_series(rows, window):
     days = {period: [row["day"][:10] for row in by_period[period]] for period in by_period}
     chart, calendar = aligned(series_of(by_period), days, window or {})
     return chart, calendar
+
+
+def splits(rows):
+    """{explanation: {number: its part of the change}} from the site's rows of query_cohorts. For each number they add up to the whole change."""
+    site = {row["state"]: row for row in rows if row["level"] == "site"}
+    kept, arrived = [site[state] for state in KEPT if state in site], [site[state] for state in ("new", "lost") if state in site]
+    moved, same = ([site[state] for state in states if state in site] for states in (("both, higher", "both, lower"), ("both, same place", "both")))
+    hidden = [site["not named"]] if "not named" in site else []
+    total = lambda group, *columns: sum(num(row.get(column)) or 0 for row in group for column in columns)
+    whole = lambda group: {"clicks": total(group, "clicks_change_per_day"), "impressions": total(group, "impressions_change_per_day"),
+                           **{number: total(group, *(f"{column}_{part}" for part in ("own", "from_device_country", "from_mix"))) for number, column in (("ctr", "ctr_points"), ("position", "position"))}}
+    return {"different": whole(arrived),
+            "shown": {"clicks": total(kept, "from_impressions"), "impressions": total(kept, "impressions_change_per_day"), "ctr": total(kept, "ctr_points_from_mix"), "position": total(kept, "position_from_mix")},
+            "mix": {"clicks": total(kept, "from_device_country"), "ctr": total(kept, "ctr_points_from_device_country"), "position": total(kept, "position_from_device_country")},
+            "moved": {"clicks": total(moved, "from_click_rate"), "ctr": total(moved, "ctr_points_own"), "position": total(kept, "position_own")},
+            "same_place": {"clicks": total(same, "from_click_rate"), "ctr": total(same, "ctr_points_own")},
+            "not_named": whole(hidden)}

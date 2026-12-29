@@ -6,6 +6,8 @@ TIMING = "That's timing and doesn't show a cause."
 NO_UPDATE = "No Google update in the config overlaps these dates."
 WORK = {"low_ctr": "It gets fewer clicks than its position should bring", "near_page_one": "It's just off page one", "fading": "It has been losing clicks for months", "down": "It's down from its best, which may only be the season",
         "competing": "It takes turns with another of your pages"}
+LARGEST = {"different": "new and lost searches", "shown": "the same searches being shown more or less often", "mix": "the same searches being shown on other devices or in other countries", "moved": "searches that changed places", "same_place": "the click rate at the same place",
+           "not_named": "searches that Google doesn't name"}
 
 
 def size(value):
@@ -21,6 +23,12 @@ def sizes(before, now):
         if texts[0] != texts[1]:
             return ["0" if not value else text for value, text in zip((before, now), texts)]
     return [size(now)] * 2
+
+
+def cause_in_words(figures):
+    """The explanation in the middle of a sentence. Discover has pages and no places."""
+    words = LARGEST[figures["explanation"]].replace("searches", figures["about"])
+    return "the click rate" if figures["explanation"] == "same_place" and figures["about"] == "pages" else words
 
 
 def signed(value):
@@ -107,7 +115,7 @@ def without(days, figures):
 
 def summary(data):
     """data is Findings.as_data() or the "findings" of a findings.json. A finding this doesn't know adds nothing."""
-    out, missing, windows, listed, change = [], [], [], 0, None
+    out, missing, windows, listed, change, told = [], [], [], 0, None, set()
     names = {entry["name"] for entry in data}
     alpha = next((entry["figures"].get("alpha") for entry in data if entry["name"] == "clicks_test"), None) or .05
     for entry in data:
@@ -166,6 +174,21 @@ def summary(data):
             line = f"{count:,} page{' that isn' if count == 1 else 's that aren'}'t in the list {'has' if count == 1 else 'have'} an index problem."
         elif name == "nothing_to_work_on":
             line = "No page stands out in these dates."
+        elif name == "pattern" and "pattern" not in told:
+            told.add("pattern")
+            line = " ".join(entry["text"] for entry in data if entry["name"] == "pattern")
+        elif name == "explanation" and "explanation" not in told:
+            told.add("explanation")                              # they come with the one behind most of the change in clicks first
+            part = next((one for one in figures["evidence"] if one["number"] == "clicks" and one["side"] == "for"), None)
+            line = part and f"The largest part of the change in clicks is {cause_in_words(figures)} ({signed(part['part'])} a day, when the whole change is {signed(part['change'])})."
+        elif name == "device_pattern":
+            line = f"Clicks fell on {figures['fell']}" + (f" and rose on {figures['other']}." if figures["rose"] else f", while the change on {figures['other']} was within normal variation.")
+        elif name == "data_break":
+            line = f"There's a known break in the data ({figures['date']}), so " + ("what it affects isn't used here." if figures["affects"] else "rule that out first.")
+        elif name == "weekday_mix":
+            line = "The two periods don't have the same weekdays with data, so their averages can't be compared. " + {"up": "On the same weekdays clicks rose.", "down": "On the same weekdays clicks fell."}.get(figures["clicks"], "On the same weekdays clicks stayed within normal variation.")
+        elif name == "no_conflict" and not figures["too_few_days"]:
+            line = "So there's nothing for the other numbers to disagree with." if figures["clicks"] == "level" else "The other numbers can't be compared across it." if figures["not_comparable"] else "It can't tell whether the average position held." if figures["position_unclear"] else "The numbers don't disagree in any of the ways this looks for."
         elif name == "not_measured":
             if "no Google update" in figures["why"]:
                 line = None if NO_UPDATE in out else NO_UPDATE

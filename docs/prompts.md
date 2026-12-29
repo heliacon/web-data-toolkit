@@ -202,6 +202,14 @@ Add <data/crawl.csv> to page_data in toolkit/config.json. Its URL column is <add
 pages for the last 28 days by <crawl.template> and tell me how many pages did not match.
 ```
 
+**Why do the numbers disagree?** - leads to `ask explain_metrics`
+
+```
+Impressions are up but clicks are down. Use explain_metrics for the last 28 days. Tell me which
+pattern it found, then each explanation with the evidence for it and the evidence against
+it. Say what this data can't show and what to check next.
+```
+
 **Which pages should we work on?** - leads to `ask opportunities`
 
 ```

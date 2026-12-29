@@ -1140,4 +1140,4 @@ REPORTS = {
                               plan=plan_conversational, table=AI, days=ai_match_days_sql, local=True),
 }
 
-from . import insights  # noqa: E402,F401  (adds its reports to REPORTS)
+from . import cohorts, insights  # noqa: E402,F401  (they add their reports to REPORTS)

@@ -268,6 +268,41 @@ def make_growth(folder):
     (out / "growth.json").write_text(json.dumps(config(out / "growth.db"), indent=2) + "\n")
 
 
+MIXED_FIRST, MIXED_CHANGE = dt.date(2026, 10, 5), dt.date(2026, 11, 2)
+
+
+def make_mixed(folder):
+    """Eight weeks of a made-up site where impressions rise and clicks fall. The answers are built in. From 2 November 36 new
+    searches show up around position 16 and bring impressions with hardly any clicks. On the same day the guides start to get 45%
+    fewer clicks on phones, at the places they had. Nothing changes on desktop."""
+    out, rng = pathlib.Path(folder).resolve(), random.Random(20261102)
+    (out / "mixed.db").unlink(missing_ok=True)
+    db = sqlite3.connect(out / "mixed.db")
+    db.executescript(demo.schema())
+    slug = lambda text: text.replace(" ", "-")
+    rows = [(f"/guides/{ADVICE[n % 5]}-{slug(item)}/", f"how to {ADVICE[n % 5]} a {item}", rng.uniform(250, 700), rng.uniform(1.8, 6), MIXED_FIRST) for n, item in enumerate(KIT)]
+    rows += [(f"/shop/{slug(item)}/", f"buy {item}", rng.uniform(100, 400), rng.uniform(3, 12), MIXED_FIRST) for item in KIT] + [("/", "fernway", 300, 1.1, MIXED_FIRST)]
+    rows += [(f"/guides/{ADVICE[(n + 1) % 5]}-{slug(item)}/", f"{words} {item}", rng.uniform(100, 260), rng.uniform(14, 18), MIXED_CHANGE)
+             for n, item in enumerate(KIT[:18]) for words in ("why", "when to use a")]
+    for n in range(56):
+        day = MIXED_FIRST + dt.timedelta(days=n)
+        for path, query, volume, position, first in rows:
+            for device, share in (("MOBILE", .6), ("DESKTOP", .4)):
+                shown = round(volume * share * WEEKDAY[day.weekday()] * rng.gauss(1, .06))
+                if day < first or shown < 1:
+                    continue
+                place_now = max(1.0, position + rng.gauss(0, .1))
+                liked = .55 if device == "MOBILE" and day >= MIXED_CHANGE and path.startswith("/guides/") else 1
+                expected = shown * click_rate(place_now) * liked
+                clicks = min(shown, max(0, round(rng.gauss(expected, expected ** .5 * .6))))
+                row = (shown, clicks, round((place_now - 1) * shown, 2))
+                db.execute("INSERT INTO searchdata_url_impression VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (day.isoformat(), SITE, f"https://{HOST}{path}", query, 0, 0, "gbr", "WEB", device, *row))
+                db.execute("INSERT INTO searchdata_site_impression VALUES (?,?,?,?,?,?,?,?,?,?)", (day.isoformat(), SITE, query, 0, "gbr", "WEB", device, *row))
+    db.commit()
+    db.close()
+    (out / "mixed.json").write_text(json.dumps(config(out / "mixed.db"), indent=2) + "\n")
+
+
 def config(db_path):
     cfg = demo.demo_config(db_path)
     cfg["host"] = HOST
@@ -285,10 +320,11 @@ def main(folder):
     (out / "config.json").write_text(json.dumps(config(out / "shop.db"), indent=2) + "\n")
     make_test(out)
     make_growth(out)
+    make_mixed(out)
     return out / "config.json"
 
 
 if __name__ == "__main__":
     made = main(sys.argv[1])
     print(made)
-    print(f"{made.with_name('growth.json')} for the guides to CTR, fading pages, forecasts and index status\n{made.with_name('titles.json')} for the guide to page tests")
+    print(f"{made.with_name('growth.json')} for the guides to CTR, fading pages, forecasts and index status\n{made.with_name('titles.json')} for the guide to page tests\n{made.with_name('mixed.json')} for the guide to numbers that disagree")

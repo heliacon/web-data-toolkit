@@ -16,6 +16,9 @@ Once you have the numbers, `skills/seo-diagnosis/SKILL.md` helps you work out wh
 |---|---|
 | Is this change real? When did it start? Where exactly did we lose? | `ask diagnose` (only goes deeper where the change is real) |
 | Why did clicks or impressions go up or down? What happened last month? | `ask traffic_change` (add `--compare yoy` to compare with last year) |
+| Why are impressions up but clicks down? Why did position or CTR improve while clicks fell? | `ask explain_metrics` ([guide](metrics-that-disagree.md)) |
+| Did the searches we already had change, or did others come and go? | `run query_cohorts` ([guide](metrics-that-disagree.md#see-what-each-group-did)) |
+| Is mobile down on the same searches where desktop isn't? | `run same_on_devices` ([guide](metrics-that-disagree.md#when-only-one-device-falls)) |
 | Which pages should we work on first? | `ask opportunities` with the latest 28 days ([guide](pages-to-work-on.md)) |
 | Did a Google update hit us? What changed during the update? | `ask update_impact` (start your dates a few weeks before the update) |
 | How are we doing against last year? Is it seasonal? | `ask yoy_health` |

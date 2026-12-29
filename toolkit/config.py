@@ -96,6 +96,9 @@ def check_config(cfg):
             need(placeholder or is_day(entry.get(first_day), month_is_enough), place, f"needs a {first_day} as {form}")
             need(not entry.get("end") or is_day(entry["end"], month_is_enough), place, f"has an end that is not {form}")
             need(text is None or isinstance(entry.get(text), str), place, f"needs a {text}")
+    for number, entry in enumerate(cfg.get("known_breaks", []), 1):
+        affects = entry.get("affects", [])
+        need(isinstance(affects, list) and all(one in ("clicks", "impressions", "ctr", "position") for one in affects), f"known_breaks, entry {number},", "has an affects that isn't a list of clicks, impressions, ctr or position")
     for number, day in enumerate(cfg.get("exclude_days", []), 1):
         need(is_day(day), f"exclude_days, entry {number},", "must be a day as YYYY-MM-DD")
     for key in ("page_data", "tests"):

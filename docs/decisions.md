@@ -1,6 +1,6 @@
 # Decisions
 
-The architectural decisions behind v1.2, written on 17 December 2026 after the work. D13 to D17 came with v1.3 and D18 to D20 with v1.4. Each
+The architectural decisions behind v1.2, written on 17 December 2026 after the work. D13 to D17 came with v1.3 and D18 to D21 with v1.4. Each
 says what was decided, why and what it costs.
 
 | ID | Decision | Why | Cost |
@@ -25,6 +25,7 @@ says what was decided, why and what it costs.
 | D18 | Playbooks save each finding's figures by name in `findings.json`. The summary, website, dashboard and MCP server read those and never take a number out of a sentence | A reworded sentence can't change or lose a figure | Every new finding needs a name and figures |
 | D19 | Fetching, calculating and drawing are separate modules and a test stops the last two from fetching | Each part can be read and tested by itself | More files |
 | D20 | `ask opportunities` orders pages by one estimate in clicks a month and has no score. Estimates that could be for the same clicks are never added up | A score can't be checked and a total would count clicks twice | Findings with no estimate, such as pages that swap, come last |
+| D21 | A change in an average is split search by search, on the same device and in the same country and weighted by impressions a day, into each search's own change, a shift between devices or countries and the change in its impressions. The parts add up to the whole change exactly and a search that didn't change has no part in it | Splitting by share of impressions blames searches that nothing happened to whenever new ones arrive. Comparing a search over all countries blames its click rate when it's only shown somewhere else | The parts are arithmetic and aren't tested one by one |
 
 ## Known debt
 
@@ -33,5 +34,5 @@ says what was decided, why and what it costs.
 | `appearance` has not run on a real BigQuery export | ROADMAP Next |
 | The demo config holds an absolute database path | D9 above |
 | The v1.3 reports have not run on a real BigQuery export | ROADMAP Next |
-| `opportunities`, `near_page_one` and `page_queries` have not run on a real BigQuery export | ROADMAP Next |
+| `opportunities`, `near_page_one`, `page_queries`, `explain_metrics` and its three reports have not run on a real BigQuery export | ROADMAP Next |
 | The GA4 join has not been tried with a real export file | ROADMAP Next |
