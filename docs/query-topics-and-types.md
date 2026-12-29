@@ -1,14 +1,7 @@
 # Group and classify Search Console queries
 
-Nobody's going to read a list of 10,000 queries. Sort them into topics or types and you can see what people want from you and
-which parts are growing.
-
-The numbers on this page come from an example shop with synthetic data, so please don't read them as a benchmark. If you want
-to follow along, create it with this and add `--config demo/shop/growth.json` to the commands below:
-
-```
-python3 site/showcase.py demo/shop
-```
+Group your searches by the words they share or sort them into types such as questions and comparisons. An automatic topic needs at least
+three searches and you can [set up your own](#use-your-own) as well.
 
 ## Let it find the topics
 
@@ -16,6 +9,8 @@ python3 site/showcase.py demo/shop
 python3 -m toolkit.run run topics --compare yoy \
   --start 2026-11-02 --end 2026-11-29
 ```
+
+Sample output:
 
 | `topic` | `queries` | `clicks_per_day_prev` | `clicks_per_day_now` | `clicks_change_per_day` |
 |---|---|---|---|---|
@@ -45,6 +40,8 @@ you what ended up in each one.
 python3 -m toolkit.run run query_types --compare yoy \
   --start 2026-11-02 --end 2026-11-29
 ```
+
+Sample output:
 
 | `query_type` | `clicks_per_day_prev` | `clicks_per_day_now` | `impression_share_pct` |
 |---|---|---|---|
@@ -88,7 +85,7 @@ python3 -m toolkit.run run rising_topics \
   --start 2026-11-02 --end 2026-11-29
 ```
 
-On `demo/shop/trends.json` it finds "heated vest", up 47.1%, and leaves out a meteor shower that everybody searched for in one week. `season` says whether it grew at the same time last
+In the sample data it finds "heated vest", up 47.1%, and leaves out a meteor shower that everybody searched for in one week. `season` says whether it grew at the same time last
 year too, and `with` tells you if your position got better, because then the growth may be yours and not a trend.
 
 It only knows searches you already show up for, so something completely new won't be here.
@@ -115,6 +112,29 @@ and use `run query_groups`:
 
 You can change the types as well by adding `query_types` to the config in the same shape as `topics` above, with your own
 order and patterns. You'll need to if your searches aren't in English.
+
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
+give you the same ones:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run run topics --compare yoy \
+  --start 2026-11-02 --end 2026-11-29 \
+  --config demo/shop/growth.json
+python3 -m toolkit.run run query_types --compare yoy \
+  --start 2026-11-02 --end 2026-11-29 \
+  --config demo/shop/growth.json
+python3 -m toolkit.run run query_type_searches \
+  --start 2026-11-02 --end 2026-11-29 \
+  --config demo/shop/growth.json
+python3 -m toolkit.run run rising_topics \
+  --start 2026-11-02 --end 2026-11-29 \
+  --config demo/shop/trends.json
+```
+
+</details>
 
 ## If it doesn't work
 

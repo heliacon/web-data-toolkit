@@ -1,4 +1,4 @@
--- Clicks, impressions, CTR and position on desktop, mobile and tablet, for a page or folder.
+-- Web search on desktop, mobile and tablet for one page or folder.
 -- Edit the url pattern to match your site.
 SELECT device,
        SUM(clicks) AS clicks,

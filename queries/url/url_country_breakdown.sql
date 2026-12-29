@@ -1,4 +1,4 @@
--- Clicks, impressions, CTR and position for each country, for a page or folder.
+-- The 50 countries with the most web clicks for one page or folder.
 -- Edit the url pattern to match your site.
 SELECT country,
        SUM(clicks) AS clicks,

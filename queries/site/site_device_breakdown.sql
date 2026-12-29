@@ -1,4 +1,4 @@
--- Clicks, impressions, CTR and position on desktop, mobile and tablet.
+-- Web search on desktop, mobile and tablet for the whole property.
 SELECT device,
        SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

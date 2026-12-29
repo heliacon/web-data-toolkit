@@ -1,24 +1,18 @@
 # Find content decay in Google Search Console
 
-Some pages lose traffic so slowly that you never notice, because each month is only a bit worse than the one before. This
-looks at the whole life of each page and finds the ones that peaked and never came back.
-
-The numbers on this page come from an example shop with synthetic data, so please don't read them as a benchmark. If you want
-to follow along, create it with this and add `--config demo/shop/growth.json` to the commands below:
-
-```
-python3 site/showcase.py demo/shop
-```
+Compare each page's latest 12 weeks with its best 12 weeks to find the ones that have been losing clicks for months. You need at least
+six months of data. With 15 months or more it can also tell a seasonal page from a fading one.
 
 ## Find the pages that are fading
 
-It needs at least 6 months of data and works best with 15 or more because then it can check for seasons, so start from your
-first day:
+Start from your first day of data:
 
 ```
 python3 -m toolkit.run run fading_pages \
   --start 2025-08-04 --end 2026-11-29
 ```
+
+Sample output:
 
 | `page` | `kind` | `change_pct` | `last_year_pct` | `shape` | `mostly` |
 |---|---|---|---|---|---|
@@ -49,17 +43,27 @@ those pages out of its list, unless the index check found a problem with them.
 | `one drop` | Something happened around `biggest_drop` | A release, a redirect, a lost link or a Google update |
 | `lower CTR` | The results page changed | Look for an AI Overview or a new feature above you |
 
-In the example, best tents 2025 lost its searches bit by bit, the knots guide went from position 3 to 9 in July and the trail
-shoes page was replaced by a new address. The camping chairs page looks like it's dying but it's sharing its searches with a
-guide. Keeping cool only gets traffic in summer, so there's nothing to fix.
-
 Check `site_change_pct` as well, because if the whole site fell by the same amount then the page probably isn't the problem.
 
 ## Should you update, merge or remove it?
 
 Search Console can tell you that a page is fading but it can't tell you whether it's worth saving, so [join your sales or
-leads](page-tests.md#join-any-data-by-url) to see what it brings in. If you're updating a group of pages then leave some
+leads](join-page-data.md) to see what it brings in. If you're updating a group of pages then leave some
 similar ones alone and you'll be able to [test whether it worked](page-tests.md).
+
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
+give you the same ones:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run run fading_pages \
+  --start 2025-08-04 --end 2026-11-29 \
+  --config demo/shop/growth.json
+```
+
+</details>
 
 ## If it doesn't work
 

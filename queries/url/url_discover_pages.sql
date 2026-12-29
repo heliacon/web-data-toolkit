@@ -1,5 +1,5 @@
--- Clicks and impressions from Discover and Google News for each page.
--- Google doesn't give you any queries for these two.
+-- The top 100 rows by clicks from Discover and Google News, with one row for each page on each of the two.
+-- Google doesn't give you any queries for these.
 SELECT url, search_type,
        SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

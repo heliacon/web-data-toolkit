@@ -57,63 +57,59 @@ ARTICLES = {"buffet": ("The SQL buffet for Search Console", f"{MEDIUM}/welcome-t
 EXAMPLE = "example-dashboard/shop.html"
 FOLDERS = [("queries/site/", "Site-level reports"), ("queries/url/", "Page-level reports")]
 PLAYBOOK_TITLES = {                                    # h1, description
-    "diagnose": ("Is this traffic change real?", "Test whether a change in Search Console clicks is real, then find out where and when it happened."),
-    "traffic_change": ("Why did clicks go up or down?", "Find out which pages and searches changed and whether it came from impressions, click rate, search positions or one odd day."),
-    "update_impact": ("Did a Google update affect my site?", "See what moved during each Google update and whether it was already moving before it."),
+    "diagnose": ("Was the change larger than usual?", "Test a change in Search Console clicks against the usual ups and downs, then find out where and when it happened."),
+    "traffic_change": ("What contributed to the change in clicks?", "Find out which pages and searches changed and whether it came from impressions, click rate, search positions or one odd day."),
+    "update_impact": ("What changed during a Google update?", "See what moved during each Google update and whether it was already moving before it."),
     "yoy_health": ("How is search traffic against last year?", "Compare your search traffic with the same weekdays last year, by brand and by page group."),
     "visibility": ("Is my site showing for fewer searches?", "Count the pages and queries you show up for against the previous period and last year."),
     "opportunities": ("Which pages should I work on first?", "Get one list of pages with the most clicks to gain, the searches behind each one and what to check next."),
-    "explain_metrics": ("Why do my numbers disagree?", "Find out why your clicks, impressions, CTR and position disagree, with the evidence for and against each explanation."),
+    "explain_metrics": ("Why did impressions rise while clicks fell?", "Find out why your clicks, impressions, CTR and position disagree, with the evidence for and against each explanation."),
     "content_audit": ("What should I do with each of my pages?", "Sort every page into groups such as protect, refresh, improve and consolidate, with the reason for each one."),
-    "migration": ("Did my site migration keep its traffic?", "Follow every old address to its new one and see what each page kept, when it came back and which redirects are wrong."),
+    "migration": ("Did my site migration keep its traffic?", "Follow every old address to its new one and see what each page kept, when it came back and where Google went from the old address."),
     "monthly_report": ("What goes in this month's SEO report?", "Get a month's clicks against the days before and last year, the winners and losers, what happened and what to look at next."),
 }
 PLAYBOOK_CHART = {                                     # report, caption
     "diagnose": ("daily_both", "Each day against the same day in the period before. 20 October was so big that it lifts the average for a week, which is the tall yellow block."),
     "traffic_change": ("contribution", "Clicks per day before, the change in each page group and clicks per day now."),
     "update_impact": ("weekly", "Clicks per day by week, with the weeks that had a Google update shaded."),
-    "yoy_health": ("seasonality", "The same weeks in each year. The demo site is flat until November, so only this year drops."),
+    "yoy_health": ("seasonality", "The same weeks in each year. It's flat until November, so only this year drops."),
     "visibility": ("reach", "How many different pages and queries got impressions, before and now."),
     "opportunities": ("near_page_one", "Queries just off page one and the clicks they'd bring around position 8 with the impressions they have now."),
     "explain_metrics": ("query_cohorts", "Where the change in clicks came from. The new searches brought a few and the ones the site already had lost far more."),
-    "content_audit": ("audit_pages", "How many pages the example site has in each group."),
+    "content_audit": ("audit_pages", "How many pages are in each group."),
     "migration": ("moved_weeks", "Clicks a day after the move against the days before it, for the moved pages and the rest of the site."),
     "monthly_report": ("contribution", "Clicks a day in the days before, the change in each page group and clicks a day in November."),
 }
-# What the page says. The strings in toolkit/playbooks.py are for routing an agent, not for reading.
+# What the page says: what it does, then what it needs or leaves out. The strings in toolkit/playbooks.py are for routing an agent, not for reading.
+# A link is written as [text](address on the site).
 PLAYBOOK_TEXT = {
-    "diagnose": ("Use this when you want to know if there's anything to explain at all. If clicks really did change, it works out whether that was impressions or click rate, "
-                 "which pages were behind it and the day it started. If they didn't, it stops and tells you.",
-                 ["Is this change real?", "Where did we lose the clicks?", "When did it start?"]),
-    "traffic_change": ("This is the one to run when someone asks what happened last month. It splits the change by brand, by page group and by impressions against click rate, then shows you "
-                       "what it looks like without any odd days. You also get any Google updates in your dates and what happened at the same time last year.",
-                       ["Why did clicks drop?", "What drove the change?", "What happened last month?"]),
-    "update_impact": ("It takes each Google update in your dates and compares it with the days just before, by page group and for your top pages. "
-                      "You'll know whether the timing fits, but anything else that changed that week would look the same.",
-                      ["Did the core update hit us?", "Which pages moved during the update?", "Had they moved before it started?"]),
-    "yoy_health": ("It lines up the same weekdays a year apart, then goes through each month, brand against non-brand and each page group. "
-                   "You need three years of data before it'll say anything about seasonality.",
-                   ["How are we doing against last year?", "Is it seasonal?"]),
-    "visibility": ("Your clicks can hold steady while you're disappearing from the long tail, so this counts how many different pages and queries got impressions in each page group.",
-                   ["Are we showing for fewer pages?", "Are we showing for fewer searches?"]),
-    "opportunities": ("It looks for pages with a low click rate for their position, queries just off page one, pages that have been losing clicks for months and pages that Google keeps swapping. "
-                      "Then it puts everything it found for a page in one place. The clicks come from your own click rates and your own past, and one page's estimates are never added up.",
-                      ["Which pages should we work on first?", "Which pages have the most to gain?", "Where are the quick wins?"]),
-    "explain_metrics": ("Averages move when the mix of searches changes, even if nothing happened to the ones you already had. This keeps the searches you had in both periods apart from the new and lost ones. "
-                        "Then it tells you which part of the change each explanation accounts for and which part goes against it.",
-                        ["Why are impressions up but clicks down?", "Why did our average position improve while clicks fell?", "Why is mobile down when desktop isn't?"]),
-    "content_audit": ("You give it a sitemap or a list of your pages and it looks at each one in five ways: whether it's indexed, new, fading, taking turns with another page or short of clicks for its position. "
-                      "A page goes in the first group that fits and you get the reason. It never tells you to delete one, because search data doesn't know what a page is for.",
-                      ["Which pages should I update, merge or leave alone?", "Which pages get no traffic?", "Which pages do I have to be careful with?"]),
-    "migration": ("It needs a file with the old and new addresses. The old and the new one are counted together, so you see what really went missing, and the pages that didn't move show you how much of it is the season. "
-                  "If you've inspected your old addresses then it also tells you which redirects go to the wrong page.",
-                  ["Did our migration work?", "How much traffic did we keep?", "Which redirects are wrong?"]),
-    "monthly_report": ("It's a report you can send as it is, with a page for the browser and a CSV file of the numbers. Every line says which report it came from. "
-                       "Add --month 2026-11 for a whole month and you don't need the dates.",
-                       ["How did we do last month?", "What do I tell my boss or my client?", "What should we look at next?"]),
+    "diagnose": ("Compare the change with the usual differences between days, then find out when it began and which page groups moved.",
+                 "You need at least 7 days in each period. For brand searches and how many pages and searches you show up for, use [traffic change](playbooks/traffic-change) as well."),
+    "traffic_change": ("Split the change into impressions and click rate, then look at the page groups, brand searches and odd days behind it.",
+                       "It doesn't test whether the change is larger than usual. [Diagnose](playbooks/diagnose) does that."),
+    "update_impact": ("Compare each Google update with the days just before it, for each page group and your top pages, and check whether they were already moving.",
+                      "Start your dates a few weeks before the update. Anything else that changed in the same weeks looks the same, so the dates can't show that the update was the cause. "
+                      "To see how much came back later, use the [recovery guide](guides/google-update-recovery)."),
+    "yoy_health": ("Compare your clicks with 364 days earlier, so the weekdays match, for each month, brand searches and each page group.",
+                   "You need three years of data before it can tell you anything about seasonality."),
+    "visibility": ("Count the pages and the named searches that got impressions in each page group and compare them with the period before and last year.",
+                   "Searches that Google doesn't name can't be counted, so a change in how many it names changes this count too. [Check how many are missing](guides/anonymised-queries)."),
+    "opportunities": ("Put your pages in order by the clicks each one could gain, with the searches behind it and the reason.",
+                      "Use the latest 28 days. It doesn't know what a page earns or how much work it takes, so check those before you choose. The estimates for one page can't be added up."),
+    "explain_metrics": ("Follow the searches you had in both periods and keep the new and lost ones apart, then see which explanations fit your numbers and which don't.",
+                        "It can only follow searches that Google names."),
+    "content_audit": ("Put every page in a group such as protect, refresh or consolidate, with the reason for each one.",
+                      "You need a sitemap or a list of your pages. Leave out <code>--file</code> if the list is in your config already. Without either, you don't see the pages that have no data. "
+                      "No data isn't a reason to remove a page."),
+    "migration": ("Compare the clicks of each old and new address together with the days before the move, next to the pages that didn't move.",
+                  "You need a CSV file with the old and new addresses. Leave out <code>--file</code> if it's in your config already. The two are counted together because Google can show both for a while. "
+                  "It doesn't follow redirects. Once you've [asked Google about the old addresses](guides/seo-migration-traffic#check-the-redirects), it tells you which page Google chose for each one."),
+    "monthly_report": ("Get the clicks a day for a calendar month against the days before and last year, with the winners, the losers and what to look at next.",
+                       "You get a page for the browser, the text and a CSV file. They have your pages and searches in them, so check the dates and read it through before you share it."),
 }
+PLAYBOOK_FILE = {"content_audit": "pages.csv", "migration": "moves.csv"}      # these need a file that the dates alone don't give
 PLAYBOOK_SEARCH_TITLES = {                             # the <title>: the h1 question alone does not name Search Console
-    "diagnose": "Is this traffic change real? Test Search Console data",
+    "diagnose": "Is a traffic drop normal? Test your Search Console data",
     "traffic_change": "Why did Google organic traffic drop or grow?",
     "update_impact": "Google core update impact: did it affect my site?",
     "yoy_health": "Year over year search traffic from Search Console data",
@@ -125,17 +121,19 @@ PLAYBOOK_SEARCH_TITLES = {                             # the <title>: the h1 que
     "monthly_report": "Monthly SEO report from your Search Console data",
 }
 FIRST_PUBLISHED = "2026-12-24"                         # no page is older than the site, whatever its source file says
-GENERATED_TEXT = "2026-12-28"                          # change this when the text this script writes on report and playbook pages changes
+GENERATED_TEXT = "2026-12-29"                          # change this when the text this script writes on report and playbook pages changes
 TITLE_LIMIT = 60                                       # search results cut longer titles, so the site name goes first
 PLAYBOOK_CODE = ["toolkit/playbooks.py", "toolkit/opportunities.py", "toolkit/explain.py", "toolkit/audit.py", "toolkit/migration.py", "toolkit/monthly.py", "toolkit/diagnose.py", "toolkit/findings.py"]
-GUIDES_FOR = [                                         # part of a report's name -> the guides its page links to
-    (("compare", "movers", "new_lost"), ("guides/search-traffic-statistics", "guides/seo-traffic-diagnosis", "guides/search-console-data-anomalies")),
-    (("trend",), ("guides/search-data-charts", "guides/search-console-data-anomalies")),
-    (("discover", "search_type"), ("guides/discover-and-google-news-data",)),
+NEXT_FOR = [                                           # part of a report's name -> the one page to read after it
+    (("shared_queries",), "guides/keyword-cannibalisation-search-console"), (("page_query_pairs",), "guides/google-ranking-wrong-page"),
+    (("queries_for_url",), "guides/query-topics-and-types"), (("ctr_opportunities",), "guides/ctr-by-position-search-console"),
+    (("striking_distance", "top_pages"), "guides/seo-quick-wins-search-console"), (("position_buckets",), "guides/ranking-history-search-console"),
+    (("discover", "search_type"), "guides/discover-and-google-news-data"), (("top_queries",), "guides/anonymised-queries"),
+    (("device", "country"), "guides/impressions-up-clicks-down"), (("footprint",), "playbooks/visibility"), (("compare",), "playbooks/diagnose"),
+    (("movers", "new_lost"), "playbooks/traffic-change"), (("trend",), "guides/search-data-charts"), (("",), "guides/search-console-data"),
 ]
 PLAYBOOK_DATES = {**dict.fromkeys(PLAYBOOKS, demo.MONTH), "update_impact": demo.AUTUMN, "yoy_health": ("2026-09-01", "2026-11-30"), "opportunities": showcase.LAST_28, "explain_metrics": showcase.LAST_28, "content_audit": showcase.LAST_28, "monthly_report": ("2026-11-01", showcase.LAST_28[1]), "migration": (showcase.MOVED_ON.isoformat(), showcase.MOVED_LAST.isoformat())}
-OTHER_EXAMPLE = {"opportunities": ("growth", "an example site with 16 months of data"), "explain_metrics": ("mixed", "an example site where impressions rose and clicks fell"),
-                 "content_audit": ("growth", "an example site with 16 months of data"), "monthly_report": ("growth", "an example site with 16 months of data"), "migration": ("moved", "an example site that moved its guides")}      # the others run on the demo data
+OTHER_EXAMPLE = {"opportunities": "growth", "explain_metrics": "mixed", "content_audit": "growth", "monthly_report": "growth", "migration": "moved"}      # the others run on the demo data
 esc = lambda s: html.escape(str(s), quote=True)
 
 
@@ -225,10 +223,12 @@ class Site:
         # a link that shows a file name shows the title of its page instead
         out = re.sub(r'<a href="([^"#]+)(#[^"]*)?">(?:<code>)?[\w./-]+\.(?:md|sql)(?:</code>)?</a>',
                      lambda m: f'<a href="{m[1]}{m[2] or ""}">{esc(titles[m[1]])}</a>' if m[1] in titles else m[0], out)
-        # a Google help page cited by its number links to it, when the Sources list of the page has the address
-        for number, address in re.findall(r"<li>(\d{7,8}): <a href=\"([^\"]+)\"", out):
-            out = re.sub(r"(<li>" + number + r": .*?</li>)|\b" + number + r"\b(?![^<]*>)(?!</a>)",
-                         lambda m: m[1] or f'<a href="{address}">Google {number}</a>', out)
+        # a source cited by its short name links to it under the words after the address in the Sources list
+        for name, address, words in re.findall(r"<li>(\d{7,8}|2022 deep dive|API reference): <a href=\"([^\"]+)\">[^<]*</a>(?: \(([^),]+))?", out):
+            words = words[:1].upper() + words[1:] if words else name
+            need(words != name or not name.isdigit(), f"{src}: source {name} needs a few words after its address, in brackets")
+            out = re.sub(r"<li>" + name + r": <a href=\"([^\"]+)\">[^<]*</a>(?: \([^),]+(?:, ([^)]*))?\))?", lambda m: f'<li><a href="{m[1]}">{words}</a>' + (f", {m[2]}" if m[2] else ""), out)
+            out = re.sub(r"(<li><a.*?</li>|<(?:pre|a)\b.*?</(?:pre|a)>)|\b" + name + r"\b(?![^<]*>)", lambda m: m[1] or f'<a href="{address}">{words}</a>', out, flags=re.S)
         # a repository file named in the text links to its page by title, or to GitHub when it has no page
         def file_link(path):
             if path in self.urls:
@@ -259,7 +259,7 @@ class Site:
         return out
 
     def header(self):
-        return (f'<header><a class="brand" href="{BASE}">{NAME}</a><nav aria-label="Main"><a href="{url_of("example-dashboard")}">Demo</a>'
+        return (f'<header><a class="brand" href="{BASE}">{NAME}</a><nav aria-label="Main"><a href="{url_of("example-dashboard")}">Example</a>'
                 f'<a href="{url_of("quick-start")}">Documentation</a><a href="{url_of("reports")}">Reports</a><a href="{REPO}">GitHub</a><button type="button" class="search" hidden>Search <kbd>/</kbd></button></nav></header>')
 
     def frame(self, here, main):
@@ -372,16 +372,16 @@ class Site:
         checked = json.loads((HERE / "checked.json").read_text(encoding="utf-8"))
         if unknown := set(checked) - {src for _g, items in self.nav for src, *_ in items}:
             raise SystemExit(f"site/checked.json has pages that aren't in pages.json: {sorted(unknown)}")
-        for group, items in self.nav:
+        for _group, items in self.nav:
             for src, slug, _label, title, description, *related in items:
-                lead = note = ""
-                if group in ("How-to guides", "Data and methods", "Tools in your browser"):
-                    lead = f'<p class="lead">{esc(description)}</p>'
+                lead = note = ""                                         # the description is for search results, and the text has its own opening
                 if src.startswith("skills/"):
                     note = (f'<p class="note">Your agent can load this page as a skill: '
                             f'<a href="{REPO}/tree/main/skills/{src.split("/")[1]}"><code>{src.split("/")[1]}</code></a>.</p>')
                 text = (ROOT / src).read_text(encoding="utf-8")
-                text = re.sub(r"```\nTriage progress:.*?```\n", "", text, flags=re.S)      # for an agent to copy: the steps below it say the same
+                # what's between these two comments is for an agent that reads the file, and not for the page
+                text = re.sub(r"<!-- agents -->\n.*?<!-- /agents -->\n", "", text, flags=re.S)
+                need("agents -->" not in text, f"{src} has an agents comment without its other half")
                 content = layout.shape(figures.draw_sequences(self.body(text, src)), self.pictures.get(src, {}))
                 for anchor, extra in self.figures.get(src, []):
                     content = layout.at_end_of(content, anchor, extra)
@@ -401,61 +401,57 @@ class Site:
             self.sql_report(path, title, description, cfg)
         self.page("reports", "Find a Search Console report",
                   f"{len(self.finder)} ready to run Search Console reports by the question they answer, for a local SQLite database or the BigQuery bulk export.",
-                  "<p>Pick a question. A playbook runs several reports and explains the result, a report or a command goes after <code>python3 -m toolkit.run</code> "
-                  "with <code>--start</code> and <code>--end</code> for your dates, and an SQL report has a page with the SQL for SQLite and BigQuery, an example and whatever's likely to catch you out.</p>"
-                  + finder.table(self.finder), ["queries", "site/finder.json"], search_title="Search Console reports in SQL, by question")
+                  finder.table(self.finder) + "<p>Put <code>python3 -m toolkit.run</code> in front of a command and add <code>--start</code> and <code>--end</code> for your dates. The SQL reports have a page each.</p>", ["queries", "site/finder.json"], search_title="Search Console reports in SQL, by question")
 
     def sql_report(self, path, title, description, cfg):
         raw = (ROOT / path).read_text(encoding="utf-8")
         lead, *rest = notes(path)
+        edits = [note for note in rest if note.startswith("Edit ")]                 # these go by the SQL and the rest above the result
+        edits += [note for at, note in enumerate(rest) if at and rest[at - 1] in edits and note.startswith("For one page use")]
+        limits = [note for note in rest if note not in edits]
         bq_only = "url_appearance" in path
         table = re.search(r"\b(searchdata_\w+)", fetch.strip_comments(raw))[1]
         code = lambda sql: highlight(sql.strip() + "\n", SqlLexer(), HtmlFormatter(cssclass="code"))
         out, sql = [f'<p class="lead">{esc(lead)}</p>'], []
+        # the note about the dates gets the property added to it, and the other notes follow as they are
+        dates = next((note for note in edits if "two date ranges" in note), "")
+        rest = [note.replace("url pattern", "URL pattern") for note in edits if note != dates and "site_url" not in note]
+        first = dates[len("Edit "):].replace("url pattern", "URL pattern") or "the dates before you run it."
+        change = " ".join([f"Edit {'the property' + (', ' if first.startswith('the URL') else ' and ') if 'site_url' in raw else ''}{first}", *rest])
         if not bq_only:
             plain = re.sub(r"(?m)^--.*\n", "", raw)
-            sql.append(f'<details name="sql" id="sqlite" open><summary>SQL for SQLite</summary>{code(plain)}'
-                       "<p>For the local database that the pull scripts make. Change the property and the dates, then run it:</p>"
-                       f"<pre><code>sqlite3 GSC-setup/gsc.db &lt; {path}</code></pre></details>")
+            sql.append(f'<details name="sql" id="sqlite" open><summary>SQL for SQLite</summary>'
+                       f"<p>For the local database that the pull scripts make. Save your copy and run it:</p><pre><code>sqlite3 GSC-setup/gsc.db &lt; {path}</code></pre>{code(plain)}</details>")
         bq = fetch.translate(raw, {**cfg, "project": "your-project", "dataset": "searchconsole"}, "bigquery")
-        sql.append(f'<details name="sql" id="bigquery"{" open" if bq_only else ""}><summary>SQL for BigQuery</summary>{code(bq)}'
-                   "<p>For the Search Console bulk export. Replace <code>your-project</code>" + (", the property" if "site_url" in raw else "") + " and the dates. "
-                   "Leave the <code>data_date</code> filter in, because BigQuery charges you for what the query reads.</p></details>")
+        sql.append(f'<details name="sql" id="bigquery"{" open" if bq_only else ""}><summary>SQL for BigQuery</summary>'
+                   "<p>For the Search Console bulk export. Replace <code>your-project</code> as well. BigQuery charges you for what the query reads, so leave the <code>data_date</code> filter in.</p>"
+                   f"{code(bq)}</details>")
         out.append(finder.facts(next(e for e in self.finder if e["command"] == path)))
-        if not bq_only:
-            out.append(self.example(path, raw, cfg))
-        out += ['<h2 id="sql">The SQL</h2>', *sql]
-        watch = [*rest]
-        if table.startswith("searchdata_site"):
-            watch.append("This uses the site table, which counts by property. Don't mix its impressions with anything from the page table.")
+        watch = [*limits]
         if table.startswith("searchdata_url"):
-            watch.append("This uses the page table, which counts by URL, so the impressions can come to more than your site total.")
+            watch.append("This counts by page, so the impressions can come to more than your site total.")
+        else:
+            watch.append("This counts by property, so don't mix its impressions with any from a page report.")
         if "compare_yoy" in path or ("/trends/" in path and "footprint" not in path):
             measures = "impressions" if "trend_daily" in path else "impressions, CTR or position"
             breaks = (f'Google got its impressions wrong from 13 May 2025 to 27 April 2026, so you can compare clicks across those dates but not {measures}. '
                       f'There&#x27;s a list of <a href="{url_of("guides/search-console-data-anomalies")}">other dates to look out for</a>.')
         else:
             breaks = ""
-        if "position" in raw and "+1" in raw:
-            watch.append("Positions are stored from 0, which is why the SQL adds 1.")
         items = [esc(w) for w in watch] + ([breaks] if breaks else [])
-        items.append(f'If it doesn&#x27;t match what you see in Search Console, <a href="{url_of("guides/ui-api-bigquery-differences")}">here&#x27;s why</a>.')
-        out.append('<h2 id="notes">What to watch for</h2><ul class="watch">' + "".join(f"<li>{i}</li>" for i in items) + "</ul>")
-        family = [p for p in self.reports if pathlib.Path(p).parent == pathlib.Path(path).parent]
-        here = family.index(path)
-        near = (family[here + 1:] + family[:here])[:6]                  # the next six, so every report gets links
+        if items:
+            out.append('<ul class="watch">' + "".join(f"<li>{i}</li>" for i in items) + "</ul>")
+        if not bq_only:
+            out.append(self.example(path, raw, cfg))
+        place = " Positions are stored from 0, which is why it adds 1." if "position" in raw and "+1" in raw else ""
+        out += [f'<h2 id="sql">The SQL</h2><p>{esc(change)}{place}</p>', *sql,
+                f'<p>If it doesn&#x27;t match what you see in Search Console, <a href="{url_of("guides/ui-api-bigquery-differences")}">here&#x27;s why</a>.</p>']
         twin = re.sub(r"/(site|url)/", lambda m: "/url/" if m[1] == "site" else "/site/", path).replace("/site_", "/@_").replace("/url_", "/site_").replace("/@_", "/url_")
-        if twin in self.reports and twin not in near:
-            near.insert(0, twin)
-        out.append('<h2 id="related">Related reports</h2><ul>' + "".join(
-            f'<li><a href="{self.urls[p]}">{esc(self.reports[p][0])}</a></li>' for p in near)
-            + f'<li><a href="{url_of("questions")}">Which report answers which question</a></li></ul>')
-        guides = next((g for names, g in GUIDES_FOR if any(n in path for n in names)), ("guides/search-console-data", "guides/analysis-mistakes"))
-        out.append(self.related([*guides, "glossary"]))
-        heading = f"{title}: Search Console report"
-        longer = f"{heading} in SQL"
-        self.page(report_slug(path), heading, description, "\n".join(out), [path], crumbs=[("reports", "Reports")], source=path,
-                  search_title=longer if len(longer) <= TITLE_LIMIT else heading, short=title, since=GENERATED_TEXT)
+        follow = next(slug for names, slug in NEXT_FOR if any(name in path for name in names))
+        out.append(self.related([*([report_slug(twin)] if twin in self.reports else []), follow], "Where to go next", "related"))
+        longer = [f"{title}: Search Console report in SQL", f"{title}: Search Console report", f"{title} in SQL"]
+        self.page(report_slug(path), title, description, "\n".join(out), [path], crumbs=[("reports", "Reports")], source=path,
+                  search_title=next((one for one in longer if len(one) <= TITLE_LIMIT), longer[-1]), since=GENERATED_TEXT)
 
     def example(self, path, raw, cfg):
         """The report's own output for the made-up shop as a chart and a table, or nothing when that data has no row for it."""
@@ -465,11 +461,11 @@ class Site:
         number = [all(isinstance(r[k], (int, float, type(None))) for r in rows) for k in rows[0]]         # numbers line up on the right
         cells = lambda tag, values: "<tr>" + "".join(f"<{tag}{' class=n' if n else ''}>{esc('' if v is None else v)}</{tag}>"
                                                      for v, n in zip(values, number)) + "</tr>"
-        other = f" It uses the URL pattern <code>{EXAMPLE_PATTERN[1]}</code>, since the shop has guides and no blog." if EXAMPLE_PATTERN[0] in raw else ""
+        other = f" for the URL pattern <code>{EXAMPLE_PATTERN[1]}</code>" if EXAMPLE_PATTERN[0] in raw else ""
         more = f" The first 5 of {len(rows)} rows:" if len(rows) > 5 else ""
         drawn = figures.report(pathlib.Path(path).stem, rows, self.daily_clicks(raw, cfg) if "compare" in path else None)
         picture = layout.figure(*drawn) if drawn else ""
-        return ('<h2 id="example">Example result</h2><p>This is from the example shop, which has synthetic data.' + other + "</p>" + picture + (f"<p>{more.strip()}</p>" if more else "") +
+        return ('<h2 id="example">Sample output</h2><p class="caption">Sample data' + other + "</p>" + picture + (f"<p>{more.strip()}</p>" if more else "") +
                 f'<div class="scroll"><table class="data"><thead>{cells("th", rows[0])}</thead><tbody>'
                 + "".join(cells("td", r.values()) for r in rows[:5]) + "</tbody></table></div>")
 
@@ -526,27 +522,27 @@ class Site:
             + guide("daily_both", "November against October was -16.6%, which is a real change. The lines split and don't cross again."))]
         self.pictures["skills/seo-diagnosis/SKILL.md"] = layout.line_shapes()
         self.figures["docs/ai-search.md"] = [
-            ("how-much-traffic-comes-from-ai-overviews-and-ai-mode", guide("ai_share", "AI's share of impressions and clicks at the example shop. The shaded week is the one Google under-counted.", since_ai)),
+            ("how-much-traffic-comes-from-ai-overviews-and-ai-mode", guide("ai_share", "AI's share of impressions and clicks, from the sample data. The shaded week is the one Google under-counted.", since_ai)),
             ("which-pages-get-traffic-from-ai-overviews", guide("ai_share_movers", "The guides gained the most and the shop pages hardly moved.", ("2026-10-12", "2026-11-08"))),
-            ("are-your-search-queries-getting-more-conversational", guide("conversational_share", "The same shop over the same weeks. The wording of the searches didn't change.", since_ai)),
+            ("are-your-search-queries-getting-more-conversational", guide("conversational_share", "The sample data over the same weeks. The wording of the searches didn't change.", since_ai)),
         ]
         grown = lambda report, caption, dates=showcase.LAST_28: layout.figure(draw(shop_cfg.parent / "growth.json", report, *dates), caption)
         everything = (showcase.GROWTH_FIRST.isoformat(), showcase.GROWTH_LAST.isoformat())
-        self.figures["docs/ctr-by-position.md"] = [("work-out-your-own-ctr-curve", grown("ctr_curve", "The example site's curve. The grey bars show how far apart queries at the same position are."))]
-        self.figures["docs/traffic-scenarios.md"] = [("get-the-figures", grown("traffic_scenarios", "Extra clicks in four weeks at the example site.", ("2026-07-06", "2026-08-02")))]
+        self.figures["docs/ctr-by-position.md"] = [("work-out-your-own-ctr-curve", grown("ctr_curve", "The curve in the sample data. The grey bars show how far apart queries at the same position are."))]
+        self.figures["docs/traffic-scenarios.md"] = [("get-the-figures", grown("traffic_scenarios", "Extra clicks in four weeks, from the sample data.", ("2026-07-06", "2026-08-02")))]
         self.figures["docs/ranking-history.md"] = [("see-the-whole-site", grown("ranking_bands", "New guides come in low and climb, so the share of all searches dips first. The searches that were always there hardly move.", ("2026-06-01", "2026-11-29"))),
-                                                   ("watch-the-searches-that-matter", grown("query_ranking", "The watchlist at the example site.", ("2026-06-01", "2026-11-29")))]
+                                                   ("watch-the-searches-that-matter", grown("query_ranking", "The watchlist, from the sample data.", ("2026-06-01", "2026-11-29")))]
         self.figures["docs/content-decay.md"] = [("find-the-pages-that-are-fading", grown("fading_pages", "What each page has lost since its best 12 weeks. The biggest one is only out of season.", everything))]
-        self.figures["docs/new-content.md"] = [("see-how-your-new-pages-grow", grown("new_pages", "Every new page in the example had a click by its second week. Yours will probably be slower.", ("2026-05-04", "2026-11-29")))]
+        self.figures["docs/new-content.md"] = [("see-how-your-new-pages-grow", grown("new_pages", "Every new page in the sample data had a click by its second week. Yours will probably be slower.", ("2026-05-04", "2026-11-29")))]
         self.figures["docs/anonymised-queries.md"] = [("measure-whats-missing", grown("coverage", "The share of clicks and impressions that named queries hold, by week.", ("2026-06-01", "2026-11-29")))]
         self.figures["docs/query-topics-and-types.md"] = [("let-it-find-the-topics", grown("topics", "Topics against the four weeks before."))]
-        self.figures["docs/metrics-that-disagree.md"] = [("see-what-each-group-did", layout.figure(draw(shop_cfg.parent / "mixed.json", "query_cohorts", *showcase.LAST_28), "Where the change in clicks came from at the example site."))]
+        self.figures["docs/metrics-that-disagree.md"] = [("see-what-each-group-did", layout.figure(draw(shop_cfg.parent / "mixed.json", "query_cohorts", *showcase.LAST_28), "Where the change in clicks came from, from the sample data."))]
         moved = (showcase.MOVED_ON.isoformat(), showcase.MOVED_LAST.isoformat())
-        self.figures["docs/site-migration.md"] = [("see-when-it-came-back", layout.figure(draw(shop_cfg.parent / "moved.json", "moved_weeks", *moved), "The example site after its move. The guides moved and the shop didn't."))]
+        self.figures["docs/site-migration.md"] = [("see-when-it-came-back", layout.figure(draw(shop_cfg.parent / "moved.json", "moved_weeks", *moved), "The sample data after a move. The guides moved and the shop didn't."))]
         on = lambda example, report, caption, dates=showcase.LAST_28: layout.figure(draw(shop_cfg.parent / f"{example}.json", report, *dates), caption)
         self.figures["docs/google-update-recovery.md"] = [("see-what-came-back", on("trends", "update_recovery", "Clicks in the latest week against the days before the May update. The guides are back and the shop fell later for another reason.", ("2026-05-01", showcase.LAST_28[1])))]
         self.figures["docs/content-roi.md"] = [("put-cost-and-revenue-next-to-clicks", on("growth", "page_value", "What each page brought in after its costs."))]
-        self.figures["docs/chatgpt-traffic.md"] = [("count-them-from-google-analytics", on("growth", "ai_visits", "Visits from each assistant at the example site."))]
+        self.figures["docs/chatgpt-traffic.md"] = [("count-them-from-google-analytics", on("growth", "ai_visits", "Visits from each assistant, from the sample data."))]
         self.figures["docs/content-gaps.md"] = [("find-topics-without-a-clear-page", layout.figure(draw(shop_cfg.parent / "mixed.json", "content_gaps", *showcase.LAST_28), "Impressions a day against the four weeks before, for the topics in the list."))]
         lesson = lambda report, caption, dates=month: layout.figure(draw(demo_cfg, report, *dates), caption)
         self.figures["docs/tutorial.md"] = [
@@ -560,7 +556,7 @@ class Site:
         for name in PLAYBOOKS:
             title, description = PLAYBOOK_TITLES[name]
             start, end = PLAYBOOK_DATES[name]
-            example, about = OTHER_EXAMPLE.get(name, ("", "the demo data"))
+            example = OTHER_EXAMPLE.get(name, "")
             config_path = examples / f"{example}.json" if example else demo_config
             buffer = io.StringIO()
             with contextlib.redirect_stdout(buffer):
@@ -572,48 +568,41 @@ class Site:
             found = self.body(found, "toolkit/playbooks.py").replace("<h2", "<h3").replace("</h2>", "</h3>").replace('id="limits"', 'id="example-limits"')
             slug = f"playbooks/{name.replace('_', '-')}"
             found = re.sub(r'<h3 id="example-limits">.*?</h3>(.*)', r'<details><summary>Limits</summary>\1</details>', found, flags=re.S)
+            # the short summary shows and the long list opens with a click
+            found, folded = re.subn(r'<h3 id="findings">Findings</h3>(.*?)(?=<details><summary>Limits|\Z)', r'<details><summary>Findings</summary>\1</details>', found, count=1, flags=re.S)
+            need(folded == 1, f"{name}: the findings have no heading, so they can't be folded")
             report, caption = PLAYBOOK_CHART[name]
             picture = layout.figure(self.chart(next((tmp / "runs").glob(f"*_ask-{name}")), report), caption)
-            content = (f'<p class="lead">{esc(description)}</p><p>{esc(PLAYBOOK_TEXT[name][0])}</p><h2 id="run">Run it</h2><pre><code>python3 -m toolkit.run ask {name} \\\n'
-                       f"  --start {start} --end {end}</code></pre><p>If you haven't set it up yet then start with "
-                       'the <a href="' + url_of("quick-start") + '">quick start</a>.</p>'
-                       '<h2 id="asks">Questions it answers</h2><ul>' + "".join(f"<li>{esc(q)}</li>" for q in PLAYBOOK_TEXT[name][1])
-                       + '</ul><h2 id="example">Example findings</h2><p>This is what it says about ' + about + ', word for word.' + ("" if example else " The demo is a small site and not the shop on the home page.") +
-                       f'</p>{picture}<div class="findings">{found}</div>\n'
+            does, needs = (re.sub(r"\[(.+?)\]\((.+?)\)", lambda m: f'<a href="{url_of(m[2].partition("#")[0])}{"#" * ("#" in m[2])}{m[2].partition("#")[2]}">{m[1]}</a>', part) for part in PLAYBOOK_TEXT[name])
+            dates = f"--month {start[:7]}" if name == "monthly_report" else f"--start {start} --end {end}"
+            file = f" \\\n  --file {PLAYBOOK_FILE[name]}" if name in PLAYBOOK_FILE else ""
+            content = (f'<p class="lead">{does}</p><h2 id="run">Run it</h2><pre><code>python3 -m toolkit.run ask {name} \\\n  {dates}{file}</code></pre><p>{needs}</p>'
+                       f'<p>If you haven&#x27;t set it up yet, start with the <a href="{url_of("quick-start")}">quick start</a>.</p>'
+                       f'<h2 id="example">Example output</h2><p class="caption">Sample data</p>{picture}<div class="findings">{found}</div>\n'
                        + self.related(["guides/seo-traffic-diagnosis", "guides/search-traffic-statistics", "guides/analysis-mistakes", "glossary"]))
             self.page(slug, title, description, content, PLAYBOOK_CODE, crumbs=[("playbooks", "Playbooks")], source="toolkit/playbooks.py",
                       search_title=PLAYBOOK_SEARCH_TITLES[name], since=GENERATED_TEXT)
-            listing += f'<tr><td><a href="{url_of(slug)}">{esc(title)}</a></td><td><code>{name}</code></td><td>{esc(description)}</td></tr>'
+            extra = {"content_audit": "A list of your pages", "migration": "A file of old and new addresses"}.get(name, "Just your data")
+            listing += f'<tr><td><a href="{url_of(slug)}">{esc(title)}</a></td><td>{esc(description)}</td><td>{extra}</td><td><code>ask {name}</code></td></tr>'
         self.page("playbooks", "Playbooks for Search Console analysis",
                   "Ten ready made analyses for the questions people ask most about their search traffic. Each one runs several reports for you.",
-                  "<p>A playbook runs several reports in order and tells you what it found, so the same data, "
-                  'dates, config and version of the toolkit give the same answer.</p><div class="scroll"><table><thead><tr><th>Question</th><th>Playbook</th>'
-                  f"<th>What it does</th></tr></thead><tbody>{listing}</tbody></table></div>", PLAYBOOK_CODE)
+                  '<p>A playbook puts several reports together into one explanation. Choose the question closest to yours.</p><div class="scroll"><table><thead><tr><th>Question</th>'
+                  f"<th>What it does</th><th>Needs</th><th>Command</th></tr></thead><tbody>{listing}</tbody></table></div>", PLAYBOOK_CODE)
 
     def example_shop(self, tmp):
-        """The dashboard of the made-up shop as a page of its own, and the numbers the home page quotes from the same run."""
+        """The dashboard of the made-up shop as a page of its own, with what the toolkit found in the same run."""
         cfg, runs = showcase.main(tmp / "shop"), tmp / "shop-runs"
         with contextlib.redirect_stdout(io.StringIO()):
             for command in (["dashboard"], ["ask", "traffic_change"], ["ask", "opportunities"]):
                 run.main([*command, *showcase.PERIOD, "--config", str(cfg), "--out", str(runs)])
         page = next(runs.rglob("dashboard.html")).read_text(encoding="utf-8")
-        note = f'<p class=note>This shop and its numbers are made up. <a target=_top href="{url_of("example-dashboard")}">Back to {NAME}</a></p>'
+        note = f'<p class=note>Sample data. The numbers are made up. <a target=_top href="{url_of("example-dashboard")}">Back to the dashboard page</a></p>'
         for old, new in (("<meta charset=utf-8>", "<meta charset=utf-8><meta name=robots content=noindex>"),
                          ("</style>", ".note{margin:0 0 10px;color:var(--ink2)}.note a{color:var(--now)}</style>"), ("<main>", f"<main>{note}")):
             need(page.count(old) == 1, f"the example dashboard has {old} {page.count(old)} times. The note about synthetic numbers goes there, so it has to be there once")
             page = page.replace(old, new)
         (self.out / EXAMPLE).parent.mkdir(exist_ok=True)
         (self.out / EXAMPLE).write_text(page, encoding="utf-8")
-        self.page("example-dashboard", "Example SEO dashboard on synthetic data",
-                  "A live SEO dashboard for an example shop: clicks, impressions, CTR and position, what drove the change and the pages behind it.",
-                  "<p>The shop isn't real but the dashboard is the one you'd get for your own site. Click a tile to change the chart "
-                  f'or <a href="{BASE}{EXAMPLE}">open it full size</a>.</p>'
-                  f'<iframe class="live" src="{BASE}{EXAMPLE}" title="Dashboard of the example shop"></iframe>'
-                  "<p>To get one of your own, go through the "
-                  f'<a href="{url_of("quick-start")}">quick start</a> and then run:</p><pre>python3 -m toolkit.run dashboard --serve</pre>'
-                  + self.related(["playbooks/traffic-change", "google-search-console-ai-agents"], "Related pages", "related-pages"),
-                  ["toolkit/dashboard.py", "toolkit/charts.py", "site/showcase.py"], search_title="Example SEO dashboard for Google Search Console")
-
         ask = next(runs.glob("*_ask-traffic_change"))
         rows = lambda report: read_csv(next(ask.glob(f"*_{report}")) / "result.csv")
         found = {finding["name"]: finding["figures"] for finding in json.loads((ask / "findings.json").read_text())["findings"]}
@@ -624,35 +613,36 @@ class Site:
         day = lambda iso: f"{dt.date.fromisoformat(iso).day} {dt.date.fromisoformat(iso):%B}"
         # the words on the page hold only while the data says this
         need(change["guides"] < 0 < change["shop"] and change["guides"] == min(change.values()),
-             f"the home page says the guides fell most and the shop grew, but the example data now says {change}")
+             f"the example page says the guides fell most and the shop grew, but the example data now says {change}")
         moved = sum(float(r["from_position_mix"]) for r in rows("ctr_drivers")) * -100
         fell = (headline["ctr_prev"] - headline["ctr_now"]) * 100
-        need(moved > .8 * fell > 0, f"the home page says ranking is behind most of the CTR fall, but the example data now says {moved:.2f} of {fell:.2f} points")
+        need(moved > .8 * fell > 0, f"the example page says ranking is behind most of the CTR fall, but the example data now says {moved:.2f} of {fell:.2f} points")
         # the worked estimate: the first page on the shop's list, with the sum done again from the report's own row
         first = next(finding["figures"] for finding in json.loads((next(runs.glob("*_ask-opportunities")) / "findings.json").read_text())["findings"] if finding["name"] == "page_to_work_on")
-        need(first["found"][0]["what"] == "near_page_one", f"the home page works out an estimate for a page just off page one, but the first one on the shop's list is now {first['found'][0]['what']}")
+        need(first["found"][0]["what"] == "near_page_one", f"the example page works out an estimate for a page just off page one, but the first one on the shop's list is now {first['found'][0]['what']}")
         near = next(r for r in read_csv(next(next(runs.glob("*_ask-opportunities")).glob("*_near_page_one")) / "result.csv") if r["page"] == first["page"])
         shown, clicks, extra = (float(near[name]) for name in ("impressions", "clicks", "extra_clicks"))
         days = (dt.date.fromisoformat(end) - dt.date.fromisoformat(start)).days + 1
-        need(first["queries"] == [near["query"]] and abs(first["extra_clicks_a_month"] - extra / days * 30.4) < 2, "the home page's worked estimate has one query, and it doesn't match the finding any more")
+        need(first["queries"] == [near["query"]] and abs(first["extra_clicks_a_month"] - extra / days * 30.4) < 2, "the example page's worked estimate has one query, and it doesn't match the finding any more")
         slug = first["page"].rstrip("/").rsplit("/", 1)[1]
-        return {"next_page": slug.replace("-", " "), "next_position": near["position"], "next_aim": near["aim"], "days": days,
+        facts = {"next_page": slug.replace("-", " "), "next_position": near["position"], "next_aim": near["aim"], "days": days,
                 "next_shown": f"{shown:,.0f}", "next_clicks": f"{clicks:,.0f}", "next_would": f"{clicks + extra:,.0f}", "next_rate": f"{100 * (clicks + extra) / shown:.1f}%",
                 "fall": f"{-headline['clicks_change_pct']}%", "guides": f"{-change['guides']:.0f}", "shop": f"{change['shop']:.0f}",
                 "ranking": f"{moved:.1f}", "ctr": f"{fell:.1f}", "odd_day": day(odd["day"]), "odd_clicks": f"{odd['clicks']:,}",
                 "fall_without": f"{-found['without_outlier_days']['clicks_change_pct']}%", "update": day(update), "start": start, "end": end}
+        story = re.sub(r"\{\{(.+?)\}\}", lambda m: str(facts[m[1]]), (HERE / "example.md").read_text(encoding="utf-8"))
+        content = (f'<p>Select a metric to change the chart. <a href="{BASE}{EXAMPLE}">Open full screen</a></p>'
+                   f'<iframe class="live" src="{BASE}{EXAMPLE}" title="Sample dashboard"></iframe>' + self.body(story, "site/example.md")
+                   + self.related(["playbooks/traffic-change", "guides/search-console-dashboard", "google-search-console-ai-agents"], "Related pages", "related-pages"))
+        self.page("example-dashboard", "Example SEO dashboard", "A live SEO dashboard on sample data: clicks, impressions, CTR and position, what drove the change and the pages behind it.",
+                  content, ["toolkit/dashboard.py", "toolkit/charts.py", "site/showcase.py", "site/example.md"], search_title="Example SEO dashboard for Google Search Console")
 
-    def home(self, facts):
+    def home(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         prompt = re.search(r"paste this:\n\n```\n(.*?)```", readme, re.S)[1]
-        picture = lambda name, alt, eager: (f'<figure><a href="{url_of("example-dashboard")}"><picture><source media="(prefers-color-scheme: dark)" srcset="{BASE}img/{name}-dark.webp">'
-            f'<img src="{BASE}img/{name}-light.webp" width="2560" height="{1520 if name == "dashboard" else 1280}" alt="{esc(alt)}"' + (' fetchpriority="high"' if eager else ' loading="lazy"') + "></picture></a></figure>")
-        facts = {**facts, "install_prompt": prompt.strip(), "report_count": len(self.reports), "medium": MEDIUM,
-                 "article_buffet": ARTICLES["buffet"][1], "article_ways": ARTICLES["ways"][1],
-                 "playbooks": "\n".join(f"- [{t}]({url_of('playbooks/' + p.replace('_', '-'))}) {d}" for p, (t, d) in PLAYBOOK_TITLES.items() if p not in ("content_audit", "migration", "monthly_report"))      # the home page stays short, and the playbooks page has them all
-                 + f"\n- [All {len(PLAYBOOK_TITLES)} playbooks]({url_of('playbooks')})",
-                 "picture:dashboard": picture("dashboard", f"Open the live demo: clicks per day down {facts['fall']}, impressions, CTR and average position, a daily chart and the top queries", True),
-                 "picture:detail": picture("detail", "Open the live demo: tables of what drove the change, guides down, shop up, with the pages and queries that gained and lost most clicks", False)}
+        facts = {"install_prompt": prompt.strip(), "report_count": len(self.reports),
+                 "playbooks": "\n".join(f"- [{t}]({url_of('playbooks/' + p.replace('_', '-'))}) {d}" for p, (t, d) in PLAYBOOK_TITLES.items() if p in ("traffic_change", "diagnose", "opportunities", "explain_metrics"))      # the home page stays short, and the playbooks page has them all
+                 + f"\n- [All {len(PLAYBOOK_TITLES)} playbooks]({url_of('playbooks')})"}
         text = re.sub(r"\{\{(.+?)\}\}", lambda m: str(facts[m[1]]), (HERE / "home.md").read_text(encoding="utf-8"))
         description = ("Free SEO dashboard and reports for your Google organic traffic. Find out why it dropped or grew, "
                        "from your own Search Console data, with or without an AI agent.")
@@ -687,7 +677,7 @@ class Site:
             + "".join(f"<url><loc>{xml_escape(u)}</loc><lastmod>{d}</lastmod></url>\n" for u, d in sorted(self.made)) + "</urlset>\n")
         (self.out / "404.html").write_text(f'<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
             f'<title>Page not found</title><link rel="stylesheet" href="{BASE}style.css"><body>{self.header()}'
-            + self.frame(None, f'<main id="main"><h1>Page not found</h1><p>Pick a page from the menu or <a href="{BASE}">go to the overview</a>.</p></main>')
+            + self.frame(None, f'<main id="main"><h1>Page not found</h1><p><a href="{url_of("reports")}">Browse the reports</a>, <a href="{url_of("quick-start")}">open the setup instructions</a> or <a href="{BASE}">go to the home page</a>.</p></main>')
             + "</body></html>")
         self.check()
 
@@ -714,6 +704,7 @@ def notes(path):
     """The comment block of a report as sentences. The lines on changing it for BigQuery are left out: the page has that version."""
     head = " ".join(l[2:].strip() for l in (ROOT / path).read_text(encoding="utf-8").splitlines() if l.startswith("--"))
     parts = re.split(r"(?<=[.!?])\s+(?=[A-Z])", head)
+    parts = list(itertools.takewhile(lambda part: not part.startswith("Implementation:"), parts))         # how the SQL works is for whoever edits it
     return [p for p in parts if not p.startswith("For BigQuery, change")]
 
 
@@ -733,7 +724,8 @@ def main(out="_site"):
         (tmp / "config.json").write_text(json.dumps(cfg))
         site = Site(out)
         history = showcase.history(tmp / "history")
-        site.home(site.example_shop(tmp))
+        site.home()
+        site.example_shop(tmp)
         site.make_figures(tmp / "config.json", next((tmp / "shop").rglob("config.json")), tmp / "history" / "config.json", tmp)
         site.example_files(next((tmp / "shop").rglob("growth.db")))
         site.docs()

@@ -1,26 +1,14 @@
 # How to track AI Overviews in Google Search Console
 
-Google Search Console now has clicks and impressions for AI Overviews and AI Mode, both in its generative AI performance report and
-in the API. It doesn't tell you which searches they came from. So this page covers how to track AI traffic as a share of your
-total, with a regex for conversational queries that you can look at next to it.
+See your clicks and impressions from AI Overviews and AI Mode as a share of all your search traffic. Google gives you one figure for the two of
+them and it doesn't say which searches they came from, so the wording of a search can't tell you whether it had an AI answer.
 
 ## What Search Console shows for AI Overviews and AI Mode
 
-| | AI share | Conversational share |
-|---|---|---|
-| Where it comes from | Google's own count, through the Search Console API | The wording of your queries, matched by a pattern |
-| Reports | `ai_share`, `ai_share_movers` | `conversational_share`, `conversational_queries` |
-| Clicks, impressions and CTR | Yes | Yes |
-| Split by query | No, because Google leaves it out | Yes |
-| Split by page, country and device | Yes | Not in these reports |
-| Goes back to | 18 May 2026 | The start of your data |
-| Works on BigQuery | You need the API pull, because the export doesn't have it | Yes |
+You get clicks, impressions and CTR by page, country and device from 18 May 2026. There's no split by query and Google doesn't separate
+AI Overviews from AI Mode in the report or the API. On BigQuery you need the API pull as well, because the export doesn't have these figures.
 
-They're two different measures, so put them side by side and never add them together. A search like `how to wash a down jacket`
-might not have had an AI answer and `down jacket` might have had one.
-
-AI Overviews and AI Mode come as one figure. Google doesn't split them in the report or the API, so nobody can give you a number
-for AI Overviews by itself from this data.
+To see whether people word their searches more like a conversation, use [a separate report](#are-your-search-queries-getting-more-conversational).
 
 ## Get the generative AI data from the API
 
@@ -41,16 +29,6 @@ changed them. If you use the bulk export then you still need this, as well as a 
 If you want Google Lens and Circle to Search or Discover as well, add `webMultimodal` or `discover` to `SEARCH_TYPES` at the
 top of the script. Then add `--search-type WEB_MULTIMODAL` or `--search-type DISCOVER` to the `ai_share` and
 `ai_share_movers` commands below. Google doesn't split Discover by device.
-
-You can try the reports on an example shop before you connect anything:
-
-```
-python3 site/showcase.py demo/shop
-```
-
-Add `--config demo/shop/config.json` to any command on this page to use it. Two reports need more than the shop has: `ai_and_clicks` wants 30
-pages and it has 15, and `ai_signal_check` wants days where a page was only in AI answers. The numbers below are all from that shop, so please
-don't read them as a benchmark.
 
 ## How much traffic comes from AI Overviews and AI Mode?
 
@@ -81,7 +59,7 @@ chart and leaves it out of the comparison. To take the days out altogether, add
 
 ## Click-through rate from AI Overviews
 
-`ai_ctr` is the click rate on your AI impressions and `ctr` is the rate on everything, AI included. In the example shop that's 3.4%
+`ai_ctr` is the click rate on your AI impressions and `ctr` is the rate on everything, AI included. In the sample data that's 3.4%
 against 6.7% in the first week. Don't read the gap as clicks that AI took from you, because the two cover different pages and
 searches. The thing to watch is whether `ctr` falls in the weeks when the AI share goes up.
 
@@ -129,7 +107,7 @@ python3 -m toolkit.run run ai_and_clicks \
 ```
 
 It puts your pages in three groups by how much their AI share changed and shows the CTR and position of each, with a test of whether the two go together. It needs 30 pages with 100
-impressions in both periods, so the example shop is too small for it.
+impressions in both periods, so a small site won't get a result.
 
 If CTR fell and the position fell too, you've found another reason already. And even a clear link isn't proof, because Google shows AI Overviews for some kinds of search more
 than others.
@@ -137,6 +115,22 @@ than others.
 For visits from ChatGPT and other assistants you need [your analytics or a server log](chatgpt-traffic.md).
 
 ## Are your search queries getting more conversational?
+
+This looks at the wording of your searches and not at AI answers, so never add it to the AI share:
+
+| | AI share | Conversational share |
+|---|---|---|
+| Where it comes from | Google's own count, through the Search Console API | The wording of your queries, matched by a pattern |
+| Reports | `ai_share`, `ai_share_movers` | `conversational_share`, `conversational_queries` |
+| Clicks, impressions and CTR | Yes | Yes |
+| Split by query | No, because Google leaves it out | Yes |
+| Split by page, country and device | Yes | Not in these reports |
+| Goes back to | 18 May 2026 | The start of your data |
+| Works on BigQuery | You need the API pull, because the export doesn't have it | Yes |
+
+They're two different measures, so put them side by side and never add them together. A search like `how to wash a down jacket`
+might not have had an AI answer and `down jacket` might have had one.
+
 
 ```
 python3 -m toolkit.run run conversational_share \
@@ -172,8 +166,7 @@ queries. That's only one site and most of those searches were on quiet pages, so
 yours](#do-the-signals-find-ai-searches).
 
 People typed questions into Google long before it had AI answers, so a site full of guides starts high anyway and it's the
-change over time that you're looking for. In the example shop it stays at about 18% while the AI share more than doubles,
-which is why you want both lines.
+change over time that you're looking for. In the sample data it stays at about 18% while the AI share more than doubles.
 
 The share is out of the queries that Google names. On the bulk export the report also shows how many impressions had no name. The
 API doesn't return those at all, so there the size of the gap isn't known.
@@ -182,6 +175,8 @@ API doesn't return those at all, so there the size of the gap isn't known.
 
 You don't need the toolkit for a quick look. In the Performance report add a query filter, choose **Custom (regex)** and paste in
 one of these. They're the same patterns the report uses:
+
+<details markdown="1"><summary>The four patterns</summary>
 
 **Follow-ups**
 
@@ -206,6 +201,8 @@ one of these. They're the same patterns the report uses:
 ```
 ^(\S+\s+){7,}\S
 ```
+
+</details>
 
 The filter hides queries that Google doesn't name, so compare it with a filter that matches every named query and not with the
 total at the top of the chart. You can use `.*` for that.
@@ -255,10 +252,27 @@ python3 -m toolkit.run run ai_signal_check \
 | `same_pages_ai_pct` and `same_pages_other_queries_ai_pct` | The signal against the other queries on the same pages. If they're close then you're seeing which pages get AI traffic and not how people word things |
 
 It needs the [normal API pull](quick-start.md#part-2-connect-your-own-data) in the same local database, even if you use BigQuery
-for everything else. The example shop can't show you this one because its pages are never all AI or all not.
+for everything else.
 
 Only some days can be labelled and they're mostly on quiet pages, so use this to choose between signals. If you want to know
 how much AI traffic you get, that's what `ai_share` is for.
+
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up shop, so don't read them as a benchmark. These commands create it on your computer and give you
+the same AI share:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run run ai_share \
+  --start 2026-05-18 --end 2026-11-29 \
+  --config demo/shop/config.json
+```
+
+Two reports need more than the shop has. `ai_and_clicks` wants 30 pages and it has 15, while `ai_signal_check` wants days where a page was only in
+AI answers.
+
+</details>
 
 ## If it doesn't work
 

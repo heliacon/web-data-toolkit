@@ -1,4 +1,4 @@
--- Clicks, impressions and position this week against last week.
+-- Clicks, impressions and position for two weeks that you choose.
 -- Edit the two date ranges.
 WITH current_period AS (
   SELECT SUM(clicks) AS clicks,

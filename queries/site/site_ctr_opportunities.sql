@@ -1,8 +1,7 @@
--- Page-one queries that lots of people see and not many click.
--- It lists anything under 5% CTR, but click rate drops as you go down the page, so 4% at position 9 might be
--- perfectly good. Compare queries at similar positions and change the 5% to suit your site.
--- For anything past position 10, use the striking distance report.
+-- Queries with 100 impressions or more, an average position of 10 or better and a CTR under 5%.
+-- Click rate drops as you go down the page, so compare queries at similar positions before you change anything.
 -- Anonymised queries aren't in here, so this adds up to less than your total.
+-- Edit the 5% to suit your site.
 WITH totals AS (
   SELECT query,
          SUM(impressions) AS impressions,

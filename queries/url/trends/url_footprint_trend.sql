@@ -1,6 +1,5 @@
--- How many different queries and pages you showed up for each month.
--- Anonymised queries can't be counted because there's no text, so they're left out of the query count. They're still
--- in the pages, clicks and impressions.
+-- How many different pages and named queries got impressions in each month.
+-- Anonymised queries can't be counted because there's no text. They're still in the pages, clicks and impressions.
 -- For BigQuery, change strftime to FORMAT_DATE('%Y-%m', data_date).
 SELECT strftime('%Y-%m', data_date) AS year_month,
        COUNT(DISTINCT CASE WHEN is_anonymized_query = FALSE THEN NULLIF(query, '') END) AS queries,

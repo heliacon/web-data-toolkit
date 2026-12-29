@@ -48,11 +48,11 @@ class TheSite(unittest.TestCase):
                 self.assertTrue(len(title) <= 60 or "| Web Data Toolkit" not in title, title)
                 self.assertLessEqual(title.count("Search Console"), 1, title)
 
-    def test_a_report_heading_names_the_data_it_reads(self):
+    def test_a_report_title_names_the_data_it_reads(self):
         for slug, text in self.pages.items():
             if slug.startswith("reports/"):
                 with self.subTest(page=slug):
-                    self.assertRegex(text, r"<h1>.*Search Console report</h1>")
+                    self.assertRegex(text, r"<title>.*(Search Console report|in SQL)</title>")      # the heading is the short name
 
     def test_the_text_of_every_page_links_on_and_is_linked_to(self):
         """The sidebar and the previous and next links reach every page, so they are left out."""
@@ -77,10 +77,10 @@ class TheSite(unittest.TestCase):
         for slug, text in self.pages.items():
             self.assertNotIn("```", re.sub(r"<pre.*?</pre>", "", text, flags=re.S), slug)
 
-    def test_the_home_page_commands_give_the_numbers_on_the_home_page(self):
+    def test_the_example_page_commands_give_the_numbers_on_it(self):
         # BUG-1257: the command had no --config and the demo it named was another site
         import subprocess, tempfile, shlex
-        page = self.pages["."]
+        page = self.pages["example-dashboard"]
         blocks = [html.unescape(re.sub(r"<[^>]+>", "", b)) for b in re.findall(r"<pre.*?</pre>", page, re.S)]
         steps = next(b for b in blocks if "git clone" in b)
         with tempfile.TemporaryDirectory() as t:
@@ -161,15 +161,15 @@ class TheSite(unittest.TestCase):
         for name in ("queries", "dates", "competing", "decay", "seasons", "before", "after", "moves"):
             self.assertIn(f'"{name}": "', data)
 
-    def test_the_home_page_leads_with_the_demo(self):
+    def test_the_home_page_starts_with_the_readers_own_data(self):
         page = self.pages["."]
         main = page[page.index("<main"):page.index("</main>")]
         links = re.findall(r'<a [^>]*href="([^"]+)"', main)
-        self.assertEqual(links[0], "/web-data-toolkit/example-dashboard/")
-        self.assertEqual(len(re.findall(r'<figure><a href="/web-data-toolkit/example-dashboard/">', main)), 2)
+        self.assertEqual(links[:3], ["/web-data-toolkit/tools/search-console-csv-analyser/", "/web-data-toolkit/quick-start/#get-the-toolkit", "/web-data-toolkit/example-dashboard/"])
+        self.assertNotIn("camping", main)                                     # the made-up shop is on the example page
         self.assertRegex(main, r"(?s)<details[^>]*>\s*<summary>Set it up with an AI agent</summary>.*?<pre.*?</details>")
         seen = re.sub(r"<details.*?</details>", "", main, flags=re.S)
-        self.assertLess(len(re.sub(r"<[^>]+>", " ", seen).split()), 590)     # it was 986 before v1.4, and this is 40% less
+        self.assertLess(len(re.sub(r"<[^>]+>", " ", seen).split()), 400)      # it was 986 before v1.4 and 590 in it
 
     def test_a_cell_is_labelled_with_its_own_column(self):
         cells = re.findall(r'<td role="cell" data-label="([^"]*)">', self.pages["credentials"])
@@ -300,7 +300,7 @@ class TheSite(unittest.TestCase):
             self.build.showcase.make_moved(t)
             for name in self.build.PLAYBOOKS:
                 start, end = self.build.PLAYBOOK_DATES[name]; printed = io.StringIO()
-                config = f"{t}/{self.build.OTHER_EXAMPLE.get(name, ('config',))[0]}.json"
+                config = f"{t}/{self.build.OTHER_EXAMPLE.get(name, 'config')}.json"
                 with contextlib.redirect_stdout(printed):
                     run.main(["ask", name, "--start", start, "--end", end, "--config", config, "--out", t + "/runs"])
                 page = self.pages["playbooks/" + name.replace("_", "-")]
@@ -310,6 +310,33 @@ class TheSite(unittest.TestCase):
                 want = words(re.sub(r"_source: (.*?)_ *(?=\n|$)", r"\1", re.sub(r"(?m)^(\d+\.|-) |^## |[`*]", "", "\n".join(lines))))
                 with self.subTest(playbook=name):
                     self.assertEqual(shown, want)
+
+    def test_a_report_page_has_every_edit_the_sql_file_asks_for(self):
+        for path in self.build.Site("unused").reports:
+            notes = " ".join(line[3:] for line in (ROOT / path).read_text().split("\n") if line.startswith("-- "))
+            page = html.unescape(re.sub(r"<[^>]+>", "", self.pages[self.build.report_slug(path)].split('<h2 id="sql">')[1].split("</p>")[0]))
+            for note in re.findall(r"Edit (.+?)\.(?: |$)", notes):
+                with self.subTest(path=path, note=note):
+                    if "site_url" in note:                                    # the property and the dates, in the page's own words
+                        note = "the property and the dates"
+                    self.assertIn(note.replace("url pattern", "URL pattern"), page)
+
+    def test_a_playbook_page_prints_a_command_that_has_the_file_it_needs(self):
+        # BUG-1311: the audit and the migration pages left out --file, and the set-up steps started without the clone
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as t:
+            subprocess.run([sys.executable, "site/showcase.py", t], cwd=ROOT, check=True, capture_output=True)
+            for slug, config, says in (("content-audit", "growth", "No data"), ("migration", "moved", "kept 79.8% of their clicks"), ("monthly-report", "growth", "In short")):
+                config_file = pathlib.Path(t, config + ".json"); settings = json.loads(config_file.read_text())
+                settings.pop("files", None); config_file.write_text(json.dumps(settings))      # as for a reader who hasn't put the files in the config
+                command = html.unescape(re.sub(r"<[^>]+>", "", re.search(r"<pre.*?</pre>", self.pages["playbooks/" + slug], re.S)[0]))
+                words = [str(pathlib.Path(t, w)) if w.endswith(".csv") else w for w in command.replace("\\\n", " ").split()[1:]]
+                done = subprocess.run([sys.executable, *words, "--config", str(config_file), "--out", t + "/runs"], cwd=ROOT, capture_output=True, text=True)
+                with self.subTest(playbook=slug):
+                    self.assertEqual(done.returncode, 0, done.stderr); self.assertIn(says, done.stdout)
+        page = self.pages["quick-start"]
+        self.assertLess(page.index("git clone"), page.index('id="part-2-connect-your-own-data"'))
+        self.assertLess(page.index("git clone"), page.index('id="part-1'))
 
     def test_the_structured_data_is_valid_and_names_the_page(self):
         for slug, text in self.pages.items():
@@ -365,7 +392,7 @@ class TheSite(unittest.TestCase):
             page = self.pages[self.build.report_slug(path)]
             if 'id="example"' in page:
                 with self.subTest(path=path):
-                    self.assertEqual("/blog/%" in (ROOT / path).read_text(), "It uses the URL pattern" in page)
+                    self.assertEqual("/blog/%" in (ROOT / path).read_text(), "Sample data for the URL pattern" in page)
 
     def test_no_list_is_left_as_text(self):
         for slug, page in self.pages.items():

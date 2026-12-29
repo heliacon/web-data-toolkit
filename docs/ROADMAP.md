@@ -1,5 +1,22 @@
 # Roadmap
 
+## Now, next, later
+
+| When | What |
+|---|---|
+| Done after the first gate | Python 3.10 minimum with patched dependencies (BUG-1224). `diagnose` gives the change and the pages with and without outlier days. Persona friction fixed (BUG-1225, BUG-1229). Run folders never shared (BUG-1231). The dashboard (S23). Skills and knowledge base (S24). Findings titles give the comparison dates (BUG-1232). Gate fixes BUG-1233, 1234, 1235 |
+| v1.2.1 | The rest of the chart pack for `report.html` (ENH-436): sections titled by question, other periods named (last year, the comparison period), a daily line with a strip of every day in place of the box plot, before-and-after arrows for movers, `chart.csv` and `chart.vl.json` beside each chart, CTR in percentage points, a table for one or two rows |
+| v1.3.0 | AI search share, conversational queries, page tests, joins by URL, ten reports for common questions and the documentation website (S25 to S30). Gate: docs/gates/GATE-v1.3.0-2026-12-28.md |
+| v1.3.1 | Fixes from an outside review of v1.3.0: CTR and position tests that gave too many false alarms (BUG-1256), a home page example that didn't reproduce (BUG-1257), `diagnose` from zero clicks (BUG-1258) and `impact` with a few days (BUG-1259). Gate: the addendum in docs/gates/GATE-v1.3.0-2026-12-28.md |
+| v1.4 | Find what to work on, and use it without installing anything (S31 to S62, below). Gate: docs/gates/GATE-v1.4-2026-12-29.md |
+| v1.4.1 | Fixes from an outside review of v1.4.0. In the browser tools: impressions taken from the wrong days when one file holds two periods, and a period length that was ignored (BUG-1303), the previous answer left standing after a refused file (BUG-1304), an earlier period that wasn't checked (BUG-1305) and days without data counted as zero clicks (BUG-1306). From a deeper review: imported figures that changed meaning (BUG-1307), a recovery that skipped a week (BUG-1308), positions that depended on the order of the rows (BUG-1309), and five report mistakes in indexing, sitemaps, wanted pages, orphan pages and the report finder (BUG-1310). Every file tool has an example and the search knows more phrases (ENH-452). An interval without width says so, a merge no longer cancels the deploy (BUG-1302), and the home page links to the file analyser and works out one estimate |
+| Now | Nothing in progress |
+| Next | Run `appearance` and the v1.3 and v1.4 reports on a real BigQuery export: needs the owner's export. Try the GA4 join with a real export file |
+| Later | More from server logs than visits from AI assistants, and a direct GA4 connection (its CSV export works in v1.4). A frontier model through `agent_check` for comparison |
+
+The scope of each version is below as it was written at the time, with its evidence: [v1.2](#v12-scope-statement), [v1.3](#v13-scope-statement) and
+[v1.4](#v14-scope-statement). The [gate reports](gates/README.md) have the release checks.
+
 ## v1.2 scope statement
 
 Written on 17 December 2026, after the work, from three sources set down before or while it was built:
@@ -56,20 +73,6 @@ Each item has an acceptance criterion and the evidence that meets it. Tests are 
 - Connectors to conversions, revenue or crawler logs. `page_data` joins any CSV file that has a URL column.
 - History older than the API's 16 months or the export's start (gap 9): that needs an older export, not code.
 - Hourly data.
-
-## Now, next, later
-
-| When | What |
-|---|---|
-| Done after the first gate | Python 3.10 minimum with patched dependencies (BUG-1224). `diagnose` gives the change and the pages with and without outlier days. Persona friction fixed (BUG-1225, BUG-1229). Run folders never shared (BUG-1231). The dashboard (S23). Skills and knowledge base (S24). Findings titles give the comparison dates (BUG-1232). Gate fixes BUG-1233, 1234, 1235 |
-| v1.2.1 | The rest of the chart pack for `report.html` (ENH-436): sections titled by question, other periods named (last year, the comparison period), a daily line with a strip of every day in place of the box plot, before-and-after arrows for movers, `chart.csv` and `chart.vl.json` beside each chart, CTR in percentage points, a table for one or two rows |
-| v1.3.0 | AI search share, conversational queries, page tests, joins by URL, ten reports for common questions and the documentation website (S25 to S30). Gate: docs/gates/GATE-v1.3.0-2026-12-28.md |
-| v1.3.1 | Fixes from an outside review of v1.3.0: CTR and position tests that gave too many false alarms (BUG-1256), a home page example that didn't reproduce (BUG-1257), `diagnose` from zero clicks (BUG-1258) and `impact` with a few days (BUG-1259). Gate: the addendum in docs/gates/GATE-v1.3.0-2026-12-28.md |
-| v1.4 | Find what to work on, and use it without installing anything (S31 to S62, below). Gate: docs/gates/GATE-v1.4-2026-12-29.md |
-| v1.4.1 | Fixes from an outside review of v1.4.0. In the browser tools: impressions taken from the wrong days when one file holds two periods, and a period length that was ignored (BUG-1303), the previous answer left standing after a refused file (BUG-1304), an earlier period that wasn't checked (BUG-1305) and days without data counted as zero clicks (BUG-1306). From a deeper review: imported figures that changed meaning (BUG-1307), a recovery that skipped a week (BUG-1308), positions that depended on the order of the rows (BUG-1309), and five report mistakes in indexing, sitemaps, wanted pages, orphan pages and the report finder (BUG-1310). Every file tool has an example and the search knows more phrases (ENH-452). An interval without width says so, a merge no longer cancels the deploy (BUG-1302), and the home page links to the file analyser and works out one estimate |
-| Now | Nothing in progress |
-| Next | Run `appearance` and the v1.3 and v1.4 reports on a real BigQuery export: needs the owner's export. Try the GA4 join with a real export file |
-| Later | More from server logs than visits from AI assistants, and a direct GA4 connection (its CSV export works in v1.4). A frontier model through `agent_check` for comparison |
 
 ## v1.3 scope statement
 
@@ -168,7 +171,7 @@ All seven stages were released together as v1.4.0 on 29 December 2026. The evide
 
 | ID | Evidence |
 |---|---|
-| S31, S32 | `test_site.py` (the home page leads with the demo and stays short). Live since 28 December |
+| S31, S32 | `test_site.py` (the home page stays short). Live since 28 December. The home page led with the demo until [D32](decisions.md) changed that |
 | S33, S34 | `test_site.py` (search knows every page and heading, the finder has every report and says where it runs) |
 | S35 | `test_docs.py` (every row a guide quotes is in the result, every message in "If it doesn't work" is in the code), `site/checked.json` |
 | S36 to S38 | `test_summary.py`, `test_site.py` (the findings are word for word), `test_files.py` (no unclosed files, no module that fetches where it shouldn't) |

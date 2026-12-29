@@ -1,7 +1,6 @@
 -- Totals for web, image, video, news, Discover and Google News.
--- There's no search_type filter here because the point is to see them side by side.
--- The API pull doesn't fill in Discover or Google News on this table but the BigQuery export does. Neither has a
--- position, so avg_position is empty for them.
+-- Discover and Google News have no position, so avg_position is empty for them. The API pull doesn't put them in
+-- this table but the BigQuery export does.
 SELECT search_type,
        SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

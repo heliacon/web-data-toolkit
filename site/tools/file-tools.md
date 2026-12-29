@@ -1,16 +1,14 @@
 # Tools for Search Console files
 
-Each tool needs one kind of file and tells you when yours can't answer the question. The files are read in your browser and never sent anywhere.
+The files are read in your browser and never sent anywhere. Each tool tells you when yours can't answer the question.
 
-| Tool | The file it needs | Is it in the Search Console download? |
-|---|---|---|
-| Traffic drop and Google updates | Days | Yes, `Chart.csv` or `Dates.csv` |
-| Competing pages | Search and page on the same row | No |
-| Content decay | Page and date on the same row | No |
-| Seasonal trend | Two full years of days | No, it only goes back 16 months |
-| Migration | Pages from before and after, and your list of moves | Yes, `Pages.csv` twice |
+- [Traffic drop](#traffic-drop) and [Google updates](#google-updates-on-your-chart): `Chart.csv` or `Dates.csv` from a Search Console download.
+- [Migration](#migration): two `Pages.csv` files, one from before the move and one from after, and a list of old and new addresses.
+- [Competing pages](#competing-pages): the search and the page on the same row.
+- [Content decay](#content-decay): the page and the date on the same row.
+- [Seasonal trend](#seasonal-trend): two full years of days.
 
-For the ones that say no, the [toolkit](../../docs/quick-start.md) can pull the data and answer the question itself.
+Search Console's own download doesn't have the files for the last three, but the [toolkit](../../docs/quick-start.md) can pull that data.
 
 ## Traffic drop
 
@@ -40,5 +38,5 @@ Several old pages can go to one new page. Put each on its own line.
 
 ## Where to go next
 
-These read one file at a time. The toolkit has the whole history, so it can follow [swapping pages](../../docs/keyword-cannibalisation.md),
+The toolkit has the whole history, so it can follow [swapping pages](../../docs/keyword-cannibalisation.md),
 [fading pages](../../docs/content-decay.md) and [a traffic drop](../../docs/tutorial.md) from week to week.

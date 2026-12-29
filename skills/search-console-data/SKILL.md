@@ -5,17 +5,8 @@ description: Facts about Google Search Console (GSC) data needed to compute anyt
 
 # Search Console data: what the numbers are
 
-You can get different totals for the same week from two Search Console reports, so this explains what each number counts and which
-Google page says so.
-
-## Where to look
-
-| Page | Use it for |
-|---|---|
-| [reference/ui-vs-export.md](reference/ui-vs-export.md) | When the UI, the API and the export disagree |
-| [reference/discover-news.md](reference/discover-news.md) | Anything from Discover or Google News |
-| [reference/anomalies.md](reference/anomalies.md) | Dates when Google's own data was wrong. Look here before you compare periods |
-| [kb/mistakes.md](../../kb/mistakes.md) | What to check before you give a conclusion |
+Choose the site table for property totals and the URL table for page breakdowns. They count impressions differently, so two reports can give
+you different totals for the same week.
 
 ## Two tables, two aggregations
 
@@ -23,13 +14,11 @@ Google page says so.
 |---|---|---|
 | Counted by | property | page |
 | Position column | `sum_top_position` | `sum_position` |
-| One result with 3 of your links | 1 impression | 3 impressions, one for each page |
-| Matches in Search Console | the chart, Queries, Countries, Devices and Dates | Pages and Search appearance |
-
-The impression rule is from 7042828 and the views are from 7576553.
+| One result with links to 3 of your pages (7042828) | 1 impression | 3 impressions, one for each page |
+| Matches in Search Console (7576553) | the chart, Queries, Countries, Devices and Dates | Pages and Search appearance |
 
 The two impression totals will differ, so say which table a number came from and don't use both in one calculation. Clicks should
-be close, so the toolkit warns you when they're more than 1% apart. That's our own tolerance because Google doesn't give one.
+be close, so the toolkit warns you when they're more than 1% apart. The 1% is the toolkit's own, because Google doesn't give one.
 
 ## Average position
 
@@ -128,13 +117,22 @@ confirmed and what to do about changes to your own site.
 - `bq` can take a line that starts with `--` for a flag, so strip the comments before you pipe SQL to it.
 - Always filter on `data_date` in BigQuery. The tables are partitioned by date and you pay for what the query reads.
 
+## Where to look
+
+| Page | Use it for |
+|---|---|
+| [reference/ui-vs-export.md](reference/ui-vs-export.md) | When the UI, the API and the export disagree |
+| [reference/discover-news.md](reference/discover-news.md) | Anything from Discover or Google News |
+| [reference/anomalies.md](reference/anomalies.md) | Dates when Google's own data was wrong. Look here before you compare periods |
+| [kb/mistakes.md](../../kb/mistakes.md) | What to check before you give a conclusion |
+
 ## Sources (read 18 Dec 2026)
 
-- 7042828: https://support.google.com/webmasters/answer/7042828 (impressions, position, clicks)
+- 7042828: https://support.google.com/webmasters/answer/7042828 (how impressions and position are counted)
 - 7576553: https://support.google.com/webmasters/answer/7576553 (Performance report)
 - 9216516: https://support.google.com/webmasters/answer/9216516 (Discover report)
-- 17011259: https://support.google.com/webmasters/answer/17011259 (how the Performance report groups and filters, read 27 Dec 2026)
-- 16984139: https://support.google.com/webmasters/answer/16984139 (generative AI performance report, read 27 Dec 2026)
+- 17011259: https://support.google.com/webmasters/answer/17011259 (how the report groups and filters, read on 27 Dec 2026)
+- 16984139: https://support.google.com/webmasters/answer/16984139 (generative AI report, read on 27 Dec 2026)
 - 12917174: https://support.google.com/webmasters/answer/12917174 (bulk export sample queries)
 - 12917991: https://support.google.com/webmasters/answer/12917991 (bulk export tables)
 - 2022 deep dive: https://developers.google.com/search/blog/2022/10/performance-data-deep-dive

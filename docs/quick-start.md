@@ -1,24 +1,29 @@
 # Quick start
 
-Try it on the synthetic data first, since that only needs Python. After that you can connect your own Search Console
-property.
+Check Python, clone the repository and choose where your data comes from. You can also try a local demo first without signing in to
+anything.
 
-## Part 1: try it on the demo data (2 minutes)
+## Get the toolkit
 
-You need Python 3.10 or later and `python3 --version` tells you what you've got. The one that comes with macOS is 3.9, so
-if yours is older run `./setup.sh` in the folder after you clone it, then `source .venv/bin/activate` (on Windows,
-`.\setup.ps1` then `.\.venv\Scripts\Activate.ps1`). There's nothing else to install for the demo.
+You need Python 3.10 or later and `python3 --version` tells you what you've got. Clone the repository and go into its folder:
 
 ```
 git clone https://github.com/heliacon/web-data-toolkit.git
 cd web-data-toolkit
-python3 -m toolkit.demo
 ```
 
-This is a much smaller site than the shop on the website's home page, so that you can check the numbers by hand.
+The Python that comes with macOS is 3.9. If yours is older than 3.10, run `./setup.sh` now and then `source .venv/bin/activate` (on Windows,
+`.\setup.ps1` then `.\.venv\Scripts\Activate.ps1`).
 
-You now have `demo/demo.db` and `demo/config.json`: two years of one small site, with a spike on 20 October 2026 and a
-real drop from 10 November 2026.
+Now [connect your own data](#part-2-connect-your-own-data) or try the demo below.
+
+## Part 1: try it on the demo data (2 minutes)
+
+There's nothing else to install for this. It makes two years of data for one small site in `demo/`:
+
+```
+python3 -m toolkit.demo
+```
 
 Ask it why clicks changed:
 
@@ -38,27 +43,22 @@ It starts with a short summary:
 - 3 Google updates overlap these dates. That's timing and doesn't show a cause.
 ```
 
-The full findings come after it, with every number and the report each one came from:
-
-```
-1. Clicks per day 25.71 -> 10.5 (-59.2%); impressions per day 171.4 -> 150.0;
-   CTR 0.15 -> 0.07; average position 4.0 -> 4.0 (lower is higher on the page).
-```
-
-`depth1` is the group of pages one folder deep, because the demo has no page groups of its own. Each run is
-saved under `runs/` with its SQL, the results and a `report.html` that has the charts. The path is printed at the end, so
+`depth1` is the group of pages one folder deep, because the demo has no page groups of its own. The full findings come after the summary, with the report each
+one came from. Each run is saved under `runs/` with its SQL, the results and a `report.html` that has the charts. The path is printed at the end, so
 open that in a browser. The [tutorial](tutorial.md) carries on from here with the same data.
 
-There's a dashboard as well:
+To see the same data in the dashboard:
 
 ```
 python3 -m toolkit.run dashboard --serve --config demo/config.json
 ```
 
 Open http://127.0.0.1:8765/ and you'll see the last 28 days against the 28 before. It reads the database again when you
-refresh the page and Ctrl+C stops it. Once you've set up your own data you can leave out `--config`.
+refresh the page and Ctrl+C stops it. With your own data you leave out `--config`.
 
 ## Part 2: connect your own data
+
+Run these in the toolkit's folder. If you don't have it yet, [get the toolkit](#get-the-toolkit) first.
 
 You need a Search Console property you can read and one of these:
 
@@ -120,26 +120,8 @@ has the details.
 
 ## With a coding agent
 
-### Run the agent on your own computer
-
-A desktop or terminal agent works much better for this than one in the cloud or a browser. Your database and credentials
-stay where they are, where a cloud agent would need you to upload them. OAuth also opens a browser on whichever machine
-runs the pull, so it needs to be yours.
-
-### Pick an agent
-
-| Agent | Runs as | Get it |
-|---|---|---|
-| Claude Code | Terminal and inside the Claude desktop app | [Claude Code](https://code.claude.com/docs/en/overview), [Claude desktop app](https://claude.com/download) |
-| Codex | Terminal | [openai/codex](https://github.com/openai/codex) |
-| Cursor | Desktop code editor with an agent | [Cursor](https://cursor.com/download) |
-
-Anything that can run commands and read files on your computer will do, including an agent on a local model.
-[Test the local model first](ways-to-run.md#5-a-local-model) though.
-
-Open the agent in the folder you want the toolkit in and paste the install prompt from the top of the
-[README](../README.md). It'll read [AGENTS.md](../AGENTS.md) and take it from there. The [prompt library](prompts.md) has
-plenty more for afterwards.
+An agent on your own computer can do the setup for you. [Use it with an AI agent](agents.md) has the prompt to paste, the agents it works with
+and what they get to see.
 
 ## Next
 

@@ -104,7 +104,8 @@ class GuideTables(unittest.TestCase):
 
     def output(self, command, example="growth"):
         """What the command prints and the rows of its result.csv, on one of the example sites."""
-        words = command.replace("\\\n", " ").replace("demo/shop/", f"{self.folder}/").split()[1:]
+        words = command.replace("\\\n", " ").split()[1:]
+        words = [str(self.folder / word) if (self.folder / word).is_file() else word for word in words]      # the reader's pages.csv is the shop's here
         done = subprocess.run([sys.executable, *words, "--config", str(self.folder / f"{example}.json"), "--out", str(self.folder / "runs")], cwd=ROOT, check=True, capture_output=True, text=True).stdout
         if " ask " in command:
             return done, []
@@ -131,6 +132,21 @@ class GuideTables(unittest.TestCase):
                         self.assertIn(tuple(row), real)
                         checked[path.name] = checked.get(path.name, 0) + 1
         self.assertEqual(len(checked), 21, checked)
+
+    def test_the_sample_commands_are_the_ones_in_the_guide(self):
+        """The block for sample data repeats commands from the page, with the shop's config and files."""
+        plain = lambda command: " ".join(re.sub(r" --config \S+", "", " ".join(command.replace("\\\n", " ").split())).replace("demo/shop/", "").split())
+        blocks = 0
+        for path in self.guides:
+            text = path.read_text(encoding="utf-8")
+            sample = re.search(r"<summary>Use sample data</summary>.*?</details>", text, re.S)
+            self.assertIsNotNone(sample, path.name)
+            body = "\n".join(re.findall(r"```\n(.*?)```", text.replace(sample[0], ""), re.S)).replace("\\\n", " ").split("\n")
+            for line in re.search(r"```\n(.*?)```", sample[0], re.S)[1].replace("\\\n", " ").strip().split("\n")[1:]:
+                with self.subTest(guide=path.name, command=line):
+                    self.assertIn(plain(line), [plain(one) for one in body])
+            blocks += 1
+        self.assertGreaterEqual(blocks, 21)
 
     def test_the_list_of_pages_is_what_the_playbook_prints(self):
         text = (ROOT / "docs" / "pages-to-work-on.md").read_text(encoding="utf-8")
@@ -222,4 +238,4 @@ class SkillDescriptions(unittest.TestCase):
             for message in re.findall(r"^\| `(.+?)` \|", table.split("\n## ")[0], re.M):
                 with self.subTest(guide=path.name, message=message):
                     self.assertIn(re.sub(r"^\d+ ", "", message), code)
-        self.assertEqual(guides, 27)
+        self.assertEqual(guides, 28)

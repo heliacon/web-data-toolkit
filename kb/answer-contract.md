@@ -1,7 +1,7 @@
 # Answer contract
 
-Every answer about this data contains the items below, whoever writes it and whatever the question. Check the draft
-against the list before sending it. An answer that misses an item is not finished.
+Every answer about this data contains the items below. The reader must see items 1 to 7, 9 and 10. Item 8 and the checklist at the end are checks
+for whoever writes it.
 
 ## The items
 
@@ -13,7 +13,7 @@ against the list before sending it. An answer that misses an item is not finishe
 | 4 | **Where it came from** | the report as the findings name it. The table when the figure depends on it: site and URL tables can differ, impressions most | `(overview)`, `(contribution)` |
 | 5 | **Limits beside the headline** | the limits that change how the headline reads go next to it, not at the end: known breaks, outlier days, too few years for seasonality, checks not made | one spike day inflates the headline |
 | 6 | **With and without outlier days** | when the findings give a figure both ways, give both. Exclude a day only when its cause is named | 30% without 20 Oct, 59% with it |
-| 7 | **Timing, not cause, for updates** | an update inside the window is timing. Say a cause only when `update_impact` shows the pages and queries that moved inside the rollout window and not before it. Say where the dates came from | lines up with the November core update: timing only |
+| 7 | **Timing, not cause, for updates** | an update inside the window is timing. When `update_impact` shows pages and queries that moved inside the rollout window and not before it, say that the timing fits. That still doesn't establish the cause. Say where the dates came from | lines up with the November core update: timing only |
 | 8 | **Numbers only from the findings** | keep numbers and units as written. Do not compute new percentages, shares or differences. If a number is missing, run the report that gives it. (The trap cases in `evals/traps.json` ask a model for arithmetic on purpose: they test the calculation, not an answer to a user.) | every figure appears in FINDINGS.md |
 | 9 | **What was not checked** | the checks this data cannot make (page indexing, crawl stats, security issues, manual actions, demand in Google Trends) are listed as not in this data, never as clean | not in this data: ask the user |
 | 10 | **Corrections in the open** | if new data contradicts something said earlier, say what changed and correct it | |

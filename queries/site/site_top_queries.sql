@@ -1,5 +1,5 @@
--- The queries that bring in the most clicks.
--- Anonymised queries aren't in here, so this adds up to less than your total and sometimes a lot less.
+-- The top 100 named web queries by clicks.
+-- Anonymised queries and anything below the top 100 aren't in here, so this adds up to less than your total.
 SELECT query,
        SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

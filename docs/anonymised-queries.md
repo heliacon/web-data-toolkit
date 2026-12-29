@@ -1,11 +1,14 @@
 # How much Search Console data is missing? Anonymised queries
 
-Google doesn't show you queries that only a few people searched for, so if you add up the clicks in a query report you get
-less than your real total. On some sites most of the clicks are missing. This measures how many are missing on yours.
+Compare your daily totals with the clicks on searches that Google names. The difference is how much is missing from your query reports,
+because Google doesn't show you the searches that only a few people made.
 
 ## Get the full totals
 
-If you use the API, run this once after the [normal pull](quick-start.md#part-2-connect-your-own-data):
+| Your data | What to do |
+|---|---|
+| API | Run the script below once after the [normal pull](quick-start.md#part-2-connect-your-own-data) |
+| Bulk export | Nothing. The rows without a query are already in it, marked `is_anonymized_query` |
 
 ```
 source .venv/bin/activate
@@ -14,9 +17,8 @@ python basic_totals.py
 cd ..
 ```
 
-It only asks Google for the date, so no clicks are left out. One request gets up to about 16 months, starting from your
-`START_DATE`. If you use the bulk export then you have every click already and the ones without a query are marked
-`is_anonymized_query`.
+It asks Google for the date and not for the query, so the totals include the clicks on searches that aren't named. One request gets up to
+about 16 months, starting from your `START_DATE`.
 
 ## Measure what's missing
 
@@ -25,8 +27,7 @@ python3 -m toolkit.run run coverage \
   --start 2026-10-26 --end 2026-11-29
 ```
 
-If you haven't connected anything yet, run `python3 site/showcase.py demo/shop` and add `--config demo/shop/growth.json` to
-the command to get the same results as here:
+Sample output:
 
 | `week_start` | `named_clicks` | `all_clicks` | `named_click_pct` | `named_impression_pct` |
 |---|---|---|---|---|
@@ -51,6 +52,20 @@ reach it.
 
 If the percentage moves from one week to the next then some of the change in your query reports comes from what Google names,
 so check it before you explain a fall in non-brand clicks.
+
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
+give you the same ones:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run run coverage \
+  --start 2026-10-26 --end 2026-11-29 \
+  --config demo/shop/growth.json
+```
+
+</details>
 
 ## If it doesn't work
 

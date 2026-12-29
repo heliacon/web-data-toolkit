@@ -1,11 +1,7 @@
 # Credentials
 
-This bit's fiddly because Google has a lot of steps between your account and a file the pull script can use. The menu names are
-from Google's
-documentation and it does like to rename things, so follow the links if something isn't where I say it is.
-
-Keep these files private, because anyone who has them can read your data. Git already ignores `client_secret.json`,
-`service_account.json`, `credentials.json`, `token.json` and `.env`, and [AGENTS.md](../AGENTS.md) tells agents not to open them.
+Use OAuth to sign in as yourself or a service account if the pull has to run without you. If you already have the BigQuery export, go to
+[BigQuery from your own machine](#5-bigquery-from-your-own-machine-with-the-toolkit).
 
 ## Which credential for which path
 
@@ -16,8 +12,7 @@ Keep these files private, because anyone who has them can read your data. Git al
 | BigQuery to local | Service account | `service_account.json` | None, since it reads the export |
 | BigQuery only, with the toolkit | Your own Google Cloud sign-in through the `bq` command line | None | None, since it reads the export |
 
-If you have one site, OAuth is easier because you don't have to add anyone to the property. A service account is better if you
-want the pull to run by itself. Set `AUTH_METHOD` at the top of `basic_gsc_pull.py` to `"oauth"` or `"service_account"` (the
+OAuth is less work for one site because you don't have to add anyone to the property. Set `AUTH_METHOD` at the top of `basic_gsc_pull.py` to `"oauth"` or `"service_account"` (the
 default). Both only ask for read access, `webmasters.readonly`.
 
 ## 1. A Google Cloud project with the Search Console API
@@ -42,7 +37,7 @@ tested with the toolkit yet, so if it gives you trouble use the other way below.
 2. Pick or create the project. If it's a new one, go back to step 1 of this page and enable the Search Console API in it.
 3. Choose **Desktop app** as the application type and create the client.
 4. Download its JSON file straight away, because Google won't show you the secret again. Save it as
-   `GSC-setup/client_secret.json`.
+   `GSC-setup/client_secret.json`. Keep the file private, because anyone who has it can read your data. Git ignores it.
 5. Set `AUTH_METHOD = "oauth"` in `GSC-setup/basic_gsc_pull.py`.
 
 You can't change a project to or from Personal later.
@@ -65,11 +60,11 @@ Then make the client:
 1. Go to **Menu > Google Auth platform > Clients** and click **Create Client**.
 2. Click **Application type > Desktop app**, give it a name and click **Create**.
 3. Download the client's JSON file straight away, because Google won't show you the secret again. Save it as
-   `GSC-setup/client_secret.json`.
+   `GSC-setup/client_secret.json`. Keep the file private, because anyone who has it can read your data. Git ignores it.
 4. Set `AUTH_METHOD = "oauth"` in `GSC-setup/basic_gsc_pull.py`.
 
 The first pull opens your browser. Sign in with the account you set up, which also needs access to the property in
-Search Console. It then saves `GSC-setup/token.json` so you don't have to do it every time.
+Search Console. It then saves `GSC-setup/token.json` so you don't have to do it every time. Keep that one private too.
 
 While an External app is in **Testing** though, Google expires the sign-in after 7 days so you might have to do it every week. If
 a pull fails with a refresh error, delete `GSC-setup/token.json` and run it again.
@@ -88,7 +83,7 @@ Make the account and its key first:
 2. Click **Create service account**, enter a name and click **Done**. Note the service account's email address.
 3. Click the service account's email address, then the **Keys** tab.
 4. Click **Add key > Create new key**, select **JSON** and click **Create**.
-5. Save the file as `GSC-setup/service_account.json`. You can't download it again.
+5. Save the file as `GSC-setup/service_account.json`. You can't download it again. Keep the file private, because anyone who has it can read your data. Git ignores it.
 
 For the **API path**, add the service account to your property:
 

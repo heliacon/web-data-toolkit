@@ -1,6 +1,7 @@
--- The pages that started or stopped getting clicks between two periods.
--- A page is new if it has clicks now and had none before, even if people were already seeing it. Lost is the
--- other way round. The impression columns show you whether it's still turning up in search.
+-- Pages that got clicks in only one of two periods.
+-- New means clicks only in the later period and lost means clicks only in the earlier one. It doesn't mean the
+-- page was published or removed, so check the impressions first.
+-- You get up to 100 of each.
 -- Edit the two date ranges, which each appear twice, and the outer range as well.
 WITH by_page AS (
   SELECT url,

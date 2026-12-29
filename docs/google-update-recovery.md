@@ -1,14 +1,7 @@
 # Did your site recover after a Google update?
 
-Knowing that an update hit you is one thing and knowing if you're over it is another. This takes every Google update in your dates
-and shows how far clicks fell, how low they got and how much has returned, for the whole site and each page group.
-
-The numbers on this page come from an example site with synthetic data. To follow along, create it with this and add
-`--config demo/shop/trends.json` to the commands below:
-
-```
-python3 site/showcase.py demo/shop
-```
+Compare your clicks before, during and after each Google update. Look at whether they were already falling before it started, because the
+dates by themselves don't show that the update was the cause.
 
 ## See what came back
 
@@ -19,15 +12,16 @@ python3 -m toolkit.run run update_recovery \
   --start 2026-05-01 --end 2026-11-29
 ```
 
+Sample output:
+
 | segment | state | clicks_per_day_before | lowest_pct | regained_pct | first_back_week_to |
 |---|---|---|---|---|---|
 | (all) | back, then down again | 1743.61 | -25.7 | 78.7 | 2026-09-04 |
 | guides | back | 952.54 | -46.0 | 97.8 | 2026-09-11 |
 | shop | no clear fall | 703.54 | -2.1 |  |  |
 
-These are the rows for the core update in May. The guides lost 46% after it and were back in the week to 11 September, while the shop never fell. The total says "back, then down again",
-which sounds like the update came back to bite. It didn't, because the shop lost clicks in November for another reason. That's why
-it's worth reading the groups and not only the total.
+These are the rows for one core update in May. Read the groups as well as the total. Here the total is `back, then down again` because the shop
+lost clicks in November, long after the guides came back.
 
 | State | What it means |
 |---|---|
@@ -42,9 +36,23 @@ it's worth reading the groups and not only the total.
 It could've been falling already, so look at `change_before_it_pct`. That's what the four weeks before the update did against the four before those.
 `last_year_pct` has the same dates last year, and if that fell by about as much then it's probably your season.
 
-A fall that starts more than six weeks after an update isn't put down to it. If two updates overlap, the notes say so and nobody can tell them apart.
+A fall that starts more than six weeks after an update isn't put down to it. If two updates overlap then the notes say so, because their effects can't be told apart.
 
 `ask update_impact` shows which pages moved [during each update](questions.md#find-your-question).
+
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
+give you the same ones:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run run update_recovery \
+  --start 2026-05-01 --end 2026-11-29 \
+  --config demo/shop/trends.json
+```
+
+</details>
 
 ## If it doesn't work
 

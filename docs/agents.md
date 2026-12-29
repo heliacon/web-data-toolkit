@@ -1,14 +1,7 @@
 # Connect Google Search Console to Claude, Codex or any agent
 
-The toolkit is a set of commands and text files, so an agent only has to run commands or use MCP. I've tested it with Claude
-Code and with some [local models](ways-to-run.md#5-a-local-model). The setup for Codex, Cursor, OpenCode, Goose and LM Studio below comes from
-their own documentation, so tell me if one of them has changed.
-
-If the agent uses a hosted model then whatever it reads from your data goes to that provider. A [local agent](#4-local-agents)
-keeps it on your computer.
-
-It's easy enough to give an agent access to your data, but it's much harder to get it to analyse that data correctly and the same
-way twice. Here it runs reports that are already written and tested, so it doesn't have to make up its own SQL or do any sums.
+Your agent has to be able to run commands and read files on your computer, or use MCP. It runs reports that are already written, so it doesn't
+make up its own SQL.
 
 | Way | Use it when | What you do |
 |---|---|---|
@@ -18,11 +11,21 @@ way twice. Here it runs reports that are already written and tested, so it doesn
 | [Local agent](#4-local-agents) | You want the model on your computer too | Pick an agent and a model, then test it |
 
 You need Python 3.10 or later and access to a Search Console property. The [credentials guide](credentials.md) covers the
-Google side.
+Google side. I've tested this with Claude Code and some [local models](ways-to-run.md#5-a-local-model). The setup for Codex, Cursor,
+OpenCode, Goose and LM Studio comes from their own documentation, so tell me if one of them has changed.
+
+## What the agent sees
+
+Your database and Google credentials stay on your computer, but whatever a hosted agent reads to answer you goes to the company that runs
+its model. An agent in the cloud would also need you to upload your database and credentials, and OAuth opens a browser on whichever machine runs the
+pull, so use one that runs on your own computer. What it reads includes the queries and pages in the results. If that's a problem you can use a [local agent](#4-local-agents), or run the
+analysis yourself and give the agent the file from `pack --redact-queries`, which has a label in place of each search query.
 
 ## 1. Any coding agent
 
-Open your agent in the folder you want the toolkit in and paste this:
+[Claude Code](https://code.claude.com/docs/en/overview) runs in the terminal and in the [Claude desktop app](https://claude.com/download),
+[Codex](https://github.com/openai/codex) runs in the terminal and [Cursor](https://cursor.com/download) is a code editor. Open yours in the
+folder you want the toolkit in and paste this:
 
 ```
 Install the Web Data Toolkit from https://github.com/heliacon/web-data-toolkit.
@@ -119,15 +122,7 @@ Local models get more wrong when they write up the answer. Both of the ones I te
 their own and one of those was wrong, so keep `FINDINGS.md` open next to the answer.
 [This command scores your model](ways-to-run.md#5-a-local-model) on the demo data before you rely on it.
 
-## What the agent sees
-
-Your database and Google credentials stay on your computer, but whatever the agent reads to answer you goes to the company
-that runs its model. That includes the queries and pages in the results.
-
-If that's a problem you can use a local model, or run the analysis yourself and give the agent the file from `pack --redact-queries`,
-which has a label in place of each search query.
-
 ## Check the answer
 
-Agents do make things up, so every finding names the report it came from. If a number looks odd you can ask for the SQL or run the
-same command yourself and you should get the same thing.
+Every finding names the report it came from. Before you use a figure, run that report yourself or ask the agent for the SQL and see that you get
+the same number.

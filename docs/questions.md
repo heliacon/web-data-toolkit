@@ -1,15 +1,18 @@
 # Questions and the report that answers each
 
-Find your question, put `python3 -m toolkit.run` in front of the command next to it and add `--start` and `--end` for your
-dates.
+Use `ask` for a guided analysis or `run` for a single report. The SQL files open separately. Both commands take your dates:
 
-`ask` runs a playbook, which is several reports in a fixed order. `run` runs one report. The files in `queries/` are plain SQL
-that you can paste anywhere or run with `sqlfile`. Go for a playbook if there's one that fits and only write your own SQL if
-nothing here does. Agents should save theirs in the `custom` folder under `queries/`, say they've done it
-and check their answer against `kb/answer-contract.md`.
+```
+python3 -m toolkit.run ask traffic_change --start 2026-11-01 --end 2026-11-28
+python3 -m toolkit.run run overview --start 2026-11-01 --end 2026-11-28
+```
 
-Once you have the numbers, `skills/seo-diagnosis/SKILL.md` helps you work out what they mean.
+<!-- agents -->
+Go for a playbook if there's one that fits and only write your own SQL if nothing here does. Save yours in the `custom` folder under
+`queries/`, say you've done it and check the answer against `kb/answer-contract.md`. `skills/seo-diagnosis/SKILL.md` helps you work out
+what the numbers mean.
 
+<!-- /agents -->
 ## Find your question
 
 | Question | Run |
@@ -45,7 +48,7 @@ Once you have the numbers, `skills/seo-diagnosis/SKILL.md` helps you work out wh
 | Are people searching in a more conversational way? | `run conversational_share`, then `run conversational_queries` to see what it matched |
 | Which kinds of query are AI searches on my site? | `run ai_signal_check` |
 | Did the pages I changed do better than the ones I didn't? | `test <name>` ([set up the groups](page-tests.md)) |
-| How do my pages compare by template, word count or anything else I know about them? | `pages --by <column>` ([join your data](page-tests.md#join-any-data-by-url)) |
+| How do my pages compare by template, word count or anything else I know about them? | `pages --by <column>` ([join your data](join-page-data.md)) |
 | Which pages get fewer clicks than their position should bring? What's our own CTR curve? | `run ctr_gap` and `run ctr_curve` ([guide](ctr-by-position.md)) |
 | Which queries are just off page one? | `run near_page_one` ([guide](ctr-by-position.md#find-queries-just-off-page-one)) |
 | Which queries bring each page its clicks? | `run page_queries` |
@@ -90,17 +93,14 @@ Once you have the numbers, `skills/seo-diagnosis/SKILL.md` helps you work out wh
 | Which pages aren't indexed? | `run index_status` after `GSC-setup/basic_index_check.py` ([guide](index-status.md)) |
 | Are the sitemaps working? | `GSC-setup/basic_index_check.py` prints the errors and the pages it found in each one |
 | How many clicks are missing from the query reports? | `run coverage` after `GSC-setup/basic_totals.py` ([guide](anonymised-queries.md)) |
-| Which pages bring sales? | `pages` with a [GA4 export joined by URL](page-tests.md#google-analytics-which-pages-bring-sales) |
+| Which pages bring sales? | `pages` with a [GA4 export joined by URL](join-page-data.md#google-analytics-which-pages-bring-sales) |
 | I only want one view of the data | `run overview`, `run contribution`, `run query_classes`, `run reach`, `run weekly`, `run yoy_monthly`, `run seasonality`, `run update_windows` |
 | I want one of the SQL reports | `sqlfile <file in queries> [--set OLD=NEW]` (fills in your property and the BigQuery date functions) |
 
 If you can't decide, run `diagnose` or `traffic_change` first and then `update_impact` if you think Google had something to do
 with it.
 
-## Questions from my article
-
-These are from [Welcome to my free all-you-can-eat SQL
-buffet](https://medium.com/@petedainty/welcome-to-my-free-all-you-can-eat-sql-buffet-for-google-search-console-4e4ee981d1d5).
+## Questions by goal
 
 ### Performance monitoring
 
@@ -138,6 +138,11 @@ buffet](https://medium.com/@petedainty/welcome-to-my-free-all-you-can-eat-sql-bu
 | How has my search footprint changed over the last five years? | `queries/url/trends/url_footprint_trend.sql` |
 | Is this growth seasonal? | `ask yoy_health`, although you need three complete years to be sure |
 | What happened after a site migration or redesign? | `ask migration` if addresses changed ([guide](site-migration.md)). Otherwise `event add` to save the date, then `impact` |
-| How does search performance relate to conversions, revenue or crawler activity? | Export the other data with a URL column and [join it by page](page-tests.md#join-any-data-by-url) |
+| How does search performance relate to conversions, revenue or crawler activity? | Export the other data with a URL column and [join it by page](join-page-data.md) |
 
 `python3 -m toolkit.run playbooks` lists the playbooks and `python3 -m toolkit.run list` lists every report.
+
+## Further reading
+
+The questions by goal come from an article of mine, [Welcome to my free all-you-can-eat SQL
+buffet](https://medium.com/@petedainty/welcome-to-my-free-all-you-can-eat-sql-buffet-for-google-search-console-4e4ee981d1d5).

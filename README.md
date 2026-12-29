@@ -1,19 +1,50 @@
 # Web Data Toolkit
 
-**Documentation website: [heliacon.github.io/web-data-toolkit](https://heliacon.github.io/web-data-toolkit/)**
+Collect, store and analyse your Google Search Console data with Python, SQLite, BigQuery and SQL reports.
 
-Free, open source SEO analytics for your Google organic traffic, built by Pete Dainty.
+- **Only have an export?** [Analyse it in your browser](https://heliacon.github.io/web-data-toolkit/tools/search-console-csv-analyser/), with nothing to install.
+- **Want your own database?** Go through the [quick start](docs/quick-start.md).
+- **Looking for something?** The [documentation website](https://heliacon.github.io/web-data-toolkit/) has every guide and a page for each SQL report.
 
-Collect, store and analyse your Google Search Console data using Python, SQLite, BigQuery and reusable SQL reports.
+To see what it does on demo data, you need Python 3.10 or later:
 
-It's for anyone who wants to get at their own search data without paying for an SEO platform, whether you write SQL, build dashboards or hand it all to a coding agent.
+```
+git clone https://github.com/heliacon/web-data-toolkit.git
+cd web-data-toolkit
+python3 -m toolkit.demo
+python3 -m toolkit.run dashboard --serve --config demo/config.json
+```
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/img/dashboard-dark.webp">
   <img src="site/img/dashboard-light.webp" alt="The dashboard: clicks, impressions, CTR and average position against the period before, a daily chart and the top queries">
 </picture>
 
-The dashboard for an example shop with synthetic data. [Open the example](https://heliacon.github.io/web-data-toolkit/example-dashboard/).
+The dashboard on sample data. [Open the example](https://heliacon.github.io/web-data-toolkit/example-dashboard/).
+
+## Requirements
+
+- A Google Search Console property you can read.
+- For the BigQuery path: the Search Console [bulk data export](https://support.google.com/webmasters/answer/12919192) set up for that property.
+- Python 3.10 or later. The installer adds it if you don't have it. The one that comes with macOS is 3.9, so
+  run `./setup.sh` and then `source .venv/bin/activate` to get the newer one.
+
+## Install
+
+macOS and Linux:
+
+```
+./setup.sh
+```
+
+Windows (PowerShell):
+
+```
+.\setup.ps1
+```
+
+This sorts out Python, makes a local environment in `.venv` and installs the packages. You can run it again safely. Add `--yes`
+(`-Yes` on Windows) if you don't want to be asked anything.
 
 ## Install with your coding agent
 
@@ -21,7 +52,7 @@ Use one that runs on your own computer, such as [Claude Code](https://code.claud
 the terminal or the [Claude desktop app](https://claude.com/download), [Codex](https://github.com/openai/codex) or
 [Cursor](https://cursor.com/download). The files with your data and credentials stay on your machine that way and the Google sign-in
 needs your browser anyway. If the agent uses a hosted model then whatever it reads from your data goes to that provider, and a
-[local model](docs/agents.md#4-local-agents) keeps it with you. [Quick start](docs/quick-start.md#with-a-coding-agent) has more on this.
+[local model](docs/agents.md#4-local-agents) keeps it with you. The [agent guide](docs/agents.md) has more on this.
 
 Open the agent in the folder you want the toolkit in and paste this:
 
@@ -43,9 +74,7 @@ The agent follows [AGENTS.md](AGENTS.md) to set it all up. The [prompt library](
 
 ## Docs
 
-The [documentation website](https://heliacon.github.io/web-data-toolkit/) has all of this plus a page for each SQL report.
-
-- [Quick start](docs/quick-start.md): try it on demo data in 2 minutes, then connect your own property.
+- [Quick start](docs/quick-start.md): connect your own property or try the demo data.
 - [Tutorial](docs/tutorial.md): diagnose a drop step by step.
 - [Prompt library](docs/prompts.md): prompts to paste into your agent.
 - [Use it with an AI agent](docs/agents.md): any coding agent, agent skills, the MCP server or a local agent.
@@ -54,20 +83,6 @@ The [documentation website](https://heliacon.github.io/web-data-toolkit/) has al
 - [Ways to run it](docs/ways-to-run.md): local database, BigQuery with the CLI or through MCP, the toolkit's own MCP
   server and local models.
 - [All docs](docs/README.md).
-
-## Why this exists
-
-You probably don't need another MCP server or SEO tool to give an AI agent your Search Console data. If it's in a normal database with the SQL already written, the agent can run that and doesn't have to work out how to calculate average position every time you ask.
-
-You also get to keep your history for longer than Google does, change the reports however you like and swap agents without starting again. If you decide to stop using agents tomorrow then it's all still useful.
-
-You don't need to use all of it, so if you only want the SQL then just take that.
-
-## Background and further reading
-
-The article that goes with this toolkit: [Welcome to my free all-you-can-eat SQL buffet for Google Search Console](https://medium.com/@petedainty/welcome-to-my-free-all-you-can-eat-sql-buffet-for-google-search-console-4e4ee981d1d5)
-
-If you're choosing between a third party MCP server, BigQuery and a local database: [Three Ways to Connect AI Agents to Google Search Console Data](https://medium.com/@petedainty/three-ways-to-give-your-ai-agent-google-search-console-data-5b25c04136e7)
 
 ## What you get
 
@@ -129,30 +144,6 @@ If you've got the bulk export set up then run the BigQuery script regularly as w
 Both scripts write to the same tables. If a day comes from both then the BigQuery data is the one that's kept, because the bulk export is usually more complete than the API.
 A small `import_log` table records which source wrote each day.
 `basic_check.py` shows the mix and any days with no data.
-
-## Requirements
-
-- A Google Search Console property you can read.
-- For the BigQuery path: the Search Console [bulk data export](https://support.google.com/webmasters/answer/12919192) set up for that property.
-- Python 3.10 or later. The installer adds it if you don't have it. The one that comes with macOS is 3.9, so
-  run `./setup.sh` and then `source .venv/bin/activate` to get the newer one.
-
-## Install
-
-macOS and Linux:
-
-```
-./setup.sh
-```
-
-Windows (PowerShell):
-
-```
-.\setup.ps1
-```
-
-This sorts out Python, makes a local environment in `.venv` and installs the packages. You can run it again safely. Add `--yes`
-(`-Yes` on Windows) if you don't want to be asked anything.
 
 ## Credentials
 
@@ -338,7 +329,7 @@ To try these on the demo data first, run `python3 -m toolkit.demo` and add `--co
 | `visibility` | Are we showing up for fewer pages and searches? |
 | `explain_metrics` | [Why are impressions up but clicks down?](docs/metrics-that-disagree.md) The evidence for and against each explanation when the numbers disagree |
 | `content_audit` | [What should we do with each page?](docs/content-audit.md) Sorts every page by what the data says, with the reason |
-| `migration` | [Did the move to new addresses work?](docs/site-migration.md) Clicks and searches kept, weeks to recover and wrong redirects |
+| `migration` | [Did the move to new addresses work?](docs/site-migration.md) Clicks and searches kept, weeks to recover and where Google went from the old addresses |
 | `monthly_report` | [What goes in this month's report?](docs/monthly-seo-report.md) Clicks against the days before and last year, winners, losers and what to look at next |
 | `opportunities` | [Which pages should we work on first?](docs/pages-to-work-on.md) One list with the extra clicks a month, the queries and what to check next |
 
@@ -366,7 +357,7 @@ These are for [AI Overviews and AI Mode](docs/ai-search.md). Google's AI figures
 `sites` puts [all your sites on one page](docs/monthly-seo-report.md#see-all-your-sites-on-one-page) and `alerts` [tells you when something falls](docs/search-console-alerts.md).
 
 To [test a change on some of your pages](docs/page-tests.md), let `test new` pick them or put them into groups yourself, and run `test`. `pages` gives you one row for
-each page with any other data you have joined to it by URL.
+each page with [any other data you have joined to it by URL](docs/join-page-data.md).
 
 Some questions need more than two periods next to each other:
 
@@ -390,7 +381,7 @@ Some questions need more than two periods next to each other:
 | `update_recovery` | [How much came back after each Google update?](docs/google-update-recovery.md) |
 | `where_it_changed` | [Did one country or device change on the same searches?](docs/metrics-that-disagree.md#when-only-one-country-falls) |
 | `wrong_page` | [Does Google show the page you want for each search?](docs/wrong-page-ranking.md) |
-| `analytics_compare` | [Which pages have broken tracking, and why don't clicks match GA4?](docs/search-console-vs-ga4.md) |
+| `analytics_compare` | [Which pages don't match GA4, and why?](docs/search-console-vs-ga4.md) |
 | `page_value` | [What did each page cost and bring in?](docs/content-roi.md) |
 | `ai_visits` | [How many visits come from ChatGPT, Perplexity and the others?](docs/chatgpt-traffic.md) |
 | `seasonal_calendar` | [When does each topic start to rise?](docs/seasonal-calendar.md) |
@@ -455,6 +446,14 @@ Python:
 ```
 python3 -m unittest discover tests
 ```
+
+## Why this exists
+
+You probably don't need another MCP server or SEO tool to give an AI agent your Search Console data. If it's in a normal database with the SQL already written, the agent can run that and doesn't have to work out how to calculate average position every time you ask.
+
+You also get to keep your history for longer than Google does, change the reports however you like and swap agents without starting again. If you decide to stop using agents tomorrow then it's all still useful.
+
+You don't need to use all of it, so if you only want the SQL then just take that.
 
 ## Author
 

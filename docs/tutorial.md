@@ -1,50 +1,33 @@
 # Tutorial: diagnose a drop
 
-This takes about 15 minutes on the demo data. The numbers are small enough to check by hand, so you can see what each step
-gets right before you try it on your own site.
-
-Google updates come last on purpose. It's tempting to start there, but you want to know the data is sound and that there's
-a real drop to explain first.
-
-## What is in the demo
-
-`python3 -m toolkit.demo` writes a synthetic history for `sc-domain:example.com` from 1 November 2024 to 30 November 2026.
-It's all web search on desktop in the United Kingdom.
-
-| Item | Every day | Except |
-|---|---|---|
-| Page `/a` | 10 clicks, 100 impressions, position 4 | 4 clicks a day from 10 November 2026 |
-| Page `/a/b` | 5 clicks, 50 impressions, position 4 | |
-| Brand query `acme shoes` | 4 clicks, 20 impressions | |
-| Page and query `spike` | nothing | 300 clicks, 600 impressions on 20 October 2026 |
-
-So the answer we're after is that page `/a` lost 6 clicks a day from 10 November without moving position and that one odd day
-in October makes it look a lot worse than it was. Let's see if the toolkit can work that out.
+Clicks fell on a small demo site in November 2026. Find the first day they fell and the page responsible, then check your answer after step 4. It
+takes about 15 minutes and you need the [toolkit's folder](quick-start.md#get-the-toolkit).
 
 ```
 python3 -m toolkit.demo
 ```
 
-You'll need to add `--config demo/config.json` to every command below, which I've left off to keep them short.
+That makes two years of web search data for `sc-domain:example.com` in `demo/`, with numbers small enough to check by hand.
 
 ## Step 1: check the data
 
 ```
-python3 -m toolkit.run run overview --start 2026-11-03 --end 2026-11-30
+python3 -m toolkit.run run overview --start 2026-11-03 --end 2026-11-30 \
+  --config demo/config.json
 ```
 
 ```
 note: cross-check: url-table clicks differ from site-table clicks by 0.0% (tolerance 1.0%) - ok
 ```
 
-Search Console keeps a site table and a page table and adds them up differently. On a real site they'll rarely match
-exactly, but if they're more than 1% apart then something may have gone wrong with the pull and it's worth fixing that
-before you go any further.
+Search Console keeps a site table and a page table and adds them up differently. If they're more than 1% apart, pull those dates again
+and run this once more before you go any further.
 
 ## Step 2: ask why clicks changed
 
 ```
-python3 -m toolkit.run ask traffic_change --start 2026-11-03 --end 2026-11-30
+python3 -m toolkit.run ask traffic_change --start 2026-11-03 --end 2026-11-30 \
+  --config demo/config.json
 ```
 
 It compares against the 28 days before, which are 6 October to 2 November. There's a short summary at the top and
@@ -58,7 +41,7 @@ the full findings are below it. These are the ones we care about:
 10. Google updates overlapping the two periods: spam 2026-09-24..2026-10-08; core 2026-11-10..2026-11-24; ...
 ```
 
-About half of that scary headline is one day in October. Without it, clicks went from 15 to 10.5 a day, which is -30.0%.
+About half of the fall is one day in October. Without it, clicks went from 15 to 10.5 a day, which is -30.0%.
 The playbook gives you both figures because you shouldn't drop a day from the final numbers until you know what caused it.
 
 Most of the change is click rate, so people were still seeing the pages and just weren't clicking on them as much. There's
@@ -68,7 +51,8 @@ a core update in there as well, but we'll come back to that.
 
 ```
 python3 -m toolkit.run run outlier_drivers --day 2026-10-20 \
-  --start 2026-10-06 --end 2026-11-02
+  --start 2026-10-06 --end 2026-11-02 \
+  --config demo/config.json
 ```
 
 ```
@@ -82,7 +66,8 @@ work it out again next time.
 ## Step 4: drill down with statistics
 
 ```
-python3 -m toolkit.run ask diagnose --start 2026-11-10 --end 2026-11-30
+python3 -m toolkit.run ask diagnose --start 2026-11-10 --end 2026-11-30 \
+  --config demo/config.json
 ```
 
 `diagnose` tests each level and only goes deeper if the change is real. Shortened a bit, it says:
@@ -101,16 +86,35 @@ python3 -m toolkit.run ask diagnose --start 2026-11-10 --end 2026-11-30
 Level 0 gives you the drop with the spike day (-69.3%) and without it (-40.0%). These don't match step 2 because we're
 looking at 21 days here instead of 28.
 
-People get level 2b wrong the most. The position didn't move here, so it isn't a ranking loss. Something changed
+The position didn't move here, so it isn't a ranking loss. Something changed
 about how the result looks or what people want when they search, such as the title, the snippet, the SERP features or the intent.
 
 Level 3 names page `/a` once the spike is out of the way. Level 4 finds the day it started and uses medians to do it,
 so October's spike can't drag the date around.
 
+## Check your answer
+
+<details markdown="1"><summary>Show the answer</summary>
+
+Page `/a` lost 6 clicks a day from 10 November without moving position. One odd day in October makes the fall look a lot worse than it was. This is
+what's in the demo:
+
+| Item | Every day | Except |
+|---|---|---|
+| Page `/a` | 10 clicks, 100 impressions, position 4 | 4 clicks a day from 10 November 2026 |
+| Page `/a/b` | 5 clicks, 50 impressions, position 4 | |
+| Brand query `acme shoes` | 4 clicks, 20 impressions | |
+| Page and query `spike` | nothing | 300 clicks, 600 impressions on 20 October 2026 |
+
+</details>
+
 ## Step 5: test the update timing
 
+Google updates come last, because you want to know that the data is sound and that there's a fall to explain first.
+
 ```
-python3 -m toolkit.run ask update_impact --start 2026-10-01 --end 2026-11-30
+python3 -m toolkit.run ask update_impact --start 2026-10-01 --end 2026-11-30 \
+  --config demo/config.json
 ```
 
 ```
@@ -139,8 +143,10 @@ If you'd rather draw your own charts, there's a `chart.csv` and a Vega-Lite `cha
 Google can revise its data and imports go wrong, so save a finished month and check it before you report again:
 
 ```
-python3 -m toolkit.run record --start 2026-10-01 --end 2026-10-31 --label "October 2026"
-python3 -m toolkit.run check
+python3 -m toolkit.run record --start 2026-10-01 --end 2026-10-31 --label "October 2026" \
+  --config demo/config.json
+python3 -m toolkit.run check \
+  --config demo/config.json
 ```
 
 ```

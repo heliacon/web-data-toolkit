@@ -1,6 +1,13 @@
 # SEO calculators
 
-Six small calculators for Search Console numbers. They run in your browser and send nothing.
+They run in your browser and send nothing.
+
+- [CTR by position](#ctr-by-position)
+- [Traffic scenario](#traffic-scenario)
+- [Brand share](#brand-share)
+- [Regex for Search Console](#regex-for-search-console)
+- [Group your searches](#group-your-searches)
+- [Compare two periods](#compare-two-periods)
 
 ## CTR by position
 
@@ -28,9 +35,9 @@ Turns a list of words into a pattern for the query filter.
 
 <div data-tool="group"></div>
 
-## Is the change real?
+## Compare two periods
 
-Compares the latest days with the ones before and tells you whether the difference is larger than usual. It swaps whole days between the periods
+Check whether the change is larger than the usual differences between days. It compares the latest days with the ones before and swaps whole days between the periods
 thousands of times, which is [the same test the toolkit uses](../../skills/search-stats/SKILL.md).
 
 <div data-tool="significance"></div>

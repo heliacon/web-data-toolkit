@@ -5,17 +5,23 @@ description: Interprets a change in Google organic search traffic without guessi
 
 # Diagnosing a search traffic change
 
-If you've lost clicks then either fewer people saw you or fewer of them clicked, and it helps to know which it was before you go
-looking for a cause.
+Check that the data is complete and compare matching weekdays. Then [choose the pattern you see](#shape-of-the-line-and-what-it-can-mean), such as a
+sudden drop across the site or a slow decline in one section.
 
-The commands below leave out `python3 -m toolkit.run` to keep them short. `docs/questions.md` has a command for each question and
+<!-- agents -->
+`docs/questions.md` has a command for each question and
 `kb/answer-contract.md` says what belongs in the answer.
+
+<!-- /agents -->
 
 ## Triage checklist
 
-This follows Google's guide to debugging traffic drops and its 2021 post on analysing them. It's worth going through all of it,
-even if step two already seems to explain everything.
+Where a command here starts with `run`, `ask`, `check`, `impact` or `events`, put `python3 -m toolkit.run` in front of it.
 
+This follows Google's guide to debugging traffic drops and its 2021 post on analysing them. Go through all of it, even if step two already seems
+to explain everything.
+
+<!-- agents -->
 ```
 Triage progress:
 - [ ] 1. Anomalies: Google's data anomalies page and the known breaks for these dates
@@ -32,26 +38,52 @@ Triage progress:
       - [ ] Google Trends for the top queries (demand)
 ```
 
-**1. Anomalies.** Sometimes the data's wrong at Google's end, so look at the known breaks in the `search-console-data` skill and
-in your config. If you've
-recorded a known period, run `check`. If the cross-check in `run overview` doesn't say `ok`, sort that out before you go any
-further.
+<!-- /agents -->
 
-**2. Shape of the line.** Use `run weekly` to see it with updates and site events marked, or `ask diagnose` to test the change and
-find when it started. Then look the shape up below for an idea of where to start.
+**1. Anomalies.** Sometimes the data's wrong at Google's end, so look at the [known breaks](../search-console-data/reference/anomalies.md) and the
+ones in your config. If you've recorded a known period, run `check` as well. If the cross-check in the overview doesn't say `ok`, sort that out before you
+go any further.
 
-**3. 16 months.** Use `run yoy_monthly` or `ask yoy_health` over everything you have. Google suggests 16 months so you can see if the
-same drop happened last year. You need three comparable years before you can call it seasonal and `run seasonality` checks that.
+```
+python3 -m toolkit.run run overview --start 2026-11-01 --end 2026-11-28
+```
+
+**2. Shape of the line.** The first command shows it with updates and site events marked. The second tests the change and finds when it
+started. Then look the shape up below for an idea of where to start.
+
+```
+python3 -m toolkit.run run weekly --start 2026-11-01 --end 2026-11-28
+python3 -m toolkit.run ask diagnose --start 2026-11-01 --end 2026-11-28
+```
+
+**3. 16 months.** Google suggests 16 months so you can see if the same drop happened last year. Start from your earliest date if you have
+more, though `yoy_health` only takes up to 364 days at a time. You need three comparable years before you can call it seasonal and `run seasonality` checks that.
+
+```
+python3 -m toolkit.run run yoy_monthly --start 2025-08-01 --end 2026-11-30
+python3 -m toolkit.run ask yoy_health --start 2026-09-01 --end 2026-11-30
+```
 
 **4. Same days of the week.** Compare per day, either with the period before or with `--compare yoy`. That goes back 364 days so the
 weekdays match, which they don't if you use last year's calendar dates.
 
-**5. Breakdowns.** `ask traffic_change` splits it by brand, by segment and by impressions against click rate, then looks at reach
-and odd days. After that there's `run segment_drill --segment <name>`, `run page_lifecycle`, `run countries` and `run devices`. On
+**5. Breakdowns.** This splits it by brand, by segment and by impressions against click rate, then looks at reach and odd days:
+
+```
+python3 -m toolkit.run ask traffic_change --start 2026-11-01 --end 2026-11-28
+```
+
+After that there's `run segment_drill --segment <name>`, `run page_lifecycle`, `run countries` and `run devices`. On
 BigQuery you also have `run appearance`, but its rows overlap so don't add them up.
 
-**6. Each search type.** `queries/site/site_search_type_breakdown.sql` puts them side by side. If one of them moved, run the
-playbook again with `--search-type`. Never mix them in one figure.
+**6. Each search type.** `queries/site/site_search_type_breakdown.sql` puts them side by side. An SQL file has dates of its own, so replace both with `--set`. If one of them moved, run the
+playbook again for that type, which has to be in your local copy. Never mix them in one figure.
+
+```
+python3 -m toolkit.run sqlfile queries/site/site_search_type_breakdown.sql \
+  --set 2026-09-01=2026-11-01 --set 2026-09-30=2026-11-28
+python3 -m toolkit.run ask traffic_change --start 2026-11-01 --end 2026-11-28 --search-type IMAGE
+```
 
 **7. Check these in Search Console and Google Trends.** The toolkit can't see page indexing, crawl stats, security issues, manual
 actions or how many people search for your top queries. If you haven't looked at one of them, say so in the answer.
@@ -71,9 +103,9 @@ actions or how many people search for your top queries. If you haven't looked at
 | **Site CTR or position improves while queries worsen** | A mix effect, where low-ranked or low-CTR impressions dropped out and pulled the average up while most queries went down | `run ctr_drivers` (position mix against the same-position part); falling reach (`run reach`); query movers (`queries/site/site_query_movers.sql`); the impressions and position break that the industry reported in mid September 2025 | Nothing |
 
 The mix effect works the other way as well. Every query can hold steady while site CTR falls, because more of your impressions
-are now on queries that never got many clicks. 
+are now on queries that never got many clicks.
 
-## 1. Is the change real?
+## 1. Is it more than broken data or an odd day?
 
 Rule out broken data first, such as a failed pull, a revised export, a migration or a change in status codes. The giveaways are
 two tables that disagree on clicks by more than 1%, a known period with different totals or a step on the same date in every
@@ -123,7 +155,7 @@ period to the next and gives you the [evidence for and against](../../docs/metri
 ## 5. Checking someone else's conclusion
 
 For each claim, find the shape or explanation it relies on in the tables above and see whether they've shown the evidence. Then
-compare the answer with `kb/answer-contract.md`. `kb/worked-example-traffic-change.md` takes a bad answer apart this way.
+compare the answer with `kb/answer-contract.md`. The [worked example](../../kb/worked-example-traffic-change.md) takes a bad answer apart this way.
 
 ## Sources
 - Google Search Central, "Debugging drops in Google Search traffic":

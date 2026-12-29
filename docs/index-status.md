@@ -1,7 +1,7 @@
 # Check index status in bulk with the URL Inspection API
 
-Search Console only lets you inspect one page at a time and its page indexing report only gives you examples. This script
-asks Google about your pages in bulk and reads your sitemaps while it's there.
+Ask Google which of your pages are indexed and check your sitemaps at the same time. One run asks about 200 pages. You get what Google has in
+its index, which can be weeks behind the live page, so look at the date of the last crawl before you change anything.
 
 ## Run the check
 
@@ -34,8 +34,7 @@ python3 -m toolkit.run run index_status \
   --start 2026-11-02 --end 2026-11-29
 ```
 
-If you haven't connected anything yet, run `python3 site/showcase.py demo/shop` and add `--config demo/shop/growth.json` to
-the command to get the same results as here:
+Sample output:
 
 | `key` | `problem` | `clicks` | `state` |
 |---|---|---|---|
@@ -63,6 +62,8 @@ python3 -m toolkit.run run index_changes \
   --start 2026-11-02 --end 2026-11-29
 ```
 
+Sample output:
+
 | what | page | clicks | state_now | days_least | days_most |
 |---|---|---|---|---|---|
 | dropped out | https://www.example.com/guides/pack-midge-net/ | 141 | Duplicate, Google chose different canonical than user |  |  |
@@ -80,6 +81,8 @@ It also lists pages that are indexed and had no clicks.
 python3 -m toolkit.run run sitemap_gaps \
   --start 2026-11-02 --end 2026-11-29
 ```
+
+Sample output:
 
 | what | page | clicks | state |
 |---|---|---|---|
@@ -99,8 +102,26 @@ Add the pages that are missing from your sitemap if you want them in Google. The
 | Server error (5xx) | Your server failed when Google asked, so check the logs for that day |
 | URL is unknown to Google | Google has never seen it, so check that it's in a sitemap Google reads |
 
-Don't aim for 100%, because there are lots of pages that shouldn't be indexed, such as redirects, filters and thank you
-pages.
+Leave out the pages you don't want in search, such as redirects, filters and thank you pages.
+
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up site. These commands create it on your computer and give you the same ones:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run run index_status \
+  --start 2026-11-02 --end 2026-11-29 \
+  --config demo/shop/growth.json
+python3 -m toolkit.run run index_changes \
+  --start 2026-11-02 --end 2026-11-29 \
+  --config demo/shop/growth.json
+python3 -m toolkit.run run sitemap_gaps \
+  --start 2026-11-02 --end 2026-11-29 \
+  --config demo/shop/growth.json
+```
+
+</details>
 
 ## If it doesn't work
 
@@ -114,5 +135,5 @@ pages.
 
 ## What this can't tell you
 
-This is what Google has in its index, which can be weeks behind the live page. It only covers the pages you checked and being
+It only covers the pages you checked and being
 indexed doesn't mean a page ranks for anything.

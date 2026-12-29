@@ -1,24 +1,19 @@
 # Why is Google ranking the wrong page?
 
-You built a page for a search and Google shows another one of yours. Give this a list of your searches with the page you want for each, and it
-tells you where Google doesn't agree.
-
-The numbers on this page come from an example site with synthetic data. To follow along, create it with this and add
-`--config demo/shop/growth.json` to the commands below:
-
-```
-python3 site/showcase.py demo/shop
-```
+Make a CSV file with two columns, `query` and `page`. This compares the page you want for each search with the one that gets the most
+impressions for it.
 
 ## Compare the page you want with the page they see
 
-Make a CSV file with two columns, `query` and `page`. Write each search exactly as it is in Search Console.
+Write each search in the file exactly as it is in Search Console.
 
 ```
 python3 -m toolkit.run run wrong_page \
   --start 2026-11-02 --end 2026-11-29 \
-  --file demo/shop/targets.csv
+  --file targets.csv
 ```
+
+Sample output:
 
 | state | query | impressions | wanted_page | wanted_share_pct | page_shown | shown_position |
 |---|---|---|---|---|---|---|
@@ -26,10 +21,10 @@ python3 -m toolkit.run run wrong_page \
 | not seen | tent pole repair | 0 | https://www.example.com/guides/repair-tent-pole/ |  |  |  |
 | the right page | camping chair | 10458 | https://www.example.com/shop/camping-chairs/ | 50.8 | https://www.example.com/shop/camping-chairs/ | 6.2 |
 
-For "best tents 2025" I'd wanted the shop page and Google always shows the guide. And I'd say Google is right, because someone who searches for that
-wants a comparison and not a shelf. So the thing to change there is my list.
+`another page` means that a different page of yours gets the most impressions. Open both before you decide which one fits, because the page in your
+file may be the one to change.
 
-Look at "camping chair" too. It has the right page, but only for 50.8% of the impressions, so two pages are
+`the right page` can still have a low share. If it's near half, as it is for "camping chair", then two pages may be
 [taking turns](keyword-cannibalisation.md).
 
 If two pages have just as many impressions as each other, the state is `level with another page` and `page_shown` has both.
@@ -40,6 +35,21 @@ If two pages have just as many impressions as each other, the state is `level wi
 2. If the page you want does fit, read both pages next to each other. They may well answer the same thing.
 3. See [which pages link to the one you want](internal-links.md) and what the links say.
 4. Check that the page you want [is in Google's index](index-status.md).
+
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
+give you the same ones:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run run wrong_page \
+  --start 2026-11-02 --end 2026-11-29 \
+  --file demo/shop/targets.csv \
+  --config demo/shop/growth.json
+```
+
+</details>
 
 ## If it doesn't work
 

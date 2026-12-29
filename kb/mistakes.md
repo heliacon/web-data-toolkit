@@ -1,12 +1,16 @@
 # Analysis mistakes and what to do instead
 
-I've had agents mix up site and page impressions, average the averages, compare periods with different numbers of days and get
-average position wrong. People do it too, so if a conclusion looks surprising it's worth going through these first.
+Go through these when a conclusion looks surprising and before you send it to anyone.
 
 ## Four core errors
 
-The numbers come from the demo data on 18 Dec 2026, so you can run `python3 -m toolkit.demo /tmp/kbf-demo` and get the same ones.
-Agents should never report these as the user's numbers. The Google sources are in `skills/search-console-data/SKILL.md`.
+The numbers come from the demo data on 18 Dec 2026, so you can run `python3 -m toolkit.demo /tmp/kbf-demo` and get the same ones. The [data
+guide](../skills/search-console-data/SKILL.md) has the Google sources.
+
+<!-- agents -->
+Never report these as the user's numbers.
+
+<!-- /agents -->
 
 | Mistake | What it looks like | Right method | Check with this toolkit | Demo number |
 |---|---|---|---|---|
@@ -16,8 +20,6 @@ Agents should never report these as the user's numbers. The Google sources are i
 | **Average position calculated wrongly** | No `+ 1` on a sum that starts at zero, a plain average that ignores impressions, or a position for Discover or Google News | `SUM(sum_position) / SUM(impressions) + 1`, with `sum_top_position` on the site table. Discover and Google News don't have one | `python3 -m toolkit.run sql overview --start D1 --end D2 \| grep -o 'SUM(sum_[a-z_]*position)'` shows the sums it divides | For web search in November 2026 it's 3.0 without the `+ 1` and 4.0 with it. The overview report has `position_now` 4.0 |
 
 ## Other mistakes
-
-These all came up in real analysis sessions or code reviews.
 
 | Mistake | What went wrong | Do instead |
 |---|---|---|
@@ -32,7 +34,7 @@ These all came up in real analysis sessions or code reviews.
 | **Grouping by week number** | `%Y-%W` split the week across New Year into two short weeks. | Group weeks by their Monday. |
 | **Losing position 10.5** | `BETWEEN 11 AND 20` missed every average between 10 and 11. | Use `> 10 AND <= 20`. |
 | **Dropping anonymised rows from the footprint** | Filtering them out of the whole query also threw away their clicks and pages. | Keep them in the totals and only drop them when you count queries. |
-| **Crying cannibalisation** | Two pages showed up for one query and it was reported as competition. | Call them shared queries unless one page goes up when the other goes down. |
+| **Several pages for one query** | Two pages showed up for one query and it was reported as cannibalisation. | Check whether the pages answer the same thing and whether clicks fell when the leading page changed. Until then call them shared queries. |
 | **Making up a threshold** | A change was "significant" or "not meaningful" against a bar that nobody had set. | Put the parts in order, give their shares and leave it there. |
 | **Update dates from news sites** | A config had the December core update starting on 2 Dec. Google's Search Status Dashboard said 24 Nov and had another update that the notes had missed. | Run `events sync` to get the dashboard's dates and say where they came from. |
 | **Calling a click-rate fall a ranking loss** | "CTR fell, so rankings fell", when the positions hadn't changed. | Run `ctr_drivers` to see how much is position and how much is click rate at the same position. Then try `devices`, because more people on mobile lowers site CTR by itself. On BigQuery look at `appearance` for a lost rich result. |

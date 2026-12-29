@@ -1,6 +1,7 @@
--- Which page gets the clicks for each query.
--- Edit the url pattern to match your site.
+-- The top 100 pairs of page and query by clicks.
+-- A query can be on several rows, one for each page.
 -- Anonymised queries aren't in here, so this adds up to less than your total.
+-- Edit the url pattern to match your site.
 SELECT url, query,
        SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

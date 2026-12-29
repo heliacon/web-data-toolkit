@@ -1,14 +1,7 @@
 # Track keyword rankings with Search Console
 
-Search Console gives you the average position for the times you were shown, for free and going back 16 months. It isn't a rank that
-somebody checked, but over a few weeks it tells you whether a search is going up or down.
-
-The numbers on this page come from an example site with synthetic data, so please don't read them as a benchmark. If you want
-to follow along, create it with this and add `--config demo/shop/growth.json` to the commands below:
-
-```
-python3 site/showcase.py demo/shop
-```
+See how your average positions move from week to week, for the whole site or for the searches you care about. They're averages over the
+times you were shown and not a rank that somebody checked on one day.
 
 ## See the whole site
 
@@ -17,18 +10,21 @@ python3 -m toolkit.run run ranking_bands \
   --start 2026-06-01 --end 2026-11-29
 ```
 
+Sample output:
+
 | week_start | searches | searches_top_10_pct | same | same_top_10_pct |
 |---|---|---|---|---|
 | 2026-06-01 | 58 | 74.1 | 58 | 74.1 |
 | 2026-07-20 | 82 | 53.7 | 58 | 75.9 |
 | 2026-11-23 | 95 | 87.4 | 58 | 79.3 |
 
-`searches` is every search that had impressions that week. `same` only has the ones that were there every week, and that's the one to
-look at for a trend. A search that disappears isn't in `same` any more, so check that `searches` isn't falling too. The example published 40 guides over the summer. New pages usually start low, so the share of all its searches in
-the top 10 fell to 54% by July although hardly anything had dropped.
+| Column | What it counts |
+|---|---|
+| `searches` | Every search that had impressions that week. New pages usually start low, so publishing a lot can bring its share down |
+| `same` | Only the searches that were there every week, so use this one for a trend |
 
-There's also a column for each band: position 1, 2 to 3, 4 to 10, 11 to 20, 21 to 50 and 51 or more. A position goes to the nearest
-place, so 3.4 is in the top 3 and 3.6 isn't.
+A search that disappears isn't in `same` any more, so check that `searches` isn't falling too. There's also a column for each
+[band of positions](../kb/glossary.md). A position goes to the nearest place, so 3.4 is in the top 3 and 3.6 isn't.
 
 ## See what came in and what dropped out
 
@@ -37,12 +33,17 @@ python3 -m toolkit.run run ranking_changes \
   --start 2026-07-06 --end 2026-08-02
 ```
 
+Sample output:
+
 | query | top_3 | top_10 | position_prev | position_now |
 |---|---|---|---|---|
 | knots for camping | left | | 3.1 | 9.3 |
 
 This compares two periods, so `--compare yoy` works too. A search has to move by half a place or more to count. Otherwise one that
 sits at 10.5 would come and go every week.
+
+A search with no impressions isn't counted as a fall, because perhaps nobody searched for it. The notes tell you how many searches were
+only there in one of the two periods or had too few impressions to compare.
 
 ## Watch the searches that matter
 
@@ -63,6 +64,8 @@ Then run this. Without a watchlist you get the 25 searches with the most impress
 python3 -m toolkit.run run query_ranking \
   --start 2026-06-01 --end 2026-11-29
 ```
+
+Sample output:
 
 | query | position_first_4_weeks | position_last_4_weeks | best_position | volatility | weeks_seen |
 |---|---|---|---|---|---|
@@ -87,6 +90,30 @@ python3 -m toolkit.run run query_ranking \
 
 The country is the three letter code that Search Console uses.
 
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
+give you the same ones:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run run ranking_bands \
+  --start 2026-06-01 --end 2026-11-29 \
+  --config demo/shop/growth.json
+python3 -m toolkit.run run ranking_changes \
+  --start 2026-07-06 --end 2026-08-02 \
+  --config demo/shop/growth.json
+python3 -m toolkit.run run query_ranking \
+  --start 2026-06-01 --end 2026-11-29 \
+  --config demo/shop/growth.json
+python3 -m toolkit.run run query_ranking \
+  --start 2026-06-01 --end 2026-11-29 \
+  --device MOBILE --country gbr \
+  --config demo/shop/growth.json
+```
+
+</details>
+
 ## If it doesn't work
 
 | What it says | What to do |
@@ -98,9 +125,7 @@ The country is the three letter code that Search Console uses.
 
 ## What this can't tell you
 
-A week with no impressions doesn't mean you dropped out. Perhaps nobody searched, or Google showed you to nobody who scrolled that
-far. So a missing week is left blank and never counted as a fall, and the notes tell you how many searches were only there in one of the
-two periods, or had too few impressions to compare.
+A week with no impressions is left blank, because it can't tell you whether you dropped out or nobody searched.
 
 It only has the searches that Google names, and [that's not all of them](anonymised-queries.md). Position 1 can also be under an ad or an
 AI Overview, so look at your [click rate](ctr-by-position.md) before you celebrate.

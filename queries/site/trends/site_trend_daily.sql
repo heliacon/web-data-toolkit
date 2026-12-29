@@ -1,5 +1,6 @@
--- Clicks and impressions by day, with a 7-day average of clicks.
--- The average covers the last 7 rows. A day with no data doesn't get a row, so if there's a gap it reaches back further than a week.
+-- Clicks and impressions for each day, with a rolling average of clicks.
+-- The click average covers the last 7 days that have data, so it reaches back further than a week if there's a
+-- gap.
 SELECT data_date,
        SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

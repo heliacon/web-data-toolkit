@@ -1,14 +1,7 @@
 # Make a monthly SEO report from Search Console
 
-One command makes the report you'd otherwise put together by hand each month. You get a page to open in your browser, the same text in Markdown and
-the numbers in a CSV file.
-
-The numbers on this page come from an example site with synthetic data. To follow along, create it with this and add
-`--config demo/shop/growth.json` to the commands below:
-
-```
-python3 site/showcase.py demo/shop
-```
+Create an HTML report, a Markdown summary and a CSV file for a calendar month. Clicks and impressions are daily averages, so months
+of different lengths can be compared.
 
 ## Make the report
 
@@ -28,9 +21,8 @@ It has these parts:
 | What to look at next | Three pages from the [list of pages to work on](pages-to-work-on.md) |
 | Limits | Missing days, a month that isn't complete and known faults in Google's data |
 
-Everything is per day, so February and March can be compared. For the example the clicks fell 7.1% against the days before but they're up 26.4% on last year, so
-one without the other would give people the wrong idea. Search Console itself shows 1,784 clicks a day, because it also counts searches that it doesn't name. For that line run
-[`basic_totals.py`](anonymised-queries.md) first. The clicks beside the pages to work on are what they could bring and not a forecast.
+Look at both comparisons before you send it. In the sample data clicks fell 7.1% against the days before and they're up 26.4% on last year. For the line with
+all the clicks in Search Console, run [`basic_totals.py`](anonymised-queries.md) first. The clicks beside the pages to work on are what they could bring and not a forecast.
 
 The folder has these files:
 
@@ -64,6 +56,19 @@ python3 -m toolkit.run sites --configs a.json,b.json
 Each site has what to look at, its last day with data, clicks a day against the 28 days before, the odd days and a small chart. A name opens that site's dashboard.
 Sites that couldn't be measured come first, then the ones with old data and then the ones that fell most. "Clicks fell more than normal" means it's more than day-to-day
 variation. If two configs are for the same property, the name of the config is under it. On BigQuery every site runs the queries of a dashboard, so look at what that costs you before you put it on a timer.
+
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
+give you the same ones:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run ask monthly_report --month 2026-11 \
+  --config demo/shop/growth.json
+```
+
+</details>
 
 ## If it doesn't work
 

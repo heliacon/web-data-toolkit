@@ -42,16 +42,22 @@ or by page.
 | A list of queries | The site table without the anonymised rows, but keep them in the totals |
 | To match a number someone took from the UI | Ask which tab and filters they used, then go to the matching table |
 
-Even then, a UI figure and an export query might not match exactly.
+If two figures still don't match, check these in both:
+
+- What it counts by. [Each view](#what-each-view-counts-by) counts by property or by page.
+- The dates, and whether the newest days have changed since.
+- The search type.
+- The filters. Any query filter drops anonymised queries.
+- Whether [anonymised queries](../../../docs/anonymised-queries.md) are included.
 
 ## Sources
 
 Read on 18 Dec 2026:
 
-- 7576553: https://support.google.com/webmasters/answer/7576553
-- 7042828: https://support.google.com/webmasters/answer/7042828
-- 17011259: https://support.google.com/webmasters/answer/17011259 (read on 27 Dec 2026)
-- 9216516: https://support.google.com/webmasters/answer/9216516
-- 12917991: https://support.google.com/webmasters/answer/12917991
+- 7576553: https://support.google.com/webmasters/answer/7576553 (Performance report)
+- 7042828: https://support.google.com/webmasters/answer/7042828 (how impressions and position are counted)
+- 17011259: https://support.google.com/webmasters/answer/17011259 (how the report groups and filters, read on 27 Dec 2026)
+- 9216516: https://support.google.com/webmasters/answer/9216516 (Discover report)
+- 12917991: https://support.google.com/webmasters/answer/12917991 (bulk export tables)
 - 2022 deep dive: https://developers.google.com/search/blog/2022/10/performance-data-deep-dive
 - API reference: https://developers.google.com/webmaster-tools/v1/searchanalytics/query

@@ -5,7 +5,7 @@ description: Runs and computes analyses of a site's Google Search Console (GSC) 
 
 # Search Console analysis
 
-Goal: the same question gets the same query, the same rules and the same labelled answer every time, for any site.
+Goal: the same question gets the same query and the same rules, for any site.
 
 ## Read first
 - The toolkit is in `toolkit/` of the Web Data Toolkit repository. `python3 -m toolkit.run list` shows the reports.

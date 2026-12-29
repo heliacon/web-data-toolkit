@@ -1,7 +1,6 @@
 # Instructions for coding agents
 
-These are the steps to set up the Web Data Toolkit for a user. Follow them in order. The README explains the
-same steps for a person.
+These are the steps to set up the Web Data Toolkit for a user. Follow them in order.
 
 ## Rules you must keep
 

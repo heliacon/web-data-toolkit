@@ -1,7 +1,10 @@
--- The pages with the biggest change in clicks between two periods.
--- It shows both the rises and the falls. Keep the same number of days in each period because these are totals.
+-- Up to 100 pages with the biggest rise or fall in clicks between two periods, including the ones you only see in
+-- one of them.
+-- Use the same number of days in each period because these are totals.
 -- Edit the two date ranges.
--- Two LEFT JOINs and a UNION ALL make a full outer join, so you also get the ones that only appear in one period.
+-- Implementation: two LEFT JOINs and a UNION ALL make a full outer join, so you also get the ones that only appear
+-- in one period. The second part only keeps the rows missing from the current period, so nothing gets counted
+-- twice.
 WITH current_period AS (
   SELECT url,
          SUM(clicks) AS clicks,

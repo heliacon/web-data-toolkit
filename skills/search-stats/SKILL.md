@@ -5,12 +5,9 @@ description: Statistics for Google Search Console (GSC) and organic search data 
 
 # Statistics for search data
 
-The tests you learnt at school don't work well on search data. Impressions for the same query rise and fall together, weekdays
-behave differently from weekends and one viral day can be bigger than a month's worth of change. If you use the wrong test you can
-end up trying to explain a drop that isn't one.
-
-Everything here is already written in `toolkit/stats.py`, so run that instead of writing it again. It only needs the Python
-standard library and it uses a fixed seed, so the same data gives the same answer.
+Compare whole days and match the weekdays. A test tells you how unusual the change is and it can't tell you the cause. The usual textbook tests don't
+fit, because impressions for one query rise and fall together, weekdays behave differently from weekends and one viral day can be bigger than a
+month's worth of change.
 
 ## The basics
 
@@ -41,6 +38,11 @@ standard library and it uses a fixed seed, so the same data gives the same answe
 | Is this CTR low? | The query against your own curve at its position, with the query itself left out. The gap has to be larger than chance for the number of queries tested and larger than the usual difference between queries at one position | `run ctr_gap` ([CTR by position](../../docs/ctr-by-position.md)) |
 | Did a release, test or update change anything? | The days after against the same number of days before, matched by weekday and tested. It flags events that overlap | `toolkit/monitor.py` `event_impact` |
 
+The code is in `toolkit/stats.py`. It only needs the Python standard library and uses a fixed seed, so the same data gives the same answer.
+<!-- agents -->
+Run it. Do not write these tests again.
+<!-- /agents -->
+
 ## Methods to avoid and why
 
 - **A two-proportion z test on CTR.** It treats every impression as independent, so it's far too sure of itself. There's a
@@ -61,8 +63,8 @@ standard library and it uses a fixed seed, so the same data gives the same answe
   early ("57.9 -> 11.4") until it was scored on ranks.
 - **Dropping outlier days quietly.** Show the figure with and without them and only leave them out for good when you know what
   happened.
-- **Averaging average positions.** Add up the position sums and divide by the impressions, using the formula in the
-  search-console-data skill.
+- **Averaging average positions.** Add up the position sums and divide by the impressions, using [the formula for average
+  position](../search-console-data/SKILL.md#average-position).
 
 ## Reading a result
 
@@ -74,4 +76,4 @@ standard library and it uses a fixed seed, so the same data gives the same answe
 | A segment that's significant until you apply Holm | It doesn't hold up once you allow for testing several segments. Say how many you tested |
 | Fewer than 7 days in a period | It won't run the test, so use a longer range |
 
-A test can tell you the change is bigger than the usual ups and downs but it can't tell you why, so use the seo-diagnosis skill for that.
+A test can tell you the change is bigger than the usual ups and downs but it can't tell you why. For that, [work through the causes](../seo-diagnosis/SKILL.md).

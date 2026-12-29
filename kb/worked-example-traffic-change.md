@@ -1,13 +1,43 @@
 # Worked example: "Why did our clicks drop in November?"
 
-This is one question answered well and answered badly from the same data. The data is synthetic, from `tests/test_playbooks.py`, so
-you can check every number by hand.
+Clicks fell during a Google update, but the dates alone can't establish why. Both answers below come from the same made-up data, which is in
+`tests/test_playbooks.py` so you can check every number by hand.
 
-The site has two groups of pages with one page in each (`depth1` and `depth2`), a brand query, a non-brand query and some
-anonymised ones. Clicks on the depth1 page go from 10 to 4 a day on 10 November, which happens to be during a core update. There's
-also a spike of 300 clicks on 20 October.
+| In the data | What it is |
+|---|---|
+| `depth1` | Pages one folder deep. There's one and it goes from 10 to 4 clicks a day on 10 November, during a core update |
+| `depth2` | Pages two folders deep. There's one and it stays flat |
+| Queries | One brand, one non-brand and some anonymised ones |
+| 20 October | A spike of 300 clicks |
 
-## 1. Pick the playbook
+## 1. A good answer
+
+> **Clicks fell 30%, from 15.0 to 10.5 a day, in web search for 3-30 November against the four weeks before.** You'll see -59%
+> in the headline, but that's because of one spike on 20 October with 315 clicks. Unless someone knows what caused it, 30% is the
+> fairer number.
+>
+> - It's all non-brand and all in one group of pages (`depth1`). Brand and the other pages are flat.
+> - It's click rate that fell. Leave the spike out and we lost 4.5 clicks a day with no change in impressions
+>   (`run contribution --exclude 2026-10-20`). Position hasn't changed either, so people see the pages and choose them less.
+> - It lines up with the November core update (10-24 Nov), although that's only timing so far. `update_impact` will show whether
+>   the pages that fell were already falling before it.
+> - Nothing happened in the same weeks last year, but one year isn't enough to say whether it's seasonal.
+>
+> This is web search only, per day over the days with data. The update dates are from the config, so they still need checking
+> against Google's Search Status Dashboard with `events sync`.
+
+## 2. A bad answer and what is wrong with it
+
+> "Traffic dropped 59% because of the November core update, which hit our depth1 pages. Rankings fell."
+
+| Claim | Problem |
+|---|---|
+| "59%" | This includes the spike on 20 October and it's only 30% without it |
+| "because of the core update" | The dates overlap but nobody's checked whether the pages were already moving |
+| "rankings fell" | Average position didn't change and it's all click rate once you leave out the spike |
+| No dates, search type or limits | You can't tell what was compared with what |
+
+## 3. Pick the playbook
 
 The question is why clicks changed, so that's `traffic_change`:
 
@@ -15,7 +45,7 @@ The question is why clicks changed, so that's `traffic_change`:
 python3 -m toolkit.run ask traffic_change --start 2026-11-03 --end 2026-11-30
 ```
 
-## 2. The playbook's findings
+## 4. The playbook's findings
 
 This is FINDINGS.md, shortened but with the same numbers in the same order.
 
@@ -35,33 +65,6 @@ This is FINDINGS.md, shortened but with the same numbers in the same order.
 
 Limits: reach compares distinct counts; update dates from the config are timing, not cause; all figures WEB, per day
 over the days with data; impressions and position before mid-September 2025 not comparable (an industry-reported break).
-
-## 3. A good answer
-
-> **Clicks fell 30%, from 15.0 to 10.5 a day, in web search for 3-30 November against the four weeks before.** You'll see -59%
-> in the headline, but that's because of one spike on 20 October with 315 clicks. Unless someone knows what caused it, 30% is the
-> fairer number.
->
-> - It's all non-brand and all in one group of pages (`depth1`). Brand and the other pages are flat.
-> - It's click rate that fell. Leave the spike out and we lost 4.5 clicks a day with no change in impressions
->   (`run contribution --exclude 2026-10-20`). Position hasn't changed either, so people see the pages and choose them less.
-> - It lines up with the November core update (10-24 Nov), although that's only timing so far. `update_impact` will show whether
->   the pages that fell were already falling before it.
-> - Nothing happened in the same weeks last year, but one year isn't enough to say whether it's seasonal.
->
-> This is web search only, per day over the days with data. The update dates are from the config, so they still need checking
-> against Google's Search Status Dashboard with `events sync`.
-
-## 4. A bad answer and what is wrong with it
-
-> "Traffic dropped 59% because of the November core update, which hit our depth1 pages. Rankings fell."
-
-| Claim | Problem |
-|---|---|
-| "59%" | This includes the spike on 20 October and it's only 30% without it |
-| "because of the core update" | The dates overlap but nobody's checked whether the pages were already moving |
-| "rankings fell" | Average position didn't change and it's all click rate once you leave out the spike |
-| No dates, search type or limits | You can't tell what was compared with what |
 
 ## 5. What to run next
 

@@ -1,9 +1,8 @@
--- Clicks, impressions, CTR and position by week for a page or folder.
--- Edit the url pattern.
--- Weeks start on Monday, even across New Year. Search Console starts its weeks on Sunday so the totals won't match.
--- The first and last week might be missing a few days.
--- For BigQuery, change DATE(data_date, '-6 days', 'weekday 1') to
--- DATE_TRUNC(data_date, WEEK(MONDAY)).
+-- Totals for each week for one page or folder.
+-- Weeks start on Monday and Search Console starts its own on Sunday, so the totals won't match. The first and last
+-- week might be missing a few days.
+-- Edit the url pattern to match your site.
+-- For BigQuery, change DATE(data_date, '-6 days', 'weekday 1') to DATE_TRUNC(data_date, WEEK(MONDAY)).
 SELECT DATE(data_date, '-6 days', 'weekday 1') AS week_start,
        SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

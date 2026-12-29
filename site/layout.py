@@ -72,9 +72,9 @@ def shape(text, pictures=None):
     # "**1. Name.** text" is a step
     text = re.sub(r"<p><strong>(\d+)\. ([^<]+?)\.?</strong>\s*(.*?)</p>",
                   lambda m: f'<div class="step"><span class="num">{m[1]}</span><div><h3>{m[2]}</h3><p>{m[3]}</p></div></div>', text, flags=re.S)
-    # "**Name** - leads to `command`" is the heading of a prompt
-    text = re.sub(r"<p><strong>([^<]+)</strong>(?: - leads to (.*?))?</p>",
-                  lambda m: f"<h3>{m[1]}</h3>" + (f'<p class="leads">Leads to {m[2]}</p>' if m[2] else ""), text, flags=re.S)
+    # "**Name**" by itself is the heading of a prompt, and "Command: `name`" is the label under it
+    text = re.sub(r"<p><strong>([^<]+)</strong></p>", r"<h3>\1</h3>", text)
+    text = text.replace("<p>Command: <code>", '<p class="leads">Command: <code>')
     # a column name in a table heading breaks after an underscore and never inside a word
     text = re.sub(r"<th[^>]*>.*?</th>", lambda m: re.sub(r"<code>.*?</code>", lambda name: name[0].replace("_", "_<wbr>"), m[0]), text, flags=re.S)
     text = re.sub(r"<pre><code>(?=" + OUTPUT.pattern + ")", '<pre class="output"><code>', text)

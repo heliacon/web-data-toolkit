@@ -1,14 +1,7 @@
 # Find keyword cannibalisation in Google Search Console
 
-It's normal for two of your pages to show for the same query. It's only a problem if Google can't decide between them and
-keeps swapping the one it shows, so that's what this looks for.
-
-The numbers on this page come from an example shop with synthetic data, so please don't read them as a benchmark. If you want
-to follow along, create it with this and add `--config demo/shop/growth.json` to the commands below:
-
-```
-python3 site/showcase.py demo/shop
-```
+Find the searches where your leading page changes from one week to the next. It's normal for two pages to show for the same search, so
+check whether the change cost you clicks before you merge anything.
 
 ## Find pages that swap places
 
@@ -16,6 +9,8 @@ python3 site/showcase.py demo/shop
 python3 -m toolkit.run run page_switching \
   --start 2026-05-04 --end 2026-11-29
 ```
+
+Sample output:
 
 | `query` | `kind` | `switches` | `weeks` | `page_weeks` | `page_position` | `other_weeks` | `other_position` |
 |---|---|---|---|---|---|---|---|
@@ -33,9 +28,6 @@ look like a replacement.
 
 The report also has both addresses, their CTR and `shared_weeks`, which is how many weeks had no clear leader.
 
-In the example, the shop page for camping chairs sits around position 6 and the guide that keeps replacing it is at 9.5, so
-every swap costs clicks.
-
 ## Decide what to do
 
 Search for the query and read both pages before you change anything:
@@ -46,6 +38,20 @@ Search for the query and read both pages before you change anything:
 
 For every query with more than one page, including the ones that never swap, use
 [`url_shared_queries.sql`](../queries/url/url_shared_queries.sql).
+
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
+give you the same ones:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run run page_switching \
+  --start 2026-05-04 --end 2026-11-29 \
+  --config demo/shop/growth.json
+```
+
+</details>
 
 ## If it doesn't work
 

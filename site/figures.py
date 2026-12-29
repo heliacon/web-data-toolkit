@@ -68,8 +68,8 @@ def trend(name, rows):
             "The number of different queries and pages that got impressions, by month."
     if "daily" in name:
         ticks = [(i, f"{_days(r['data_date']):%b %Y}") for i, r in enumerate(rows) if r["data_date"][5:] in ("01-01", "07-01")]
-        return lines([("each day", clicks, "var(--before)", 1, ""), ("7-day average", [r["clicks_7day_avg"] for r in rows], "var(--up)", 2.5, "")], ticks,
-                     "Clicks by day with a 7-day average"), "Clicks by day, with a 7-day average to take out the weekly pattern."
+        return lines([("each day", clicks, "var(--before)", 1, ""), ("average of 7 days", [r["clicks_7day_avg"] for r in rows], "var(--up)", 2.5, "")], ticks,
+                     "Clicks by day with an average of 7 days"), "Clicks by day, with the average of the last 7 days that have data to take out the weekly pattern."
     if "weekly" in name:
         full = rows[:-1]                                        # the example ends on a Wednesday
         ticks = [(i, f"{_days(r['week_start']):%b %Y}") for i, r in enumerate(full) if i % 26 == 0]

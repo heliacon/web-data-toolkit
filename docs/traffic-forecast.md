@@ -1,23 +1,17 @@
 # Forecast SEO traffic with Google Search Console data
 
-Anyone can draw a line into the future but it helps to know how wrong it usually is. This makes a simple forecast, tests it
-on your own past and gives you a range to go with it.
-
-The numbers on this page come from an example shop with synthetic data, so please don't read them as a benchmark. If you want
-to follow along, create it with this and add `--config demo/shop/growth.json` to the commands below:
-
-```
-python3 site/showcase.py demo/shop
-```
+Forecast your weekly clicks and see how far out the same method was on weeks you already have. A wider range means it's less certain.
 
 ## Forecast the next 28 days
 
-Give it all your data, because it needs about 15 months before it can use last year:
+Start from your first day of data, because it needs about 15 months before it can use last year:
 
 ```
 python3 -m toolkit.run run forecast \
   --start 2025-08-04 --end 2026-11-29
 ```
+
+Sample output:
 
 | `from` | `to` | `clicks` | `low` | `high` |
 |---|---|---|---|---|
@@ -57,6 +51,20 @@ January.
 The normal API pull leaves out queries that Google doesn't name. Run
 [`basic_totals.py`](anonymised-queries.md#get-the-full-totals) first and the forecast will use the full figures, as long as
 they're up to date and go back far enough. The bulk export has them already.
+
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
+give you the same ones:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run run forecast \
+  --start 2025-08-04 --end 2026-11-29 \
+  --config demo/shop/growth.json
+```
+
+</details>
 
 ## If it doesn't work
 

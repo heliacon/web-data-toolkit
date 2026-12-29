@@ -8,7 +8,7 @@ python3 -m toolkit.run dashboard --serve
 
 ## Read the top first
 
-**What changed** has the largest changes and the pages behind them. **About the data** is next to it and has anything that could make the
+Check the dates and the daily averages, then open the pages behind the largest change under **What changed**. **About the data** is next to it and has anything that could make the
 numbers wrong, such as missing days, a period that starts on another weekday or a known fault in Google's own data. A number that a fault
 affects isn't compared in the tiles or in What changed. The charts and lists still show both periods.
 
@@ -16,6 +16,8 @@ Each tile is an average for a day. Under it you'll see whether the change is lar
 open that to read what it means. Yellow is always something that got worse. Choose a tile to change the chart.
 
 ## Look at one part of the site
+
+On BigQuery every new view runs queries that count towards your bill. A page is kept for an hour before it runs them again.
 
 You can choose the dates, what to compare them with, a device, a country, brand or non-brand searches and a page group. Brand needs your
 brand name in `query_classes.brand_regex` in the config and the groups are the ones in `segments`.
@@ -85,5 +87,3 @@ It shows what moved and not why. A Google update at the same time as a fall is t
 A page is counted by page and the whole site is counted by site, so the figures for all your pages can add up to more impressions than
 the site has. On BigQuery the searches Google doesn't name are in the totals but not in the lists. A local copy from the API doesn't have them at all, so its clicks are lower than in
 Search Console, and [it can be a lot](anonymised-queries.md).
-
-On BigQuery every new view runs queries that count towards your bill. A page is kept for an hour before it runs them again.

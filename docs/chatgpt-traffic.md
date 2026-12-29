@@ -1,14 +1,7 @@
 # How much traffic do you get from ChatGPT and Perplexity?
 
-Search Console doesn't know, because those visits don't come from Google. Your analytics or your server log does. Export either one and this counts
-the visits from each AI assistant and the pages they went to.
-
-The numbers on this page come from an example site with synthetic data. To follow along, create it with this and add
-`--config demo/shop/growth.json` to the commands below:
-
-```
-python3 site/showcase.py demo/shop
-```
+Count the visits from AI assistants in a GA4 export or a server log and see which pages they went to. Visits that don't say where they
+came from will be missing, so the real number is higher.
 
 ## Count them from Google Analytics
 
@@ -17,8 +10,10 @@ In GA4, open the Landing page report, add Session source / medium as a second co
 ```
 python3 -m toolkit.run run ai_visits \
   --start 2026-11-02 --end 2026-11-29 \
-  --file demo/shop/visits.csv
+  --file visits.csv
 ```
+
+Sample output:
 
 | assistant | visits | share_of_visits_pct | per_100_google_clicks | top_page | key_events |
 |---|---|---|---|---|---|
@@ -26,9 +21,14 @@ python3 -m toolkit.run run ai_visits \
 | Perplexity | 64 | 0.22 | 0.21 | /guides/knots | 2.0 |
 | Gemini | 41 | 0.14 | 0.13 | /shop/camping-chairs | 3.0 |
 
-So ChatGPT brings the example site 1.4 visits for every 100 clicks from Google. Those clicks are only from the searches Google names, so against all of them it's less. Export every source and not only the AI ones, because that's where the share comes from.
+Export every source and not only the AI ones, because that's where the share comes from. `per_100_google_clicks` only has clicks from the searches Google
+names, so against all of them it's less.
 
-It knows ChatGPT, Perplexity, Gemini, Copilot, Claude, DeepSeek, Grok, Meta AI, Mistral, Poe and You.com.
+<details markdown="1"><summary>Assistants it knows</summary>
+
+ChatGPT, Perplexity, Gemini, Copilot, Claude, DeepSeek, Grok, Meta AI, Mistral, Poe and You.com.
+
+</details>
 
 ## Count them from your server log
 
@@ -37,8 +37,10 @@ A log in the usual Apache or nginx format works too, also when it's gzipped:
 ```
 python3 -m toolkit.run run ai_visits \
   --start 2026-11-02 --end 2026-11-29 \
-  --file demo/shop/access.log
+  --file access.log
 ```
+
+Sample output:
 
 | assistant | what | visits | top_page |
 |---|---|---|---|
@@ -47,7 +49,7 @@ python3 -m toolkit.run run ai_visits \
 | ChatGPT | crawled for training | 14 | / |
 | ChatGPT | opened for a person | 9 | /guides/knots/ |
 
-This log is only a small part of the example site's traffic, so its numbers are far below the ones from GA4. With your own files they'd be closer, but never the same. A
+The sample log is much smaller than the sample GA4 export, so don't compare the two tables. A
 visit here is a page that somebody opened from outside your site, so clicking on from there doesn't count again.
 
 A log also has the bots, and they're not visitors. "Opened for a person" means the assistant read your page while it was answering someone, who may never
@@ -59,6 +61,25 @@ These are only the visits that say where they came from. Apps often don't and ne
 
 AI Overviews and AI Mode aren't in here at all. They're part of Google, so their clicks are in Search Console and you'll find them with
 [the AI report](ai-search.md).
+
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
+give you the same ones:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run run ai_visits \
+  --start 2026-11-02 --end 2026-11-29 \
+  --file demo/shop/visits.csv \
+  --config demo/shop/growth.json
+python3 -m toolkit.run run ai_visits \
+  --start 2026-11-02 --end 2026-11-29 \
+  --file demo/shop/access.log \
+  --config demo/shop/growth.json
+```
+
+</details>
 
 ## If it doesn't work
 

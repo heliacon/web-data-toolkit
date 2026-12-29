@@ -1,14 +1,7 @@
 # Why doesn't Search Console match Google Analytics?
 
-They count different things, so they'll never match. What you want to know is which pages are further apart than the rest, because that's usually
-broken tracking.
-
-The numbers on this page come from an example site with synthetic data. To follow along, create it with this and add
-`--config demo/shop/growth.json` to the commands below:
-
-```
-python3 site/showcase.py demo/shop
-```
+Compare your Search Console clicks with organic sessions in GA4 for each landing page. The two count different things, so check the dates,
+the time zones and any missing rows before you look for a tracking problem.
 
 ## Compare them page by page
 
@@ -17,8 +10,10 @@ In GA4, open the Landing page report, filter it to Organic Search, choose the sa
 ```
 python3 -m toolkit.run run analytics_compare \
   --start 2026-11-02 --end 2026-11-29 \
-  --file demo/shop/analytics.csv
+  --file analytics.csv
 ```
+
+Sample output:
 
 | page | state | clicks | sessions | sessions_per_100_clicks |
 |---|---|---|---|---|
@@ -27,10 +22,14 @@ python3 -m toolkit.run run analytics_compare \
 | /account/login | only in Google Analytics | 0 | 85 |  |
 | https://www.example.com/ | as usual | 1972 | 1582 | 80.2 |
 
-The example site usually has 85 sessions for 100 clicks. The tarp page has none at all, so its tracking is probably missing, and the dry bag page
-gets less than a third of what it should.
+"Usual" is the middle of your own pages, which is 85 sessions for 100 clicks in the sample. A page is only odd when it's at less than half of that or
+more than double.
 
-"Usual" is the middle of your own pages, so there's no right number to aim for. It's only odd when a page is at less than half of that or more than double.
+If a page has clicks and no sessions, check these before you check its tag:
+
+- Both files have the same dates.
+- The page has a row in the GA4 export, because a missing row counts as no sessions here.
+- Its address in GA4 is the one that Search Console counts and not a redirect or another version of it.
 
 ## Why they're different
 
@@ -42,6 +41,21 @@ gets less than a third of what it should.
 | Page addresses | Search Console counts the canonical page and GA4 the page that loaded |
 | Channel | Organic Search has every search engine in it and not only Google |
 | Missing searches | A pull from the API leaves out [searches Google doesn't name](anonymised-queries.md), so your clicks are too low |
+
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
+give you the same ones:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run run analytics_compare \
+  --start 2026-11-02 --end 2026-11-29 \
+  --file demo/shop/analytics.csv \
+  --config demo/shop/growth.json
+```
+
+</details>
 
 ## If it doesn't work
 

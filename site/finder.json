@@ -1,13 +1,13 @@
 {
 "playbooks": {
-"diagnose": ["Is this change real and when did it start?", "What changed", "An explanation", ""],
+"diagnose": ["Was this change larger than usual and when did it start?", "What changed", "An explanation", ""],
 "traffic_change": ["Why did clicks go up or down?", "What changed", "An explanation", ""],
-"update_impact": ["Did a Google update affect my site?", "Updates and your changes", "An explanation", ""],
+"update_impact": ["What changed during a Google update?", "Updates and your changes", "An explanation", ""],
 "yoy_health": ["How am I doing against last year?", "Trends and seasons", "An explanation", ""],
 "visibility": ["Am I showing for fewer searches?", "What changed", "An explanation", ""],
 "opportunities": ["Which pages should I work on first?", "Pages", "A list of pages", ""],
 "explain_metrics": ["Why are impressions up but clicks down?", "What changed", "An explanation", ""],
-"content_audit": ["Which pages should I update, merge or leave alone?", "Pages", "A list of pages", ""],
+"content_audit": ["Which pages should I update, merge or leave alone?", "Pages", "A list of pages", "An input file"],
 "migration": ["Did my site migration keep its traffic?", "Updates and your changes", "An explanation", "An input file"],
 "monthly_report": ["What do I put in this month's report?", "What changed", "An explanation", ""]
 },
@@ -84,7 +84,7 @@
 },
 "commands": {
 "test <name>": ["Did the pages I changed do better than the rest?", "Updates and your changes", "A test result", "Settings", "guides/seo-ab-testing-search-console"],
-"pages --by <column>": ["How do pages compare by template, length or sales?", "Pages", "Totals", "Settings", "guides/seo-ab-testing-search-console"],
+"pages --by <column>": ["How do pages compare by template, length or sales?", "Pages", "Totals", "Settings", "guides/join-page-data-search-console"],
 "test new --kind <kind>": ["Which pages should I test a change on?", "Updates and your changes", "A list of pages", "", "guides/seo-ab-testing-search-console"],
 "sites --configs <folder>": ["How are all my sites doing?", "What changed", "Totals", "Settings", "guides/monthly-seo-report"],
 "impact": ["Did a release or an update change anything?", "Updates and your changes", "A test result", "Settings", "questions"],
@@ -115,7 +115,7 @@
 "url_page_query_pairs": ["Which query goes with which page?", "Pages", "A list of pages"],
 "url_page_movers": ["Which pages gained or lost clicks?", "Pages", "A list of pages"],
 "url_striking_distance": ["Which pages are just off page one and for what?", "Click rate and position", "A list of pages"],
-"url_shared_queries": ["Which queries have more than one of my pages?", "Queries", "A list of queries"],
+"url_shared_queries": ["Which queries show more than one of my pages?", "Queries", "A list of queries"],
 "url_discover_pages": ["Which pages get Discover or Google News clicks?", "Devices, countries and types", "A list of pages"],
 "url_device_breakdown": ["How does a page do on each device?", "Devices, countries and types", "Totals"],
 "url_country_breakdown": ["Which countries does a page do well in?", "Devices, countries and types", "Totals"],

@@ -1,5 +1,6 @@
--- Clicks, impressions, CTR and position by month for a page or folder.
--- Edit the url pattern.
+-- Totals for each month for one page or folder.
+-- Check whether the first and last months are complete.
+-- Edit the url pattern to match your site.
 -- For BigQuery, change strftime to FORMAT_DATE('%Y-%m', data_date).
 SELECT strftime('%Y-%m', data_date) AS year_month,
        SUM(clicks) AS clicks,

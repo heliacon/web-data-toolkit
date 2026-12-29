@@ -5,7 +5,7 @@ description: Chart rules for Google Search Console (GSC), organic traffic and ra
 
 # Charts for search data
 
-The chart depends on what someone's asked, so the table below goes by question.
+Use a line for timing, a breakdown for what contributed and a comparison with its uncertainty for a change.
 
 ## Which chart answers which question
 | Question | Chart | Notes |
@@ -25,23 +25,6 @@ The chart depends on what someone's asked, so the table below goes by question.
 | What click rate does each position get? How do new pages grow? | **Line along the position or the age in weeks**, from zero | a bar behind each point for the middle half, so people see how widely the queries differ |
 | When did each segment change? | **A small area chart for each segment** | they each have their own scale, so say so; don't stack lots of segments in one chart |
 
-## Colours
-In every chart black is now, grey is before and yellow is what you lost. The changes have a + or - on them as well, so you can
-still read them on a black and white printout.
-
-| What | On white | On dark |
-|---|---|---|
-| Now and anything that went up | `#141413` | `#f0efec` |
-| Before and totals | `#6f6d67`, `#8f8d86` or `#d6d5d0` for a wide bar | `#a3a19a`, `#8f8d86` or `#4a4945` |
-| Anything that went down | `#ffd21f` with a `#141413` outline | `#ffd21f` |
-| Grid lines | `#e4e3de` | `#30302e` |
-
-Yellow on white only has a contrast of 1.45 to 1, so it needs that outline. Black and yellow are easy to tell apart with any kind of
-colour blindness (the closest they get is a ΔE of 67 on white and 11 on dark, where 8 is the usual minimum). Keep the words in
-black or grey and never yellow on white.
-
-The hex codes are in `toolkit/colours.py`, so change them there if you want your own.
-
 ## Rules specific to search data
 - Give clicks and position a chart each, because with two y-axes you can make them look related just by changing the scale.
 - Turn the position axis upside down or say that lower is better.
@@ -60,10 +43,31 @@ Show a change in CTR in percentage points. If you've only got one or two rows th
 The labels tend to run into each other on a phone or when there are a lot of rows, so have a look at the finished chart before you
 send it to anyone.
 
+## If you're making the charts
+
 `render` saves `chart.csv` and a Vega-Lite spec called `chart.vl.json` next to the most common charts, so you can draw them again
 somewhere else.
 
-## A dashboard: the worked example
+### Colours
+
+In every chart black is now, grey is before and yellow is what you lost. The changes have a + or - on them as well, so you can
+still read them on a black and white printout.
+
+| What | On white | On dark |
+|---|---|---|
+| Now and anything that went up | `#141413` | `#f0efec` |
+| Before and totals | `#6f6d67`, `#8f8d86` or `#d6d5d0` for a wide bar | `#a3a19a`, `#8f8d86` or `#4a4945` |
+| Anything that went down | `#ffd21f` with a `#141413` outline | `#ffd21f` |
+| Grid lines | `#e4e3de` | `#30302e` |
+
+Yellow on white only has a contrast of 1.45 to 1, so it needs that outline. Black and yellow are easy to tell apart with any kind of
+colour blindness (the closest they get is a ΔE of 67 on white and 11 on dark, where 8 is the usual minimum). Keep the words in
+black or grey and never yellow on white.
+
+The hex codes are in `toolkit/colours.py`, so change them there if you want your own.
+
+### A dashboard: the worked example
+
 `python3 -m toolkit.run dashboard --serve` puts all of this on one page and `toolkit/dashboard.py` and `toolkit/charts.py` are the code. If you're building one
 somewhere else, this is the order it goes in:
 
@@ -74,4 +78,3 @@ somewhere else, this is the order it goes in:
 | 3 | What drove the change, then ranking or presentation | the segments and the parts of the CTR change, with bars either side of zero |
 | 4 | Pages and queries that gained and lost most | five of each, with a minimum number of impressions so tiny pages don't fill the list |
 | 5 | Top pages, countries, devices and brand | tables. A split with only one row is left out |
-

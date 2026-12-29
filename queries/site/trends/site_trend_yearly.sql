@@ -1,5 +1,5 @@
--- Clicks, impressions, CTR and position by year.
--- This year isn't finished, so it'll be lower than a full year.
+-- Totals for each year.
+-- Check how many months each year has. To compare a year that isn't finished, end the others on the same date.
 -- For BigQuery, change strftime to FORMAT_DATE('%Y', data_date).
 SELECT strftime('%Y', data_date) AS year,
        SUM(clicks) AS clicks,

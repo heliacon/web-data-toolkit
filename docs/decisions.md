@@ -1,7 +1,13 @@
 # Decisions
 
-The architectural decisions behind v1.2, written on 17 December 2026 after the work. D13 to D17 came with v1.3 and D18 to D31 with v1.4. Each
-says what was decided, why and what it costs.
+What was decided, why and what it costs. What's still owed is under [Known debt](#known-debt).
+
+| Release | Decisions |
+|---|---|
+| v1.2 | D1 to D12, written on 17 December 2026 after the work |
+| v1.3 | D13 to D17 |
+| v1.4 | D18 to D31 |
+| After v1.4.1 | D32 |
 
 | ID | Decision | Why | Cost |
 |---|---|---|---|
@@ -36,6 +42,7 @@ says what was decided, why and what it costs.
 | D29 | Alerts stay on the machine. With a webhook in the config and `--notify`, a message has counts in it and never a page, search or click | A chat channel has other readers than the data does | You have to open the computer to see what fell |
 | D30 | The served dashboard can write one thing, a note on the timeline, and reads the config again first | A release is only useful on the chart if adding it takes seconds | One more form to protect: it needs the page's own session and origin |
 | D31 | Pages for a test are paired by clicks and one of each pair is picked at random, before the change | People pick the pages they care about, and those move differently | Nothing for a change that's live already. `test` still compares groups you made yourself |
+| D32 | The home page starts with the reader's own data: analyse an export or connect a property. The example shop, its findings and its commands are on the example dashboard page. Guides show the reader's own command first and keep the sample data in one block after it. This replaces S31 | An outside review of every page found that people had to learn a made-up business before they could use their own data | The home page has no picture of the dashboard |
 
 ## Known debt
 

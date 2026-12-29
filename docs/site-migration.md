@@ -1,14 +1,7 @@
 # Did your site migration keep its traffic?
 
-After a migration the total can look fine while a few important pages have lost everything. This follows every old address to its
-new one and tells you what each page kept, when the clicks came back and which redirects go to the wrong place.
-
-The numbers on this page come from an example site with synthetic data. To follow along, create it with this and add
-`--config demo/shop/moved.json` to the commands below:
-
-```
-python3 site/showcase.py demo/shop
-```
+List the old and new address of each page to see what each one kept after a move. This compares clicks and doesn't follow redirects, so
+[ask Google about the old addresses](#check-the-redirects) and open them yourself before you change one.
 
 ## Check the move
 
@@ -18,16 +11,15 @@ Start your dates on the first day after the move:
 ```
 python3 -m toolkit.run ask migration \
   --start 2026-10-05 --end 2026-11-29 \
-  --file demo/shop/moves.csv
+  --file moves.csv
 ```
 
 It compares them with the same number of days before the move. If your traffic is seasonal, add `--compare yoy` to compare with last year.
 
-For the example it says that the moved pages kept 79.8% of their clicks a day while the rest of the site stayed at 100.3%, so it isn't the season.
-It also finds that:
+In the sample data the moved pages kept 79.8% of their clicks a day while the rest of the site stayed at 100.3%. It also finds that:
 
 - three pages were merged into one, which kept 43.9% of their clicks
-- one old address goes to the home page and not to the page in the file
+- for one old address Google chose the home page and not the page in the file
 - one old address gives a 404
 
 ## See each page
@@ -35,8 +27,10 @@ It also finds that:
 ```
 python3 -m toolkit.run run moved_pages \
   --start 2026-10-05 --end 2026-11-29 \
-  --file demo/shop/moves.csv
+  --file moves.csv
 ```
+
+Sample output:
 
 | key | clicks_per_day_before | clicks_per_day_now | kept_pct | old_pages | shown_instead |
 |---|---|---|---|---|---|
@@ -46,7 +40,7 @@ python3 -m toolkit.run run moved_pages \
 | https://www.example.com/learn/hammock/ | 36.54 | 0.0 | 0.0 | 1 | https://www.example.com/ |
 
 The old and the new address are counted together, before and after. That way the days when Google still shows some old ones don't look like
-a loss. `shown_instead` is another page of yours that now shows for its searches, which usually means a redirect goes there.
+a loss. `shown_instead` is another page of yours that now shows for its searches, which can mean that a redirect goes there.
 
 The result also has your page groups, the searches that were kept and how much of the impressions still go to the old addresses.
 
@@ -55,8 +49,10 @@ The result also has your page groups, the searches that were kept and how much o
 ```
 python3 -m toolkit.run run moved_weeks \
   --start 2026-10-05 --end 2026-11-29 \
-  --file demo/shop/moves.csv
+  --file moves.csv
 ```
+
+Sample output:
 
 | group | week | clicks_per_day | pct_of_before | from_new_address_pct |
 |---|---|---|---|---|
@@ -64,8 +60,8 @@ python3 -m toolkit.run run moved_weeks \
 | all moved pages | 5 | 1159.71 | 91.7 | 100.0 |
 | all moved pages | 8 | 1151.71 | 91.0 | 100.0 |
 
-`ask migration` calls it back when a full week reaches the old level and the week after does too. Here it hasn't, because the merged page and
-the wrong redirect still cost it about 9%.
+`ask migration` calls it back when a full week reaches the old level and the week after does too. Here it hasn't,
+because it's still about 9% short.
 
 ## Check the redirects
 
@@ -76,8 +72,10 @@ never pick them by itself. Then run this:
 ```
 python3 -m toolkit.run run moved_index \
   --start 2026-10-05 --end 2026-11-29 \
-  --file demo/shop/moves.csv
+  --file moves.csv
 ```
+
+Sample output:
 
 | what | old_page | planned | google_chose | state |
 |---|---|---|---|---|
@@ -87,6 +85,33 @@ python3 -m toolkit.run run moved_index \
 `ask migration` has these in it too. An old page that still works counts as no redirect, and so does one where Google only chose another
 page as the canonical. It's what Google saw when it last read the address, so a redirect you fixed yesterday won't be in it yet. `google_chose` is the page Google
 indexes and that isn't always where your redirect goes, so open the old address to see that.
+
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
+give you the same ones:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run ask migration \
+  --start 2026-10-05 --end 2026-11-29 \
+  --file demo/shop/moves.csv \
+  --config demo/shop/moved.json
+python3 -m toolkit.run run moved_pages \
+  --start 2026-10-05 --end 2026-11-29 \
+  --file demo/shop/moves.csv \
+  --config demo/shop/moved.json
+python3 -m toolkit.run run moved_weeks \
+  --start 2026-10-05 --end 2026-11-29 \
+  --file demo/shop/moves.csv \
+  --config demo/shop/moved.json
+python3 -m toolkit.run run moved_index \
+  --start 2026-10-05 --end 2026-11-29 \
+  --file demo/shop/moves.csv \
+  --config demo/shop/moved.json
+```
+
+</details>
 
 ## If it doesn't work
 
@@ -100,7 +125,5 @@ indexes and that isn't always where your redirect goes, so open the old address 
 
 ## What this can't tell you
 
-It can't say why a page lost clicks. A Google update in the same weeks looks the same, so check that with
-`ask update_impact`. The pages that didn't move give you an idea of how much of it there was.
-
-A page that was changed as well as moved has two reasons to go up or down, and this can't pull them apart.
+It can't say why a page lost clicks. A Google update in the same weeks or a change to the page itself looks the same as the move. Check
+the update with `ask update_impact` and use the pages that didn't move to see how much the rest of the site changed.

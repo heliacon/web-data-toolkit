@@ -1,14 +1,7 @@
 # How long does new content take to get traffic?
 
-There are plenty of averages out there for this, but your own pages have already shown you the answer for your site. This
-lines up your new pages by age and shows what they got in week 1, week 2 and so on.
-
-The numbers on this page come from an example shop with synthetic data, so please don't read them as a benchmark. If you want
-to follow along, create it with this and add `--config demo/shop/growth.json` to the commands below:
-
-```
-python3 site/showcase.py demo/shop
-```
+Group your new pages by age and see what they got in week 1, week 2 and so on. Week 1 starts when Google first showed the page, which
+can be later than the day you published it.
 
 ## See how your new pages grow
 
@@ -16,6 +9,8 @@ python3 site/showcase.py demo/shop
 python3 -m toolkit.run run new_pages \
   --start 2026-05-04 --end 2026-11-29
 ```
+
+Sample output:
 
 | `week` | `pages` | `still_shown_pct` | `had_a_click_pct` | `impressions_per_page` | `clicks_per_page` |
 |---|---|---|---|---|---|
@@ -41,10 +36,24 @@ the work.
 
 ## What you can do with it
 
-- If your pages take 12 weeks to settle then there's no point judging one after 3.
+- Compare a new page with what your others had at the same age.
 - Multiply `clicks_per_page` by the number of pages you want to publish to get a rough idea of the clicks a week.
 - The report only has pages that got an impression, so compare it with your list of published pages and [check the index
   status](index-status.md) of any that are missing.
+
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
+give you the same ones:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run run new_pages \
+  --start 2026-05-04 --end 2026-11-29 \
+  --config demo/shop/growth.json
+```
+
+</details>
 
 ## If it doesn't work
 
@@ -55,8 +64,8 @@ the work.
 
 ## What this can't tell you
 
-Week 1 starts when the page was first seen in search, which can be later than the day you published it. A page that moved to
-a new address counts as new. Anything seen in the first 28 days of your data is left out because it might have been there for
+If you need the time since you published, compare it with your own publication dates. A page that moved to a new address counts as
+new. Anything seen in the first 28 days of your data is left out because it might have been there for
 years.
 
 If you use the API, a page only turns up once Google names one of its queries, so small pages look later than they were.

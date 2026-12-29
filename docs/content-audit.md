@@ -1,30 +1,23 @@
 # How to do a content audit with Search Console data
 
-A content audit usually starts with a spreadsheet of every page and ends with somebody deleting half of them. This sorts your pages by
-what the search data says about each one, gives you the reason and leaves the decision to you. It never tells you to delete a page.
-
-The numbers on this page come from an example site with synthetic data. To follow along, create it with this and add
-`--config demo/shop/growth.json` to the commands below:
-
-```
-python3 site/showcase.py demo/shop
-```
+Start with a sitemap or a CSV file with a `url` column and sort every page by what the search data says about it. It doesn't read your
+pages, so look at the ones with no search data yourself before you remove anything.
 
 ## Sort your pages
 
 Give it a list of your pages, because Search Console doesn't know about the ones Google never showed. A sitemap works, and so does a
-CSV file from your CMS:
+CSV file from your CMS. Without a list it still runs but it can't show you the pages with no data:
 
 ```
 python3 -m toolkit.run ask content_audit \
   --start 2026-11-02 --end 2026-11-29 \
-  --file demo/shop/pages.csv
+  --file pages.csv
 ```
 
-The file needs a column called `url`. If it has one called `published` with dates like 2026-11-30, that decides which pages are new.
+If the file has a column called `published` with dates like 2026-11-30, that decides which pages are new.
 You can also put the file in your config as `"files": {"pages": "pages.csv"}`.
 
-It says how many pages are in each group, how many clicks they have and names the first three. This is what you get for the example:
+It says how many pages are in each group, how many clicks they have and names the first three. This is from the sample data:
 
 | Group | Pages | Clicks |
 |---|---|---|
@@ -37,6 +30,9 @@ It says how many pages are in each group, how many clicks they have and names th
 | Review | 1 | 0 |
 | Protect | 45 | 23,057 |
 | Leave | 30 | 4,666 |
+
+No data and no traffic aren't the same thing. One was never shown and the other was shown and not clicked, and neither is a reason to
+remove a page.
 
 Every page is in `audit_pages` in the run folder, with its group and the reason. Use the latest 28 days for your dates. It reads up to 16
 months back by itself.
@@ -59,8 +55,6 @@ A page goes in the first group that fits, in this order:
 | Protect | It's one of the pages behind 80% of your clicks | Take care when you change it |
 | Leave | It has some clicks and nothing stands out | Nothing |
 
-No data and no traffic aren't the same thing. One was never shown and the other was shown and not clicked.
-
 The index check only counts if you've run `GSC-setup/basic_index_check.py`. Without it, the limits say so.
 
 ## See everything about every page
@@ -70,13 +64,34 @@ The index check only counts if you've run `GSC-setup/basic_index_check.py`. With
 ```
 python3 -m toolkit.run run page_list \
   --start 2026-11-02 --end 2026-11-29 \
-  --file demo/shop/pages.csv
+  --file pages.csv
 ```
+
+Sample output:
 
 | page | clicks | impressions | clicks_all | seen |
 |---|---|---|---|---|
 | https://www.example.com/ | 1972 | 6537 | 37559 | in these dates |
 | https://www.example.com/guides/checklist/ | 0 | 0 | 0 | never |
+
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
+give you the same ones:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run ask content_audit \
+  --start 2026-11-02 --end 2026-11-29 \
+  --file demo/shop/pages.csv \
+  --config demo/shop/growth.json
+python3 -m toolkit.run run page_list \
+  --start 2026-11-02 --end 2026-11-29 \
+  --file demo/shop/pages.csv \
+  --config demo/shop/growth.json
+```
+
+</details>
 
 ## If it doesn't work
 
@@ -88,7 +103,7 @@ python3 -m toolkit.run run page_list \
 
 ## What this can't tell you
 
-It doesn't read your pages, so it can't say whether one is good, out of date or a copy of another. Search data doesn't know what a page
+It can't say whether a page is good, out of date or a copy of another. Search data doesn't know what a page
 is for either. A returns policy with no clicks from Google can still be a page you need.
 
 Pages in `No data` may have been shown a few times for searches that [Google doesn't name](anonymised-queries.md).

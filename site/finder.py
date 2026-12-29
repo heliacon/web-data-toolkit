@@ -17,6 +17,12 @@ ALSO = {"near_page_one": ["page 2", "page two", "second page", "low hanging frui
         "guides/seo-quick-wins-search-console": ["low hanging fruit", "quick wins", "striking distance", "page 2", "second page"],
         "ctr_gap": ["zero clicks", "no clicks", "impressions but no clicks", "low ctr"],
         "tools/search-console-csv-analyser": ["zero clicks", "no clicks", "impressions but no clicks", "low hanging fruit", "striking distance", "page 2"],
+        "reports/url-shared-queries": ["keyword cannibalisation"],
+        "playbooks/diagnose": ["is this change real", "is the drop real", "when did it start"], "playbooks/traffic-change": ["why did clicks drop", "why did clicks go up or down", "what happened last month"],
+        "playbooks/update-impact": ["did a google update affect my site", "did the core update hit us"], "playbooks/yoy-health": ["is it seasonal", "against last year"],
+        "playbooks/visibility": ["showing for fewer pages"], "playbooks/opportunities": ["quick wins", "most to gain"],
+        "playbooks/explain-metrics": ["why do my numbers disagree", "position improved clicks fell"], "playbooks/content-audit": ["pages with no traffic", "update merge or leave alone"],
+        "playbooks/migration": ["wrong redirects", "did our migration work"], "playbooks/monthly-report": ["how did we do last month", "client report"],
         "guides/seo-migration-traffic": ["redirects", "domain change", "replatform"], "wrong_page": ["wrong page ranking"]}
 KINDS = {"playbooks": "Playbook", "reports": "Report", "commands": "Command", "sql": "SQL report"}
 
@@ -40,7 +46,7 @@ def entries(url_of, report_slug, sql_files, names):
                                 "sql": (paths.get(name, ""), url_of(report_slug(paths[name])) if name in paths else "")}[group]
             out.append({"name": name, "question": question, "about": about, "gives": gives, "needs": needs or "Just your data",
                         "on": runs_on(name, needs), "kind": KINDS[group], "command": command, "url": address,
-                        "title": names.get(report_slug(paths[name]) if name in paths else page if page.startswith("guides/") else "", "")})
+                        "title": " ".join([names.get(report_slug(paths[name]) if name in paths else page if page.startswith("guides/") else "", ""), *ALSO.get(name, ALSO.get(address.partition("/web-data-toolkit/")[2].strip("/"), []))]).strip()})
     return out
 
 

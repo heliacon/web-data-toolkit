@@ -107,7 +107,7 @@ if (finder) {
     form.append(wrap);
     return control;
   };
-  const typed = label("Words", Object.assign(document.createElement("input"), { type: "search", autocomplete: "off" }));
+  const typed = label("Search reports", Object.assign(document.createElement("input"), { type: "search", autocomplete: "off", placeholder: "A task or a command" }));
   const chosen = filters.map(([key, name]) => {
     const select = document.createElement("select");
     // A report that runs on both suits either, so "both" isn't a choice.
@@ -117,6 +117,9 @@ if (finder) {
   });
   const count = document.createElement("p");
   count.setAttribute("role", "status");
+  const clear = Object.assign(document.createElement("button"), { type: "button", textContent: "Clear the filters", hidden: true });
+  clear.onclick = () => { typed.value = ""; for (const [, select] of chosen) select.value = ""; apply(); typed.focus(); };
+  form.append(clear);
   const apply = () => {
     const asked = words(typed.value);
     let left = 0;
@@ -127,7 +130,8 @@ if (finder) {
       row.hidden = !fits;
       left += fits;
     }
-    count.textContent = left ? `${left} of ${rows.length} reports` : "No report fits all of that. Set one of them back to Any.";
+    clear.hidden = !typed.value && chosen.every(([, select]) => !select.value);
+    count.textContent = left ? `${left} of ${rows.length} reports` : "No matching reports. Try a shorter phrase or use Search at the top for all guides and tools.";
   };
   form.oninput = apply;
   finder.before(form, count);

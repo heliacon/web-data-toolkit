@@ -1,16 +1,7 @@
 # Why are impressions up but clicks down?
 
-An average can get worse when nothing has happened to the searches you already had. If Google starts showing you for a lot of
-new searches at position 16, your impressions go up while your CTR and average position go down, and none of that explains a
-fall in clicks. So the way to find out is to follow the same searches from one period to the next and keep the new and lost
-ones apart.
-
-The numbers on this page come from an example site with synthetic data, so please don't read them as a benchmark. If you want
-to follow along, create it with this and add `--config demo/shop/mixed.json` to the commands below:
-
-```
-python3 site/showcase.py demo/shop
-```
+New searches at position 16 can raise your impressions and lower your average CTR without costing you a click. So compare the searches
+you had in both periods first and keep the new and lost ones apart.
 
 ## Get the explanation
 
@@ -19,7 +10,7 @@ python3 -m toolkit.run ask explain_metrics \
   --start 2026-11-02 --end 2026-11-29
 ```
 
-Add `--compare yoy` if you want to compare with the same weeks last year. On the example it starts with this:
+Add `--compare yoy` if you want to compare with the same weeks last year. It starts with a summary, and this one is from the sample data:
 
 > - Clicks fell from 1,291 to 1,060 a day.
 > - That's more than normal day-to-day variation.
@@ -52,8 +43,8 @@ can see what it looked at.
 | The click rate changed at the same place | -270.4 clicks a day | |
 | Different searches: 36 new and 0 lost | +7,283 impressions a day | +42.6 clicks a day |
 
-The new searches in the example brought all the extra impressions, so it'd be easy to blame them for the clicks as well. But they
-brought 42.6 clicks a day with them. The clicks were lost on searches the site already had, at the places it already had.
+In the sample, the new searches brought all the extra impressions and 42.6 clicks a day. The clicks were lost on searches the site
+already had, at the places it already had.
 
 Each search is compared with itself on the same device and in the same country. If Google only starts showing it to other people, say
 in a country where hardly anyone clicks, then that's listed as a shift between devices or countries and not as a lower click rate.
@@ -71,6 +62,8 @@ python3 -m toolkit.run run query_cohorts \
   --start 2026-11-02 --end 2026-11-29
 ```
 
+Sample output:
+
 | level | state | items | clicks_change_per_day | impressions_change_per_day |
 |---|---|---|---|---|
 | site | all | 85 | -231.25 | 7264.7 |
@@ -78,7 +71,7 @@ python3 -m toolkit.run run query_cohorts \
 | site | new | 36 | 42.64 | 7282.6 |
 
 `both, higher` and `both, lower` are searches that moved by half a place or more, and `lost` had impressions in the earlier
-period only. The example has none of those.
+period only. The sample has none of those.
 
 ## When only one device falls
 
@@ -89,6 +82,8 @@ pages that both of them had in both periods:
 python3 -m toolkit.run run same_on_devices \
   --start 2026-11-02 --end 2026-11-29
 ```
+
+Sample output:
 
 | value | ctr_prev | ctr_now | position_prev | position_now |
 |---|---|---|---|---|
@@ -108,7 +103,30 @@ python3 -m toolkit.run run where_it_changed \
 ```
 
 You get the change for each one, how much of it is from the same searches and `on_the_same_searches`, which says what moved clicks most: impressions, position or
-click rate. That's worked out search by search. On `demo/shop/trends.json`, phones in the USA lost 30.2% of their clicks through a lower position and no other pair of a country and a device moved by more than 2%.
+click rate. That's worked out search by search. In the sample data, phones in the USA lost 30.2% of their clicks through a lower position and no other pair of a country and a device moved by more than 2%.
+
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
+give you the same ones:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run ask explain_metrics \
+  --start 2026-11-02 --end 2026-11-29 \
+  --config demo/shop/mixed.json
+python3 -m toolkit.run run query_cohorts \
+  --start 2026-11-02 --end 2026-11-29 \
+  --config demo/shop/mixed.json
+python3 -m toolkit.run run same_on_devices \
+  --start 2026-11-02 --end 2026-11-29 \
+  --config demo/shop/mixed.json
+python3 -m toolkit.run run where_it_changed \
+  --start 2026-11-02 --end 2026-11-29 \
+  --config demo/shop/trends.json
+```
+
+</details>
 
 ## If it doesn't work
 

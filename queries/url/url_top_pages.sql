@@ -1,4 +1,4 @@
--- The pages that bring in the most clicks.
+-- The top 100 pages by web clicks.
 SELECT url,
        SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

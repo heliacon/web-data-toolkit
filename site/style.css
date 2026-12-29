@@ -353,6 +353,17 @@ pre.output {
   margin-top: 4px;
   font-weight: 400;
 }
+.filters button {
+  align-self: end;
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 10px;
+  color: var(--ink);
+  background: none;
+  border: 1px solid var(--ink2);
+  cursor: pointer;
+}
+.filters button[hidden] { display: none; }
 .finder tr[hidden] { display: none!important; }
 .finder code {
   overflow-wrap: anywhere;

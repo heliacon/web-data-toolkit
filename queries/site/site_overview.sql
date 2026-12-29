@@ -1,6 +1,6 @@
 -- Total clicks, impressions, CTR and average position for a property.
--- The BigQuery export has the anonymised queries so these totals are complete. The API leaves them out, so with
--- an API pull you'll be lower than the chart in Search Console.
+-- The BigQuery export has the rows for anonymised queries. An API pull leaves them out, so its totals are lower
+-- than the chart in Search Console.
 -- Edit the site_url value and the date range.
 SELECT SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

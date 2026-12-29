@@ -1,6 +1,6 @@
--- Clicks, impressions and position against the same period last year.
--- It goes back 364 days, which is exactly 52 weeks, so both periods have the same weekdays in them.
--- Don't compare part of this year with all of last year. Edit the two date ranges.
+-- Clicks, impressions and position against the period 364 days earlier, so the weekdays match.
+-- Compare the same number of complete days in each period.
+-- Edit the two date ranges.
 WITH current_period AS (
   SELECT SUM(clicks) AS clicks,
          SUM(impressions) AS impressions,

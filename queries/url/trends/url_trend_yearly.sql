@@ -1,5 +1,6 @@
--- Clicks, impressions, CTR and position by year for a page or folder.
--- This year isn't finished, so it'll be lower than a full year. Edit the url pattern.
+-- Totals for each year for one page or folder.
+-- Check how many months each year has and that the pattern fits the addresses you had in all of them.
+-- Edit the url pattern to match your site.
 -- For BigQuery, change strftime to FORMAT_DATE('%Y', data_date).
 SELECT strftime('%Y', data_date) AS year,
        SUM(clicks) AS clicks,

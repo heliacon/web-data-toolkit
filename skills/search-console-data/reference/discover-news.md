@@ -1,6 +1,7 @@
 # Discover and Google News
 
-There's no query data and no position for either of these, so all you have to go on is pages, clicks and impressions.
+Start with the URL table and check which search types your export has before you filter. Neither Discover nor Google News has queries or a position,
+so you get pages, clicks and impressions.
 
 ## Search types
 
@@ -25,18 +26,18 @@ There's no query data and no position for either of these, so all you have to go
 
 ## Use the URL table for Discover
 
-Google's documentation contradicts itself here. One page lists `discover` and `googleNews` as search types in
-`searchdata_site_impression` (12917991), but others say Discover is never counted by property (7042828) and is always counted by
-page (9216516).
-
-So take these figures from the URL table. If you want to know whether your export has them in the site table as well:
+Check what your export has in each table:
 
 ```
+SELECT search_type, COUNT(*) FROM searchdata_url_impression GROUP BY 1;
 SELECT search_type, COUNT(*) FROM searchdata_site_impression GROUP BY 1;
 ```
 
-It also shows how your export spells them. Google's sample SQL has `DISCOVER` in capitals, but I haven't found a page that shows
-Google News in a query. If yours isn't `GOOGLE_NEWS`, change it in the SQL you run.
+It shows how your export spells the types as well. Google's sample SQL has `DISCOVER` in capitals, but I haven't found a page that shows Google
+News in a query. If yours isn't `GOOGLE_NEWS`, change it in the SQL you run.
+
+Take the figures from the URL table even if the site table has them. Google lists `discover` and `googleNews` as search types there (12917991) but
+says Discover is only ever counted by page (9216516, 7042828).
 
 Don't add them to your web figures either. If Discover suddenly drops, look at [the known data breaks](anomalies.md) first,
 because Google has had a few logging errors there this year.
@@ -46,6 +47,6 @@ because Google has had a few logging errors there this year.
 Read on 18 Dec 2026:
 
 - 9216516: https://support.google.com/webmasters/answer/9216516 (Discover report)
-- 7042828: https://support.google.com/webmasters/answer/7042828
-- 12917991: https://support.google.com/webmasters/answer/12917991
+- 7042828: https://support.google.com/webmasters/answer/7042828 (how impressions and position are counted)
+- 12917991: https://support.google.com/webmasters/answer/12917991 (bulk export tables)
 - API reference: https://developers.google.com/webmaster-tools/v1/searchanalytics/query

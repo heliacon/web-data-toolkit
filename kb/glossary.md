@@ -4,9 +4,9 @@
 |---|---|
 | **Per day** | A total divided by the number of days that have data in that table. Periods are always compared this way. |
 | **Previous period** | The same number of days just before the current period. |
-| **Year over year (yoy)** | The same dates 364 days earlier, so both periods have the same weekdays. |
+| **YoY (year over year)** | The same dates 364 days earlier, so both periods have the same weekdays. `--compare yoy` does this. |
 | **Search type** | WEB, IMAGE, VIDEO, NEWS, DISCOVER or GOOGLE_NEWS. Each figure uses one, which is WEB unless you change it. |
-| **Site table / URL table** | The same data counted by property and by page. The totals can differ, impressions most of all, and Google doesn't say by how much. |
+| **Site table / URL table** | The site table counts by property and the URL table counts by page. Page impressions added up can come to more than the property total. |
 | **Cross-check** | A comparison of clicks per day in the two tables. If they're more than 1% apart, look at the data before you report anything. |
 | **Average position** | `1 + SUM(sum_position) / SUM(impressions)`. A lower number is higher on the page. |
 | **Anonymised queries** | Queries that no more than a few dozen people searched for over two to three months. Google hides the text to protect them but the clicks still count in the chart total. BigQuery has them as rows with no text and the API leaves them out. |

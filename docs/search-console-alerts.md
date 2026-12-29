@@ -1,14 +1,7 @@
 # Get an alert when your search traffic drops
 
-A fixed limit such as "tell me when clicks fall by 20%" goes off every weekend and every Christmas. This compares your latest days with the same weekdays in the
-eight weeks before, and with what those weeks did last year.
-
-The numbers on this page come from an example site with synthetic data. To follow along, create it with this and add
-`--config demo/shop/growth.json` to the commands below:
-
-```
-python3 site/showcase.py demo/shop
-```
+You get an alert when a page group falls by more than the limit you set and by more than you'd expect for the time of year. Search
+Console is two or three days behind, so it can't warn you on the day itself.
 
 ## Check your page groups
 
@@ -18,7 +11,8 @@ python3 site/showcase.py demo/shop
 python3 -m toolkit.run alerts --alert-drop 20
 ```
 
-You get an alert when a page group fell by that much and it's also more than normal day-to-day variation. Add `--alert-min-clicks 10` to leave out tiny groups.
+It compares your latest days with the same weekdays in the eight weeks before and with what those weeks did last year. The fall also has to be more
+than normal day-to-day variation. Add `--alert-min-clicks 10` to leave out tiny groups.
 
 ## Check the pull, the index and slow falls
 
@@ -91,6 +85,21 @@ out of the index". Your pages, searches and clicks are never in it. `name` is up
 
 Anyone with the webhook address can post to your channel, so treat it like a password.
 
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
+give you the same ones:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run alerts --alert-drop 20 \
+  --config demo/shop/growth.json
+python3 -m toolkit.run alerts --alert-drop 20 --also all \
+  --config demo/shop/growth.json
+```
+
+</details>
+
 ## If it doesn't work
 
 | What it says | What to do |
@@ -103,4 +112,4 @@ Anyone with the webhook address can post to your channel, so treat it like a pas
 
 ## What this can't tell you
 
-Search Console is two or three days behind, so this can't warn you on the day itself. It won't notice that your site is down either, and you want a separate monitor for that.
+It won't notice that your site is down, so you want a separate monitor for that.

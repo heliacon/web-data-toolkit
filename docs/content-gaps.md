@@ -1,14 +1,7 @@
 # Find content gaps with Search Console
 
-Search Console can show you topics where people already see your site but you don't have a proper page for them yet. This finds the ones
-that are growing.
-
-The numbers on this page come from an example site with synthetic data. To follow along, create it with this and add
-`--config demo/shop/mixed.json` to the commands below:
-
-```
-python3 site/showcase.py demo/shop
-```
+Find growing topics where no single page of yours gets 60% of the impressions. Check which of your pages already cover the topic before
+you write another one.
 
 ## Find topics without a clear page
 
@@ -16,6 +9,8 @@ python3 site/showcase.py demo/shop
 python3 -m toolkit.run run content_gaps \
   --start 2026-11-02 --end 2026-11-29
 ```
+
+Sample output:
 
 | topic | queries | impressions_per_day_now | impressions_per_day_prev | position | pages | main_page_share_pct |
 |---|---|---|---|---|---|---|
@@ -30,7 +25,8 @@ A topic is in the list when all of these are true:
 - its average position is past 10
 - none of your pages has 60% of its impressions
 
-If one page does have most of them, that page needs work and a new one would only compete with it. The notes tell you how many topics that is.
+A topic where one page has most of the impressions isn't listed, because a new page could end up competing with it. The notes tell you how many
+of those there are.
 
 The result also has the page Google shows most for the topic, its position and three example searches. Look at that page first. Sometimes
 it only needs a section on the subject.
@@ -39,6 +35,20 @@ A topic can grow because it's the time of year. To take that out, compare with l
 
 The topics come from words that your searches share. [Query topics and types](query-topics-and-types.md) explains how that works and how
 to set your own.
+
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
+give you the same ones:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run run content_gaps \
+  --start 2026-11-02 --end 2026-11-29 \
+  --config demo/shop/mixed.json
+```
+
+</details>
 
 ## If it doesn't work
 

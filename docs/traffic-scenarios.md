@@ -1,14 +1,7 @@
 # How much more traffic could better rankings bring?
 
-Most estimates use somebody else's click rates, multiply them by a search volume and give you one big number. This uses your own
-impressions and your own click rate at each position. You get a low and a high figure, and the queries they come from.
-
-The numbers on this page come from an example site with synthetic data, so please don't read them as a benchmark. If you want
-to follow along, create it with this and add `--config demo/shop/growth.json` to the commands below:
-
-```
-python3 site/showcase.py demo/shop
-```
+Estimate the extra clicks from a better position or a better click rate, with your impressions held at what they are now. One query can
+be in more than one scenario and it can't get the same clicks twice, so look at each scenario separately and don't add them up.
 
 ## Get the figures
 
@@ -16,6 +9,8 @@ python3 site/showcase.py demo/shop
 python3 -m toolkit.run run traffic_scenarios \
   --start 2026-07-06 --end 2026-08-02
 ```
+
+Sample output:
 
 | scenario | level | queries | clicks | extra_low | extra_high |
 |---|---|---|---|---|---|
@@ -30,8 +25,6 @@ These are for the four weeks you asked for. There are three scenarios:
 | `to position 8` | Queries in places 11 to 15, moved to the middle of page one |
 | `back to the old position` | Queries whose page is a place or more below where it was in the comparison period |
 | `half the CTR gap closed` | Queries that get far fewer clicks than your others at the same position |
-
-Don't add them up. One query can be in two of them, and it can't get the same clicks twice.
 
 ## See which queries it comes from
 
@@ -60,6 +53,20 @@ probably won't at 8 either. But a query is never given fewer clicks than it has 
 Low and high aren't limits. We tried it on made-up sites where the true answer is known. The line for `all` had the truth in its
 range on 76% to 100% of them, depending on the kind of site. For one query it was only 33% to 80%, so don't promise anybody a
 figure for a single query. The truth was usually nearer to the low figure than to the high one.
+
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
+give you the same ones:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run run traffic_scenarios \
+  --start 2026-07-06 --end 2026-08-02 \
+  --config demo/shop/growth.json
+```
+
+</details>
 
 ## If it doesn't work
 

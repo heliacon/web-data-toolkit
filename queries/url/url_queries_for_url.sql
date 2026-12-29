@@ -1,8 +1,8 @@
--- The queries that bring people to a page or folder.
--- Edit the url pattern and end it with /% to get a whole folder.
--- For one page use url = 'https://example.com/page' instead, because LIKE treats _ as any character.
--- A domain property also has your http, www and subdomain URLs in it, so match the right host.
+-- The top 100 queries by clicks for one page or a folder.
+-- A domain property also has your http, www and subdomain addresses in it, so match the right host.
 -- Anonymised queries aren't in here, so this adds up to less than your total.
+-- Edit the url pattern and end it with /% to get a whole folder. For one page use url = 'https://example.com/page'
+-- instead, because LIKE treats _ as any character.
 SELECT query,
        SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

@@ -1,6 +1,6 @@
--- Queries where Google showed more than one of your pages.
--- That's often fine, for example a page and the section it's in. They're only competing if they cover the same thing
--- and one goes up when the other goes down.
+-- Queries with 100 impressions or more where Google showed more than one of your pages.
+-- That's often fine, for example a page and the section it's in. Check whether the pages answer the same thing and
+-- whether you lost clicks when they swapped before you merge any.
 -- Anonymised queries aren't in here, so this adds up to less than your total.
 WITH page_query AS (
   SELECT query, url,

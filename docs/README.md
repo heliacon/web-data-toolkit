@@ -1,21 +1,25 @@
 # Web Data Toolkit docs
 
-These live in the repository with the code, so they match the version you have.
+[Set up the toolkit](quick-start.md) first, or open a Search Console export in the [CSV analyser](../site/tools/csv-analyser.md) with nothing to install.
 
 ## Start here
 
+- [Quick start](quick-start.md): connect your own property or try the demo.
+- [Questions it answers](questions.md): look up a question and get the command for it.
+- [Use it with an AI agent](agents.md): any coding agent, agent skills, the MCP server or a local agent.
+- [Tutorial](tutorial.md): work through a traffic drop on data you can check by hand.
+
+## All pages
+
 | Page | For |
 |---|---|
-| [Quick start](quick-start.md) | Try it on demo data in 2 minutes, then connect your own property |
-| [Tutorial: diagnose a drop](tutorial.md) | Work through a traffic drop on data you can check by hand |
 | [Prompt library](prompts.md) | Prompts to paste into your coding agent |
-| [Use it with an AI agent](agents.md) | Any coding agent, agent skills, the MCP server or a local agent |
 | [Credentials](credentials.md) | Google access with OAuth, a service account, the bulk export or `gcloud` |
-| [Questions it answers](questions.md) | Look up a question and get the command for it |
 | [Track AI Overviews and AI Mode](ai-search.md) | Track the share of your search traffic that comes from AI answers and how conversational your queries are |
 | [What to work on first](pages-to-work-on.md) | One list of the pages with the most clicks to gain |
 | [Impressions up, clicks down](metrics-that-disagree.md) | Why your clicks, impressions, CTR and position disagree |
-| [Test a change on some of your pages](page-tests.md) | Compare groups of pages before and after a change and join any data by URL |
+| [Test a change on some of your pages](page-tests.md) | Compare groups of pages before and after a change |
+| [Join your own page data](join-page-data.md) | Put a crawl, a CMS export or GA4 next to your clicks |
 | [CTR by position](ctr-by-position.md) | Your own click rate curve, the pages below it and the queries just off page one |
 | [Content decay](content-decay.md) | Pages that have been fading for months |
 | [Traffic scenarios](traffic-scenarios.md) | A low and a high figure for moving up, going back to an old position or fixing a low CTR |
@@ -27,9 +31,9 @@ These live in the repository with the code, so they match the version you have.
 | [Content audit](content-audit.md) | Every page sorted by what the data says about it |
 | [Content gaps](content-gaps.md) | Growing topics without a clear page |
 | [Internal links](internal-links.md) | Pages that could link to a page, and pages with no links |
-| [Site migration](site-migration.md) | What each page kept, when it came back and wrong redirects |
+| [Site migration](site-migration.md) | What each page kept, when it came back and where Google went from the old addresses |
 | [Recovery after a Google update](google-update-recovery.md) | How far clicks fell after each update and how much came back |
-| [Search Console and GA4](search-console-vs-ga4.md) | Why they don't match and which pages have broken tracking |
+| [Search Console and GA4](search-console-vs-ga4.md) | Why they don't match and which pages to check |
 | [Wrong page ranking](wrong-page-ranking.md) | Searches where Google shows another page than the one you want |
 | [Content ROI](content-roi.md) | What each page cost and brought in, next to its clicks |
 | [ChatGPT traffic](chatgpt-traffic.md) | Visits from AI assistants in a GA4 export or a server log |
@@ -53,17 +57,3 @@ These live in the repository with the code, so they match the version you have.
 | [kb/mistakes.md](../kb/mistakes.md) | What goes wrong in Search Console analysis and how to check |
 | [kb/worked-example-traffic-change.md](../kb/worked-example-traffic-change.md) | A good answer and a bad one to the same question |
 | [skills/](../skills/) | Agent skills for analysis, charts, statistics, diagnosis and the data itself |
-
-## Commands at a glance
-
-```
-python3 -m toolkit.demo                     demo data in demo/
-python3 -m toolkit.run playbooks            the questions the toolkit answers
-python3 -m toolkit.run ask <playbook> ...   answer one: a summary, findings and limits
-python3 -m toolkit.run list                 the reports behind the playbooks
-python3 -m toolkit.run run <report> ...     one report
-python3 -m toolkit.run render runs/<dir>    an HTML page with charts and tables
-python3 -m toolkit.run pack runs/<dir>      one Markdown file to upload to a chat app
-python3 toolkit/mcp_server.py --config ...  the toolkit as MCP tools for a chat app
-python3 -m toolkit.run check                stop if recorded numbers changed
-```

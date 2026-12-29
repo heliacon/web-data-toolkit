@@ -1,5 +1,6 @@
--- Clicks, impressions and position for a page or folder against the same period last year.
--- It goes back 364 days, which is exactly 52 weeks, so both periods have the same weekdays in them.
+-- Clicks, impressions and position for one page or folder against the period 364 days earlier, so the weekdays
+-- match.
+-- Compare the same number of complete days in each period.
 -- Edit the url pattern and the two date ranges.
 WITH current_period AS (
   SELECT SUM(clicks) AS clicks,

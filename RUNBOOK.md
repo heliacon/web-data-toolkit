@@ -1,7 +1,7 @@
 # Runbook: run the analyses yourself
 
-You don't need an agent for any of this. Open a terminal in the repository, copy a block and change the dates. It all works on
-your local database (`GSC-setup/gsc.db`) or straight on the BigQuery export.
+Open a terminal in the repository, copy a block and change the dates. It all works on your local database (`GSC-setup/gsc.db`) or straight on
+the BigQuery export.
 
 ## Once per site: the config
 
@@ -27,11 +27,15 @@ python3 -m toolkit.run run overview \
   --start 2026-11-03 --end 2026-11-30
 ```
 
-If you see `cross-check ... - ok` then you're good to go.
+You should get a note that says `cross-check ... - ok`, which means that clicks in the two Search Console tables are no more than 1% apart. Check
+that the property and the dates are the ones you want as well. If it doesn't say `ok`, look at [the first step of the
+tutorial](docs/tutorial.md#step-1-check-the-data) before you use any numbers.
 
 ## Answer a question
 
 Each of these prints its answer and saves it under `runs/`. The `ask` ones start with a short summary.
+
+### An explanation of a change
 
 **Why did clicks drop (or rise)?**
 ```
@@ -46,67 +50,16 @@ python3 -m toolkit.run ask explain_metrics \
   --start 2026-11-02 --end 2026-11-29
 ```
 
-**What could better rankings bring?** Each scenario has a low and a high figure ([guide](docs/traffic-scenarios.md)).
+**Did a Google update hit us?** Start your dates a few weeks before the update.
 ```
-python3 -m toolkit.run run traffic_scenarios \
-  --start 2026-11-02 --end 2026-11-29
-```
-
-**How do our rankings move?** Put the searches you care about in `watchlist` in your config first ([guide](docs/ranking-history.md)).
-```
-python3 -m toolkit.run run ranking_bands \
-  --start 2026-06-01 --end 2026-11-29
-python3 -m toolkit.run run query_ranking \
-  --start 2026-06-01 --end 2026-11-29 --device MOBILE
-```
-
-**Which pages should we work on first?** Use the latest 28 days and [don't add the estimates up](docs/pages-to-work-on.md).
-```
-python3 -m toolkit.run ask opportunities \
-  --start 2026-11-02 --end 2026-11-29
-```
-
-**What should we do with each page?** Add a sitemap or a list from your CMS with [`--file`](docs/content-audit.md).
-```
-python3 -m toolkit.run ask content_audit \
-  --start 2026-11-02 --end 2026-11-29 --file pages.csv
-```
-
-**Did our migration work?** Start on the first day after the move. The file has the [old and new addresses](docs/site-migration.md).
-```
-python3 -m toolkit.run ask migration \
-  --start 2026-10-05 --end 2026-11-29 --file moves.csv
-```
-
-**What goes in the monthly report?** You get [a page, the text and a CSV file](docs/monthly-seo-report.md).
-```
-python3 -m toolkit.run ask monthly_report --month 2026-11
+python3 -m toolkit.run ask update_impact \
+  --start 2026-10-01 --end 2026-11-30
 ```
 
 **Did we recover after a Google update?** Start [before the update](docs/google-update-recovery.md) and end on your latest day.
 ```
 python3 -m toolkit.run run update_recovery \
   --start 2026-05-01 --end 2026-11-29
-```
-
-**What should we write about, and when?** The calendar needs [two full years](docs/seasonal-calendar.md).
-```
-python3 -m toolkit.run run content_gaps \
-  --start 2026-11-02 --end 2026-11-29
-python3 -m toolkit.run run seasonal_calendar \
-  --start 2026-11-02 --end 2026-11-29
-```
-
-**Which pages could link to this one?** `--file` with a crawl leaves out [the links you have](docs/internal-links.md).
-```
-python3 -m toolkit.run run internal_links \
-  --start 2026-11-02 --end 2026-11-29 --page https://www.example.com/a/
-```
-
-**Did a Google update hit us?** Start your dates a few weeks before the update.
-```
-python3 -m toolkit.run ask update_impact \
-  --start 2026-10-01 --end 2026-11-30
 ```
 
 **How are we doing against last year? Is it seasonal?**
@@ -135,6 +88,62 @@ python3 -m toolkit.run run outlier_drivers \
   --start 2026-11-01 --end 2026-11-30 --day 2026-11-14
 ```
 
+**Did our migration work?** Start on the first day after the move. The file has the [old and new addresses](docs/site-migration.md).
+```
+python3 -m toolkit.run ask migration \
+  --start 2026-10-05 --end 2026-11-29 --file moves.csv
+```
+
+### A list of pages or searches
+
+**Which pages should we work on first?** Use the latest 28 days and [don't add the estimates up](docs/pages-to-work-on.md).
+```
+python3 -m toolkit.run ask opportunities \
+  --start 2026-11-02 --end 2026-11-29
+```
+
+**What should we do with each page?** Add a sitemap or a list from your CMS with [`--file`](docs/content-audit.md).
+```
+python3 -m toolkit.run ask content_audit \
+  --start 2026-11-02 --end 2026-11-29 --file pages.csv
+```
+
+**Which queries are just off page one?**
+```
+python3 -m toolkit.run run near_page_one \
+  --start 2026-11-02 --end 2026-11-29
+```
+
+**Which pages could link to this one?** `--file` with a crawl leaves out [the links you have](docs/internal-links.md).
+```
+python3 -m toolkit.run run internal_links \
+  --start 2026-11-02 --end 2026-11-29 --page https://www.example.com/a/
+```
+
+**What should we write about, and when?** The calendar needs [two full years](docs/seasonal-calendar.md).
+```
+python3 -m toolkit.run run content_gaps \
+  --start 2026-11-02 --end 2026-11-29
+python3 -m toolkit.run run seasonal_calendar \
+  --start 2026-11-02 --end 2026-11-29
+```
+
+### A trend or an estimate
+
+**How do our rankings move?** Put the searches you care about in `watchlist` in your config first ([guide](docs/ranking-history.md)).
+```
+python3 -m toolkit.run run ranking_bands \
+  --start 2026-06-01 --end 2026-11-29
+python3 -m toolkit.run run query_ranking \
+  --start 2026-06-01 --end 2026-11-29 --device MOBILE
+```
+
+**What could better rankings bring?** Each scenario has a low and a high figure ([guide](docs/traffic-scenarios.md)).
+```
+python3 -m toolkit.run run traffic_scenarios \
+  --start 2026-11-02 --end 2026-11-29
+```
+
 **How much of our traffic is AI Overviews and AI Mode?** Google's figures start on 18 May 2026 and you have to
 [pull them first](docs/ai-search.md#get-the-generative-ai-data-from-the-api).
 ```
@@ -152,11 +161,14 @@ python3 -m toolkit.run run conversational_queries \
   --start 2026-10-12 --end 2026-11-08
 ```
 
-**Which queries are just off page one?**
+### A report to send
+
+**What goes in the monthly report?** You get [a page, the text and a CSV file](docs/monthly-seo-report.md).
 ```
-python3 -m toolkit.run run near_page_one \
-  --start 2026-11-02 --end 2026-11-29
+python3 -m toolkit.run ask monthly_report --month 2026-11
 ```
+
+### A check of your config
 
 **Is the brand pattern missing variants?**
 ```

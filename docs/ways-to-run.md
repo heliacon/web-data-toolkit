@@ -1,9 +1,21 @@
 # Ways to run it
 
-The SQL and the analysis are already written, so the same data, dates, config and version of the toolkit give the same figures
-whichever agent does the asking. What an agent then says about them can still vary.
+Use SQLite for a local copy of your data or BigQuery for the bulk export. With either one you can run the commands yourself or have an agent
+do it.
 
-Most of the time it works like this. If you don't use an agent, you're the one running the commands:
+## Compare the ways
+
+| Way | Where the data is | What runs | What the agent needs |
+|---|---|---|---|
+| [Local database](#1-local-database) | `GSC-setup/gsc.db` on your machine | Everything | To run commands, or no agent at all |
+| [BigQuery with the Google Cloud CLI](#2-bigquery-with-the-google-cloud-cli) | The bulk export in BigQuery | Everything, with a cost check first | To run commands, with `bq` signed in |
+| [BigQuery through an MCP server or connector](#3-bigquery-through-an-mcp-server-or-connector) | The bulk export in BigQuery | Only the SQL | A BigQuery connector |
+| [The toolkit's own MCP server](#4-the-toolkits-own-mcp-server) | Local database or BigQuery | Everything that reads data | An MCP client, such as a desktop app |
+| [A local model](#5-a-local-model) | Any of the above | Any of the above | A model you've tested with `agent_check` |
+
+## How an agent fits in
+
+The agent runs the same commands that you would:
 
 ```mermaid
 sequenceDiagram
@@ -39,15 +51,8 @@ sequenceDiagram
     A-->>Y: the answer
 ```
 
-## Compare the ways
-
-| Way | Where the data is | What runs | What the agent needs |
-|---|---|---|---|
-| [Local database](#1-local-database) | `GSC-setup/gsc.db` on your machine | Everything | To run commands, or no agent at all |
-| [BigQuery with the Google Cloud CLI](#2-bigquery-with-the-google-cloud-cli) | The bulk export in BigQuery | Everything, with a cost check first | To run commands, with `bq` signed in |
-| [BigQuery through an MCP server or connector](#3-bigquery-through-an-mcp-server-or-connector) | The bulk export in BigQuery | Only the SQL | A BigQuery connector |
-| [The toolkit's own MCP server](#4-the-toolkits-own-mcp-server) | Local database or BigQuery | Everything that reads data | An MCP client, such as a desktop app |
-| [A local model](#5-a-local-model) | Any of the above | Any of the above | A model you've tested with `agent_check` |
+The same data, dates, config and version of the toolkit give the same figures whichever agent does the asking. What an agent then says
+about them can still vary.
 
 ## 1. Local database
 
@@ -150,6 +155,11 @@ It works with any OpenAI-compatible server, so Ollama, LM Studio, llama.cpp, vLL
 - **Traps** asks 8 questions from `evals/traps.json` that each have one number as the answer. It gets AGENTS.md and
   `kb/mistakes.md` and up to 3 rounds of commands. If it gets one wrong, you're told which mistake it made.
 
+If you're using a local model then have `FINDINGS.md` open next to its answer, pick the model with the best
+routing score and run `agent_check` again whenever you change the model or AGENTS.md.
+
+<details markdown="1"><summary>Test cases and results for two local models</summary>
+
 The traps use a separate copy of the demo data with extra rows for October and November 2026, so every wrong method gives a
 different number. The questions are for 3-30 November 2026 unless they say otherwise:
 
@@ -175,8 +185,8 @@ temperature 0:
 | Qwen3-Coder-30B-A3B-Instruct | 2 | 5/6 and 3/6 | 3/6 and 5/6 | It used the wrong dates, blamed the update once and worked out an impressions percentage of its own |
 | Mistral-Small-3.2-24B-Instruct-2506 | 1 | 6/6 | 4/6 | It worked out percentages of its own and left out the figure without the outlier day |
 
-You'll notice that the same model got different scores on its two runs, even at temperature 0, so run it a few times.
+The same model got different scores on its two runs, even at temperature 0, so run it a few times.
 
-Writing up the answer is where they struggle. Both models worked out numbers of their own that weren't in the findings and
-one of those was wrong. If you're using a local model then have `FINDINGS.md` open next to its answer, pick the model with the best
-routing score and run `agent_check` again whenever you change the model or AGENTS.md.
+Both models worked out numbers of their own that weren't in the findings and one of those was wrong.
+
+</details>

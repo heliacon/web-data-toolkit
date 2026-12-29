@@ -1,15 +1,19 @@
 # Search Console CSV analyser
 
-Choose the ZIP you downloaded from Search Console. Your file stays in this browser.
+Choose a Search Console ZIP or CSV. Your file stays in this browser.
 
-To get it, open the performance report, choose Export and then Download CSV. You don't have to unpack it.
+<details markdown="1"><summary>How to export</summary>
+
+In Search Console open **Performance**, then **Search results**. Choose **Export** and **Download CSV**. You don't have to unpack the ZIP.
+
+</details>
 
 <div data-tool="analyser"><p class="note">This needs JavaScript. Without it you can run the same reports with the toolkit.</p></div>
 
 ## What you get
 
-**A shortlist** has the searches that get fewer clicks than their position should bring, the ones with no clicks and the ones just off page one. The
-comparison is with your own site and not with an average of other people's. You can download it.
+**A shortlist** you can download has the searches that get fewer clicks than their position should bring, the ones with no clicks and the ones just off page one. The
+comparison is with your own site and not with an average of other people's.
 
 **Your click rate by position** is worked out from the same file. **No clicks** lists every search without one and marks the ones where that's
 unusual.

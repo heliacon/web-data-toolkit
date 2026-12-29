@@ -1,25 +1,18 @@
 # How to find SEO quick wins in Google Search Console
 
-You could make a list of low CTR pages, another of queries on page two and another of pages that are losing traffic, then find
-the same page in all three. This puts them in one list with the clicks each page could gain, worked out from your own site.
-
-The numbers on this page come from an example shop with synthetic data, so please don't read them as a benchmark. If you want
-to follow along, create it with this and add `--config demo/shop/growth.json` to the commands below:
-
-```
-python3 site/showcase.py demo/shop
-```
+Rank your pages by the extra clicks each one could bring, worked out from your own site. Use the latest 28 days and check sales or
+leads before you decide which page to change, because this doesn't know which ones make you money.
 
 ## Get the list
 
-Give it the latest 28 days. It reads further back by itself where it needs to, up to 16 months:
+It reads further back by itself where it needs to, up to 16 months:
 
 ```
 python3 -m toolkit.run ask opportunities \
   --start 2026-11-02 --end 2026-11-29
 ```
 
-It starts with a line for each of the first five pages, which say this:
+The clicks are estimates and [you can't add them up](#dont-add-the-numbers-up). You get a line for each of the first five pages:
 
 | Page | More clicks a month | Why |
 |---|---|---|
@@ -29,7 +22,7 @@ It starts with a line for each of the first five pages, which say this:
 | https://www.example.com/shop/camping-chairs/ | 316 | It has been losing clicks for months. It takes turns with another of your pages. |
 | https://www.example.com/shop/hiking-sock/ | 269 | It's just off page one. |
 
-The findings below that have up to ten pages, each with its queries, the figures behind the estimate, the reports they came
+Below that are up to ten pages, each with its queries, the figures behind the estimate, the reports they came
 from and what to check next.
 
 ## What it looks for
@@ -51,7 +44,7 @@ you checked that have a problem but aren't in the list are counted at the end.
 
 ## Where a number comes from
 
-You can check any estimate by hand from the report behind it. For the first page in the example `ctr_gap` has these figures:
+You can check any estimate by hand from the report behind it. For the first page in the sample `ctr_gap` has these figures:
 
 | | |
 |---|---|
@@ -73,11 +66,25 @@ page to open first but I wouldn't put them in a forecast.
 
 ## Look before you change anything
 
-Each page comes with a next check, because the list knows what happened but it can't see why. The coffee guide in the example
+Each page comes with a next check, because the list knows what happened but it can't see why. The coffee guide in the sample
 gets a fifth of the clicks it should. That could be a poor title or an AI Overview sitting above it and you'll only know which
 by searching for it.
 
 Once you've made a change, note the date and leave some similar pages alone so you can [test whether it worked](page-tests.md).
+
+<details markdown="1"><summary>Use sample data</summary>
+
+The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
+give you the same ones:
+
+```
+python3 site/showcase.py demo/shop
+python3 -m toolkit.run ask opportunities \
+  --start 2026-11-02 --end 2026-11-29 \
+  --config demo/shop/growth.json
+```
+
+</details>
 
 ## If it doesn't work
 
@@ -90,6 +97,5 @@ Once you've made a change, note the date and leave some similar pages alone so y
 
 ## What this can't tell you
 
-It doesn't know which pages make you money, so [join your sales or leads](page-tests.md#join-any-data-by-url) before you pick.
-It only sees searches you already show up for and queries that Google names. Discover and Google News have no queries or
+It doesn't know what a page earns, but you can [join your sales or leads](join-page-data.md) by address. It only sees searches you already show up for and queries that Google names. Discover and Google News have no queries or
 positions, so there it can only find pages that have been losing clicks.

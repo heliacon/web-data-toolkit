@@ -1,4 +1,5 @@
--- Clicks, impressions, CTR and position by month.
+-- Totals for each month.
+-- Check whether the first and last months are complete.
 -- For BigQuery, change strftime to FORMAT_DATE('%Y-%m', data_date).
 SELECT strftime('%Y-%m', data_date) AS year_month,
        SUM(clicks) AS clicks,

@@ -1,7 +1,8 @@
--- The queries that started or stopped getting clicks between two periods.
--- A query is new if it has clicks now and had none before, even if people were already seeing it. Lost is the
--- other way round. The impression columns show you whether it's still turning up in search.
+-- Queries that got clicks in only one of two periods.
+-- New means clicks only in the later period and lost means clicks only in the earlier one. Either can have
+-- impressions in both, so check those before you say a query has gone.
 -- Anonymised queries aren't in here, so this adds up to less than your total.
+-- You get up to 100 of each.
 -- Edit the two date ranges, which each appear twice, and the outer range as well.
 WITH by_query AS (
   SELECT query,
