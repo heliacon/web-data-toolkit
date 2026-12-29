@@ -337,8 +337,8 @@ def derive_switching(raw, cfg, a, b, excluded, ndays, top=50, least=10, clear=.6
                 shared += 1
                 continue
             led.append((url, cell))
-        # The last week can be one day long, so a page that leads for the first time in it hasn't taken over yet.
-        if len(led) > 1 and led[-1][0] not in [url for url, _cell in led[:-1]]:
+        # The last week can be one day long, so a change of leader in it doesn't count yet.
+        if len(led) > 1 and led[-1][0] != led[-2][0]:
             led.pop()
         for url, cell in led:
             totals[url] = [x + y for x, y in zip(totals.get(url, [0, 0, 0.0]), cell)]
@@ -355,7 +355,7 @@ def derive_switching(raw, cfg, a, b, excluded, ndays, top=50, least=10, clear=.6
     out.sort(key=lambda row: (row["kind"] != "swapping", -row["impressions"]))
     return out[:top], [brand_note(cfg), NAMED_NOTE,
                        f"a page leads a week when it has {clear:.0%} of the query's impressions, and its clicks are from the weeks it led; weeks with fewer than {least} impressions are skipped and weeks with no clear leader are in shared_weeks",
-                       "swapping: a page lost the lead and got it back. replaced: the lead moved on and never came back, which is normal after a redirect or a better page. A new leader has to lead for two weeks to count",
+                       "swapping: a page lost the lead and got it back. replaced: the lead moved on and never came back, which is normal after a redirect or a better page. A change of leader in the last week isn't counted yet, because that week can be one day long",
                        f"{len(out)} queries found" + (f", the first {top} are listed" if len(out) > top else "")]
 
 
@@ -728,6 +728,7 @@ def index_days(cfg, d, a, b, excluded, st):
 
 
 def problem(row):
+    """What is wrong with a page in the index check, or an empty string."""
     if row["verdict"] != "PASS":
         declared = row["user_canonical"]
         if declared and declared.rstrip("/") != row["url"].rstrip("/"):
@@ -738,7 +739,7 @@ def problem(row):
     return ""
 
 
-def derive_index(raw, cfg, a, b, excluded, ndays, top=100):
+def derive_index(raw, cfg, a, b, excluded, ndays):
     if not raw:
         raise ValueError("no pages checked for this property: run GSC-setup/basic_index_check.py")
     states, listed = {}, []
@@ -752,7 +753,7 @@ def derive_index(raw, cfg, a, b, excluded, ndays, top=100):
     out = [{"level": "state", "key": state, "pages": count, "problem": f"{bad} of {count}" if bad else "", "clicks": clicks} for state, (count, clicks, bad) in sorted(states.items(), key=lambda item: -item[1][0])]
     listed.sort(key=lambda row: (-row["clicks"], -row["impressions"], row["url"]))
     out += [{"level": "page", "key": row["url"], "pages": 1, "problem": problem(row), "clicks": row["clicks"], "impressions": row["impressions"], "state": row["coverage_state"], "last_crawl": (row["last_crawl"] or "")[:10],
-             "fetch": row["page_fetch_state"], "robots_txt": row["robots_txt_state"], "page_canonical": row["user_canonical"], "google_canonical": row["google_canonical"], "in_sitemap": row["in_sitemap"]} for row in listed[:top]]
+             "fetch": row["page_fetch_state"], "robots_txt": row["robots_txt_state"], "page_canonical": row["user_canonical"], "google_canonical": row["google_canonical"], "in_sitemap": row["in_sitemap"]} for row in listed]
     checked = sorted(row["checked_at"][:10] for row in raw)
     return out, [f"{len(listed)} of the {len(raw)} pages checked have a problem; the checks are from {checked[0]} to {checked[-1]}, and it's only the pages you checked and not the whole site",
                  "clicks and impressions are for your dates. Not indexed is right for some pages, such as redirects, duplicates and pages you marked noindex"]

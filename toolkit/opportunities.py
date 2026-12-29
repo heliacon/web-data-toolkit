@@ -118,32 +118,47 @@ def replacements(rows):
     return {(row["query"], page): row["latest_page"] for row in rows if row["kind"] == "replaced" for page in (row["page"], row["other_page"]) if page != row["latest_page"]}
 
 
-def took_over(page, lost_per_day, switching_rows):
-    """The page that now shows for the queries behind most of the clicks a page lost, or None."""
+def took_over(page, lost_per_day, switching_rows, share=MAIN):
+    """The page that now shows for the queries behind most of the clicks a page lost, or None. With share=0 it's the page
+    that has the largest part of them, however small."""
     brought = {}
     for row in switching_rows:
         for column, side in (("page", "page"), ("other_page", "other")):
             if row["kind"] == "replaced" and row[column] == page != row["latest_page"]:
                 brought[row["latest_page"]] = brought.get(row["latest_page"], 0) + as_number(row[f"{side}_clicks"]) / (7 * int(row[f"{side}_weeks"]))
     latest = max(brought, key=brought.get, default=None)
-    return latest if latest and brought[latest] >= MAIN * lost_per_day else None
+    return latest if latest and brought[latest] and brought[latest] >= share * lost_per_day else None
 
 
-def gone_pages(fading_rows, replaced, problems):
+def google_chose(page, row):
+    """The other page that Google shows in its place, from the index check. A slash at the end makes no difference."""
+    chosen = (row or {}).get("google_canonical") or ""
+    return chosen if chosen.rstrip("/") != page.rstrip("/") else None
+
+
+def gone_pages(fading_rows, switching_rows, problems):
     """Two of {page: the page that took over, or None}: pages that redirect, and pages Google hardly shows any more.
     There's nothing to improve on those, so they don't go in the list. A page that's gone because of an index problem
-    stays in it, because that may be a mistake, unless another page has taken over."""
-    latest = {page: now for (_query, page), now in replaced.items()}
-    redirects = {page: row["google_canonical"] or latest.get(page) for page, row in problems.items() if row["state"] == "Page with redirect"}
+    stays in it, because that may be a mistake, unless another page has taken over most of its clicks."""
+    lost = {row["page"]: as_number(row["lost_per_day"]) for row in fading_rows}
+    redirects = {page: google_chose(page, row) or took_over(page, lost.get(page, 0), switching_rows, 0) for page, row in problems.items() if row["state"] == "Page with redirect"}
     hardly = {}
     for row in fading_rows:
         page = row["page"]
         if as_number(row["shown_last_4_weeks_pct"]) < HARDLY and page not in redirects:
-            chosen = problems.get(page, {}).get("google_canonical")
-            now = latest.get(page) or (chosen if chosen != page else None)
-            if now or page not in problems:
-                hardly[page] = now or None
+            problem = problems.get(page)
+            now = google_chose(page, problem) or took_over(page, lost[page], switching_rows, MAIN if problem else 0)
+            if now or not problem:
+                hardly[page] = now
     return redirects, hardly
+
+
+def about_gone(latest, problem):
+    """What is known about a page that was left out, in brackets: where it went and what the index check says."""
+    known = [f"now {latest}"] if latest else []
+    if problem:
+        known.append(f"index check: {problem['state']}")
+    return f" ({', '.join(known)})" if known else ""
 
 
 def describe(page, items, queries, problem, handed_over, instead, search_type):
@@ -188,7 +203,7 @@ def opportunities(ctx, top=10):
 
     problems = {row["key"]: row for row in rows("index_status") if row["level"] == "page"}
     replaced = replacements(rows("page_switching"))
-    redirects, hardly = gone_pages(rows("fading_pages"), replaced, problems)
+    redirects, hardly = gone_pages(rows("fading_pages"), rows("page_switching"), problems)
     gone = {**hardly, **redirects}
     lost = {row["page"]: as_number(row["lost_per_day"]) for row in rows("fading_pages") if row["kind"] == "fading"}
     top_queries = {}
@@ -219,16 +234,17 @@ def opportunities(ctx, top=10):
         left = len(pages) - top
         findings.add(f"{left} more page{' is' if left == 1 else 's are'} in the reports, with a smaller estimate or none.", looked_at, "more_pages", pages=left)
     listed = {page for page, _figures, _text in found}
-    others = [(page, row) for page, row in problems.items() if page not in listed and page not in gone]
+    shown = {page for page, _items in pages[:top]}
+    others = [(page, row) for page, row in problems.items() if page not in shown and page not in gone]
     if others:
-        findings.add(f"Pages with an index problem that aren't in the reports above: {len(others)}. " + "; ".join(f"{page} ({row['state']})" for page, row in others[:3])
-                     + (f"; and {len(others) - 3} more" if len(others) > 3 else "") + ". That's right for pages you marked noindex or removed. Run index_status to see them all.",
+        findings.add(f"Pages with an index problem that aren't in the list above: {len(others)}. " + "; ".join(f"{page} ({row['state']})" for page, row in others[:3])
+                     + (f"; and {len(others) - 3} more" if len(others) > 3 else "") + ". That's right for pages you marked noindex or removed. The report index_status has them all.",
                      "index_status", "other_index_problems", pages=len(others), first=[{"page": page, "state": row["state"]} for page, row in others[:3]])
     for name, why, after, those in (("redirected", "they redirect", "", redirects),
                                     ("gone", "Google hardly shows them any more", " That's right for a page you redirected or removed, or one that's out of season. If it's neither, inspect it in Search Console first.", hardly)):
         left_out = {page: latest for page, latest in those.items() if page in listed}
         if left_out:
-            findings.add(f"Left out because {why}: " + "; ".join(page + (f" (now {latest})" if latest else "") for page, latest in left_out.items()) + "." + after,
+            findings.add(f"Left out because {why}: " + "; ".join(page + about_gone(latest, None if name == "redirected" else problems.get(page)) for page, latest in left_out.items()) + "." + after,
                          "index_status" if name == "redirected" else "fading_pages, page_switching" + ", index_status" * bool(problems), name, pages=left_out)
     findings.limit("extra clicks are what the page would get if the one thing named were put right and searches stayed as they are. They aren't a forecast")
     findings.limit("a page's estimates can be for the same clicks, so the largest is used and they're never added up. Don't add up the pages either")

@@ -74,7 +74,7 @@ def alerts(fetch, cfg, end, recent_days=7, baseline_weeks=8, drop_pct=None, min_
             continue
         # Medians, so one spike day in the baseline does not move the expectation.
         expected_by_day = S.median_by_weekday(baseline_dates, baseline_values, recent_dates)
-        last_year_clicks = last_year.get(segment, {})
+        last_year_clicks, closed = last_year.get(segment, {}), False
         last_year_baseline_values = [last_year_clicks.get(day) for day in last_year_baseline]
         last_year_recent_values = [last_year_clicks.get(day) for day in last_year_recent]
         if (all(value is not None for value in last_year_baseline_values + last_year_recent_values)
@@ -83,14 +83,17 @@ def alerts(fetch, cfg, end, recent_days=7, baseline_weeks=8, drop_pct=None, min_
             last_year_expected_sum = sum(value for value in last_year_expected if value is not None)
             factor = sum(last_year_recent_values) / last_year_expected_sum if last_year_expected_sum else 0
             seasonal = f"x{factor:.3f} from last year"
-            if not factor:                                  # expecting 0 clicks would hide any fall
+            if not factor and not any(recent_values):       # closed in these days every year
+                closed = True
+                seasonal = "no clicks in the same days last year either"
+            elif not factor:                                # it has clicks now, so last year says nothing about how many to expect
                 factor, seasonal = 1.0, "none (no clicks in the same days last year)"
         else:
             factor, seasonal = 1.0, "none (no complete data a year earlier)"
         expected = sum(value for value in expected_by_day if value is not None) * factor
         actual = sum(recent_values)
         deviation = 100 * (actual / expected - 1) if expected else None
-        p = S.stratified_rank_test([value / factor for value in recent_values], baseline_values, recent_dates,
+        p = 1.0 if closed else S.stratified_rank_test([value / factor for value in recent_values], baseline_values, recent_dates,
                                    baseline_dates, n=4000)["p"]
         baseline_clicks_per_day = sum(baseline_values) / len(baseline_values)
         alert = (drop_pct is not None and deviation is not None and deviation < 0 and deviation <= -abs(drop_pct)

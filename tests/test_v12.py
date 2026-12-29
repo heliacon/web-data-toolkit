@@ -167,6 +167,12 @@ class V12(unittest.TestCase):
         self.assertEqual((by["steady"]["alert"], by["quiet"]["alert"], by["quiet"]["expected_clicks"]), (False, True, 70.0))
         self.assertIn("no clicks in the same days last year", by["quiet"]["seasonal_adjustment"])
 
+    def test_a_segment_that_closes_in_the_same_days_every_year_is_not_an_alert(self):
+        weeks = [(first, first + dt.timedelta(days=6)) for first in (dt.date(2026, 11, 23), dt.date(2025, 11, 24))]
+        rows, _notes = self.alert_rows({"steady": lambda day: 100, "term": lambda day: 0 if any(first <= day <= last for first, last in weeks) else 21})
+        term = next(row for row in rows if row["segment"] == "term")
+        self.assertEqual((term["alert"], term["expected_clicks"]), (False, 0.0)); self.assertIn("either", term["seasonal_adjustment"])
+
     def test_alerts_compare_only_weekdays_that_have_an_earlier_day(self):
         # 100 a day for 17 days and then 50; with 3 baseline days it can't tell, with 10 it can
         young = lambda first: {"all": lambda day: None if day < first else 50 if day >= dt.date(2026, 11, 23) else 100}

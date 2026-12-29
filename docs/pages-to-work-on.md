@@ -47,7 +47,7 @@ separately, because they've usually been redirected and there's nothing left to 
 
 If you've run the [index check](index-status.md), any page with an index problem says so and that's the first thing to look at.
 A page that vanished because of one stays in the list, because it could be a noindex tag that somebody left on by mistake. Pages
-you checked that have a problem but aren't in any of the reports are counted at the end.
+you checked that have a problem but aren't in the list are counted at the end.
 
 ## Don't add the numbers up
 

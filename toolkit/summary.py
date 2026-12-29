@@ -161,6 +161,9 @@ def summary(data):
             listed += 1
             extra = f"about {figures['extra_clicks_a_month']:,} more clicks a month" if figures["extra_clicks_a_month"] else "no estimate"
             line = f"{figures['page']}: {extra}. " + " ".join(f"{WORK[one['what']]}." for one in figures["found"])
+        elif name == "other_index_problems":
+            count = figures["pages"]
+            line = f"{count:,} page{' that isn' if count == 1 else 's that aren'}'t in the list {'has' if count == 1 else 'have'} an index problem."
         elif name == "nothing_to_work_on":
             line = "No page stands out in these dates."
         elif name == "not_measured":

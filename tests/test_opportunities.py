@@ -117,6 +117,8 @@ class OnePage(unittest.TestCase):
         self.assertEqual((left_out, set(pages)), ({"pages": {"A": None}}, {"C"}))
         # weeks of its old clicks are still in the 12-week average
         self.assertEqual(self.gone(fading_pages=[fading("A", now=10.0, shown_last_4_weeks_pct=4.9)], page_switching=[swap("replaced")])[0], {"pages": {"A": "B"}})
+        # a query that brought it no clicks doesn't say where the page went
+        self.assertEqual(self.gone(fading_pages=[fading("A", shown_last_4_weeks_pct=0.0)], page_switching=[swap("replaced", page_clicks=0)])[0], {"pages": {"A": None}})
 
     def test_both_older_pages_of_a_chain_have_been_replaced(self):
         chain = [swap("replaced", page="B", other_page="A", latest_page="C")]
@@ -140,15 +142,33 @@ class OnePage(unittest.TestCase):
         self.assertEqual((pages_of(found)["A"]["index_problem"], found.figures("gone")), ("not indexed", None))
         self.assertIsNone(found.figures("other_index_problems"))
         self.assertIn("Excluded by 'noindex' tag", found.items[0][0]); self.assertIn("index_status", found.items[0][1])
-        # Google chose another page for it, or its query moved, so it has been replaced
-        self.assertEqual(self.gone(fading_pages=[vanished], index_status=[dict(noindex, google_canonical="N")]), ({"pages": {"A": "N"}}, {}))
-        self.assertEqual(self.gone(fading_pages=[vanished], index_status=[noindex], page_switching=[swap("replaced")])[0], {"pages": {"A": "B"}})
+        # Google chose another page for it, or the queries that brought its clicks moved, so it has been replaced
+        chosen = O.opportunities(context(fading_pages=[vanished], index_status=[dict(noindex, google_canonical="N")]))
+        self.assertEqual((chosen.figures("gone"), pages_of(chosen)), ({"pages": {"A": "N"}}, {}))
+        self.assertIn("A (now N, index check: Excluded by 'noindex' tag)", " ".join(text for text, _source in chosen.items))
+        moved = lambda clicks: self.gone(fading_pages=[vanished], index_status=[noindex], page_switching=[swap("replaced", page_clicks=clicks)])
+        self.assertEqual(moved(700), ({"pages": {"A": "B"}}, {}))
+        for minor in (0, 70):                                     # it lost 20 clicks a day and these queries brought 0 and 1
+            self.assertEqual((moved(minor)[0], set(moved(minor)[1])), (None, {"A"}))
+        # a slash at the end is the same page
+        slash = "https://a.com/x"
+        self.assertEqual(set(self.gone(fading_pages=[dict(vanished, page=slash + "/")], index_status=[dict(noindex, key=slash + "/", google_canonical=slash)])[1]), {slash + "/"})
 
     def test_index_problems_on_pages_in_no_report_are_counted(self):
         rows = [{"level": "page", "key": f"P{n}", "problem": "not indexed", "state": "Not found (404)", "google_canonical": None} for n in range(5)]
         found = O.opportunities(context(index_status=rows))
         self.assertEqual((found.figures("other_index_problems")["pages"], len(found.figures("other_index_problems")["first"])), (5, 3))
         self.assertIn("P2 (Not found (404)); and 2 more", " ".join(text for text, _source in found.items))
+
+    def test_an_index_problem_is_named_for_a_page_that_is_not_shown_in_the_list(self):
+        problem = lambda page: [{"level": "page", "key": page, "problem": "not indexed", "state": "Not found (404)", "google_canonical": None}]
+        # its only finding was taking turns with a page that's gone
+        found = O.opportunities(context(page_switching=[swap()], fading_pages=[fading("B", now=0.0, shown_last_4_weeks_pct=0.0)], index_status=problem("A")))
+        self.assertEqual(found.figures("other_index_problems")["first"], [{"page": "A", "state": "Not found (404)"}])
+        self.assertEqual(summary(found.as_data()), ["No page stands out in these dates.", "1 page that isn't in the list has an index problem."])
+        # it's the eleventh page
+        found = O.opportunities(context(near_page_one=[near(f"q{n}", f"P{n:02d}", 100.0 + n) for n in range(11)], index_status=problem("P00")))
+        self.assertEqual(found.figures("other_index_problems")["pages"], 1)
 
     def test_a_page_does_not_take_turns_with_one_that_is_gone(self):
         self.assertEqual(self.gone(page_switching=[swap()], fading_pages=[fading("B", now=0.0, shown_last_4_weeks_pct=0.0)]), ({"pages": {"B": None}}, {}))

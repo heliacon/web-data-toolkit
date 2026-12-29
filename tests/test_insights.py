@@ -365,8 +365,14 @@ class ByHand(unittest.TestCase):
         kind = lambda pages: [r["kind"] for r in I.derive_switching([{"query": "q", "url": f"https://a.com/{page}", "week_start": str(day("2026-06-01") + dt.timedelta(days=7 * n)), "clicks": 1, "impressions": 50,
                                                                        "position_sum": 0} for n, page in enumerate(pages)], CFG, None, None, [], {})[0]]
         self.assertEqual([kind("aabbcc"), kind("aabbaa"), kind("aaabbb"), kind("aaaaaa")], [["replaced"], ["swapping"], ["replaced"], []])
-        # one week in front isn't a takeover yet, but it is when the page had been there before
-        self.assertEqual([kind("aaaab"), kind("aaabbc"), kind("aaabba")], [[], ["replaced"], ["swapping"]])
+        # a change in the last week doesn't count yet, whichever page it is
+        self.assertEqual([kind("aaaab"), kind("aaabbc"), kind("aaabba"), kind("aaabbaa")], [[], ["replaced"], ["replaced"], ["swapping"]])
+
+    def test_every_page_with_a_problem_is_listed(self):
+        page = dict(verdict="NEUTRAL", coverage_state="Excluded by 'noindex' tag", clicks=0, impressions=0, checked_at="2026-11-29", **dict.fromkeys(
+            ("last_crawl", "page_fetch_state", "robots_txt_state", "user_canonical", "google_canonical", "in_sitemap")))
+        rows, _notes = I.derive_index([dict(page, url=f"https://a.com/{n}") for n in range(250)], {}, None, None, [], {})
+        self.assertEqual(sum(row["level"] == "page" for row in rows), 250)
 
     def test_an_indexed_page_can_still_have_a_problem(self):
         page = dict(url="https://a.com/x", verdict="PASS", user_canonical="https://a.com/x", google_canonical="https://a.com/x/")
