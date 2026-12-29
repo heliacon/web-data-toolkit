@@ -18,14 +18,16 @@
   python3 -m toolkit.run alerts [--end D] [--alert-drop N]  recent days against same-weekday, seasonally scaled expectations
   python3 -m toolkit.run pages --start ... --end ... [--by COLUMN]   one row per page with your own page data joined by URL
   python3 -m toolkit.run test [NAME] [--end D]            groups of pages before and after a date, against a control group
+  python3 -m toolkit.run test new --kind titles --start D [--write]   picks similar pages for a new test and makes its config entry
+  python3 -m toolkit.run sites --configs a.json,b.json    several sites on one page: fresh data, clicks, odd days, a dashboard for each
   python3 -m toolkit.run impact --start ... --end ...     each release, test, migration or update: after vs before, tested
 
 SQLite runs in-process. BigQuery runs through the `bq` command line, signed in as the user, read-only: a dry run
 first, a stop above cost_limit_gb, and --maximum_bytes_billed as a second guard. Every run writes a folder under
 runs/ with result.csv, query.sql and manifest.json (parameters, windows, bytes, rows, query hash, notes)."""
-import argparse, csv, datetime as dt, json, os, re, shutil, sqlite3, time
+import argparse, csv, datetime as dt, json, os, re, shutil, sqlite3, sys, time
 
-from . import monitor, pages
+from . import events, monitor, newtest, pages, sites, watching
 from .config import HERE, ROOT, did_you_mean, load_config, write_config
 from .dashboard import LONG, REPORTS_USED, dashboard, reports_for
 from .events import events_sync
@@ -64,7 +66,7 @@ def estimate(playbook, cfg, engine, start, end, compare, st, excl, opts):
         return
     total, lines = 0, []
     for report, step_compare in STEPS[playbook]:
-        for label, sql, days_query, _current, _comparison in windows(report, cfg, engine, start_for(report, start, end) if playbook in ("opportunities", "content_audit") else start, end, step_compare or compare, st, excl, opts):
+        for label, sql, days_query, _current, _comparison in windows(report, cfg, engine, start_for(report, start, end) if playbook in ("opportunities", "content_audit", "monthly_report") else start, end, step_compare or compare, st, excl, opts):
             query_bytes = dry_run_bytes(strip_comments(sql), cfg) + dry_run_bytes(strip_comments(days_query), cfg)
             total += query_bytes
             lines.append(f"  {report}{' ' + label if label else ''}: {query_bytes / 1e9:.2f} GB")
@@ -73,13 +75,50 @@ def estimate(playbook, cfg, engine, start, end, compare, st, excl, opts):
           f"(for example an outlier sensitivity re-run); cost_limit_gb {cfg.get('cost_limit_gb', 20)} applies per query")
 
 
+def config_paths(text):
+    """The configs in a folder, or the ones with commas between them."""
+    return sorted(os.path.join(text, name) for name in os.listdir(text) if name.endswith(".json")) if os.path.isdir(text) else [path.strip() for path in text.split(",") if path.strip()]
+
+
+def several_sites(job):
+    """One page for several sites, with a dashboard for each."""
+    args = job.args
+    if not args.configs:
+        raise SystemExit("sites --configs a.json,b.json, or a folder of configs")
+    if args.start or args.compare != "previous":
+        raise SystemExit("sites uses the latest --days of each site against the days before them: leave out --start and --compare")
+    if args.end:
+        check_date(args.end, "--end")
+    folder, found = new_folder(args.out, dt.datetime.now().strftime("%Y%m%d-%H%M%S") + "_sites"), []
+    for path in config_paths(args.configs):
+        inside = None
+        try:
+            cfg = load_config(path)
+            row, series, odd = sites.look(cfg, args.engine, args.days, args.search_type, args.end)
+            one = Job(argparse.Namespace(**{**vars(args), "config": path, "start": row["start"], "end": row["end"], "out": os.path.join(folder, "dashboards"), "serve": False}), job.error)
+            one.read_config()
+            inside = build_dashboard(one)
+        except (SystemExit, Exception) as error:              # one bad site never stops the others
+            row, series, odd = {"site": path if inside is None else row["site"], "late": "", "clicks_change_pct": None, "problem": str(error)}, [], []
+        found.append((row, series, odd, inside))
+    if all(row["problem"] for row, *_rest in found):
+        raise SystemExit("no site could be measured:\n" + "\n".join(f"{row['site']}: {row['problem']}" for row, *_rest in found))
+    columns = next(list(row) for row, *_rest in found if not row["problem"])
+    res = {"report": "sites", "label": f"sites; the latest {args.days} days of each", "rows": [{name: row.get(name) for name in columns} for row, *_rest in found], "sql": "-- daily_both and outlier_days for each site", "bytes_processed": None,
+           "notes": ["each site is compared with the same number of days before its own dates", f"late is yes when the last day with data is more than {sites.LATE} days ago"]}
+    show(res, save(res, folder, "sites", {"days": args.days}), args.json)
+    if not args.json:
+        print(f"open this in a browser: {sites.page(found, folder)}")
+    else:
+        sites.page(found, folder)
+
+
 def portfolio(job):
     """The same report for several sites, one config each, in one table."""
     a = job.args
     if not (a.target and a.start and a.end and a.configs):
         raise SystemExit("portfolio <report> --configs ... --start ... --end ...")
-    paths = sorted(os.path.join(a.configs, name) for name in os.listdir(a.configs) if name.endswith(".json")) if os.path.isdir(a.configs) \
-        else [path.strip() for path in a.configs.split(",") if path.strip()]
+    paths = config_paths(a.configs)
     known_report(a.target)
     rows, notes, measured = [], [], 0
     opts = {"day": a.day, "years": a.years, "grouping": a.grouping, "query_grouping": a.query_grouping, "segment": a.segment, "file": a.file, **{name: getattr(a, name) for name in FILTERS}}
@@ -138,15 +177,8 @@ def add_event(job):
     if args.target != "add" or not (args.date and args.what):
         job.error('event add --date YYYY-MM-DD --what "..." [--kind site|break]')
     check_date(args.date, "--date")
-    key = "known_breaks" if args.kind == "break" else "site_events"
-    if any(event.get("date") == args.date and event.get("what") == args.what for event in cfg.get(key, [])):
-        print(f"already in {key}: {args.date} {args.what}")
-        return
-    cfg.setdefault(key, []).append({"date": args.date, "what": args.what, "kind": args.kind, "confidence": args.confidence,
-                                    "added": dt.date.today().isoformat()})
-    cfg[key] = sorted((event for event in cfg[key] if not str(event.get("date", "")).startswith("<")), key=lambda event: event["date"])
-    write_config(cfg, args.config)
-    print(f"added to {key}: {args.date} {args.what}")
+    key = events.add_event(cfg, args.config, args.date, args.what, args.kind, args.confidence)
+    print(f"added to {key}: {args.date} {args.what}" if key else f"already in {'known_breaks' if args.kind == 'break' else 'site_events'}: {args.date} {args.what}")
 
 
 def sync_events(job):
@@ -159,7 +191,7 @@ def sync_events(job):
 
 def watch(job):
     """alerts and impact: recent days or the days after each event against what was expected."""
-    args, cfg, engine, search_type = job.args, job.cfg, job.engine, job.search_type
+    args, cfg, engine, search_type, unchecked = job.args, job.cfg, job.engine, job.search_type, None
     fetch = lambda range_start, range_end: run_report("daily_segments", cfg, engine, range_start, range_end, "previous", search_type,
                                                       sorted(set(cfg.get("exclude_days") or [])), {"grouping": args.grouping})["rows"]
     if args.action == "alerts":
@@ -169,7 +201,9 @@ def watch(job):
         try:
             rows, notes = monitor.alerts(fetch, cfg, end, args.recent_days, args.baseline_weeks, args.alert_drop, args.alert_min_clicks)
         except ValueError as error:
-            raise SystemExit(str(error))
+            if not args.also:
+                raise SystemExit(str(error))
+            rows, notes, unchecked = [], [f"CHECK: page groups: {error}"], str(error)      # the other checks can still be made
     else:
         if not (args.start and args.end):
             job.error("impact needs --start and --end (the range the events fall in)")
@@ -178,16 +212,70 @@ def watch(job):
         if args.end < args.start:
             raise SystemExit("end is before start")
         rows, notes = monitor.event_impact(fetch, cfg, args.start, args.end, args.impact_days)
+    more = []
+    if args.action == "alerts" and args.also:
+        more, told = more_checks(job, end, None if args.end else dt.date.today())
+        notes += told
     res = {"report": args.action, "label": f"{args.action}; search type {search_type}", "rows": rows, "notes": notes,
-           "sql": "-- daily_segments", "bytes_processed": None}
-    saved_folder = save(res, args.out, args.action, {"engine": engine})
+           "sql": "-- daily_segments", "bytes_processed": None, **({"also": more} if args.also else {})}
+    saved_folder = save(res, args.out, args.action, {"engine": engine, **({"also": more} if args.also else {})})
     show(res, saved_folder, args.json)
-    if args.action == "alerts" and any(row["alert"] for row in rows):
+    if args.action != "alerts":
+        return
+    for row in more if not args.json else ():
+        print(f"ALERT {row['check']}: {row['subject']}: {row['detail']}")
+    found = sum(row["alert"] for row in rows)
+    tell(job, found, more)
+    if found or more:
         raise SystemExit(3)
+    if unchecked:
+        raise SystemExit(unchecked)
+
+
+def more_checks(job, end, today):
+    """The checks in --also: pulls, index and falls."""
+    run = lambda report, start, last: run_report(report, job.cfg, job.engine, start, last, "previous", job.search_type, sorted(set(job.cfg.get("exclude_days") or [])))
+    try:
+        return watching.look(watching.chosen(job.args.also), run, end, today, job.excluded)
+    except ValueError as error:
+        raise SystemExit(str(error))
+
+
+def tell(job, groups, more):
+    """Sends the counts to the webhook in the config, only with --notify."""
+    if job.args.notify:
+        print(watching.notify(job.cfg, groups, more), file=sys.stderr if job.args.json else sys.stdout)
+
+
+def new_test(job):
+    """Picks the pages for a new test and prints its config entry, or puts it in the config with --write."""
+    args, cfg = job.args, job.cfg
+    if args.kind not in newtest.KINDS or not args.start:
+        job.error(f"test new --kind {'|'.join(newtest.KINDS)} --start YYYY-MM-DD [--group NAME] [--pairs N] [--label NAME] [--write]")
+    check_date(args.start, "--start")
+    if args.pairs is not None and args.pairs < newtest.LEAST:
+        raise SystemExit(f"--pairs needs to be {newtest.LEAST} or more, because a smaller group can't be tested")
+    name = args.label or f"{args.kind}-{args.start}"
+    try:
+        rows, notes, entry, sql, spans = newtest.pick(cfg, job.engine, args.kind, args.start, args.group, args.pairs, name, job.search_type, job.excluded)
+    except ValueError as error:
+        raise SystemExit(str(error))
+    res = {"report": "test_new", "label": f"new test {name}; {args.kind}; search type {job.search_type}", "rows": rows, "notes": notes, "sql": sql, "bytes_processed": None, "search_type": job.search_type, "excluded_days": list(job.excluded),
+           "windows": [{"label": "", "current": [str(day) for day in spans["after"]], "comparison": [str(day) for day in spans["before"]]}], "test": entry}
+    saved_folder = save(res, args.out, "test_new_" + re.sub(r"\W+", "-", name), {"engine": job.engine})
+    write_json(os.path.join(saved_folder, "test.json"), entry)
+    show(res, saved_folder, args.json)
+    if args.write:
+        cfg.setdefault("tests", []).append(entry)
+        write_config(cfg, args.config)
+    if not args.json:
+        print(f"the test is in {args.config}. After {args.start}, `test {name}` has the result" if args.write else f"nothing was changed. test.json in that folder is the entry for \"tests\" in your config, and --write puts it there")
 
 
 def page_reports(job):
     """pages and test: one row for each page, or a page test."""
+    if job.args.action == "test" and job.args.target == "new":
+        return new_test(job)
     args, cfg, engine, search_type, excluded = job.args, job.cfg, job.engine, job.search_type, job.excluded
     try:
         if args.action == "pages":
@@ -310,10 +398,19 @@ def refresh(job):
         summary += ["", f"## Changes since {earlier_refreshes[-1]} (same search type and length)", ""] + _diff_overview(os.path.join(args.out, earlier_refreshes[-1]), output_folder)
     if args.alert_drop is not None:
         summary += ["", f"## Alerts (threshold: a fall of {abs(args.alert_drop):g}% or more, set by you)", ""] + ([f"- ALERT {line}" for line in alert_lines] or [f"- {unchecked or 'none'}"])
+    more = []
+    if args.also:
+        more, told = more_checks(job, end, dt.date.today())
+        seen = set()
+        if earlier_refreshes and os.path.exists(os.path.join(args.out, earlier_refreshes[-1], "also.json")):
+            seen = {(row["check"], row["subject"]) for row in json.loads(read_text(os.path.join(args.out, earlier_refreshes[-1], "also.json")))}
+        write_json(os.path.join(output_folder, "also.json"), more)
+        summary += ["", "## Pulls, index and lasting falls", ""] + [f"- ALERT {'ONGOING' if (row['check'], row['subject']) in seen else 'NEW'} {row['check']}: {row['subject']}: {row['detail']}" for row in more] + [f"- {note}" for note in told]
     write_text(os.path.join(output_folder, "SUMMARY.md"), "\n".join(summary) + "\n")
     print("\n".join(summary))
     print(f"\nsaved: {os.path.relpath(output_folder, ROOT)}")
-    if alert_lines:
+    tell(job, len(alert_lines), more)
+    if alert_lines or more:
         # A non-zero exit tells a scheduler there are alerts. Everything is saved before it.
         raise SystemExit(3)
     if unchecked:
@@ -330,6 +427,13 @@ def clear_old(root, keep=86400):
 
 def make_dashboard(job):
     """The dashboard, as a file or served on this machine."""
+    page = build_dashboard(job)
+    if page:
+        print(page)
+
+
+def build_dashboard(job):
+    """The path of a dashboard. With --serve it serves one until it's stopped and returns nothing."""
     args, cfg, engine, search_type, excluded, opts = job.args, job.cfg, job.engine, job.search_type, job.excluded, job.opts
     # The dashboard runs its own fixed set of reports, so every panel has data whatever a playbook would decide.
     if bool(args.start) != bool(args.end):
@@ -385,18 +489,24 @@ def make_dashboard(job):
             if report == "countries" and "country" not in wanted:
                 countries[:] = [str(row["country"]).lower() for row in result["rows"] if re.fullmatch("[A-Za-z]{3}", str(row["country"]))][:60] or countries
         live = None if token is None else {"token": token, "view": view, "groups": [*cfg["segments"]["order"], cfg["segments"].get("other", "other")],
-                                           "brand": bool(cfg.get("query_classes", {}).get("brand_regex")), "countries": sorted(countries)}
+                                           "brand": bool(cfg.get("query_classes", {}).get("brand_regex")), "countries": sorted(countries), "events": True}
         page = dashboard(output_folder, cfg, live)
         if args.serve:
             for name in os.listdir(root):
                 if re.search(r"_dashboard(-\d+)?$", name) and os.path.join(root, name) != output_folder:
                     shutil.rmtree(os.path.join(root, name), ignore_errors=True)
         return page
+    def add(date, what):
+        """An event from the form. The config is read again first, so that a change somebody made in the file stays."""
+        check_date(date, "the date")
+        latest = load_config(args.config)
+        events.add_event(latest, args.config, date, what)
+        cfg["site_events"] = latest["site_events"]
     if args.serve:
         on_bigquery = engine == "bigquery"
-        return serve(build, first=first, port=args.port, max_age_minutes=args.max_age if args.max_age is not None else (60 if on_bigquery else 0),
+        return serve(build, add=add, first=first, port=args.port, max_age_minutes=args.max_age if args.max_age is not None else (60 if on_bigquery else 0),
                      min_refresh_minutes=5 if on_bigquery else 0)
-    print(build(first))
+    return build(first)
 
 
 def ask(job):
@@ -407,6 +517,13 @@ def ask(job):
     if args.target not in PLAYBOOKS:
         job.error(f"{args.target!r} is a report, not a playbook: use `run {args.target}`" if args.target in REPORTS
                   else f"unknown playbook {args.target!r}{did_you_mean(args.target, PLAYBOOKS)}; see `playbooks`")
+    if args.month:
+        first = f"{args.month}-01"
+        check_date(first, "--month as YYYY-MM, and its first day")
+        if args.start or args.end:
+            job.error("--month takes the place of --start and --end")
+        args.start = first
+        args.end = min((dt.date.fromisoformat(first).replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1), max(dt.date.fromisoformat(first), dt.date.fromisoformat(latest_day(cfg, engine, search_type)))).isoformat()
     if not (args.start and args.end):
         job.error("ask needs --start and --end")
     if args.estimate:
@@ -491,7 +608,7 @@ def _diff_overview(old_root, new_root):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="toolkit.run", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("action", choices=["list", "playbooks", "ask", "sql", "run", "sqlfile", "check", "record", "refresh", "render", "dashboard", "pack",
-                                           "portfolio", "event", "events", "alerts", "impact", "pages", "test"])
+                                           "portfolio", "event", "events", "alerts", "impact", "pages", "test", "sites"])
     parser.add_argument("target", nargs="?", help="report name, .sql file, or run folder")
     parser.add_argument("--config", default=os.path.join(HERE, "config.json"))
     parser.add_argument("--engine")
@@ -510,16 +627,20 @@ def main(argv=None):
     parser.add_argument("--query", help="reports: only this search. dashboard: everything about it")
     parser.add_argument("--grouping", help="a named URL grouping from the config's groupings (default: segments)")
     parser.add_argument("--query-grouping", help="a named query grouping from the config's query_groups (default: the first)")
-    parser.add_argument("--file", help="page_list, internal_links, orphan_pages, moved_pages, content_audit and migration: a sitemap, a list of pages, a crawler's list of links, or old and new addresses")
+    parser.add_argument("--file", help="a file of yours: a sitemap or list of pages (page_list, content_audit), a crawler's list of links (internal_links, orphan_pages), old and new addresses (moved_pages, moved_index, migration), a GA4 export (analytics_compare), the page you want for each search (wrong_page), cost and revenue (page_value), or a GA4 export or server log (ai_visits)")
     parser.add_argument("--days", type=int, default=28, help="refresh: length of the latest period; forecast: days ahead")
     parser.add_argument("--exclude", default="", help="comma-separated YYYY-MM-DD days to leave out (named and justified)")
     parser.add_argument("--set", action="append", default=[], help="sqlfile: replace text OLD=NEW (dates, url pattern)")
     parser.add_argument("--label", default="", help="record: a name for the known period")
     parser.add_argument("--json", action="store_true", help="print the result as JSON (for agents)")
-    parser.add_argument("--configs", help="portfolio: comma-separated config files, or a folder of *.json configs")
+    parser.add_argument("--configs", help="portfolio and sites: comma-separated config files, or a folder of *.json configs")
     parser.add_argument("--date")
     parser.add_argument("--what")
-    parser.add_argument("--kind", default="site", help="event add: release, test, migration, content, tracking, algo ... or 'break' for a known break")
+    parser.add_argument("--kind", default="site", help="event add: release, test, migration, content, tracking, algo ... or 'break' for a known break. test new: titles, links, refresh, schema or templates")
+    parser.add_argument("--month", help="ask: a whole month as YYYY-MM, in place of --start and --end")
+    parser.add_argument("--pairs", type=int, help="test new: the most pairs of pages, one changed and one not")
+    parser.add_argument("--also", help="alerts and refresh: pulls, index, falls or all, for alerts that aren't about a page group")
+    parser.add_argument("--notify", action="store_true", help="alerts and refresh: send the counts to the webhook in the config, when there are alerts")
     parser.add_argument("--confidence", default="reported")
     parser.add_argument("--serve", action="store_true", help="dashboard: serve it on 127.0.0.1, rebuilt from the data when opened")
     parser.add_argument("--port", type=int, default=8765, help="dashboard --serve: the port (0 picks a free one)")
@@ -542,11 +663,11 @@ def main(argv=None):
     for option in FILTERS:
         if getattr(args, option) is not None and not getattr(args, option).strip():
             raise SystemExit(f"--{option} is empty")
-        if getattr(args, option) and args.action not in ("run", "sql", "portfolio", "dashboard"):
+        if getattr(args, option) and args.action not in ("run", "sql", "portfolio", "dashboard") and not (option == "group" and args.action == "test" and args.target == "new"):
             raise SystemExit(f"{args.action} has no --{option}: use it with run, sql, portfolio or dashboard")
 
     # These work on a saved run or on several configs, so they come before the config is read.
-    before_config = {"list": list_reports, "playbooks": list_playbooks, "pack": make_pack, "render": make_page, "portfolio": portfolio}
+    before_config = {"list": list_reports, "playbooks": list_playbooks, "pack": make_pack, "render": make_page, "portfolio": portfolio, "sites": several_sites}
     job = Job(args, parser.error)
     if args.action in before_config:
         return before_config[args.action](job)

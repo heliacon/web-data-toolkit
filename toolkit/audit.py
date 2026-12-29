@@ -2,6 +2,7 @@
 GROUPS. Nothing here says that a page should go: search data doesn't know what a page is for."""
 import datetime as dt
 
+from . import lists
 from .findings import Findings, as_number
 from .opportunities import LOCAL, competing, gone_pages, low_ctr, near_page_one, start_for
 
@@ -44,6 +45,30 @@ def is_new(row, end):
     return bool(known and row["first_seen"] >= since)
 
 
+def one_name(pages, host):
+    """A function that gives rows with every page written as in pages, so that http, https and a slash at the end don't make two of one page."""
+    names = {lists.url_key(row["page"], host): row["page"] for row in pages}
+    name = lambda url: names.get(lists.url_key(url, host), url) if url else url
+
+    def respell(rows):
+        out = [{column: name(value) if column in ("page", "other_page", "latest_page", "google_canonical", "user_canonical") else value for column, value in row.items()} for row in rows]
+        return [row for row in out if not row.get("other_page") or row["page"] != row["other_page"]]
+    return name, respell
+
+
+def index_problems(rows, name):
+    """{page: its row in index_status}. An address that Google only swapped for another spelling of the same page has no problem."""
+    out = {}
+    for row in rows:
+        page = name(row["key"])
+        written = page.rstrip("/") == row["key"].rstrip("/")
+        if row["level"] != "page" or not written and (row["state"] == "Page with redirect" or row["google_canonical"] and name(row["google_canonical"]) == page):
+            continue
+        if written or page not in out:
+            out[page] = dict(row, key=page, google_canonical=name(row["google_canonical"]))
+    return out
+
+
 def content_audit(ctx, top=3):
     start, end, search_type = ctx["start"], ctx["end"], ctx["search_type"]
     findings, results = Findings(f"What to do with each page: {start}..{end} (search type {search_type})"), {}
@@ -54,20 +79,24 @@ def content_audit(ctx, top=3):
         except (SystemExit, ValueError) as error:
             findings.limit(f"whether Google has the pages in its index wasn't checked ({error})" if report in LOCAL else f"{report} couldn't be worked out, so nothing is sorted by it: {error}")
     findings.sources += [result["folder"] for result in results.values()]
-    rows = lambda report: results[report]["rows"] if report in results else []
+    pages, out = results["page_list"]["rows"], []
+    name, respell = one_name(pages, ctx["cfg"].get("host", ""))
+    rows = lambda report: respell(results[report]["rows"]) if report in results else []
     days = lambda report: results[report]["windows"][0]["days_with_data"].get("searchdata_url_impression", {}).get("now", 0) if report in results else 0
-    problems = {row["key"].rstrip("/"): row for row in rows("index_status") if row["level"] == "page"}
-    redirects, hardly = gone_pages(rows("fading_pages"), rows("page_switching"), {row["key"]: row for row in problems.values()})
-    falling = {row["page"]: row for row in rows("fading_pages")}
+    problems = index_problems(rows("index_status"), name)
+    falling = {}
+    for row in rows("fading_pages"):
+        if as_number(row["lost_per_day"]) > as_number(falling.get(row["page"], row)["lost_per_day"]) or row["page"] not in falling:
+            falling[row["page"]] = row
+    redirects, hardly = gone_pages(list(falling.values()), rows("page_switching"), problems)
     swaps = {page: figures for page, figures, _text in competing(rows("page_switching"))}
     weak = {}
     for page, _figures, text in [*low_ctr(rows("ctr_gap"), days("ctr_gap")), *near_page_one(rows("near_page_one"), days("near_page_one"))]:
         weak.setdefault(page, text)
-    pages, out = results["page_list"]["rows"], []
     best = to_protect(pages)
     for row in pages:
         page, down = row["page"], falling.get(row["page"])
-        problem = problems.get(page.rstrip("/"))
+        problem = problems.get(page)
         if page in redirects or problem and problem["state"] == "Page with redirect":
             group, why = "review", "it redirects" + (f" to {redirects[page]}" if redirects.get(page) else "")
         elif problem:

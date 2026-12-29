@@ -27,7 +27,7 @@ def rows_in(table):
 def derive_changes(raw, cfg, a, b, excluded, ndays):
     if not raw:
         raise ValueError(f"no pages were checked up to {LATE} days after {a[1]}: run GSC-setup/basic_index_check.py")
-    pages, out, once, quiet = {}, [], 0, 0
+    pages, out, once, old, quiet = {}, [], 0, 0, 0
     for row in raw:
         pages.setdefault(row["url"], []).append(row)
     day, inside = lambda row: row["checked_at"][:10], lambda row: row["verdict"] == "PASS"
@@ -36,7 +36,8 @@ def derive_changes(raw, cfg, a, b, excluded, ndays):
         now, earlier = checks[-1], [row for row in checks if day(row) < str(a[0])]
         before = earlier[-1] if earlier else checks[0]
         base = {"page": url, "clicks": now["clicks"], "impressions": now["impressions"], "state_before": before["coverage_state"], "state_now": now["coverage_state"], "checked_before": day(before), "checked_now": day(now)}
-        once += before is now
+        once += len(checks) == 1
+        old += before is now and len(checks) > 1
         if inside(before) != inside(now):
             row = dict(base, what="came in" if inside(now) else "dropped out")
             first = next((n for n, check in enumerate(checks) if inside(check)), None)
@@ -54,6 +55,7 @@ def derive_changes(raw, cfg, a, b, excluded, ndays):
     dropped, came = (sum(row["what"] == what for row in out) for what in ("dropped out", "came in"))
     return out, [f"of the {len(pages)} pages checked, up to {LATE} days after {a[1]}, {dropped} dropped out of the index, {came} came in and {quiet} are indexed and had no clicks in your dates",
                  *([f"CHECK: {once} of them have one check only, so nobody can say if they changed. Run GSC-setup/basic_index_check.py every week"] if once else []),
+                 *([f"CHECK: {old} of them haven't been checked since {a[0]}, so a change after that isn't in here"] if old else []),
                  "a change happened at some point between the two checks. days_least and days_most are how long a page took to get in after it was first in your sitemap",
                  "clicks are from the searches Google names, so a page with none can still have had a few"]
 

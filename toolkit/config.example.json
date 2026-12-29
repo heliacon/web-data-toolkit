@@ -117,7 +117,10 @@
   "page_data": [],
   "watchlist": [],
   "files": {
-    "_note": "Optional CSV files, so that you don't need --file each time: pages (a sitemap or a list of your pages), links (a crawler's list of links) and moves (old and new addresses)."
+    "_note": "Optional CSV files, so that you don't need --file each time: pages (a sitemap or a list of your pages), links (a crawler's list of links), moves (old and new addresses), analytics (a GA4 landing page export), targets (the page you want for each search), value (cost and revenue by page), visits (a GA4 export or a server log) and outcomes (conversions or revenue by page and day, for page tests)."
+  },
+  "notify": {
+    "_note": "Only for alerts --notify and refresh --notify. webhook is an https address that gets a message with counts in it, and name is what the message calls this site. Nothing is sent without both the address and --notify."
   },
   "tests": [],
   "events": {

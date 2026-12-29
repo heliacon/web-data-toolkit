@@ -106,6 +106,18 @@ QUESTIONS = {
     "seasonal_calendar": "When is each topic in season?",
     "moved_pages": "What did each moved page keep?",
     "moved_weeks": "When did the clicks come back?",
+    "moved_index": "Where did Google go from each old address?",
+    "update_recovery": "How much came back after each Google update?",
+    "rising_topics": "Which topics keep growing?",
+    "where_it_changed": "Which countries and devices changed?",
+    "query_type_searches": "Which searches are behind each type?",
+    "ai_groups": "Which kinds of page do best in AI search?",
+    "ai_and_clicks": "Did click rate fall where AI's share grew?",
+    "analytics_compare": "Where are clicks and sessions furthest apart?",
+    "wrong_page": "Does Google show the page you want?",
+    "page_value": "What did each page cost and bring in?",
+    "ai_visits": "How many visits came from AI assistants?",
+    "monthly_numbers": "What are the numbers in this report?",
     "test": "Did the pages you changed do better than the control?",
     "pages": "How do the pages compare?",
     "ai_signal_check": "Do the conversational signals pick out AI searches?",
@@ -198,8 +210,10 @@ def render(folder, cfg=None):
         title = findings["title"]
         if findings.get("summary"):                  # a folder from before v1.4 has none
             parts.append("<div class=card><h2>In short</h2><ul>" + "".join(f"<li>{esc(line)}</li>" for line in findings["summary"]) + "</ul></div>")
+        kept = {read_json(os.path.join(run, "manifest.json")).get("report") for run in _runs(folder)}
+        evidence = lambda source: ", ".join(f"<a href='#{esc(name)}'>{esc(name)}</a>" if name in kept else esc(name) for name in source.split(", "))
         parts.append("<div class=card><h2>Findings</h2><ol>" + "".join(
-            f"<li>{esc(finding['text'])} <span class=src>({esc(finding['source'])})</span></li>" for finding in findings["findings"]) + "</ol>"
+            f"<li>{esc(finding['text'])} <span class=src>({evidence(finding['source'])})</span></li>" for finding in findings["findings"]) + "</ol>"
             "<h3>Limits</h3><ul class=limits>" + "".join(f"<li>{esc(limit)}</li>" for limit in findings["limits"]) + "</ul></div>")
     summary_path = os.path.join(folder, "SUMMARY.md")
     if os.path.exists(summary_path):
@@ -214,6 +228,7 @@ def render(folder, cfg=None):
                    for run, window in zip(runs, windows) if window == main_window]
     comparisons = [window for window in comparisons if window]
     main_comparison = max(set(comparisons), key=lambda window: (comparisons.count(window), window)) if comparisons else None
+    linked, before = set(), len(parts)
     for run in runs:
         manifest = read_json(os.path.join(run, "manifest.json"))
         result_path = os.path.join(run, "result.csv")
@@ -230,10 +245,16 @@ def render(folder, cfg=None):
             heading = f"<h2>{esc(question)}<span class=rid>{esc(report)}</span></h2>"
         if chart:
             chart = f"<div class=chart tabindex=0 role=region aria-label='Chart: {esc(report)}, {esc(os.path.basename(run))}'>{chart}</div>"
-        parts.append(f"<div class=card>{heading}<p class=sub>{esc(manifest.get('label', ''))}</p>{chart}{data_note}"
+        anchor = "" if report in linked else f" id='{esc(report)}'"
+        linked.add(report)
+        parts.append(f"<div class=card{anchor}>{heading}<p class=sub>{esc(manifest.get('label', ''))}</p>{chart}{data_note}"
                      + (f"<ul class=limits>{notes}</ul>" if notes else "")
                      + f"<details{' open' if not chart else ''}><summary>Table</summary>{table(rows, label=f'Table: {report}, {os.path.basename(run)}')}</details>"
                      f"<p class=src>{esc(os.path.basename(run))}</p></div>")
+    if any(name.endswith("_monthly_numbers") for name in map(os.path.basename, runs)):        # a report to send: the page groups stay in sight and a link opens the rest
+        cards = parts[before:]
+        seen = [card for card in cards if "<span class=rid>contribution</span>" in card]
+        parts[before:] = seen + ["<details class=behind><summary>The reports behind it</summary>" + "".join(card for card in cards if card not in seen) + "</details>"]
     if not parts:
         raise SystemExit(f"nothing to render in {folder}")
     page = (f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"

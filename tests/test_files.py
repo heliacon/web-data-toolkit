@@ -84,7 +84,7 @@ class Layers(unittest.TestCase):
 
     def test_no_module_needs_itself(self):
         loops = {name for name in self.uses if name in self.reached(name)}
-        self.assertEqual(loops, {"reports", "insights", "cohorts", "rankings", "scenarios", "explore", "content", "indexing", "moves"})           # these add their reports to the list in reports
+        self.assertEqual(loops, {"reports", "insights", "cohorts", "rankings", "scenarios", "explore", "content", "indexing", "moves", "outside", "trends"})           # these add their reports to the list in reports
 
     def test_calculating_and_drawing_never_fetch(self):
         for module in ("charts", "measures", "stats", "findings", "playbooks", "diagnose"):

@@ -35,6 +35,8 @@
 | **Content gap** | A growing topic where you're past page one and none of your pages has most of the impressions. It only covers searches you already appeared for. |
 | **No data, no traffic** | A page with no data was never shown for a search Google names. A page with no traffic was shown and nobody clicked. |
 | **Kept** | For a migration, the clicks a day of the old and new address together as a share of what they were before. |
+| **Regained** | After a Google update, how much of the clicks lost at the lowest week has come back. |
+| **Return** | For a page, its revenue (times the margin, if you gave one) minus its cost. |
 | **Volatility** | How many places the average position of a search moves from one week to the next. |
 | **Swapping** | Two pages taking turns to show for the same query. |
 | **Control** | The pages you didn't change in a test. What happened to them is what would probably have happened to the others. |

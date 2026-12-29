@@ -11,7 +11,7 @@ from .reports import D, NAMED_NOTE, URL, Report, named
 LOOK_BACK = 486                                 # days: the 16 months that Search Console keeps
 GROWN, WEAK, CLEAR, LEAST = 20, 10, .6, 100     # % more impressions, the position past page one, the share that makes a page the clear one, impressions
 LISTED, YEAR, MOST_YEARS = 50, 364, 5
-WEEKS, LEAD, AGREE, STANDS_OUT = 52, 56, .6, 1.3        # weeks in a year, days to prepare, how alike two years have to be, and how far a peak is above the average
+WEEKS, LEAD, AGREE, STANDS_OUT, GAPS = 52, 56, .6, 1.3, 4        # weeks in a year, days to prepare, how alike two years have to be, how far a peak is above the average, and the weeks of a year that can be missing
 
 
 # ---------- every page ----------
@@ -33,12 +33,17 @@ def derive_page_list(raw, cfg, a, b, excluded, ndays):
         if not row["url"]:                      # Google names no page for some Discover rows
             continue
         key = lists.url_key(row["url"], host)
-        page = pages.setdefault(key, {"page": I.page_of(row["url"]), "clicks": 0, "impressions": 0, "clicks_all": 0, "impressions_all": 0, "first_seen": "9", "last_seen": ""})
+        page = pages.setdefault(key, {"page": I.page_of(row["url"]), "clicks": 0, "impressions": 0, "clicks_all": 0, "impressions_all": 0, "first_seen": "9", "last_seen": "", "most": -1})
+        if (row["impressions_all"] or 0) > page["most"]:                # the spelling that Google shows most
+            page["page"], page["most"] = I.page_of(row["url"]), row["impressions_all"] or 0
         for name in ("clicks", "impressions", "clicks_all", "impressions_all"):
             page[name] += row[name] or 0
         page["first_seen"], page["last_seen"] = min(page["first_seen"], str(row["first_seen"])[:10]), max(page["last_seen"], str(row["last_seen"])[:10])
     path = cfg.get("_file") or (cfg.get("files") or {}).get("pages")
-    listed = lists.pages_in(path, host) if path else {}
+    left = {}
+    listed = lists.pages_in(path, host, left) if path else {}
+    for page in pages.values():
+        del page["most"]
     blank = {"clicks": 0, "impressions": 0, "clicks_all": 0, "impressions_all": 0, "first_seen": "", "last_seen": ""}
     out = [dict(page, in_list="" if not path else "yes" if key in listed else "no", published=listed.get(key, {}).get("published", "")) for key, page in pages.items()]
     out += [dict(blank, page=one["url"], in_list="yes", published=one["published"]) for key, one in listed.items() if key not in pages]
@@ -52,6 +57,11 @@ def derive_page_list(raw, cfg, a, b, excluded, ndays):
     if path:
         known = sum(key in pages for key in listed)
         notes.append(f"{known} of the {len(listed)} pages in your list are in the search data, and {len(pages) - known} page{' in the data isn' if len(pages) - known == 1 else 's in the data aren'}'t in your list")
+        if left["addresses"] or left["dates"]:
+            notes.append("CHECK: " + " and ".join([*([f"{left['addresses']} line{'' if left['addresses'] == 1 else 's'} of your list had no address that could be read"] if left["addresses"] else []),
+                                                   *([f"{left['dates']} date{' was' if left['dates'] == 1 else 's were'}n't written like 2026-11-30, so the age of those pages isn't known from your list"] if left["dates"] else [])]))
+        if left["files"]:
+            notes.append(f"{left['files']} line{' of your list is a file, a redirect or an error, so it isn' if left['files'] == 1 else 's of your list are files, redirects or errors, so they aren'}'t in here")
         if not known:
             notes.append("CHECK: none of the pages in your list are in the data, so look at the addresses first")
     else:
@@ -81,7 +91,8 @@ def derive_gaps(raw, cfg, a, b, excluded, ndays):
         for index, name in enumerate(("clicks", "impressions", "position_sum")):
             topic[row["period"]][index] += row[name] or 0
         if row["period"] == "now":
-            page = topic["pages"].setdefault(I.page_of(row["url"]), [0, 0.0])
+            page = topic["pages"].setdefault(lists.url_key(row["url"], cfg.get("host", "")), [0, 0.0, {}])
+            page[2][I.page_of(row["url"])] = page[2].get(I.page_of(row["url"]), 0) + (row["impressions"] or 0)
             page[0] += row["impressions"] or 0
             page[1] += row["position_sum"] or 0
             topic["queries"][row["query"]] = topic["queries"].get(row["query"], 0) + (row["impressions"] or 0)
@@ -90,7 +101,8 @@ def derive_gaps(raw, cfg, a, b, excluded, ndays):
         (clicks, shown, places), before = topic["now"], topic["prev"][1]
         if name == "(no topic)" or shown < LEAST or places / shown + 1 <= WEAK or shown / days["now"] < (1 + GROWN / 100) * before / days["prev"]:
             continue
-        page, (most, at) = max(topic["pages"].items(), key=lambda item: (item[1][0], item[0]))
+        most, at, written = max(topic["pages"].items(), key=lambda item: (item[1][0], item[0]))[1]
+        page = max(written, key=lambda name: (written[name], name))
         if most >= CLEAR * shown:
             clear += 1
             continue
@@ -192,8 +204,8 @@ def plan_calendar(cfg, start, end, compare, opts):
 def calendar_sql(cfg, d, a, b, excluded, st):
     where, week = R._common(cfg, d, a, a, excluded, st), R.week_of(d, a[0])
     whole = getattr(d, "whole", d).table(R.SITE)
-    return (f"SELECT query, {week} AS week, SUM(clicks) AS clicks, SUM(impressions) AS impressions, 0 AS days FROM {d.table(R.SITE)} WHERE {where} AND {named(d)}{I.not_brand(cfg, d)} GROUP BY 1, 2\n UNION ALL \n"
-            f"SELECT NULL AS query, {week} AS week, 0 AS clicks, 0 AS impressions, COUNT(DISTINCT data_date) AS days FROM {whole} WHERE {where} GROUP BY 2")
+    return (f"SELECT query, {week} AS week_number, SUM(clicks) AS clicks, SUM(impressions) AS impressions, 0 AS days FROM {d.table(R.SITE)} WHERE {where} AND {named(d)}{I.not_brand(cfg, d)} GROUP BY 1, 2\n UNION ALL \n"
+            f"SELECT NULL AS query, {week} AS week_number, 0 AS clicks, 0 AS impressions, COUNT(DISTINCT data_date) AS days FROM {whole} WHERE {where} GROUP BY 2")
 
 
 def alike(one, other):
@@ -204,22 +216,26 @@ def alike(one, other):
 
 
 def derive_calendar(raw, cfg, a, b, excluded, ndays):
-    days = {row["week"]: row["days"] for row in raw if row["days"]}
-    years = 0
-    while years < MOST_YEARS and all(days.get(MOST_YEARS * WEEKS - 1 - years * WEEKS - week, 0) >= 5 for week in range(WEEKS)):
+    days = {row["week_number"]: row["days"] for row in raw if row["days"]}
+    years, whole = 0, lambda week: days.get(week, 0) >= 5
+    last = MOST_YEARS * WEEKS - 1
+    while years < MOST_YEARS and sum(not whole(last - years * WEEKS - week) for week in range(WEEKS)) <= GAPS and whole(last - years * WEEKS - WEEKS + 1):
         years += 1
     if years < 2:
-        have = round(sum(days.values()) / 30.4)
+        have, seen = round(sum(days.values()) / 30.4), sorted(days)
+        if seen and last - seen[0] + 1 >= 2 * WEEKS:
+            holes = [a[0] + dt.timedelta(days=7 * week) for week in range(last - 2 * WEEKS + 1, last + 1) if not whole(week)]
+            raise ValueError(f"a season takes two full years to see, and {len(holes)} weeks in the last two have fewer than 5 days of data. The first one starts on {holes[0]}, so pull those days or leave fewer out")
         raise ValueError(f"a season takes two full years to see and the data has about {have} months. Search Console only keeps 16 months, so keep pulling, or use the bulk export")
     first, weights = (MOST_YEARS - years) * WEEKS, {}
-    rows = [row for row in raw if row["query"] and row["week"] >= first]
+    rows = [row for row in raw if row["query"] and row["week_number"] >= first]
     for row in rows:
         weights[row["query"]] = weights.get(row["query"], 0) + (row["impressions"] or 0)
     names, topics = I.topic_names(weights), {}
     for row in rows:
         topic = topics.setdefault(names[row["query"]], {"weeks": [[0.0] * WEEKS for _ in range(years)], "queries": {}})
-        year, week = divmod(row["week"] - first, WEEKS)
-        topic["weeks"][year][week] += (row["clicks"] or 0) / days.get(row["week"], 7)
+        year, week = divmod(row["week_number"] - first, WEEKS)
+        topic["weeks"][year][week] += (row["clicks"] or 0) / days.get(row["week_number"], 7)
         topic["queries"][row["query"]] = topic["queries"].get(row["query"], 0) + (row["clicks"] or 0)
     out, flat, thin, begin = [], 0, 0, a[1] + dt.timedelta(days=1)
     for name, topic in topics.items():
@@ -228,6 +244,12 @@ def derive_calendar(raw, cfg, a, b, excluded, ndays):
         if min(sum(year) * 7 for year in topic["weeks"]) < LEAST:
             thin += 1
             continue
+        flat_out = [value for year in topic["weeks"] for value in year]                    # a week without enough days gets the middle of the whole weeks around it
+        for place in range(len(flat_out)):
+            if not whole(first + place):
+                around = [next((flat_out[at] for at in side if whole(first + at)), None) for side in (range(place - 1, -1, -1), range(place + 1, len(flat_out)))]
+                around = [value for value in around if value is not None]
+                topic["weeks"][place // WEEKS][place % WEEKS] = sum(around) / len(around)
         # Each year against its own average, so that growth isn't taken for a season, and over five weeks, so that one odd week isn't a peak.
         smooth = [[sum(year[(week + near) % WEEKS] for near in range(-2, 3)) / 5 / (sum(year) / WEEKS) for week in range(WEEKS)] for year in topic["weeks"]]
         same = min(alike(smooth[n], smooth[m]) for n in range(years) for m in range(n))

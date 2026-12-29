@@ -28,6 +28,13 @@ These live in the repository with the code, so they match the version you have.
 | [Content gaps](content-gaps.md) | Growing topics without a clear page |
 | [Internal links](internal-links.md) | Pages that could link to a page, and pages with no links |
 | [Site migration](site-migration.md) | What each page kept, when it came back and wrong redirects |
+| [Recovery after a Google update](google-update-recovery.md) | How far clicks fell after each update and how much came back |
+| [Search Console and GA4](search-console-vs-ga4.md) | Why they don't match and which pages have broken tracking |
+| [Wrong page ranking](wrong-page-ranking.md) | Searches where Google shows another page than the one you want |
+| [Content ROI](content-roi.md) | What each page cost and brought in, next to its clicks |
+| [ChatGPT traffic](chatgpt-traffic.md) | Visits from AI assistants in a GA4 export or a server log |
+| [Monthly report](monthly-seo-report.md) | A report for each month, and one page for all your sites |
+| [Alerts](search-console-alerts.md) | Get told when something falls, drops out of the index or a pull is late |
 | [Seasonal calendar](seasonal-calendar.md) | When each topic starts to rise and peaks |
 | [Forecast](traffic-forecast.md) | Clicks for the next weeks with a tested range |
 | [Index status](index-status.md) | Check sitemaps and index status in bulk |

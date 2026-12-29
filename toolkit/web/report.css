@@ -141,6 +141,12 @@ svg text {
   margin: 0 5px 0 12px;
   vertical-align: -2px;
 }
+a { color: inherit; }
+.behind > summary {
+  margin: 18px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
 .chart { overflow-x: auto; }
 @media (max-width:640px) {
   .chart svg[width="100%"] { min-width: 620px; }

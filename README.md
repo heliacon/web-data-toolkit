@@ -338,6 +338,7 @@ To try these on the demo data first, run `python3 -m toolkit.demo` and add `--co
 | `explain_metrics` | [Why are impressions up but clicks down?](docs/metrics-that-disagree.md) The evidence for and against each explanation when the numbers disagree |
 | `content_audit` | [What should we do with each page?](docs/content-audit.md) Sorts every page by what the data says, with the reason |
 | `migration` | [Did the move to new addresses work?](docs/site-migration.md) Clicks and searches kept, weeks to recover and wrong redirects |
+| `monthly_report` | [What goes in this month's report?](docs/monthly-seo-report.md) Clicks against the days before and last year, winners, losers and what to look at next |
 | `opportunities` | [Which pages should we work on first?](docs/pages-to-work-on.md) One list with the extra clicks a month, the queries and what to check next |
 
 The named reports behind them (`python3 -m toolkit.run list`) run on their own too: `overview` (cross-checks both
@@ -355,11 +356,15 @@ These are for [AI Overviews and AI Mode](docs/ai-search.md). Google's AI figures
 |---|---|
 | `ai_share` | How much of your traffic is AI each week? |
 | `ai_share_movers` | Which pages, countries and devices did the AI share move on? |
+| `ai_groups` | Which kinds of page do best in AI search? |
+| `ai_and_clicks` | Did click rate fall where AI's share grew? |
 | `conversational_share` | How many of your queries are worded like a conversation? |
 | `conversational_queries` | Which queries matched? |
 | `ai_signal_check` | Which kinds of query really are AI searches on your site? |
 
-To [test a change on some of your pages](docs/page-tests.md), put them into groups and run `test`. `pages` gives you one row for
+`sites` puts [all your sites on one page](docs/monthly-seo-report.md#see-all-your-sites-on-one-page) and `alerts` [tells you when something falls](docs/search-console-alerts.md).
+
+To [test a change on some of your pages](docs/page-tests.md), let `test new` pick them or put them into groups yourself, and run `test`. `pages` gives you one row for
 each page with any other data you have joined to it by URL.
 
 Some questions need more than two periods next to each other:
@@ -380,12 +385,20 @@ Some questions need more than two periods next to each other:
 | `content_gaps` | [Which growing topics have no clear page?](docs/content-gaps.md) |
 | `internal_links` and `orphan_pages` | [Which pages could link to this one, and which have no links at all?](docs/internal-links.md) |
 | `moved_pages` and `moved_weeks` | [What did each page keep after a migration, and when did it come back?](docs/site-migration.md) |
+| `moved_index` | [Where did Google go from each old address?](docs/site-migration.md#check-the-redirects) |
+| `update_recovery` | [How much came back after each Google update?](docs/google-update-recovery.md) |
+| `where_it_changed` | [Did one country or device change on the same searches?](docs/metrics-that-disagree.md#when-only-one-country-falls) |
+| `wrong_page` | [Does Google show the page you want for each search?](docs/wrong-page-ranking.md) |
+| `analytics_compare` | [Which pages have broken tracking, and why don't clicks match GA4?](docs/search-console-vs-ga4.md) |
+| `page_value` | [What did each page cost and bring in?](docs/content-roi.md) |
+| `ai_visits` | [How many visits come from ChatGPT, Perplexity and the others?](docs/chatgpt-traffic.md) |
 | `seasonal_calendar` | [When does each topic start to rise?](docs/seasonal-calendar.md) |
 | `query_ranking` | [Where do the searches on your watchlist rank each week?](docs/ranking-history.md#watch-the-searches-that-matter) |
 | `page_switching` | [Which queries keep swapping between two pages?](docs/keyword-cannibalisation.md) |
 | `new_pages` | [How long do new pages take to get traffic?](docs/new-content.md) |
 | `forecast` | [What should we expect next month?](docs/traffic-forecast.md) |
 | `topics` and `query_types` | [What do people search for and what's growing?](docs/query-topics-and-types.md) |
+| `rising_topics` and `query_type_searches` | [Which topics keep growing, and which searches are behind each type?](docs/query-topics-and-types.md#find-topics-that-are-taking-off) |
 | `index_status` | [Which pages aren't indexed?](docs/index-status.md) Run `GSC-setup/basic_index_check.py` first |
 | `index_changes` and `sitemap_gaps` | [Which pages dropped out of the index, and which in your sitemap are never shown?](docs/index-status.md#see-what-changed-between-checks) Run it every week |
 | `coverage` | [How much do the query reports leave out?](docs/anonymised-queries.md) Run `GSC-setup/basic_totals.py` first |

@@ -10,11 +10,12 @@ import xml.etree.ElementTree as ElementTree
 
 from .config import ROOT
 
-ADDRESS = ("url", "address", "page", "page url", "loc", "link", "permalink", "landing page", "full url")
+ADDRESS = ("url", "address", "page", "page url", "loc", "link", "permalink", "landing page", "landing page + query string", "page path", "page path and screen class", "full url")
 PUBLISHED = ("published", "publish date", "published at", "date published", "date", "created", "created at")
 OLD = ("old", "old url", "old address", "from", "source", "source url", "redirect from")
 NEW = ("new", "new url", "new address", "to", "target", "target url", "destination", "destination url", "redirect to")
 LINKING, LINKED = ("source", "source url", "from", "from url", "linking page"), ("destination", "destination url", "target", "target url", "to", "to url", "linked page")
+PAIRS = (("source", "destination"), ("from", "to"), ("source url", "target url"), ("source url", "destination url"), ("from url", "to url"), ("source page", "target page"), ("linking page", "linked page"), ("referring page url", "target url"), ("referring url", "target url"))
 MOST = 200_000_000
 
 
@@ -39,7 +40,8 @@ def segment_of(cfg, url):
 
 
 def is_address(text):
-    return bool(re.match(r"https?://\S+$|/\S*$", (text or "").strip()))
+    """A whole address, a path, or an address without http in front. A name such as logo.png isn't one."""
+    return bool(re.match(r"(?i)https?://\S.*$|/\S*$|(www\.[^\s/]+(/\S*)?|[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/\S*)$", (text or "").strip()))
 
 
 def found_at(path):
@@ -90,15 +92,32 @@ def table(path):
         return ["url", "lastmod"], sitemap(content, path)
     text = content.decode("utf-16" if content[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig", "replace")
     lines = [line for line in text.splitlines(True) if line.strip()]
+    while lines and lines[0].startswith("#"):             # Google Analytics puts notes above the table
+        del lines[0]
     if not lines:
         raise ValueError(f"{path} is empty")
-    mark = max(",;\t", key=lines[0].count)
+    told = re.fullmatch(r"sep=(.)\s*", lines[0]) if lines else None           # Excel writes this
+    lines = lines[1:] if told else lines
+    if not lines:
+        raise ValueError(f"{path} is empty")
+    mark = told[1] if told else max(",;\t", key=lines[0].count)
     rows = [[cell.strip() for cell in row] for row in csv.reader(lines, delimiter=mark if mark in lines[0] else ",") if any(cell.strip() for cell in row)]
     if any(is_address(cell) for cell in rows[0]):
         heads = [str(n) for n in range(len(rows[0]))]
     else:
         heads, rows = [re.sub(r"[_\s]+", " ", cell).strip().lower() for cell in rows[0]], rows[1:]
     return heads, [dict(zip(heads, row)) for row in rows]
+
+
+def words_above(path):
+    """The notes above the table of a Google Analytics export."""
+    out = []
+    with open(found_at(path), encoding="utf-8-sig", errors="replace") as file:
+        for line in file:
+            if line.strip() and not line.startswith("#"):
+                break
+            out.append(line)
+    return "".join(out)
 
 
 def column(heads, names, path, what):
@@ -108,23 +127,40 @@ def column(heads, names, path, what):
     return found
 
 
-def pages_in(path, host=""):
+def is_file(row):
+    """Whether a line of a crawl is an image or a script, or an address that didn't answer with a page."""
+    kind, code = row.get("content type") or "", row.get("status code") or ""
+    return bool(kind and "html" not in kind.lower() or re.fullmatch(r"\d{3}", code) and code != "200")
+
+
+def pages_in(path, host="", left=None):
     """{url_key: {url, published}} from a sitemap, a CSV or a plain list. The date in a sitemap is when a page changed and not when it was
-    published, so it isn't used."""
+    published, so it isn't used.
+    left is a dict that gets the number of lines and dates that couldn't be used."""
+    left = {} if left is None else left
+    left.update(files=0, addresses=0, dates=0)
     heads, rows = table(path)
     where = "0" if heads[0] == "0" else column(heads, ADDRESS, path, "the address")
     when, out = next((name for name in PUBLISHED if name in heads), None), {}
     for row in rows:
-        if is_address(row.get(where)):
+        if not is_address(row.get(where)):
+            left["addresses"] += 1
+        elif is_file(row):
+            left["files"] += 1
+        else:
             day = (row.get(when) or "")[:10] if when else ""
-            out.setdefault(url_key(row[where], host), {"url": row[where], "published": day if re.fullmatch(r"\d{4}-\d\d-\d\d", day) else ""})
+            known = bool(re.fullmatch(r"\d{4}-\d\d-\d\d", day))
+            left["dates"] += bool(day) and not known
+            out.setdefault(url_key(row[where], host), {"url": row[where] if "://" in row[where] or row[where].startswith("/") else f"https://{row[where]}", "published": day if known else ""})
     if not out:
         raise ValueError(f"{path} has no addresses in it")
     return out
 
 
-def moves_in(path, host=""):
-    """{old key: (old address, new key, new address)}. An old page that goes to one that moved again gets the last address."""
+def moves_in(path, host="", same=None):
+    """{old key: (old address, new key, new address)}. An old page that goes to one that moved again gets the last address. same is a list that
+    gets the old addresses that are the new one apart from http, https or a slash."""
+    same = [] if same is None else same
     heads, rows = table(path)
     old, new = ("0", "1") if heads[0] == "0" else (column(heads, OLD, path, "the old address"), column(heads, NEW, path, "the new address"))
     out = {}
@@ -136,6 +172,10 @@ def moves_in(path, host=""):
             raise ValueError(f"{path}: {row[old]} goes to two addresses")
         if key != target:
             out[key] = (row[old], target, row[new])
+        else:
+            same.append(row[old])
+    if not out and same:
+        raise ValueError(f"{path}: the old and new addresses are the same apart from http, https or a slash at the end. Those are counted as one page, so there's nothing to compare")
     if not out:
         raise ValueError(f"{path} has no moves in it: each row needs an old address and a new one")
     for key in list(out):
@@ -151,7 +191,8 @@ def moves_in(path, host=""):
 def links_in(path, host=""):
     """{(key of the page with the link, key of the page it goes to)} from a crawler's list of links. Images, scripts and links from a page to itself are left out."""
     heads, rows = table(path)
-    linking, linked = ("0", "1") if heads[0] == "0" else (column(heads, LINKING, path, "the page with the link"), column(heads, LINKED, path, "the page it goes to"))
+    pair = next((both for both in PAIRS if both[0] in heads and both[1] in heads), None)            # Target can be where a link opens, so the two have to belong together
+    linking, linked = ("0", "1") if heads[0] == "0" else pair or (column(heads, LINKING, path, "the page with the link"), column(heads, LINKED, path, "the page it goes to"))
     out = set()
     for row in rows:
         if (row.get("type") or "hyperlink").lower() in ("hyperlink", "ahref", "a", "link") and is_address(row.get(linking)) and is_address(row.get(linked)):

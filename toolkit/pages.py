@@ -22,7 +22,7 @@ import random
 import re
 import sqlite3
 
-from . import stats
+from . import lists, outside, stats
 from .config import ROOT
 from .dialect import Dialect
 from .fetch import check_date, run_sqlite, runner_for
@@ -31,6 +31,7 @@ from .reports import AI, URL, ai_error_days, pct
 
 METRICS = ("clicks", "impressions", "ctr", "position", "ai_impression_share")
 LEAST_PAGES = 10         # in each group: with fewer, a random split of pages has too few outcomes to test against
+OUTCOMES = ("conversions", "revenue")          # only in a test with a file that has them for each page and day
 FIELDS = 6               # clicks, impressions, position sum, impressions behind the position, AI impressions, impressions behind the AI share
 
 
@@ -263,14 +264,15 @@ def bands(values):
 
 
 def gaps(test, control):
-    """The group's change against the control's change, for each metric. Each side is one vector: FIELDS before, then FIELDS
+    """The group's change against the control's change, for each metric. Each side is one vector: the fields before, then the same ones
     after. Clicks, impressions and CTR are log ratios, so a doubling and a halving are the same size. Position and AI share are differences."""
     def side(values):
-        clicks, impressions, position_sum, position_impressions, ai, ai_of = values
+        clicks, impressions, position_sum, position_impressions, ai, ai_of, *more = values
         ratio = lambda part, whole: part / whole if whole else None
-        return clicks, impressions, ratio(clicks, impressions), ratio(position_sum, position_impressions), ratio(100 * ai, ai_of)
-    sides, out = [side(vector[start:start + FIELDS]) for vector in (test, control) for start in (0, FIELDS)], []
-    for index, name in enumerate(METRICS):
+        return clicks, impressions, ratio(clicks, impressions), ratio(position_sum, position_impressions), ratio(100 * ai, ai_of), *more
+    half = len(test) // 2
+    sides, out = [side(vector[start:start + half]) for vector in (test, control) for start in (0, half)], []
+    for index, name in enumerate(METRICS + OUTCOMES[:half - FIELDS]):
         before, after, control_before, control_after = (values[index] for values in sides)
         if name in ("position", "ai_impression_share"):
             out.append(None if None in (before, after, control_before, control_after) else (after - before) - (control_after - control_before))
@@ -281,11 +283,12 @@ def gaps(test, control):
 
 def compare(test, control, n=1000, seed=23):
     """[(gap, low, high, p)] for each metric. test and control are lists of page vectors."""
-    observed, rng = gaps(total(test, 2 * FIELDS), total(control, 2 * FIELDS)), random.Random(seed)
+    width = len((test or control or [[0] * 2 * FIELDS])[0])
+    observed, rng = gaps(total(test, width), total(control, width)), random.Random(seed)
     if min(len(test), len(control)) < LEAST_PAGES:
         return [(gap, None, None, None) for gap in observed]
-    pool, everything, small = test + control, total(test + control, 2 * FIELDS), min(len(test), len(control))
-    hits, tried, resampled = [0] * len(METRICS), [0] * len(METRICS), [[] for _ in METRICS]
+    pool, everything, small = test + control, total(test + control, width), min(len(test), len(control))
+    hits, tried, resampled = [0] * len(observed), [0] * len(observed), [[] for _ in observed]
     for _ in range(n):
         part = total(rng.sample(pool, small))
         split = gaps(part, [whole - one for whole, one in zip(everything, part)])       # the sign does not matter: the test is two-sided
@@ -302,6 +305,36 @@ def compare(test, control, n=1000, seed=23):
         out.append((gap, ordered[int(.025 * len(ordered))], ordered[int(.975 * len(ordered))], (hits[index] + 1) / (tried[index] + 1))
                    if gap is not None and enough else (gap, None, None, None))
     return out
+
+
+def outcomes(cfg, windows, excluded):
+    """({url_key: {window: [conversions, revenue]}}, the columns in the file, {window: whether the file has all of it}), or None without a file."""
+    path = (cfg.get("files") or {}).get("outcomes")
+    if not path:
+        return None
+    heads, rows = lists.table(path)
+    where, when = lists.column(heads, lists.ADDRESS, path, "the address"), lists.column(heads, ("date", "day"), path, "the day")
+    columns = [next((name for name in names if name in heads), None) for names in (outside.EVENTS, outside.REVENUE)]
+    if not any(columns):
+        raise ValueError(f"{path} needs a column called conversions or revenue (it has {', '.join(heads)})")
+    found, days = {}, set()
+    for row in rows:
+        written = re.sub(r"\D", "", row.get(when) or "")[:8]
+        if not lists.is_address(row.get(where)) or len(written) != 8:
+            continue
+        try:
+            day = dt.date(int(written[:4]), int(written[4:6]), int(written[6:]))
+        except ValueError:
+            raise ValueError(f"{path}: {row[when]!r} isn't a date like 2026-11-30")
+        days.add(day)
+        window = next((name for name, (first, last) in windows.items() if first <= day <= last), None)
+        if window and str(day) not in excluded:
+            cell = found.setdefault(url_key(row[where], cfg.get("host", "")), {name: [0, 0] for name in windows})[window]
+            for index, column in enumerate(columns):
+                cell[index] += (outside.number(row.get(column), path, column) or 0) if column else 0
+    if not days:
+        raise ValueError(f"{path} has no rows with an address and a date")
+    return found, columns, {name: min(days) <= first and max(days) >= last for name, (first, last) in windows.items()}
 
 
 def latest_page_day(cfg, engine, search_type):
@@ -352,27 +385,47 @@ def page_test(cfg, engine, name, end, search_type, excluded):
     earlier_ok = days.get("earlier", 0) == length
     if not earlier_ok:
         notes.append(f"not checked if the groups were already moving apart: {windows['earlier'][0]}..{windows['earlier'][1]} has data on {days.get('earlier', 0)} of {length} days")
+    sold = outcomes(cfg, windows, excluded)
+    metrics = METRICS
+    if sold:
+        found, columns, whole = sold
+        if whole["before"] and whole["after"]:
+            metrics += OUTCOMES
+            for one in listing:
+                for window in ("before", "after"):
+                    cell = found.get(one["url_key"], {}).get(window, [0, 0])
+                    one.update({f"{name}_{window}": round(value, 2) for name, value, column in zip(OUTCOMES, cell, columns) if column})
+            keys, matched = {id(page): url_key(url, cfg.get("host", "")) for url, page in pages.items()}, 0
+            for group in members:
+                matched += sum(keys[id(page)] in found for page in members[group])
+                members[group] = [{window: values + found.get(keys[id(page)], {}).get(window, [0, 0]) for window, values in page.items()} for page in members[group]]
+            notes.append(f"conversions and revenue are from your file, which has rows for {matched} of the {len(listing)} pages in the test. If it isn't only for Google's free results, sales from everywhere else are in it")
+        else:
+            notes.append(f"CHECK: conversions aren't compared, because the file with them doesn't go from {windows['before'][0]} to {windows['after'][1]}")
     vectors = lambda group, first, second: [page[first] + page[second] for page in members[group] if page[first][1] or page[second][1]]
     treated, results = [group for group in members if group != test["control"]], {}
     for group in treated:
         results[group] = compare(vectors(group, "before", "after"), vectors(test["control"], "before", "after"))
-        results[group, "earlier"] = compare(vectors(group, "earlier", "before"), vectors(test["control"], "earlier", "before")) if earlier_ok else [(None,) * 4] * len(METRICS)
+        results[group, "earlier"] = compare(vectors(group, "earlier", "before"), vectors(test["control"], "earlier", "before")) if earlier_ok else [(None,) * 4] * len(metrics)
     adjusted = {}
-    for index in range(len(METRICS)):                      # several groups against one control: more chances to be wrong
+    for index in range(len(metrics)):                      # several groups against one control: more chances to be wrong
         tested = [group for group in treated if results[group][index][3] is not None]
         adjusted.update({(group, index): p for group, p in zip(tested, stats.holm([results[group][index][3] for group in tested]))})
     size = lambda metric, gap: None if gap is None else round(gap, 2) + 0.0 if metric in ("position", "ai_impression_share") else round(100 * (math.exp(gap) - 1), 1) + 0.0
     rows, moving = [], []
     for group in [test["control"], *treated]:
-        before, after = (figures(total(page[window] for page in members[group]), days[window]) for window in ("before", "after"))
-        for index, metric in enumerate(METRICS):
+        sums = {window: total(page[window] for page in members[group]) for window in ("before", "after")}
+        before, after = ({**figures(values[:FIELDS], days[window]), **{name: round(value / days[window], 2) for name, value in zip(OUTCOMES, values[FIELDS:])}} for window, values in sums.items())
+        for index, metric in enumerate(metrics):
+            if metric in OUTCOMES and not sold[1][OUTCOMES.index(metric)]:
+                continue
             column = {"clicks": "clicks_per_day", "impressions": "impressions_per_day", "ai_impression_share": "ai_impression_share_pct"}.get(metric, metric)
             if metric == "ai_impression_share" and not ai_ok:
                 continue
             gap, low, high, p = results[group][index] if group in results else (None,) * 4
             earlier_gap, _low, _high, earlier_p = results[group, "earlier"][index] if group in results else (None,) * 4
             p = adjusted.get((group, index))
-            if metric == "ai_impression_share" and ai_days.get("earlier", 0) < length:
+            if metric == "ai_impression_share" and ai_days.get("earlier", 0) < length or metric in OUTCOMES and not sold[2]["earlier"]:
                 earlier_gap = earlier_p = None
             if earlier_p is not None and earlier_p < alpha:
                 moving.append(f"{group} {metric}")

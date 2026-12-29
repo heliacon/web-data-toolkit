@@ -8,7 +8,7 @@ import sqlite3
 import subprocess
 from contextlib import closing
 
-from . import content, explore, filters, indexing, insights, rankings
+from . import content, explore, filters, indexing, insights, outside, rankings, trends
 from .config import ROOT, check_patterns, did_you_mean
 from .dialect import Dialect
 from .events import breaks_in
@@ -35,7 +35,7 @@ def check_date(text, what):
 # Clicks only, or no dates to compare, or they list the breaks themselves.
 ONE_SEARCH_TYPE = "one search type per result (for example WEB); ALL would mix web, image, video, news and Discover"
 ONE_PERIOD = ("brand_helper", "outlier_days", "weekly", "segment_helper", "ai_share", "conversational_share",
-              "conversational_queries", "ai_signal_check") + insights.CURRENT_ONLY + rankings.CURRENT_ONLY + explore.CURRENT_ONLY + content.CURRENT_ONLY + indexing.CURRENT_ONLY
+              "conversational_queries", "ai_signal_check") + insights.CURRENT_ONLY + rankings.CURRENT_ONLY + explore.CURRENT_ONLY + content.CURRENT_ONLY + indexing.CURRENT_ONLY + outside.CURRENT_ONLY + trends.CURRENT_ONLY
 NO_BREAK_NOTE = ("forecast", "weekly", "index_status", "index_changes", "sitemap_gaps", "segment_helper", "brand_helper", "outlier_days", "outlier_drivers")
 
 
@@ -242,7 +242,7 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
     runner = runner_for(engine)
     # Notes such as approximate counts describe the engine that ran.
     cfg = dict(cfg, engine=engine, _ahead=(opts or {}).get("days"), _search_type=search_type.upper(), _part=filters.chosen(opts), _file=(opts or {}).get("file"))
-    all_rows, notes, queries, window_records, bytes_processed = [], [], [], [], 0
+    by_window, all_rows, notes, queries, window_records, bytes_processed = [], [], [], [], [], 0
     for label, sql, days_query, current, comparison in windows(report, cfg, engine, start, end, compare, search_type, exclude, opts):
         sql, days_query = strip_comments(sql), strip_comments(days_query)
         try:
@@ -276,13 +276,18 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
             rows, window_notes, error_text = [], [f"not measured: {error}"], str(error)
         if label:
             rows = [dict(window=label, **row) for row in rows]
-            window_notes = [f"{label}: {note}" for note in window_notes]
+            by_window.append((label, window_notes))
+        else:
+            notes += window_notes
         all_rows += rows
-        notes += window_notes
         queries.append(sql)
         window_records.append({"label": label, "current": [str(current[0]), str(current[1])],
                                "comparison": [str(comparison[0]), str(comparison[1])],
                                "days_with_data": ndays, "error": error_text})
+    # A note that every window has is said once, and the others say which window they're about.
+    measured = [told for _label, told in by_window if not (told and told[0].startswith("not measured"))]
+    everywhere = [note for note in measured[0] if all(note in told for told in measured)] if len(measured) > 1 else []
+    notes += everywhere + [f"{label}: {note}" for label, told in by_window for note in told if note not in everywhere]
     notes += filters.notes({name: value for name, value in filters.chosen(opts).items() if name != spec.needs})
     first_window = window_records[0]
     # These reports read the current period only.

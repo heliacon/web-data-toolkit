@@ -41,6 +41,29 @@ If you'd only looked at the new titles before and after, you'd have said clicks 
 and the old titles fell 9% over the same days, so the new ones did a lot better than that and you wouldn't have known without
 a control.
 
+## Let it pick the pages
+
+If you choose the pages yourself you'll probably choose the ones you care about, and those were going to move differently anyway. So this puts similar pages in pairs and
+picks one of each pair at random:
+
+```
+python3 -m toolkit.run test new --kind titles \
+  --start 2026-12-07 --group shop
+```
+
+`--start` is the day the change will go live. It has to be after your last day of data, because the pages have to be picked before they're changed.
+
+| Kind | Look at this first | Wait at least |
+|---|---|---|
+| `titles` | CTR | 4 weeks |
+| `links` | Position | 8 weeks |
+| `refresh` | Clicks | 8 weeks |
+| `schema` | CTR | 4 weeks |
+| `templates` | Clicks | 6 weeks |
+
+You get the two lists of pages, what to watch out for and how small an effect these pages could show. The weeks are a rule of thumb, because Google has to read the
+pages again first. Nothing is saved in your config until you add `--write`. `--pairs 20` makes the test smaller and `--label` gives it a name.
+
 ## Set up your own
 
 Add the test to `toolkit/config.json`. The control is the group you didn't change:
@@ -141,6 +164,22 @@ and `www` stay because those can be different pages.
 
 Use `url_key` if you're joining in a spreadsheet or a database yourself. It tells you how many pages matched and it stops if a file
 has two different rows for the same page.
+
+## Compare conversions and revenue
+
+More clicks aren't always more sales. If you have a CSV file with a row for each page and day, the test compares those too:
+
+```
+"files": {
+  "outcomes": "data/orders.csv"
+}
+```
+
+It needs the columns `date` and `url`, and `conversions`, `revenue` or both. Leave out the days without a sale if you like, but the file has to start before the
+test's first period and go on to the end of the last one.
+
+In the example every page sells to 4 in 100 clicks, so the 25% more clicks should bring 25% more orders. The test says 15.5%, with a range of 5.1% to 26.5%. That's right as far as it goes,
+but look at how wide it is. Orders are much rarer than clicks, so they take far more pages or weeks to say anything exact.
 
 ## Get a result you can trust
 

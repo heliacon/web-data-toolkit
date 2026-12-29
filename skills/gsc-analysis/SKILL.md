@@ -67,6 +67,12 @@ companion article's questions. Use it to pick the playbook or report. All comman
   (never shown) and no traffic (shown, not clicked) are different. See `docs/content-audit.md`.
 - **A migration.** `ask migration` with `--file` (old and new addresses) and `--start` on the first day after the move. Compare it with the pages that
   didn't move. Redirects are only known for inspected addresses. See `docs/site-migration.md`.
+- **After an update.** `update_recovery` gives the fall, the lowest week and what came back for each page group. Check `change_before_it_pct` and
+  `last_year_pct` before you name the update, and call it timing. See `docs/google-update-recovery.md`.
+- **The user's own files.** `analytics_compare` (GA4), `wrong_page` (the page wanted for a search), `page_value` (cost and revenue) and `ai_visits` (visits
+  from AI assistants) need `--file`. Say which file and dates the numbers came from.
+- **A monthly report.** `ask monthly_report --month YYYY-MM`. `sites` has several sites on one page.
+- **AI and clicks.** `ai_and_clicks` shows whether two things went together. Never say that AI Overviews caused a fall.
 - **Gaps, links and seasons.** `content_gaps` only knows searches the site appeared for. `internal_links` gives candidates unless there's a crawl.
   `seasonal_calendar` needs two full years, and three to be sure.
 - **Click rate.** Judge a CTR with `ctr_gap` and never against a published curve. It shows a gap and not the reason.

@@ -169,6 +169,15 @@ class Scripts(unittest.TestCase):
         with mock.patch.object(module.socket, "getaddrinfo", side_effect=OSError):
             module.allowed("https://no-such-name.example.com/")          # the fetch reports it
 
+    def test_the_pages_in_a_file_of_moves_come_first(self):
+        module = self.script("basic_index_check", None)
+        path = pathlib.Path(self.db_file).with_name("moves.csv")
+        path.write_text(f"old,new\nhttps://example.com/old/,https://example.com/new/\nhttps://other.example/x,/y\n")
+        module.settings.SITE_URL, module.EXTRA_PAGES_FILE = "sc-domain:example.com", str(path)
+        with closing(sqlite3.connect(":memory:")) as db, db:
+            db.executescript(module.SCHEMA)
+            self.assertEqual(module.to_check(db, ["https://example.com/a"])[0], ["https://example.com/old/", "https://example.com/new/", "https://example.com/a"])
+
     def test_a_large_sitemap_is_sorted_out_quickly(self):
         module = self.script("basic_index_check", None)
         with closing(sqlite3.connect(":memory:")) as db, db:

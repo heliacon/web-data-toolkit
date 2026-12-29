@@ -15,6 +15,7 @@ import gzip
 import io
 import ipaddress
 import os
+import re
 import socket
 import sqlite3
 from contextlib import closing
@@ -34,6 +35,10 @@ MAX_PAGES = 200
 RECHECK_DAYS = 28
 # Sitemaps to read when you have not submitted any, for example ("https://www.example.com/sitemap.xml",).
 EXTRA_SITEMAPS = ()
+
+# A file with more pages to check, such as the old and new addresses of a move. Google stops showing an old address after
+# a move, so it is in none of the other lists. Every address in the file that starts with http is checked first.
+EXTRA_PAGES_FILE = ""
 
 # Requests at one time. Google allows 600 a minute.
 WORKERS = 8
@@ -203,6 +208,14 @@ def in_property(url):
     return url.startswith(settings.SITE_URL)
 
 
+def extra_pages():
+    """The addresses in EXTRA_PAGES_FILE, in order and once each."""
+    if not EXTRA_PAGES_FILE:
+        return []
+    with open(os.path.expanduser(EXTRA_PAGES_FILE), encoding="utf-8-sig") as file:
+        return [url for url in dict.fromkeys(re.findall(r"https?://[^\s,;\"'<>]+", file.read())) if in_property(url)]
+
+
 def to_check(db, sitemap_pages):
     """The pages people see in Google first, then the rest of the sitemap. Pages checked lately are left out."""
     try:
@@ -212,6 +225,7 @@ def to_check(db, sitemap_pages):
             (settings.SITE_URL, settings.SITE_URL))]
     except sqlite3.OperationalError:       # no search data yet
         shown = []
+    shown = list(dict.fromkeys(extra_pages() + shown))
     since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=RECHECK_DAYS)).isoformat(timespec="seconds")
     done = {row[0] for row in db.execute("SELECT url FROM index_status WHERE site_url=? AND checked_at >= ?", (settings.SITE_URL, since))}
     # A page that failed waits until there is room, or it would take a place in every run.

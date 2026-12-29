@@ -177,6 +177,18 @@ The full map from a question to a command is `docs/questions.md`. The rows below
 | Which topics are growing? What kinds of query do we get? | `run topics` and `run query_types` ([guide](docs/query-topics-and-types.md)) |
 | What should we do with each page? Which pages should we update or merge? | `ask content_audit --start --end` with the latest 28 days, and `--file` with a sitemap or CMS list. Give the reason with each page and never say that a page should be deleted ([guide](docs/content-audit.md)) |
 | Did our migration work? How much traffic did we keep? | `ask migration --start <first day after the move> --end --file <old and new addresses>` ([guide](docs/site-migration.md)) |
+| What goes in the monthly report? | `ask monthly_report --month YYYY-MM`. It's per day, so don't turn it into totals ([guide](docs/monthly-seo-report.md)) |
+| How are all our sites doing? | `sites --configs <folder or a,b>` ([guide](docs/monthly-seo-report.md#see-all-your-sites-on-one-page)) |
+| Did we recover after a Google update? | `run update_recovery` from before the update to the latest day. Look at `change_before_it_pct` and `last_year_pct` before you name the update ([guide](docs/google-update-recovery.md)) |
+| Did it fall in one country or on mobile? | `run where_it_changed` ([guide](docs/metrics-that-disagree.md#when-only-one-country-falls)) |
+| Why doesn't Search Console match GA4? | `run analytics_compare --file <GA4 landing page export>` ([guide](docs/search-console-vs-ga4.md)) |
+| Why is Google ranking the wrong page? | `run wrong_page --file <searches and the page wanted>` ([guide](docs/wrong-page-ranking.md)) |
+| What's the ROI of our content? | `run page_value --file <cost and revenue by page>`. Without a margin it's revenue and not profit ([guide](docs/content-roi.md)) |
+| How much traffic comes from ChatGPT or Perplexity? | `run ai_visits --file <GA4 export or server log>`. Say that the real number is higher ([guide](docs/chatgpt-traffic.md)) |
+| Are AI Overviews taking our clicks? Which content does best in AI search? | `run ai_and_clicks` and `run ai_groups`. Never say that AI caused a fall, because Search Console can't show it ([guide](docs/ai-search.md)) |
+| Which topics are taking off? Which questions do people ask? | `run rising_topics` and `run query_type_searches` ([guide](docs/query-topics-and-types.md)) |
+| Which pages should we test a change on? | `test new --kind titles --start <day it goes live>`. Show the pages first and only add `--write` when the user agrees ([guide](docs/page-tests.md#let-it-pick-the-pages)) |
+| Tell me when something falls | `alerts --alert-drop N --also all`. Never add `--notify` or a webhook unless the user asks for it ([guide](docs/search-console-alerts.md)) |
 | What should we write about next? | `run content_gaps`. Say that Search Console only knows searches the site already appeared for ([guide](docs/content-gaps.md)) |
 | Which pages should link to this one? Which pages have no links? | `run internal_links --page` and `run orphan_pages`, with `--file` for a crawl. Without one call them candidates ([guide](docs/internal-links.md)) |
 | When should we prepare our seasonal content? | `run seasonal_calendar`. It needs two full years ([guide](docs/seasonal-calendar.md)) |

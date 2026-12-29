@@ -349,16 +349,20 @@ const Measure = (() => {
   };
   // The latest days against as many before them. The two parts of the change add up to it.
   const drop = (table, asked = 28) => {
-    let days = daily(table), length = 7 * Math.floor(asked / 7);
+    let days = daily(table), length = 7 * Math.floor(asked / 7), earlier = null;
     // A comparison has both periods on one row and only one date, so the earlier days are taken as the ones just before.
     const paired = table.periods === 2;
     if (paired) {
-      const gap = days.length * DAY, before = daily({ parts: ["date"], rows: table.rows.map((row) => ({ date: iso(at(row.date) - gap), ...row.before })) });
-      [days, length] = [[...before, ...days], 7 * Math.floor(days.length / 7)];
+      const gap = at(days.at(-1).date) - at(days[0].date) + DAY, before = daily({ parts: ["date"], rows: table.rows.map((row) => ({ date: iso(at(row.date) - gap), ...row.before })) });
+      // The same rows on both sides, so that no day of one period is counted in the other.
+      length = 7 * Math.floor(gap / DAY / 7);
+      const from = at(days.at(-1).date) - length * DAY;
+      earlier = before.filter((row) => at(row.date) + gap > from);
+      days = [...before, ...days];
     } else length = Math.min(length, 7 * Math.floor(((at(days.at(-1).date) - at(days[0].date)) / DAY + 1) / 14));
     if (!(length >= 7)) refuse("This needs 7 days or more in each period, so 14 days in the file. Export more days.");
     const last = at(days.at(-1).date), between = (from, to) => days.filter((row) => at(row.date) > last - from * DAY && at(row.date) <= last - to * DAY);
-    const [now, before] = [between(length, 0), between(2 * length, length)];
+    const [now, before] = [between(length, 0), earlier || between(2 * length, length)];
     if (now.length < 7 || before.length < 7) refuse(`This needs 7 days or more with data in each period, and there are ${now.length} and ${before.length}. Export more days.`);
     const per = (rows, name) => total(rows, (row) => row[name]) / rows.length, shown = [per(before, "impressions"), per(now, "impressions")], clicks = [per(before, "clicks"), per(now, "clicks")];
     const rate = shown[0] ? clicks[0] / shown[0] : shown[1] ? clicks[1] / shown[1] : 0, fromImpressions = (shown[1] - shown[0]) * rate;
@@ -412,9 +416,11 @@ const Measure = (() => {
     const rows = Array.from({ length: 12 }, (_one, n) => String(n + 1).padStart(2, "0")).map((month) => ({ month, levels: levels.map((year) => year.get(month)) }));
     const ranks = (values) => values.map((value) => total(values, (other) => (other < value ? 1 : other === value ? 0.5 : 0)));
     const same = (x, y) => { const [mx, my] = [total(x) / 12, total(y) / 12]; const up = x.reduce((sum, one, n) => sum + (one - mx) * (y[n] - my), 0); return up / Math.sqrt(total(x, (one) => (one - mx) ** 2) * total(y, (one) => (one - my) ** 2) || 1); };
-    const both = runs.slice(-2).flat().map((one) => one[1]), middle = total(both) / 24, slope = total(both, (() => { let n = -1; return (value) => ((n += 1) - 11.5) * (value - middle); })()) / 1150;
-    const left = both.map((value, n) => (middle ? Math.round(1000 * (value - middle - slope * (n - 11.5)) / middle) : 0)), before = left.slice(0, 12), last = left.slice(12), agree = same(ranks(last), ranks(before));
-    return { years: runs.map((year) => `${year[0][0]} to ${year[11][0]}`), rows, agree, seasonal: agree >= 0.6 };
+    // A line and a one-off step also give two years something in common. When the level of the years differs, each year loses its own trend.
+    const pair = runs.slice(-2).map((year) => year.map((one) => one[1])), level = pair.map((year) => total(year) / 12), steady = Math.min(...level) > 0.9 * Math.max(...level);
+    const left = pair.map((year, which) => { const slope = steady ? 0 : year.reduce((sum, value, n) => sum + (n - 5.5) * (value - level[which]), 0) / 143; return year.map((value, n) => (level[which] ? Math.round(1000 * (value - level[which] - slope * (n - 5.5)) / level[which]) : 0)); });
+    const agree = same(ranks(left[1]), ranks(left[0])), usual = left[0].map((value, n) => (value + left[1][n]) / 2), size = (Math.max(...usual) - Math.min(...usual)) / 1000;
+    return { years: runs.map((year) => `${year[0][0]} to ${year[11][0]}`), rows, agree, size, seasonal: agree >= 0.6 && size >= 0.2 };
   };
 
   // Old addresses to new ones. Several old pages can go to one new page. Clicks are per day, because the periods can differ in length.
@@ -422,12 +428,13 @@ const Measure = (() => {
     for (const [table, word] of [[before, "before"], [after, "after"]]) if (!table.parts.includes("page")) refuse(`The file from ${word} the move has no pages in it. Use Pages.csv from the download.`);
     if (!(days[0] > 0) || !(days[1] > 0)) refuse("Give the number of days in each file.");
     // http or https, capitals in the host and a slash at the end make no difference. The name shown is the one from the list or the file.
-    const shown = new Map(), key = (address) => { const name = address.split("#")[0].replace(/^https?:\/\/([^/?]*)/i, (_all, host) => host.toLowerCase()).replace(/\/$/, ""); if (!shown.has(name)) shown.set(name, address.split("#")[0]); return name; };
+    const shown = new Map(), key = (address) => { const name = address.split("#")[0].replace(/^https?:\/\/([^/?]*)/i, (_all, host) => host.toLowerCase()).replace(/\/$/, "").replace(/(%[0-9a-f]{2})+/gi, (code) => { try { return decodeURIComponent(code); } catch { return code.toUpperCase(); } }); if (!shown.has(name)) shown.set(name, address.split("#")[0]); return name; };
     const sums = (table) => { const out = new Map(); for (const row of table.rows) { const name = key(row.page), old = out.get(name) || { clicks: 0, impressions: 0 }; out.set(name, { clicks: old.clicks + row.clicks, impressions: old.impressions + row.impressions }); } return out; };
-    const [old, fresh] = [sums(before), sums(after)], targets = new Map(), given = new Map();
-    for (const [first, second] of moves) { if (!first || !second) continue; const [from, to] = [key(first), key(second)]; if (given.has(from) && given.get(from) !== to) refuse(`${first} goes to two addresses in your list, so I can't tell where its clicks went.`); if (from !== to) given.set(from, to); }
+    const [old, fresh] = [sums(before), sums(after)], targets = new Map(), given = new Map(); let same = 0;
+    for (const [first, second] of moves) { if (!first || !second) continue; const [from, to] = [key(first), key(second)]; if (given.has(from) && given.get(from) !== to) refuse(`${first} goes to two addresses in your list, so I can't tell where its clicks went.`); if (from !== to) given.set(from, to); else same += 1; }
     // A page that moved twice goes to its last address, so its clicks count once.
     for (const from of given.keys()) { let to = given.get(from); const seen = new Set([from]); while (given.has(to)) { if (seen.has(to)) refuse(`${shown.get(from)} goes round in a circle in your list.`); seen.add(to); to = given.get(to); } targets.set(to, [...(targets.get(to) || []), from]); }
+    if (!given.size && same) refuse("The old and new addresses in your list are the same apart from http, https or the slash at the end. Search Console counts are added up for those, so there is nothing to compare.");
     if (!given.size) refuse("The list of moves needs two columns, the old address and the new one.");
     const get = (map, name) => map.get(name) || { clicks: 0, impressions: 0 }, rows = [];
     for (const [to, froms] of targets) {
@@ -435,7 +442,7 @@ const Measure = (() => {
       rows.push({ to: shown.get(to), from: froms.map((one) => shown.get(one)), known: earlier.some((one) => old.has(one)), was, now, left, kept: was ? now / was : null, seen: get(fresh, to).impressions > 0 });
     }
     const missing = [...old].filter(([page, one]) => one.clicks && !given.has(page) && !fresh.has(page)).map(([page, one]) => ({ page: shown.get(page), was: one.clicks / days[0] })).sort((a, b) => b.was - a.was);
-    return { rows: rows.sort((a, b) => (a.now - a.was) - (b.now - b.was)), was: total(rows, (row) => row.was), now: total(rows, (row) => row.now), left: total(rows, (row) => row.left), missing };
+    return { rows: rows.sort((a, b) => (a.now - a.was) - (b.now - b.was)), was: total(rows, (row) => row.was), now: total(rows, (row) => row.now), left: total(rows, (row) => row.left), missing, same };
   };
 
   // A cell that starts with one of these would run as a formula in a spreadsheet.

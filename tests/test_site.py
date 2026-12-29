@@ -108,7 +108,7 @@ class TheSite(unittest.TestCase):
         self.assertEqual(len(re.findall(r'data-title="[^"]*cannibalisation[^"]*"', page)), 2)         # the words people use, not only the question
         # the ones that need another pull say so, and that pull only goes into the local database
         self.assertEqual({name for name, entry in data["reports"].items() if entry[3] == "An extra pull"},
-                         {"ai_share", "ai_share_movers", "ai_signal_check", "coverage", "index_status", "index_changes", "sitemap_gaps"})
+                         {"ai_share", "ai_share_movers", "ai_signal_check", "coverage", "index_status", "index_changes", "sitemap_gaps", "moved_index", "ai_groups", "ai_and_clicks"})
         self.assertEqual([finder.runs_on(*pair) for pair in (("appearance", ""), ("coverage", "An extra pull"), ("overview", ""))],
                          [finder.BIGQUERY, finder.LOCAL, finder.BOTH])
 

@@ -83,7 +83,9 @@ def controls(live, current):
             + (pick("brand", "Searches", any_one("All", ("brand", "non-brand"))) if live["brand"] and not view.get("query") else "") + group
             + "<button class=theme>Show</button></form>"
             + f"<form class=controls method=post action=/view>{hidden}<label class=wide>Open a page or a search<input name=open placeholder='https://www.example.com/page/ or a search' value='{esc(one)}'></label>"
-            + f"<button class=theme>Open</button>{back}<span class=refresh><!--refresh--></span></form>")
+            + f"<button class=theme>Open</button>{back}<span class=refresh><!--refresh--></span></form>"
+            + (f"<details class=add><summary>Add a note to the timeline</summary><form class=controls method=post action=/event>{hidden}<label>Day<input type=date name=date required value='{esc(current[1])}'></label>"
+               "<label class=wide>What happened<input name=what required maxlength=120 placeholder='New shop templates went live'></label><button class=theme>Add</button></form></details>" if live.get("events") else ""))
 
 
 def first(runs, report):

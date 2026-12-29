@@ -838,6 +838,19 @@ def chart_for(report, rows, bands=(), window=None):
         chart = shares(list(weeks.values()), [(name, name) for name in drawn], "clicks a day against the days before the move")
     elif report == "moved_pages":
         chart = diverging([dict(row, change=round(num(row["clicks_per_day_now"]) - num(row["clicks_per_day_before"]), 2)) for row in rows if row["level"] == "page"], "key", "change")
+    elif report == "update_recovery":
+        first = next((row["window"] for row in rows if row["state"] != "no clear fall"), "")
+        chart = diverging([row for row in rows if row["window"] == first], "segment", "latest_pct", f"% against the days before the {first}")
+    elif report == "rising_topics":
+        chart = diverging(rows, "topic", "change_pct", "% more impressions in the last 4 weeks than in the first 4")
+    elif report == "where_it_changed":
+        chart = diverging([row for row in rows if row["level"] == "country and device"], "value")
+    elif report == "page_value":
+        chart = diverging([row for row in rows if row["level"] == "page"], "page", "return", "return after costs", changes=False)
+    elif report == "ai_visits":
+        chart = diverging([row for row in rows if row["what"] == "visits"], "assistant", "visits", "visits", changes=False)
+    elif report == "ai_groups":
+        chart = diverging(rows, "group", "ai_impression_share_pct", "% of impressions from AI", changes=False)
     elif report == "audit_pages":
         chart = diverging([{"group": name, "pages": sum(row["group"] == name for row in rows)} for name in dict.fromkeys(row["group"] for row in rows)], "group", "pages", "pages in each group", changes=False)
     elif report == "content_gaps":

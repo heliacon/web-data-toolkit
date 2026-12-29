@@ -29,7 +29,8 @@ if (themeButton) {
 
 // Dates that somebody types only count when the list says so, so typing one chooses that.
 document.querySelectorAll(".controls input[type=date]").forEach((box) => {
-  box.addEventListener("change", () => { box.form.elements.period.value = "own"; });
+  const list = box.form.elements.period;
+  if (list) box.addEventListener("change", () => { list.value = "own"; });
 });
 
 // A spreadsheet runs a cell that starts with one of these, and anyone can search for anything. Numbers are left alone.

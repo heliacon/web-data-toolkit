@@ -7,6 +7,17 @@ import re
 from .config import write_config
 
 
+def add_event(cfg, path, date, what, kind="site", confidence="reported"):
+    """Puts an event or a known break in the config file. Returns the list it's in, or None when it was there already."""
+    key = "known_breaks" if kind == "break" else "site_events"
+    if any(event.get("date") == date and event.get("what") == what for event in cfg.get(key, [])):
+        return None
+    cfg.setdefault(key, []).append({"date": date, "what": what, "kind": kind, "confidence": confidence, "added": dt.date.today().isoformat()})
+    cfg[key] = sorted((event for event in cfg[key] if not str(event.get("date", "")).startswith("<")), key=lambda event: event["date"])
+    write_config(cfg, path)
+    return key
+
+
 def break_day(text, last=False):
     """A known break's date as a date. A month-only date such as 2025-09 means that month: its first day, or its last
     day when last is true."""

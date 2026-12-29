@@ -10,6 +10,7 @@ invented thresholds and it never claims a cause from timing.
   python3 -m toolkit.run ask opportunities --start 2026-11-01 --end 2026-11-28
   python3 -m toolkit.run ask explain_metrics --start 2026-11-01 --end 2026-11-28 [--compare previous|yoy]
   python3 -m toolkit.run ask content_audit --start 2026-11-01 --end 2026-11-28 [--file pages.csv]
+  python3 -m toolkit.run ask monthly_report --month 2026-11
   python3 -m toolkit.run ask migration --start DAY-AFTER-THE-MOVE --end 2026-11-28 --file moves.csv
 """
 import datetime as dt
@@ -19,6 +20,7 @@ from .diagnose import diagnose
 from .explain import explain_metrics
 from .findings import Findings, add_headline, add_ranked, against_dates, as_number, changed, ctr_parts, moves, pct_change, percent, reach_figures
 from .migration import migration
+from .monthly import monthly_report
 from .opportunities import opportunities
 from .reports import calendar_days
 
@@ -42,6 +44,8 @@ PLAYBOOKS = {
                      "and a few more, with the reason. --file adds a sitemap or a CMS list. Reads up to 16 months back.",
     "migration": "Did the move to new addresses work? Clicks and searches kept, the week they were back, searches that show another page, by page group. "
                  "Needs --file with old and new addresses, and --start is the first day after the move.",
+    "monthly_report": "What do I tell people about this month? Clicks against the days before and last year, without your brand, winners and losers, releases, updates and page tests in it, "
+                      "and what to look at next. --month 2026-11 sets the dates. Reads up to 16 months back.",
 }
 # The fixed reports each playbook runs, used for cost estimates. A compare of None means the playbook's --compare.
 STEPS = {
@@ -56,6 +60,8 @@ STEPS = {
     "explain_metrics": [("daily_devices", None), ("query_cohorts", None), ("same_on_devices", None)],
     "content_audit": [("page_list", "previous"), ("fading_pages", "previous"), ("page_switching", "previous"), ("ctr_gap", "previous"), ("near_page_one", "previous")],
     "migration": [("moved_pages", None), ("moved_weeks", None)],
+    "monthly_report": [("overview", "previous"), ("query_classes", "previous"), ("contribution", "previous"), ("overview", "yoy"), ("query_classes", "yoy"), ("contribution", "yoy"), ("movers", "previous"),
+                       ("ctr_gap", "previous"), ("near_page_one", "previous"), ("page_queries", "previous"), ("fading_pages", "previous"), ("page_switching", "previous")],
 }
 # How an agent routes a user's question. The first match is the playbook to run.
 QUESTIONS = {
@@ -68,6 +74,7 @@ QUESTIONS = {
     "explain_metrics": ["why are impressions up but clicks down", "why did position improve while clicks fell", "why did CTR go up and clicks go down", "why is mobile down and desktop not"],
     "content_audit": ["which pages should I update, merge or leave alone", "run a content audit", "which pages get no traffic"],
     "migration": ["did our migration work", "how much traffic did we keep after the redesign", "are the redirects right"],
+    "monthly_report": ["make the monthly report", "how did we do this month", "what do I tell my client or my boss"],
 }
 
 
@@ -76,7 +83,7 @@ def run_playbook(name, ctx):
     rows, notes and folder. It also holds start, end, compare, search_type and cfg. Returns Findings."""
     return {"traffic_change": traffic_change, "update_impact": update_impact, "yoy_health": yoy_health,
             "visibility": visibility, "diagnose": diagnose, "opportunities": opportunities, "explain_metrics": explain_metrics,
-            "content_audit": content_audit, "migration": migration}[name](ctx)
+            "content_audit": content_audit, "migration": migration, "monthly_report": monthly_report}[name](ctx)
 
 
 def traffic_change(ctx):

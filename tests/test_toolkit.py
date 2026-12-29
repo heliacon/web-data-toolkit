@@ -224,12 +224,14 @@ class Toolkit(unittest.TestCase):
 
 class BigQuerySQL(unittest.TestCase):
     def test_every_report_builds_bigquery_sql_without_sqlite_constructs(self):
-        self.assertEqual({name for name in REPORTS if REPORTS[name].local}, {"ai_share", "ai_share_movers", "ai_signal_check", "coverage", "index_status", "page_index", "index_changes", "sitemap_gaps"})
+        self.assertEqual({name for name in REPORTS if REPORTS[name].local}, {"ai_share", "ai_share_movers", "ai_signal_check", "coverage", "index_status", "page_index", "index_changes", "sitemap_gaps", "moved_index", "ai_groups", "ai_and_clicks"})
         for name in REPORTS:
             if REPORTS[name].local:         # the export has no AI search data, so these always read the local copy
                 continue
             with self.subTest(report=name), tempfile.TemporaryDirectory() as folder:
-                moves = pathlib.Path(folder, "moves.csv"); moves.write_text("source,destination\nhttps://www.example.com/a/,https://www.example.com/b/\n")
+                moves = pathlib.Path(folder, "moves.csv"); moves.write_text({"wrong_page": "query,page\ntents,/a/\n", "page_value": "url,cost,revenue\nhttps://www.example.com/a/,10,20\n",
+                                                                                 "analytics_compare": "Landing page,Sessions\n/a/,10\n", "ai_visits": "Session source,Landing page,Sessions\nchatgpt.com,/a/,10\n"}
+                                                                                .get(name, "source,destination\nhttps://www.example.com/a/,https://www.example.com/b/\n"))
                 start = {"fading_pages": "2025-11-01", "ranking_bands": "2026-10-19", "query_ranking": "2026-10-19"}.get(name, "2026-11-01")           # these refuse a short range
                 sql = "\n".join(w[1] for w in F.windows(name, dict(CFG, _file=str(moves)), "bigquery", start, "2026-11-14", "previous" if name == "fading_pages" else "yoy", "WEB",
                                                           ["2026-11-02"], {"day": "2026-11-05", "segment": "depth1", **({REPORTS[name].needs: "https://www.example.com/a/"} if REPORTS[name].needs else {})}))

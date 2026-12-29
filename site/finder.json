@@ -8,7 +8,8 @@
 "opportunities": ["Which pages should I work on first?", "Pages", "A list of pages", ""],
 "explain_metrics": ["Why are impressions up but clicks down?", "What changed", "An explanation", ""],
 "content_audit": ["Which pages should I update, merge or leave alone?", "Pages", "A list of pages", ""],
-"migration": ["Did my site migration keep its traffic?", "Updates and your changes", "An explanation", ""]
+"migration": ["Did my site migration keep its traffic?", "Updates and your changes", "An explanation", ""],
+"monthly_report": ["What do I put in this month's report?", "What changed", "An explanation", ""]
 },
 "reports": {
 "overview": ["What are my headline numbers against the period before?", "What changed", "Totals", "", "questions"],
@@ -37,6 +38,17 @@
 "seasonal_calendar": ["When does each topic start to rise and peak?", "Trends and seasons", "A list of queries", "", "guides/seasonal-seo-calendar"],
 "moved_pages": ["What did each page keep after a migration?", "Updates and your changes", "A list of pages", "", "guides/seo-migration-traffic"],
 "moved_weeks": ["How many weeks did it take to recover from a migration?", "Updates and your changes", "A trend", "", "guides/seo-migration-traffic"],
+"moved_index": ["Where did Google go from each of my old addresses?", "Updates and your changes", "A list of pages", "An extra pull", "guides/seo-migration-traffic"],
+"update_recovery": ["Did my site recover after a Google update?", "Updates and your changes", "Totals", "", "guides/google-update-recovery"],
+"rising_topics": ["Which topics are starting to trend?", "Queries", "A list of queries", "", "guides/query-topics-and-types"],
+"where_it_changed": ["Did traffic fall in one country or on one device?", "Devices, countries and types", "Totals", "", "guides/impressions-up-clicks-down"],
+"query_type_searches": ["Which questions, comparisons and long searches do I get?", "Queries", "A list of queries", "", "guides/query-topics-and-types"],
+"ai_groups": ["Which kinds of page do best in AI search?", "AI search", "Totals", "An extra pull", "guides/ai-overviews-google-search-console"],
+"ai_and_clicks": ["Are AI Overviews reducing my clicks?", "AI search", "Totals", "An extra pull", "guides/ai-overviews-google-search-console"],
+"analytics_compare": ["Why doesn't Search Console match GA4?", "Indexing and missing data", "A list of pages", "", "guides/search-console-vs-google-analytics"],
+"wrong_page": ["Is Google ranking the wrong page?", "Pages", "A list of queries", "", "guides/google-ranking-wrong-page"],
+"page_value": ["What's the ROI of each page?", "Pages", "A list of pages", "", "guides/content-roi"],
+"ai_visits": ["How much traffic comes from ChatGPT and Perplexity?", "AI search", "Totals", "", "guides/chatgpt-perplexity-traffic"],
 "index_changes": ["Which pages dropped out of Google's index?", "Indexing and missing data", "A list of pages", "An extra pull", "guides/index-status-url-inspection-api"],
 "sitemap_gaps": ["Which pages in my sitemap does Google not show?", "Indexing and missing data", "A list of pages", "An extra pull", "guides/index-status-url-inspection-api"],
 "ranking_bands": ["How many searches are in the top 3 and top 10 each week?", "Click rate and position", "A trend", "", "guides/ranking-history-search-console"],
@@ -73,8 +85,10 @@
 "commands": {
 "test <name>": ["Did the pages I changed do better than the rest?", "Updates and your changes", "A test result", "Settings", "guides/seo-ab-testing-search-console"],
 "pages --by <column>": ["How do pages compare by template, length or sales?", "Pages", "Totals", "Settings", "guides/seo-ab-testing-search-console"],
+"test new --kind <kind>": ["Which pages should I test a change on?", "Updates and your changes", "A list of pages", "", "guides/seo-ab-testing-search-console"],
+"sites --configs <folder>": ["How are all my sites doing?", "What changed", "Totals", "Settings", "guides/monthly-seo-report"],
 "impact": ["Did a release or an update change anything?", "Updates and your changes", "A test result", "Settings", "questions"],
-"alerts --alert-drop <percent>": ["Are the latest days unusual for the time of year?", "Trends and seasons", "A test result", "", "questions"],
+"alerts --alert-drop <percent>": ["Are the latest days unusual for the time of year?", "Trends and seasons", "A test result", "", "guides/search-console-alerts"],
 "dashboard --serve": ["How am I doing right now?", "What changed", "Totals", "", "example-dashboard"],
 "portfolio <report> --configs <folder>": ["How do several sites compare?", "What changed", "Totals", "Settings", "questions"]
 },

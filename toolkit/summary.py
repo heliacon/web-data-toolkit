@@ -174,6 +174,13 @@ def summary(data):
             line = f"{count:,} page{' that isn' if count == 1 else 's that aren'}'t in the list {'has' if count == 1 else 'have'} an index problem."
         elif name == "audit_group":
             line = f"{figures['group'].capitalize()}: {figures['pages']:,} page{'' if figures['pages'] == 1 else 's'} with {figures['clicks']:,} clicks."
+        elif name == "month_total":
+            line = clicks(figures["before"], figures["now"], figures["pct"])[:-1] + (" against last year." if figures["against"] == "yoy" else " against the days before.")
+        elif name == "month_non_brand" and figures["against"] == "previous":
+            line = "Without your brand: " + clicks(figures["before"], figures["now"], figures["pct"])[0].lower() + clicks(figures["before"], figures["now"], figures["pct"])[1:]
+        elif name == "month_events":
+            more = len(figures["events"]) - 3
+            line = f"In these dates: {'; '.join(figures['events'][:3])}{f' and {more} more' if more > 0 else ''}. {TIMING}"
         elif name == "move_clicks":
             line = (f"The moved pages kept {figures['kept_pct']}% of their clicks a day." if figures["kept_pct"] is not None else "The moved pages had no clicks before.") + (f" The rest of the site is at {figures['rest_pct']}%." if figures["rest_pct"] is not None else "")
         elif name == "move_recovery":

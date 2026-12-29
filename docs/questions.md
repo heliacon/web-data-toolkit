@@ -63,6 +63,26 @@ Once you have the numbers, `skills/seo-diagnosis/SKILL.md` helps you work out wh
 | Which growing topics don't have a page? | `run content_gaps` ([guide](content-gaps.md)) |
 | Which pages could link to this one? Which have no links? | `run internal_links` and `run orphan_pages` ([guide](internal-links.md)) |
 | Did our migration keep its traffic, and when did it come back? | `ask migration` with a file of old and new addresses ([guide](site-migration.md)) |
+| Where did Google go from our old addresses? | `run moved_index` after an [index check of them](site-migration.md#check-the-redirects) |
+| Did we recover after a Google update? | `run update_recovery` ([guide](google-update-recovery.md)) |
+| Why did traffic fall in one country or on mobile? | `run where_it_changed` ([guide](metrics-that-disagree.md#when-only-one-country-falls)) |
+| Why doesn't Search Console match GA4? | `run analytics_compare` with a GA4 export ([guide](search-console-vs-ga4.md)) |
+| Why is Google ranking the wrong page? | `run wrong_page` with a list of searches and pages ([guide](wrong-page-ranking.md)) |
+| How do I find question, comparison and long-tail searches? | `run query_type_searches` ([guide](query-topics-and-types.md#see-the-searches-behind-each-type)) |
+| Which topics are starting to trend? | `run rising_topics` ([guide](query-topics-and-types.md#find-topics-that-are-taking-off)) |
+| How do I find high-impression keywords with no clicks? | `run ctr_gap`. It takes the position into account, because no clicks at position 40 is normal ([guide](ctr-by-position.md)) |
+| Should I combine two pages? | `run page_switching` shows whether they take turns ([guide](keyword-cannibalisation.md)), then look at both pages |
+| How long does indexing take? | `run index_changes` for pages you've checked more than once ([guide](index-status.md#see-what-changed-between-checks)). `run new_pages` has the time to a first impression |
+| Which indexed pages get no clicks? | `run index_changes` lists them too ([guide](index-status.md#see-what-changed-between-checks)) |
+| Which SEO changes improved conversions? | `test <name>` with a file of conversions by page and day ([guide](page-tests.md#compare-conversions-and-revenue)) |
+| How do I measure content ROI? | `run page_value` with a file of cost and revenue ([guide](content-roi.md)) |
+| Are AI Overviews reducing our clicks? | Search Console can't prove it. `run ai_and_clicks` shows whether CTR fell more where AI's share grew more ([guide](ai-search.md#are-ai-overviews-taking-your-clicks)) |
+| Which content does best in AI search? | `run ai_groups` by page group. Not by topic, because Google never gives the searches ([guide](ai-search.md#which-content-does-best-in-ai-search)) |
+| How much traffic comes from ChatGPT or Perplexity? | `run ai_visits` with a GA4 export or a server log ([guide](chatgpt-traffic.md)) |
+| What goes in the monthly report? Can it be automatic? | `ask monthly_report --month YYYY-MM` ([guide](monthly-seo-report.md)) |
+| How are all our sites doing? | `sites --configs <folder or a,b>` ([guide](monthly-seo-report.md#see-all-your-sites-on-one-page)) |
+| Which pages should I test a change on? | `test new` ([guide](page-tests.md#let-it-pick-the-pages)) |
+| Can it tell me when something falls? | `alerts --also all` ([guide](search-console-alerts.md)) |
 | When does each topic start to rise? | `run seasonal_calendar` with two full years of data ([guide](seasonal-calendar.md)) |
 | Which pages dropped out of the index or came in? | `run index_changes` ([guide](index-status.md#see-what-changed-between-checks)) |
 | Which pages in the sitemap does Google never show? | `run sitemap_gaps` ([guide](index-status.md#compare-your-sitemap-with-what-google-shows)) |

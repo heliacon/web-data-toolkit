@@ -98,6 +98,18 @@ python3 -m toolkit.run run same_on_devices \
 The places are the same on both, but the phone CTR fell by a third. So I'd search for a few of them on a phone and look at what's
 above the result.
 
+## When only one country falls
+
+Phones in one country can fall while everything else is fine, and the total hides it. This checks every device and country on the searches it had in both periods:
+
+```
+python3 -m toolkit.run run where_it_changed \
+  --start 2026-11-02 --end 2026-11-29
+```
+
+You get the change for each one, how much of it is from the same searches and `on_the_same_searches`, which says what moved clicks most: impressions, position or
+click rate. On `demo/shop/trends.json`, phones in the USA lost 30.2% of their clicks through a lower position and no other pair of a country and a device moved by more than 2%.
+
 ## If it doesn't work
 
 | What it says | What to do |

@@ -37,7 +37,17 @@ def changed(view, fields):
     return {name: value for name, value in new.items() if value}
 
 
-def serve(build, host="127.0.0.1", port=8765, max_age_minutes=60, min_refresh_minutes=0, ready=None, first=None):
+def written(fields):
+    """(the day, the text) of the event form, or a ValueError that says what is wrong."""
+    date, what = fields.get("date", "").strip(), " ".join(fields.get("what", "").split())
+    if not re.fullmatch(r"\d{4}-\d\d-\d\d", date):
+        raise ValueError("Choose the day it happened.")
+    if not what or len(what) > 120:
+        raise ValueError("Say what happened in 1 to 120 characters.")
+    return date, what
+
+
+def serve(build, host="127.0.0.1", port=8765, max_age_minutes=60, min_refresh_minutes=0, ready=None, first=None, add=None):
     """Serve the dashboard on this machine only. GET / rebuilds the page from the data when the last build is older
     than max_age_minutes. The refresh button (a same-origin POST) rebuilds it now, at most once every
     min_refresh_minutes. On BigQuery every rebuild runs billed queries, so both limits stop an open tab, or another web
@@ -45,7 +55,8 @@ def serve(build, host="127.0.0.1", port=8765, max_age_minutes=60, min_refresh_mi
     site cannot read the data through DNS rebinding. `build(view, token)` returns the path of a new dashboard.html for one
     view, which is a dict of filters. A view gets a number and the address only has that number, so no search or page is ever in an
     address. The numbers stop working when the server stops or after KEEP newer views. Each form also has the name of this session, so a tab
-    from an earlier one is told so and never gets the filters of somebody else's view."""
+    from an earlier one is told so and never gets the filters of somebody else's view. add(date, what) puts an event in the config, from the
+    same kind of form."""
     session = secrets.token_hex(8)
     named = f"<input type=hidden name=session value={session}>"
     fresh = lambda view, came=0: {"view": view, "came": came, "page": None, "built": 0.0, "tried": None, "error": None}
@@ -136,7 +147,7 @@ def serve(build, host="127.0.0.1", port=8765, max_age_minutes=60, min_refresh_mi
             origin = self.headers.get("Origin")
             same_origin = origin is None or origin in (f"http://{name}" for name in self._names())
             same_site = self.headers.get("Sec-Fetch-Site", "same-origin") in ("same-origin", "none")
-            if self.headers.get("Host", "") not in self._names() or not (same_origin and same_site) or self.path not in ("/refresh", "/view"):
+            if self.headers.get("Host", "") not in self._names() or not (same_origin and same_site) or self.path not in ("/refresh", "/view", *(["/event"] if add else [])):
                 return self._send(403, b"Forbidden")
             size = self.headers.get("Content-Length") or "0"
             if not size.isdigit() or int(size) > 20000:
@@ -149,7 +160,17 @@ def serve(build, host="127.0.0.1", port=8765, max_age_minutes=60, min_refresh_mi
                     return self._send(410, OLD_TAB)
                 if self.path == "/view":
                     token = number_of(changed(known["view"], fields), token)
-            if self.path == "/refresh":
+            if self.path == "/event":
+                try:
+                    with lock:
+                        add(*written(fields))
+                except (ValueError, SystemExit, OSError) as error:
+                    back = f"/v/{token}" if token else "/"
+                    return self._send(400, f"<!doctype html><meta charset=utf-8><title>Dashboard</title><style>{CSS}</style><body><main><p>{esc(error)}</p><p><a href='{back}'>Go back</a></p></main></body>".encode())
+                with lock:
+                    for state in views.values():             # every page shows the timeline, and on BigQuery it waits for the next build
+                        state["tried"] = state["tried"] if min_refresh_minutes else None
+            if self.path in ("/refresh", "/event"):
                 current(token, force=True)
             self._send(303, b"", {"Location": f"/v/{token}" if token else "/"})
 

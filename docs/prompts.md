@@ -251,6 +251,21 @@ move until now. Tell me what the moved pages kept against the rest of the site, 
 look wrong and whether the clicks are back.
 ```
 
+**What goes in the monthly report?** - leads to `ask monthly_report`
+
+```
+Make the monthly report for <month>. Give me the clicks a day against the days before and last year,
+the three winners and losers and what to look at next. Do not say that an update or a release caused
+a change.
+```
+
+**Did we recover after the update?** - leads to `run update_recovery`
+
+```
+Run update_recovery from two months before the <month> core update until now. Tell me which page groups fell,
+how much came back and whether they were already falling before it or at the same time last year.
+```
+
 **What should we expect next month?** - leads to `run forecast`
 
 ```

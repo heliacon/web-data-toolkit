@@ -99,6 +99,40 @@ it.
 These dates stop before the days that Google under-counted. If yours take them in then the report tells you which days to leave
 out with `--exclude`, because they'd make every share look smaller than it was.
 
+## Which content does best in AI search?
+
+This adds up your page groups, so you can compare guides with product pages:
+
+```
+python3 -m toolkit.run run ai_groups \
+  --start 2026-11-02 --end 2026-11-29
+```
+
+| group | ai_impressions | ai_impression_share_pct | ai_clicks | ai_ctr |
+|---|---|---|---|---|
+| guides | 44727 | 21.49 | 1209 | 0.027 |
+| shop | 12769 | 4.52 | 195 | 0.0153 |
+
+Google gives these figures by page and never by search, so nobody can tell you which questions you were shown for.
+
+## Are AI Overviews taking your clicks?
+
+Search Console can't prove it, because there's no version of the same weeks without AI Overviews. What you can see is whether CTR fell more on the pages where AI's share
+of impressions rose more:
+
+```
+python3 -m toolkit.run run ai_and_clicks \
+  --start 2026-11-02 --end 2026-11-29
+```
+
+It puts your pages in three groups by how much their AI share changed and shows the CTR and position of each, with a test of whether the two go together. It needs 30 pages with 100
+impressions in both periods, so the example shop is too small for it.
+
+If CTR fell and the position fell too, you've found another reason already. And even a clear link isn't proof, because Google shows AI Overviews for some kinds of search more
+than others.
+
+For visits from ChatGPT and other assistants you need [your analytics or a server log](chatgpt-traffic.md).
+
 ## Are your search queries getting more conversational?
 
 ```

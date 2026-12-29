@@ -1,0 +1,72 @@
+"""The month on one page: against the days before and last year, without your brand, the pages that moved, what happened in it and what to do next."""
+from .events import breaks_in
+from .findings import Findings, as_number
+from .opportunities import opportunities
+from .reports import NO_QUERIES, events_between, D
+
+AGAINST = {"previous": "the same number of days before", "yoy": "the same weekdays last year"}
+
+
+def words(row, name="Clicks"):
+    before, now, change = (row[f"clicks_per_day_{one}"] for one in ("prev", "now")), row["clicks_per_day_now"], as_number(row["clicks_change_pct"])
+    before = next(before)
+    return f"{name} went from {before:,} to {now:,} a day" + (f" ({change:+}%)" if change is not None else "")
+
+
+def monthly_report(ctx, top=3):
+    start, end, search_type, cfg = ctx["start"], ctx["end"], ctx["search_type"], ctx["cfg"]
+    findings, numbers, results = Findings(f"Report for {start}..{end} (search type {search_type})"), [], {}
+
+    def get(report, compare):
+        try:
+            results[report, compare] = ctx["run"](report, start, end, compare)
+            findings.sources.append(results[report, compare]["folder"])
+        except (SystemExit, ValueError) as error:
+            findings.limit(f"{report} against {AGAINST[compare]} couldn't be worked out: {error}")
+        return results.get((report, compare), {"rows": []})["rows"]
+
+    for compare in ("previous", "yoy"):
+        site = next((row for row in get("overview", compare) if row["source_table"] == "searchdata_site_impression"), None)
+        if site and site["clicks_per_day_prev"]:
+            findings.add(f"{words(site)} against {AGAINST[compare]}. Impressions went from {site['impressions_per_day_prev']:,} to {site['impressions_per_day_now']:,} a day.", "overview", "month_total", against=compare,
+                         before=site["clicks_per_day_prev"], now=site["clicks_per_day_now"], pct=site["clicks_change_pct"])
+        elif site:
+            findings.limit(f"there are no clicks in {AGAINST[compare]} to compare with")
+        kinds = [] if search_type in NO_QUERIES or not cfg.get("query_classes", {}).get("brand_regex") else get("query_classes", compare)
+        for row in kinds:
+            if row["query_class"] == "non-brand" and row["clicks_per_day_prev"]:
+                findings.add(f"{words(row, 'Clicks without your brand')} against {AGAINST[compare]}.", "query_classes", "month_non_brand", against=compare, before=row["clicks_per_day_prev"], now=row["clicks_per_day_now"], pct=row["clicks_change_pct"])
+        groups = get("contribution", compare)
+        for what, rows, key in (("site", [site] if site else [], None), ("brand", kinds, "query_class"), ("page group", groups, "segment")):
+            for row in rows:
+                numbers.append({"what": what, "name": row[key] if key else "all", "against": AGAINST[compare], **{name: row.get(name) for name in ("clicks_per_day_now", "clicks_per_day_prev", "clicks_change_per_day", "clicks_change_pct", "impressions_per_day_now",
+                                "impressions_per_day_prev", "ctr_now", "ctr_prev", "position_now", "position_prev")}, "source": "overview" if what == "site" else "query_classes" if what == "brand" else "contribution"})
+    pages = [row for row in get("movers", "previous") if row["level"] == "page" and as_number(row["clicks_change_per_day"])]
+    for name, up in (("winners", True), ("losers", False)):
+        found = sorted((row for row in pages if (row["clicks_change_per_day"] > 0) == up), key=lambda row: (-abs(row["clicks_change_per_day"]), row["key"]))[:top]
+        if found:
+            findings.add(f"Pages that {'gained' if up else 'lost'} most: " + "; ".join(f"{row['key']} ({row['clicks_per_day_prev']} to {row['clicks_per_day_now']} a day)" for row in found) + ".", "movers", f"month_{name}",
+                         pages=[{"page": row["key"], "change": row["clicks_change_per_day"]} for row in found])
+            numbers += [{"what": name[:-1], "name": row["key"], "against": AGAINST["previous"], **{one: row.get(one) for one in list(numbers[0])[3:-1]}, "source": "movers"} for row in found] if numbers else []
+    happened = events_between(cfg, D(start), D(end))
+    if happened:
+        findings.add("In these dates: " + "; ".join(happened) + ". That's timing and doesn't show a cause.", "config", "month_events", events=happened)
+    tests = [test for test in cfg.get("tests", []) if test.get("name") and str(test.get("start", "9")) <= end and str(test.get("end") or "9") >= start]
+    if tests:
+        findings.add("Page tests in these dates: " + "; ".join(f"{test['name']}, from {test['start']}" + (f" to {test['end']}" if test.get("end") else "") for test in tests) + ". `test NAME` has the result of each.", "config", "month_tests", tests=[test["name"] for test in tests])
+    work = opportunities(ctx, top)
+    findings.sources += [folder for folder in work.sources if folder not in findings.sources]
+    for (text, source), entry in zip(work.items, work.data):
+        if entry["name"] == "page_to_work_on":
+            findings.add(f"To look at next: {text}", source, entry["name"], **entry["figures"])
+    if numbers:
+        findings.sources.append(ctx["table"]("monthly_numbers", numbers, ["every row is per day, so months of different lengths can be compared", "source is the report the row comes from, and its folder is next to this one"], start, end))
+    windows = [(window[0], window[1]) for result in results.values() for window in (result["windows"][0]["current"], result["windows"][0]["comparison"])]
+    for known in breaks_in(cfg, windows) if windows else []:
+        findings.limit(f"known break in the data ({known['date']}): {known['what']}")
+    for result in results.values():
+        for note in result["notes"]:
+            if note.startswith("CHECK") or "days with data" in note or "with no data" in note:
+                findings.limit(note[len("CHECK: "):] if note.startswith("CHECK: ") else note)
+    findings.limit("the days before aren't the same season, so read last year next to them when there is one")
+    return findings

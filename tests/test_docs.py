@@ -88,7 +88,7 @@ class AiSearchGuide(unittest.TestCase):
 
 class GuideTables(unittest.TestCase):
     """The guides quote the example shop. Each row of a table that follows a command must be in that command's result."""
-    CONFIG = re.compile(r"--config demo/shop/(growth|mixed|moved|years)\.json")
+    CONFIG = re.compile(r"--config demo/shop/(growth|mixed|moved|years|trends)\.json")
     COMMAND = re.compile(r"```\n(python3 -m toolkit\.run (?:run|ask) .*?)```", re.S)
 
     @classmethod
@@ -130,7 +130,7 @@ class GuideTables(unittest.TestCase):
                     with self.subTest(guide=path.name, row=row):
                         self.assertIn(tuple(row), real)
                         checked[path.name] = checked.get(path.name, 0) + 1
-        self.assertEqual(len(checked), 16, checked)
+        self.assertEqual(len(checked), 21, checked)
 
     def test_the_list_of_pages_is_what_the_playbook_prints(self):
         text = (ROOT / "docs" / "pages-to-work-on.md").read_text(encoding="utf-8")
@@ -222,4 +222,4 @@ class SkillDescriptions(unittest.TestCase):
             for message in re.findall(r"^\| `(.+?)` \|", table.split("\n## ")[0], re.M):
                 with self.subTest(guide=path.name, message=message):
                     self.assertIn(re.sub(r"^\d+ ", "", message), code)
-        self.assertEqual(guides, 20)
+        self.assertEqual(guides, 27)

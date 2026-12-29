@@ -1,0 +1,237 @@
+"""Recovery, rising topics, where a change is, query types, AI share by group, and the reports that read a file from another tool. The answers
+are known from how the example sites were made (site/showcase.py) or from the few rows a test puts in itself."""
+import datetime as dt
+import json
+import pathlib
+import sqlite3
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(1, str(ROOT / "site"))
+
+from toolkit import demo, fetch, outside, trends  # noqa: E402
+from toolkit.config import load_config  # noqa: E402
+import showcase  # noqa: E402
+
+HOME, SITE, NOVEMBER = "https://www.example.com", "sc-domain:example.com", ("2026-11-02", "2026-11-29")
+
+
+AI_TABLE = (ROOT / "GSC-setup" / "basic_ai_pull.py").read_text(encoding="utf-8").split('SCHEMA = """')[1].split('"""')[0]
+
+
+def as_text(runner):
+    """The runner with its rows the way bq sends them: everything is text and NULL is empty."""
+    def run(sql, cfg):
+        rows, count = runner(sql, cfg)
+        return fetch.coerce([{name: "" if value is None else str(value) for name, value in row.items()} for row in rows]), count
+    return run
+
+
+class Examples(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.folder = pathlib.Path(cls.tmp.name)
+        for make in (showcase.make_growth, showcase.make_files, showcase.make_trends, showcase.make_mixed, showcase.make_moved):
+            make(cls.folder)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def report(self, name, site, start=NOVEMBER[0], end=NOVEMBER[1], **opts):
+        return fetch.run_report(name, load_config(str(self.folder / f"{site}.json")), "sqlite", start, end, "previous", "WEB", [], opts)
+
+    def test_the_guides_came_back_and_the_shop_never_fell(self):
+        got = self.report("update_recovery", "trends", "2026-05-01")
+        core = {row["segment"]: row for row in got["rows"] if "2026-05-21" in row["window"]}
+        self.assertEqual((core["guides"]["state"], core["shop"]["state"]), ("back", "no clear fall"))
+        self.assertAlmostEqual(core["guides"]["lowest_pct"], -45, delta=4)
+        self.assertLessEqual(abs((dt.date.fromisoformat(core["guides"]["first_back_week_to"]) - showcase.HOME_AGAIN).days), 10)
+        self.assertLess((dt.date.fromisoformat(core["guides"]["lowest_week_to"]) - showcase.CORE).days, trends.SOON)
+
+    def test_a_steady_rise_is_a_topic_and_one_busy_week_is_not(self):
+        got = self.report("rising_topics", "trends")
+        self.assertEqual([row["topic"] for row in got["rows"]], ["heated vest"])
+        self.assertAlmostEqual(got["rows"][0]["change_pct"], 100 * (1.05 ** 8 - 1), delta=8)
+        self.assertEqual(got["rows"][0]["with"], "about the same position or a lower one")
+        self.assertIn("1 other topic is up on the first four weeks but not in every step", " ".join(got["notes"]))
+
+    def test_phones_in_the_usa_fell_and_nothing_else(self):
+        rows = {(row["level"], row["value"]): row for row in self.report("where_it_changed", "trends")["rows"]}
+        fell = rows["country and device", "usa, MOBILE"]
+        self.assertEqual(fell["on_the_same_searches"], "a lower position"); self.assertLess(fell["clicks_change_pct"], -20)
+        for value in ("usa, DESKTOP", "gbr, MOBILE", "gbr, DESKTOP"):
+            self.assertLess(abs(rows["country and device", value]["clicks_change_pct"]), 8, value)
+        for row in rows.values():                                # the three parts are the whole change
+            self.assertAlmostEqual(row["from_same_searches"] + row["from_other_searches"] + row["from_unnamed_searches"], row["clicks_change_per_day"], delta=.03)
+
+    def test_every_search_has_one_type(self):
+        rows = self.report("query_type_searches", "mixed")["rows"]
+        self.assertEqual(len({row["query"] for row in rows}), len(rows))
+        self.assertTrue(all(row["words"] >= trends.LONG_WORDS for row in rows if row["query_type"] == "long"))
+
+    def test_sessions_that_do_not_fit_the_clicks(self):
+        got = self.report("analytics_compare", "growth")
+        state = {row["page"].replace(HOME, ""): row["state"] for row in got["rows"][1:]}
+        self.assertEqual((state["/shop/tarp/"], state["/shop/dry-bag/"], state["/account/login"]), ("clicks but no sessions", "far fewer sessions than usual", "only in Google Analytics"))
+        self.assertNotIn("far more sessions than usual", state.values())
+        self.assertIn("usual is 85 sessions for 100 clicks", " ".join(got["notes"])); self.assertNotIn("CHECK", " ".join(got["notes"]))
+        self.assertIn("CHECK: the file says 20261102 to 20261129", " ".join(self.report("analytics_compare", "growth", "2026-11-09")["notes"]))
+
+    def test_the_page_wanted_and_the_page_shown(self):
+        rows = {row["query"]: row for row in self.report("wrong_page", "growth")["rows"]}
+        self.assertEqual(rows["best tents 2025"]["state"][:12], "another page"); self.assertEqual(rows["best tents 2025"]["page_shown"], f"{HOME}/guides/best-tents-2025/")
+        self.assertTrue(all(row["state"] in ("another page", "another page, and yours shows too", "not seen", "the right page") for row in rows.values()))
+
+    def test_what_a_page_earned(self):
+        rows = {row["page"].replace(HOME, ""): row for row in self.report("page_value", "growth")["rows"] if row["level"] == "page"}
+        chairs, cool = rows["/shop/camping-chairs/"], rows["/guides/keeping-cool/"]
+        self.assertEqual((chairs["return"], chairs["roi_pct"]), (5200 * .4 - 200, 940.0))            # a margin of 40%
+        self.assertEqual((cool["return"], cool["roi_pct"], cool["revenue"]), (None, None, None))       # no revenue isn't a loss
+        self.assertEqual(rows["/guides/best-tents-2025/"]["few_conversions"], "yes")
+
+    def test_visits_from_an_export_and_from_a_log(self):
+        rows = {row["assistant"]: row for row in self.report("ai_visits", "growth")["rows"]}
+        self.assertEqual({name: row["visits"] for name, row in rows.items()}, {"ChatGPT": 430, "Perplexity": 64, "Gemini": 41})
+        self.assertEqual((rows["ChatGPT"]["top_page"], rows["ChatGPT"]["key_events"]), ("/guides/camp-coffee", 10))
+        log = {(row["assistant"], row["what"]): row["visits"] for row in self.report("ai_visits", "growth", file=str(self.folder / "access.log"))["rows"]}
+        self.assertEqual(log, {("ChatGPT", "visits"): 8, ("Perplexity", "visits"): 3, ("ChatGPT", "opened for a person"): 9, ("ChatGPT", "crawled for training"): 14})      # no style sheet, no 404
+
+    def test_the_answers_are_the_same_when_the_rows_come_as_text(self):
+        """BigQuery sends an empty cell for NULL and text for everything, which has broken reports that looked for None."""
+        asked = [("update_recovery", "trends", "2026-05-01"), ("rising_topics", "trends"), ("where_it_changed", "trends"), ("query_type_searches", "mixed"), ("analytics_compare", "growth"), ("wrong_page", "growth"),
+                 ("page_value", "growth"), ("ai_visits", "growth"), ("moved_pages", "moved", str(showcase.MOVED_ON)), ("moved_weeks", "moved", str(showcase.MOVED_ON)), ("content_gaps", "mixed"), ("page_list", "growth")]
+        plain = [self.report(*one)["rows"] for one in asked]
+        real = fetch.runner_for
+        with mock.patch.object(fetch, "runner_for", lambda engine: as_text(real(engine))):
+            for one, before in zip(asked, plain):
+                with self.subTest(report=one[0]):
+                    self.assertTrue(before); self.assertEqual(json.dumps(self.report(*one)["rows"]), json.dumps(before))
+
+
+class Small(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.folder = pathlib.Path(self.tmp.name)
+        self.db = sqlite3.connect(self.folder / "s.db"); self.addCleanup(self.db.close)
+        self.db.executescript(demo.schema())
+        self.cfg = dict(demo.demo_config(self.folder / "s.db"), site_url=SITE, host="www.example.com", known_breaks=[])
+        self.cfg["events"] = {"google": [{"start": "2026-06-01", "end": "2026-06-10", "type": "core"}], "site": []}
+
+    def site(self, first, clicks):
+        """One page with one search, and clicks(n) on day n."""
+        for n, count in enumerate(clicks):
+            day = str(dt.date.fromisoformat(first) + dt.timedelta(days=n))
+            self.db.execute("INSERT INTO searchdata_url_impression VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (day, SITE, HOME + "/a/", "red kayak", 0, 0, "gbr", "WEB", "MOBILE", 1000, count, 2000))
+            self.db.execute("INSERT INTO searchdata_site_impression VALUES (?,?,?,?,?,?,?,?,?,?)", (day, SITE, "red kayak", 0, "gbr", "WEB", "MOBILE", 1000, count, 2000))
+        self.db.commit()
+
+    def recovery(self, after):
+        self.site("2026-03-01", [100] * 92 + after)
+        end = str(dt.date(2026, 6, 1) + dt.timedelta(days=len(after) - 1))
+        return self.fetch("update_recovery", "2026-05-20", end)["rows"][0]
+
+    def fetch(self, name, start, end, **opts):
+        return fetch.run_report(name, self.cfg, "sqlite", start, end, "previous", "WEB", [], opts)
+
+    def test_the_states_of_a_recovery(self):
+        for after, state, regained in (([98] * 60, "no clear fall", None), ([50] * 60, "still down", 0), ([50] * 20 + [70] * 40, "partly back", 40), ([50] * 20 + [97] * 40, "back", 94), ([50] * 20 + [97] * 20 + [60] * 20, "back, then down again", 20)):
+            with self.subTest(state=state):
+                for table in ("url", "site"):
+                    self.db.execute(f"DELETE FROM searchdata_{table}_impression")
+                row = self.recovery(after)
+                self.assertEqual((row["state"], row["regained_pct"]), (state, regained))
+
+    def test_a_fall_months_later_is_not_put_on_the_update(self):
+        self.assertEqual(self.recovery([100] * 120 + [40] * 20)["state"], "no clear fall")
+
+    def test_the_ai_figures_add_up_from_the_table(self):
+        """40 pages in two groups. AI's share grows with n and CTR falls with it, so every figure can be worked out here."""
+        self.db.executescript(AI_TABLE)
+        sums = {}
+        for n in range(40):
+            group = "shop" if n % 2 else "guides"
+            url, per_day = f"{HOME}/{group}/p{n:02}/", {"prev": (10, 2, 100), "now": (10 - n / 5, 2 + n, 100)}
+            for back in range(56):
+                day, period = dt.date(2026, 11, 28) - dt.timedelta(days=back), "now" if back < 28 else "prev"
+                clicks, ai, shown = per_day[period]
+                clicks = int(clicks * 5)
+                self.db.execute("INSERT INTO ai_search_daily VALUES (?,?,'WEB','page',?,1,?,?,?)", (str(day), SITE, url, ai, clicks, shown * 5))
+                self.db.execute("INSERT INTO searchdata_url_impression VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (str(day), SITE, url, "red kayak", 0, 0, "gbr", "WEB", "MOBILE", 500, clicks, 500 * (3 if period == "now" else 2)))
+                self.db.execute("INSERT INTO searchdata_site_impression VALUES (?,?,?,?,?,?,?,?,?,?)", (str(day), SITE, f"red kayak {n}", 0, "gbr", "WEB", "MOBILE", 500, clicks, 1000))
+                cell = sums.setdefault((group, period), [0, 0, 0, 0])
+                for place, value in enumerate((1, clicks, ai, shown * 5)):
+                    cell[place] += value
+        self.db.execute("INSERT INTO ai_search_daily SELECT data_date, site_url, search_type, 'total', '', SUM(ai_clicks), SUM(ai_impressions), SUM(all_clicks), SUM(all_impressions) FROM ai_search_daily GROUP BY 1, 2, 3")
+        self.db.commit()
+        self.cfg["segments"] = {"order": ["guides", "shop"], "other": "other", "patterns": {"guides": "/guides/", "shop": "/shop/"}}
+        rows = {row["group"]: row for row in self.fetch("ai_groups", "2026-11-01", "2026-11-28")["rows"]}
+        self.assertEqual(set(rows), {"guides", "shop"})
+        for group, row in rows.items():
+            now, prev = sums[group, "now"], sums[group, "prev"]
+            self.assertEqual((row["pages_with_ai"], row["ai_impressions"], row["ai_clicks"]), (20, now[2], now[0]))
+            for name, value in (("ai_impression_share_pct", 100 * now[2] / now[3]), ("ai_impression_share_prev_pct", 100 * prev[2] / prev[3]), ("ai_impression_share_change_points", 100 * (now[2] / now[3] - prev[2] / prev[3])), ("ai_ctr", now[0] / now[2]),
+                                ("clicks_per_day_now", now[1] / 28), ("clicks_per_day_prev", prev[1] / 28), ("ctr_now", now[1] / now[3]), ("ctr_prev", prev[1] / prev[3])):
+                self.assertAlmostEqual(row[name], value, delta=.011, msg=name)
+        got = self.fetch("ai_and_clicks", "2026-11-01", "2026-11-28")
+        most, middle, least = got["rows"]
+        self.assertEqual([row["pages"] for row in (most, middle, least)], [14, 13, 13])
+        top = range(26, 40)
+        clicks = sum(int((10 - n / 5) * 5) for n in top)
+        self.assertAlmostEqual(most["ai_share_now_pct"], 100 * sum(2 + n for n in top) / (14 * 500), delta=.01); self.assertAlmostEqual(most["ai_share_prev_pct"], .4, delta=.001)
+        self.assertAlmostEqual(most["clicks_per_day_now"], clicks, delta=.01); self.assertAlmostEqual(most["clicks_per_day_prev"], 14 * 50, delta=.01)
+        self.assertAlmostEqual(most["clicks_change_pct"], 100 * (clicks - 700) / 700, delta=.06); self.assertEqual(most["impressions_change_pct"], 0)
+        self.assertAlmostEqual(most["ctr_now"], clicks / 7000, delta=.0001); self.assertEqual((most["ctr_prev"], most["position_prev"], most["position_now"]), (.1, 3, 4))
+        self.assertAlmostEqual(most["ctr_change_pct"], 100 * (clicks / 700 - 1), delta=.06)
+        self.db.execute("UPDATE ai_search_daily SET all_clicks = 50 WHERE dimension = 'page'"); self.db.commit()
+        self.db.execute("UPDATE ai_search_daily SET all_clicks = 51 WHERE dimension = 'page' AND data_date > '2026-10-31' AND CAST(substr(value, -3, 2) AS INTEGER) % 7 = 3"); self.db.commit()
+        self.assertIn("no link beyond chance", " ".join(self.fetch("ai_and_clicks", "2026-11-01", "2026-11-28")["notes"]))
+        self.assertIn("CTR fell more where AI share rose more", " ".join(got["notes"]))
+
+    def test_the_ranks_and_their_chance(self):
+        self.assertEqual(trends.ranks([5, 1, 5, 9]), [1.5, 0, 1.5, 3])
+        linked, chance = trends.together(list(range(20)), [-n for n in range(20)])
+        self.assertAlmostEqual(linked, -1); self.assertLess(chance, .001)
+        self.assertGreater(trends.together(list(range(20)), [n % 2 for n in range(20)])[1], .05); self.assertEqual(trends.together([1, 2], [3, 3]), (None, None))
+
+    def test_in_discover_the_same_pages_are_compared(self):
+        self.site("2026-10-04", [10] * 56)
+        with sqlite3.connect(self.cfg["sqlite_db"]) as db:
+            db.execute("UPDATE searchdata_url_impression SET search_type = 'DISCOVER', query = '', is_anonymized_query = 0")
+        db.close()
+        rows = {row["level"]: row for row in fetch.run_report("where_it_changed", self.cfg, "sqlite", "2026-11-01", "2026-11-28", "previous", "DISCOVER", [], {})["rows"]}
+        self.assertGreater(rows["device"]["same_searches"], 0); self.assertEqual(rows["device"]["from_unnamed_searches"], 0)
+
+    def test_a_file_that_cannot_be_used_says_why(self):
+        self.site("2026-11-01", [10] * 28)
+        for report, text, words in (("wrong_page", "query,page\nred kayak,/a/\nred kayak,/b/\n", "has two pages"), ("wrong_page", "query,page\n,\n", "has no searches with a page"), ("page_value", "url,name\n/a/,x\n", "needs a column called cost, revenue or conversions"),
+                                    ("page_value", "url,revenue,margin\n/a/,10,140\n", "from 0 to 100"), ("page_value", "url,cost\n/zzz/,10\n", "none of the pages in the file"), ("analytics_compare", "landing page,sessions\n(not set),4\n", "has no landing pages"),
+                                    ("analytics_compare", "landing page,sessions\n/zzz/,4\n", "none of the landing pages")):
+            (self.folder / "f.csv").write_text(text)
+            with self.subTest(text=text), self.assertRaises(SystemExit) as said:
+                self.fetch(report, "2026-11-01", "2026-11-28", file=str(self.folder / "f.csv"))
+            self.assertIn(words, str(said.exception))
+
+
+class Parts(unittest.TestCase):
+    def test_numbers_however_they_are_written(self):
+        for text, want in (("1,234.50", 1234.5), ("1.234,50", 1234.5), ("£12", 12), ("12,5", 12.5), ("1,234", 1234), ("-3", -3), ("", None), ("n/a", None), ("40%", 40)):
+            self.assertEqual(outside.number(text, "f", "x"), want, text)
+
+    def test_which_assistant_a_source_is(self):
+        for source, want in (("chatgpt.com / referral", "ChatGPT"), ("https://chatgpt.com/c/1", "ChatGPT"), ("www.perplexity.ai", "Perplexity"), ("google / organic", None), ("notchatgpt.com", None), ("https://example.com/chatgpt.com", None), ("", None)):
+            self.assertEqual(outside.assistant(source), want, source)
+
+    def test_a_link_between_two_lists(self):
+        linked, chance = trends.together(list(range(40)), [-n for n in range(40)])
+        self.assertAlmostEqual(linked, -1); self.assertLess(chance, .01)
+        self.assertEqual(trends.together([1] * 40, list(range(40))), (None, None))
+
+
+if __name__ == "__main__":
+    unittest.main()

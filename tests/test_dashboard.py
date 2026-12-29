@@ -397,6 +397,31 @@ class Served(Case):
             last = self.ask("POST", "/view", {"from": "0", "query": f"q{n}"})[1]["Location"]
         self.assertEqual(self.ask("GET", last)[0], 200); self.assertEqual(self.ask("GET", first)[0], 410); self.assertEqual(self.ask("GET", "/")[0], 200)
 
+    def test_a_note_goes_on_the_timeline_only_from_its_own_page(self):
+        added = []
+
+        def build(view, token):
+            path = self.folder / "one.html"; path.write_text("<div class=grid></div></main>"); return str(path)
+
+        def add(date, what):
+            if date == "2026-02-31":
+                raise SystemExit("the date 2026-02-31 doesn't exist <b>")
+            added.append((date, what))
+        self.start(build, add=add)
+        good = {"from": "0", "date": "2026-11-20", "what": "new  shop\ntemplates"}
+        for headers in ({"Origin": "https://evil.example"}, {"Origin": "null"}, {"Sec-Fetch-Site": "cross-site"}, {"Host": "evil.example"}):
+            self.assertEqual(self.ask("POST", "/event", good, **headers)[0], 403, headers)
+        self.assertEqual(self.ask("POST", "/event", dict(good, session="another"))[0], 410)
+        for wrong in ({"date": "20 Nov"}, {"date": ""}, {"what": " "}, {"what": "x" * 121}, {"date": "2026-02-31"}):
+            status, _headers, text = self.ask("POST", "/event", dict(good, **wrong))
+            self.assertEqual(status, 400, wrong); self.assertIn("Go back", text); self.assertNotIn("<b>", text)
+        self.assertEqual(added, [])
+        self.assertEqual(self.ask("POST", "/event", good)[0], 303); self.assertEqual(added, [("2026-11-20", "new shop templates")])
+
+    def test_without_a_way_to_save_there_is_no_event_address(self):
+        self.start(lambda view, token: self.fail("nothing to build"))
+        self.assertEqual(self.ask("POST", "/event", {"from": "0", "date": "2026-11-20", "what": "x"})[0], 403)
+
     def test_an_old_tab_is_told_so(self):
         """BUG-1284: it used to get the start page's filters, or those of another view after a restart."""
         self.start(lambda view, token: self.fail("nothing to build"))

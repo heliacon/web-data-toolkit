@@ -69,9 +69,23 @@ the wrong redirect still cost it about 9%.
 
 ## Check the redirects
 
-Search data can't see a redirect. `GSC-setup/basic_index_check.py` can ask Google about your old addresses, and then `ask migration` tells
-you which ones Google was sent to another page for and which ones have no redirect. It only knows the addresses you've
-[inspected](index-status.md).
+Search data can't see a redirect, so ask Google about your old addresses. Put the name of your file in `EXTRA_PAGES_FILE` at the top of
+`GSC-setup/basic_index_check.py` and [run it](index-status.md). You have to do that because Google stops showing old addresses after a move and the script would
+never pick them by itself. Then run this:
+
+```
+python3 -m toolkit.run run moved_index \
+  --start 2026-10-05 --end 2026-11-29 \
+  --file demo/shop/moves.csv
+```
+
+| what | old_page | planned | google_chose | state |
+|---|---|---|---|---|
+| goes to another page | https://www.example.com/guides/hammock/ | https://www.example.com/learn/hammock/ | https://www.example.com/ | Page with redirect |
+| no redirect | https://www.example.com/guides/compass/ | https://www.example.com/learn/compass/ |  | Not found (404) |
+
+`ask migration` has these in it too. An old page that still works counts as no redirect, and so does one where Google only chose another
+page as the canonical. It's what Google saw when it last read the address, so a redirect you fixed yesterday won't be in it yet.
 
 ## If it doesn't work
 
@@ -80,6 +94,7 @@ you which ones Google was sent to another page for and which ones have no redire
 | `this needs data from before and after the move` | Start your dates on the first day after the move and pull the weeks before it |
 | `none of the pages in the file are in the data` | Compare an address in your file with one in Search Console |
 | `goes to two addresses` | Your file has the same old address twice, so keep the row that's right |
+| `are the same apart from http, https or a slash at the end` | Search Console clicks for those are counted as one page here, so there's nothing to compare |
 | `goes round in a circle` | Two rows in your file send a page back to where it started |
 
 ## What this can't tell you

@@ -1,7 +1,6 @@
-"""Did a move to new addresses work? It puts moved_pages, moved_weeks and the index check in one place."""
-from . import lists
+"""Did a move to new addresses work? It puts moved_pages, moved_weeks and moved_index in one place."""
 from .findings import Findings, as_number
-from .moves import ALL, Moves
+from .moves import ALL
 
 
 def back_in(rows, group):
@@ -13,7 +12,8 @@ def back_in(rows, group):
 
 def migration(ctx, top=5):
     start, end = ctx["start"], ctx["end"]
-    findings = Findings(f"What the move kept: {start}..{end} against the days before it (search type {ctx['search_type']})")
+    then = "the same weekdays last year" if ctx["compare"] == "yoy" else "the days before it"
+    findings = Findings(f"What the move kept: {start}..{end} against {then} (search type {ctx['search_type']})")
     pages, weeks = (ctx["run"](report, start, end, ctx["compare"]) for report in ("moved_pages", "moved_weeks"))
     findings.sources += [pages["folder"], weeks["folder"]]
     whole, rest = (next(row for row in pages["rows"] if row["level"] == level) for level in ("all", "rest"))
@@ -22,8 +22,9 @@ def migration(ctx, top=5):
     findings.add(f"The {whole['old_pages']} moved addresses {kept(whole)} ({whole['clicks_per_day_before']} before and {whole['clicks_per_day_now']} now). Pages that didn't move "
                  + ("have no clicks to compare with." if rest["kept_pct"] is None else f"are at {rest['kept_pct']}% of theirs."), "moved_pages", "move_clicks",
                  old_pages=whole["old_pages"], kept_pct=whole["kept_pct"], before=whole["clicks_per_day_before"], now=whole["clicks_per_day_now"], rest_pct=rest["kept_pct"])
-    findings.add(f"{whole['searches_kept']} of the {whole['searches_before']} searches that brought clicks before are still shown with the new or the old address. {whole['old_address_pct'] or 0}% of the impressions still go to old addresses.",
-                 "moved_pages", "move_searches", kept=whole["searches_kept"], before=whole["searches_before"], old_address_pct=whole["old_address_pct"])
+    if whole["searches_before"]:
+        findings.add(f"{whole['searches_kept']} of the {whole['searches_before']} searches that brought clicks before are still shown with the new or the old address. {whole['old_address_pct'] or 0}% of the impressions still go to old addresses.",
+                     "moved_pages", "move_searches", kept=whole["searches_kept"], before=whole["searches_before"], old_address_pct=whole["old_address_pct"])
     week, full = back_in(weeks["rows"], ALL), [row for row in weeks["rows"] if row["group"] == ALL and row["days"] == 7]
     findings.add(f"Clicks were back to the level before the move in week {week} and stayed there the week after." if week else
                  f"Clicks haven't been back to the level before the move for two full weeks in a row. The last full week is at {full[-1]['pct_of_before']}%." if full and full[-1]["pct_of_before"] is not None else
@@ -56,31 +57,29 @@ def migration(ctx, top=5):
     for note in pages["notes"]:
         if note.startswith("CHECK"):
             findings.limit(note[len("CHECK: "):])
-    findings.limit("the comparison is with the days before the move, so a season or a Google update is in it. Pages that didn't move show how much of that there was")
+    findings.limit("the comparison is with the same weekdays last year, so anything else that changed in that year is in it. Pages that didn't move show how much of that there was" if ctx["compare"] == "yoy" else
+                   "the comparison is with the days before the move, so a season or a Google update is in it. Pages that didn't move show how much of that there was")
     findings.limit("redirects are only known for old addresses you've inspected. Search data alone can't show where an address goes")
     return findings
 
 
 def inspected(ctx, findings):
     """What the index check says about the old addresses, when there is one."""
-    moved = Moves(ctx["cfg"])
     try:
-        checked = ctx["run"]("index_status", ctx["start"], ctx["end"])
+        checked = ctx["run"]("moved_index", ctx["start"], ctx["end"])
     except (SystemExit, ValueError) as error:
         return findings.limit(f"where Google was sent from the old addresses wasn't checked ({error})")
     findings.sources.append(checked["folder"])
-    key, wrong, still = lambda url: lists.url_key(url, moved.host), [], []
-    for row in checked["rows"]:
-        if row["level"] == "page" and key(row["key"]) in moved.moves:
-            old, target, new = moved.moves[key(row["key"])]
-            chosen = row["google_canonical"]
-            if chosen and key(chosen) not in (target, key(old)):
-                wrong.append((old, chosen, new))
-            elif row["state"] != "Page with redirect" and not chosen:
-                still.append((old, row["state"]))
+    wrong, still = ([row for row in checked["rows"] if row["what"] == what] for what in ("goes to another page", "no redirect"))
+    more = lambda rows: (f"; and {len(rows) - 3} more" if len(rows) > 3 else "") + "."
     if wrong:
-        findings.add(f"Google was sent to another page than the one in your file for {len(wrong)} old address{'' if len(wrong) == 1 else 'es'}: " + "; ".join(f"{old} goes to {chosen} and not to {new}" for old, chosen, new in wrong[:3])
-                     + (f"; and {len(wrong) - 3} more" if len(wrong) > 3 else "") + ".", "index_status", "move_wrong_destination", pages=len(wrong), first=[{"old": old, "goes_to": chosen, "planned": new} for old, chosen, new in wrong[:3]])
+        findings.add(f"Google was sent to another page than the one in your file for {len(wrong)} old address{'' if len(wrong) == 1 else 'es'}: "
+                     + "; ".join(f"{row['old_page']} goes to {row['google_chose']} and not to {row['planned']}" for row in wrong[:3]) + more(wrong), "moved_index", "move_wrong_destination",
+                     pages=len(wrong), first=[{"old": row["old_page"], "goes_to": row["google_chose"], "planned": row["planned"]} for row in wrong[:3]])
     if still:
-        findings.add(f"{len(still)} old address{' has' if len(still) == 1 else 'es have'} no redirect that Google saw: " + "; ".join(f"{old} ({state})" for old, state in still[:3]) + (f"; and {len(still) - 3} more" if len(still) > 3 else "") + ".",
-                     "index_status", "move_no_redirect", pages=len(still))
+        findings.add(f"{len(still)} old address{' has' if len(still) == 1 else 'es have'} no redirect that Google saw: "
+                     + "; ".join(f"{row['old_page']} ({row['state']}" + (f", and Google chose {row['google_chose']}" if row["google_chose"] else "") + ")" for row in still[:3]) + more(still),
+                     "moved_index", "move_no_redirect", pages=len(still))
+    for note in checked["notes"]:
+        if note.startswith("CHECK"):
+            findings.limit(note[len("CHECK: "):])

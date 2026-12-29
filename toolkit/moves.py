@@ -24,7 +24,8 @@ class Moves:
     """Which side of the move an address is on."""
     def __init__(self, cfg):
         self.cfg, self.host = cfg, cfg.get("host", "")
-        self.moves, self.old_of = lists.moves_in(lists.path_of(cfg, "moves", "a file with the old and new addresses"), self.host), {}
+        self.same, self.old_of = [], {}
+        self.moves = lists.moves_in(lists.path_of(cfg, "moves", "a file with the old and new addresses"), self.host, self.same)
         for old, target, new in self.moves.values():
             self.old_of.setdefault(target, (new, []))[1].append(old)
 
@@ -55,7 +56,7 @@ def derive_moved(raw, cfg, a, b, excluded, ndays):
         if row["period"] == "now":
             one["shown"] += shown
             one["old_now"], one["shown_old"] = one["old_now"] + clicks * (side == "old"), one["shown_old"] + shown * (side == "old")
-        if row["query"] is not None:
+        if row["query"]:                                    # an unnamed search is NULL here and empty text from BigQuery
             if row["period"] == "now":
                 one["after"].add(row["query"])
                 key = target or lists.url_key(row["url"], moved.host)
@@ -95,6 +96,7 @@ def derive_moved(raw, cfg, a, b, excluded, ndays):
         "an old page and its new one are counted together, before and after, so clicks the new page already had are in both",
         "a search is kept when the new or the old address still shows for it. searches_elsewhere are now shown with another page of yours, and shown_instead is the one with most of them",
         "old_address_pct is how much of the impressions still go to the old addresses", f"compare it with the row {REST!r}, because the season and Google's updates move both",
+        *([f"{len(moved.same)} line{' of your file has' if len(moved.same) == 1 else 's of your file have'} the same address twice apart from http, https or a slash. Those count as one page and aren't in here"] if moved.same else []),
         *([f"{unseen} of the {len(cells)} new pages have no data on either side of the move, so nothing is known about them"] if unseen else [])]
 
 
@@ -102,19 +104,19 @@ def weeks_sql(cfg, d, a, b, excluded, st):
     where, after = R._common(cfg, d, a, b, excluded, st), f"data_date >= {d.date(str(a[0]))}"
     week = f"CASE WHEN {after} THEN {R.week_of(d, a[0])} ELSE -1 END"
     whole = getattr(d, "whole", d).table(URL)
-    return (f"SELECT url, {week} AS week, SUM(clicks) AS clicks, 0 AS days FROM {d.table(URL)} WHERE {where} GROUP BY 1, 2\n UNION ALL \n"
-            f"SELECT NULL AS url, {week} AS week, 0 AS clicks, COUNT(DISTINCT data_date) AS days FROM {whole} WHERE {where} GROUP BY 2")
+    return (f"SELECT url, {week} AS week_number, SUM(clicks) AS clicks, 0 AS days FROM {d.table(URL)} WHERE {where} GROUP BY 1, 2\n UNION ALL \n"
+            f"SELECT NULL AS url, {week} AS week_number, 0 AS clicks, COUNT(DISTINCT data_date) AS days FROM {whole} WHERE {where} GROUP BY 2")
 
 
 def derive_weeks(raw, cfg, a, b, excluded, ndays):
-    moved, days, sums = Moves(cfg), {row["week"]: row["days"] for row in raw if row["days"]}, {}
+    moved, days, sums = Moves(cfg), {row["week_number"]: row["days"] for row in raw if row["days"]}, {}
     if not days.get(-1) or len(days) < 2:
         raise ValueError("this needs data from before and after the move. --start is the first day after it")
     for row in raw:
         if row["url"]:
             target, side = moved.side(row["url"])
             for name in (ALL, moved.group(target)) if target else (REST,):
-                one = sums.setdefault(name, {}).setdefault(row["week"], [0, 0])
+                one = sums.setdefault(name, {}).setdefault(row["week_number"], [0, 0])
                 one[0] += row["clicks"] or 0
                 one[1] += (row["clicks"] or 0) * (side == "new")
     out = []
@@ -127,7 +129,34 @@ def derive_weeks(raw, cfg, a, b, excluded, ndays):
     return out, R.day_notes(ndays, a, b, excluded, URL) + ["week 1 starts on the first day after the move, and pct_of_before is against the average day before it", "a week with fewer than 7 days can be high or low only because of its weekdays"]
 
 
+def derive_checked(raw, cfg, a, b, excluded, ndays):
+    """What the last check said about each old address. Only the state "Page with redirect" says that Google was sent on."""
+    if not raw:
+        raise ValueError("no pages checked for this property: run GSC-setup/basic_index_check.py")
+    moved, checks, out = Moves(cfg), {}, []
+    for row in raw:
+        key = lists.url_key(row["url"], moved.host)
+        if key in moved.moves:
+            # http and https can both have been checked. The one written as in the file counts, and then the latest.
+            checks[key] = max(checks.get(key, row), row, key=lambda one: (one["url"] == moved.moves[key][0], one["checked_at"]))
+    for key, (old, target, new) in moved.moves.items():
+        row = checks.get(key)
+        chosen = (row or {}).get("google_canonical") or ""
+        there = lists.url_key(chosen, moved.host) if chosen else ""
+        what = ("not checked" if not row else "no redirect" if row["coverage_state"] != "Page with redirect" else "redirect, Google named no page" if there in ("", key)
+                else "goes where you meant" if there == target else "goes to another page")
+        out.append({"what": what, "old_page": old, "planned": new, "google_chose": chosen if there != key else "", "state": (row or {}).get("coverage_state") or "", "checked": ((row or {}).get("checked_at") or "")[:10],
+                    "clicks": (row or {}).get("clicks"), "impressions": (row or {}).get("impressions")})
+    order = ("goes to another page", "no redirect", "redirect, Google named no page", "not checked", "goes where you meant")
+    out.sort(key=lambda row: (order.index(row["what"]), -(row["clicks"] or 0), row["old_page"]))
+    waiting = sum(row["what"] == "not checked" for row in out)
+    return out, [*([f"CHECK: {waiting} of the {len(out)} old addresses haven't been checked. Put the file in EXTRA_PAGES_FILE in GSC-setup/basic_index_check.py and run it"] if waiting else []),
+                 "it's what Google saw when it last read each address, which can be from before the redirect was made. It isn't a live test"]
+
+
 R.REPORTS.update({
+    "moved_index": Report(lambda *asked: I.index_sql(*asked), derive_checked, "a move to new addresses (--file with old and new): where Google was sent from each old address you've checked (local copy; needs basic_index_check.py)",
+                          plan=lambda *asked: I.only_current(*asked), table="index_status", days=lambda *asked: I.index_days(*asked), local=True),
     "moved_pages": Report(moved_sql, derive_moved, "a move to new addresses (--file with old and new): clicks and searches kept, by page and page group", plan=plan_moves, table=URL),
     "moved_weeks": Report(weeks_sql, derive_weeks, "a move to new addresses (--file with old and new): clicks a day for each week after it, against the days before", plan=plan_moves, table=URL),
 })

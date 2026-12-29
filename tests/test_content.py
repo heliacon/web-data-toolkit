@@ -7,6 +7,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -42,7 +43,7 @@ class Files(unittest.TestCase):
         index = '<sitemapindex><sitemap><loc>https://a.example/s.xml</loc></sitemap></sitemapindex>'
         for content, words, read in ((bomb, "isn't a sitemap this can read", lists.pages_in), (bomb.encode("utf-16"), "", lists.pages_in), (index, "is a list of sitemaps", lists.pages_in), ("name,price\nx,1\n", "has no column for the address", lists.pages_in),
                                      ("url\n", "has no addresses", lists.pages_in), ("", "is empty", lists.pages_in), ("old,new\n/a,/b\n/a,/c\n", "goes to two addresses", lists.moves_in),
-                                     ("old,new\n/a,/b\n/b,/a\n", "goes round in a circle", lists.moves_in), ("old,new\n/a,/a/\n", "has no moves in it", lists.moves_in), ("source,destination\n/a,/a#x\n", "has no links between pages", lists.links_in)):
+                                     ("old,new\n/a,/b\n/b,/a\n", "goes round in a circle", lists.moves_in), ("old,new\n/a,/a/\n", "are the same apart from http", lists.moves_in), ("old,new\nhttp://a.example/x,https://a.example/x/\n", "are the same apart from http", lists.moves_in), ("old,new\n/a,\n", "has no moves in it", lists.moves_in), ("source,destination\n/a,/a#x\n", "has no links between pages", lists.links_in)):
             with self.subTest(content=content[:40]), self.assertRaises(ValueError) as said:
                 read(self.file(content), "a.example")
             self.assertIn(words, str(said.exception))
@@ -52,6 +53,18 @@ class Files(unittest.TestCase):
     def test_a_page_that_moved_twice_gets_its_last_address(self):
         got = lists.moves_in(self.file("old,new\n/a,/b\n/b,/c\n/x,/c\n"), "a.example")
         self.assertEqual({old: new for old, (_first, new, _written) in got.items()}, {"a.example/a": "a.example/c", "a.example/b": "a.example/c", "a.example/x": "a.example/c"})
+
+    def test_what_is_left_out_of_a_list_is_counted(self):
+        left = {}
+        text = "Address,Content Type,Status Code,Published\nwww.a.example/x/,text/html,200,2026-11-01\nhttps://a.example/logo.png,image/png,200,\nhttps://a.example/gone,text/html,404,\nhttps://a.example/y,text/html,200,15/11/2026\nnothing,text/html,200,\n"
+        self.assertEqual(set(lists.pages_in(self.file(text), "a.example", left)), {"www.a.example/x", "a.example/y"})
+        self.assertEqual(left, {"files": 2, "addresses": 1, "dates": 1})
+        self.assertEqual(list(lists.pages_in(self.file("sep=;\nurl;name\nhttps://a.example/x;1\n"), "a.example")), ["a.example/x"])
+
+    def test_the_from_and_to_of_a_crawler(self):
+        for heads in ("From,To,Target", "Target,From,To", "Source,Destination,Target", "Referring URL,Target URL,x"):
+            row = "_blank,/a,/b" if heads.startswith("Target,") else "/a,/b,_blank"
+            self.assertEqual(lists.links_in(self.file(f"{heads}\n{row}\n"), "a.example"), {("a.example/a", "a.example/b")}, heads)
 
     def test_only_links_between_pages_count(self):
         text = "Type,Source,Destination\nHyperlink,/a,/b\nImage,/a,/pic\nHyperlink,/a,/a#part\nHyperlink,/a,mailto:x@example.com\n"
@@ -105,7 +118,21 @@ class Site(unittest.TestCase):
         self.assertEqual((rows["/now/"]["first_seen"], rows["/now/"]["last_seen"], rows["/now/"]["data_start"]), ("2026-11-01", "2026-11-28", "2026-09-01"))
         self.assertIn("CHECK: none of the pages in your list are in the data", " ".join(self.report("page_list", "2026-11-01", "2026-11-28", file=self.file("url\nhttps://other.example/a\n"))["notes"]))
 
+    def test_two_spellings_of_a_page_are_one_page(self):
+        name, respell = audit.one_name([{"page": f"{HOME}/a/"}], "www.example.com")
+        self.assertEqual((name("http://www.example.com/a"), name(f"{HOME}/b/")), (f"{HOME}/a/", f"{HOME}/b/"))
+        self.assertEqual(respell([{"page": "http://www.example.com/a", "other_page": f"{HOME}/a/"}, {"page": "http://www.example.com/a", "other_page": f"{HOME}/b/"}]), [{"page": f"{HOME}/a/", "other_page": f"{HOME}/b/"}])
+        row = lambda key, state, chosen: {"level": "page", "key": key, "state": state, "google_canonical": chosen}
+        self.assertEqual(audit.index_problems([row("http://www.example.com/a/", "Page with redirect", None), row("http://www.example.com/a", "Duplicate", f"{HOME}/a/")], name), {})
+        self.assertEqual(list(audit.index_problems([row("http://www.example.com/a/", "Not found (404)", None)], name)), [f"{HOME}/a/"])
+
     # ---- topics without a page
+
+    def test_a_topic_on_two_spellings_of_one_page_is_not_a_gap(self):
+        self.show("2026-10-04", 28, ("/one/", "red kayak", 10, 0, 15), ("/one", "blue kayak", 10, 0, 15), ("/one", "green kayak", 10, 0, 15), *((f"/{name}/", f"{word} {name}", 10, 0, 15) for name in ("canoe", "paddle", "helmet", "stove", "anchor", "rope") for word in ("red", "blue", "green")))
+        self.show("2026-11-01", 28, ("/one/", "red kayak", 30, 0, 15), ("/one", "blue kayak", 30, 0, 15), ("/one", "green kayak", 30, 0, 15), *((f"/{name}/", f"{word} {name}", 10, 0, 15) for name in ("canoe", "paddle", "helmet", "stove", "anchor", "rope") for word in ("red", "blue", "green")))
+        got = self.report("content_gaps", "2026-11-01", "2026-11-28")
+        self.assertEqual(got["rows"], []); self.assertIn("1 growing topic has a weak position and a clear page", " ".join(got["notes"]))
 
     def test_only_growing_topics_past_page_one_without_a_clear_page(self):
         def topic(name, pages, shown, position):
@@ -245,12 +272,50 @@ class Examples(unittest.TestCase):
             rise, prepare = (dt.date.fromisoformat(rows[topic][name]) for name in ("starts_to_rise", "prepare_from"))
             self.assertEqual((rise - prepare).days, 56); self.assertLess(rise, dt.date.fromisoformat(rows[topic]["peak_week"]))
 
+    def test_a_few_missing_days_do_not_stop_the_calendar(self):
+        gone = [f"2026-01-0{n}" for n in (5, 6, 7)]
+        cfg = load_config(str(self.folder / "years.json"))
+        run = lambda gone: fetch.run_report("seasonal_calendar", cfg, "sqlite", *showcase.LAST_28, "previous", "WEB", gone, {})
+        real, whole = fetch.runner_for, run([])["rows"]
+        as_text = lambda sql, cfg: (fetch.coerce([{name: "" if value is None else str(value) for name, value in row.items()} for row in real("sqlite")(sql, cfg)[0]]), None)
+        with mock.patch.object(fetch, "runner_for", lambda engine: as_text):                     # BUG-1293: BigQuery sends the number of the week as text
+            self.assertEqual(run([])["rows"], whole)
+        peaks = lambda got: {row["topic"]: dt.date.fromisoformat(row["peak_week"]) for row in got["rows"]}
+        whole, holed = peaks(run([])), peaks(run(gone))
+        self.assertEqual(set(whole), set(holed)); self.assertTrue(all(abs((whole[topic] - holed[topic]).days) <= 7 for topic in whole))
+        many = [str(dt.date(2026, 1, 5) + dt.timedelta(days=n)) for n in range(70)]
+        with self.assertRaisesRegex(SystemExit, "10 weeks in the last two have fewer than 5 days of data. The first one starts on 2026-01-05"):
+            run(many)
+
     def test_the_migration(self):
         found = migration.migration(self.ctx("moved", str(showcase.MOVED_ON), str(showcase.MOVED_LAST)))
         self.assertEqual(found.figures("move_wrong_destination")["first"], [{"old": f"{HOME}/guides/hammock/", "goes_to": f"{HOME}/", "planned": f"{HOME}/learn/hammock/"}])
         self.assertEqual((found.figures("move_no_redirect")["pages"], found.figures("move_many_to_one")["pages"], found.figures("move_recovery")["week"]), (1, 1, None))
         self.assertAlmostEqual(found.figures("move_clicks")["rest_pct"], 100, delta=1)
         self.assertNotIn("delete", " ".join(text for text, _source in found.items))
+
+    def test_one_http_address_changes_nothing_in_the_audit(self):
+        audit.content_audit(self.ctx("growth", *showcase.LAST_28)); before = {row["page"]: row["group"] for row in self.saved["audit_pages"]}
+        db = sqlite3.connect(self.folder / "growth.db")
+        try:
+            columns = [row[1] for row in db.execute("PRAGMA table_info(searchdata_url_impression)")]
+            asked = ", ".join({"url": "REPLACE(url, 'https:', 'http:')", "impressions": "1", "clicks": "0", "sum_position": "4"}.get(name, name) for name in columns)
+            db.execute(f"INSERT INTO searchdata_url_impression ({', '.join(columns)}) SELECT {asked} FROM searchdata_url_impression WHERE data_date = '2026-11-10' GROUP BY url"); db.commit()
+            audit.content_audit(self.ctx("growth", *showcase.LAST_28))
+            self.assertEqual({row["page"]: row["group"] for row in self.saved["audit_pages"]}, before)
+        finally:
+            db.execute("DELETE FROM searchdata_url_impression WHERE url LIKE 'http:%'"); db.commit(); db.close()
+
+    def test_old_addresses_that_still_work_or_that_google_swapped(self):
+        db, tent = sqlite3.connect(self.folder / "moved.db"), f"{HOME}/guides/tent-peg/"
+        kept = db.execute("SELECT * FROM index_status WHERE url = ?", (tent,)).fetchone()
+        try:
+            for state, chosen in (("Submitted and indexed", tent), ("Duplicate, Google chose different canonical than user", f"{HOME}/shop/")):
+                db.execute("UPDATE index_status SET verdict = 'PASS', coverage_state = ?, google_canonical = ? WHERE url = ?", (state, chosen, tent)); db.commit()
+                found = migration.migration(self.ctx("moved", str(showcase.MOVED_ON), str(showcase.MOVED_LAST)))
+                self.assertEqual((found.figures("move_no_redirect")["pages"], found.figures("move_wrong_destination")["pages"]), (2, 1), state)          # only a redirect sends Google somewhere
+        finally:
+            db.execute("DELETE FROM index_status WHERE url = ?", (tent,)); db.execute(f"INSERT INTO index_status VALUES ({','.join('?' * len(kept))})", kept); db.commit(); db.close()
 
     def test_every_page_is_in_one_group(self):
         found = audit.content_audit(self.ctx("growth", *showcase.LAST_28))

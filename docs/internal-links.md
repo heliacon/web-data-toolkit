@@ -37,7 +37,7 @@ for the page it goes to, called `source` and `destination`:
 python3 -m toolkit.run run internal_links \
   --start 2026-11-02 --end 2026-11-29 \
   --page https://www.example.com/shop/tent-peg/ \
-  --file links.csv
+  --file demo/shop/links.csv
 ```
 
 Images, scripts and links from a page to itself don't count. You can also put the file in your config as `"files": {"links": "links.csv"}`.
@@ -49,7 +49,7 @@ An orphan page has no links from your other pages. This finds the ones that Goog
 ```
 python3 -m toolkit.run run orphan_pages \
   --start 2026-11-02 --end 2026-11-29 \
-  --file links.csv
+  --file demo/shop/links.csv
 ```
 
 They're sorted by clicks, so the first ones are pages that do well without any help. If the crawl is missing more than a tenth of the pages

@@ -116,6 +116,8 @@ button.theme {
 @media (max-width:520px) {
   .w3 { grid-column: span 12; }
 }
+.add { margin: 0 0 10px; }
+.add summary { cursor: pointer; font-size: 13px; }
 .controls {
   display: flex;
   flex-wrap: wrap;

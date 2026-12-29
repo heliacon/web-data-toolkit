@@ -178,6 +178,7 @@ def make_test(folder):
     out, rng = pathlib.Path(folder).resolve(), random.Random(20261005)
     (out / "titles.db").unlink(missing_ok=True)
     db, lines = sqlite3.connect(out / "titles.db"), ["address,title_version,words"]
+    orders, luck = ["date,url,conversions,revenue"], random.Random(20261006)            # 4 orders for 100 clicks on every page, before and after
     db.executescript(demo.schema())
     for number in range(80):
         new, volume, rate = number % 2 == 1, rng.uniform(150, 900), rng.uniform(.02, .05)
@@ -189,12 +190,17 @@ def make_test(folder):
             expected = shown * rate * (1.25 if new and day >= TEST_START else 1)
             clicks = min(shown, max(0, round(rng.gauss(expected, expected ** .5))))
             row = (shown, clicks, round(4.5 * shown, 2))
+            sold = sum(luck.random() < .04 for _ in range(clicks))
+            if sold:
+                orders.append(f"{day},{path},{sold},{sold * 30}")
             db.execute("INSERT INTO searchdata_url_impression VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (day.isoformat(), SITE, f"https://{HOST}{path}", f"item {number + 1}", 0, 0, "gbr", "WEB", "MOBILE", *row))
             db.execute("INSERT INTO searchdata_site_impression VALUES (?,?,?,?,?,?,?,?,?,?)", (day.isoformat(), SITE, f"item {number + 1}", 0, "gbr", "WEB", "MOBILE", *row))
     db.commit()
     db.close()
     (out / "crawl.csv").write_text("\n".join(lines) + "\n")
+    (out / "orders.csv").write_text("\n".join(orders) + "\n")
     cfg = config(out / "titles.db")
+    cfg["files"] = {"outcomes": str(out / "orders.csv")}
     cfg["page_data"] = [{"name": "crawl", "file": str(out / "crawl.csv"), "url": "address"}]
     cfg["tests"] = [{"name": "titles", "start": TEST_START.isoformat(), "control": "old",
                      "groups": {version: {"column": "crawl.title_version", "equals": version} for version in ("old", "new")}}]
@@ -391,6 +397,71 @@ def make_years(folder):
     (out / "years.json").write_text(json.dumps(config(out / "years.db"), indent=2) + "\n")
 
 
+TRENDS_FIRST, TRENDS_LAST, CORE = dt.date(2026, 3, 2), dt.date(2026, 11, 29), dt.date(2026, 5, 21)
+AWAY, HOME_AGAIN, PHONES_FALL = .55, dt.date(2026, 9, 14), dt.date(2026, 11, 2)
+
+
+def make_trends(folder):
+    """Nine months of a made-up site with three things built in. The guides keep 55% of their clicks from the core update on 21 May, get them back
+    evenly from 13 July and have them all again on 14 September, while the shop doesn't notice. Searches for a heated vest grow by 5% a week from
+    7 September, and a meteor shower is one busy week. From 2 November the shop's pages fall five places on phones in the USA and nowhere else."""
+    out, rng = pathlib.Path(folder).resolve(), random.Random(20260521)
+    (out / "trends.db").unlink(missing_ok=True)
+    db = sqlite3.connect(out / "trends.db")
+    db.executescript(demo.schema())
+    slug, turn = (lambda text: text.replace(" ", "-")), dt.date(2026, 7, 13)
+    rows = [(f"/guides/{ADVICE[n % 5]}-{slug(item)}/", f"how to {ADVICE[n % 5]} a {item}", rng.uniform(250, 700), rng.uniform(2, 6)) for n, item in enumerate(KIT)]
+    rows += [(f"/shop/{slug(item)}/", f"buy {item}", rng.uniform(250, 600), rng.uniform(3, 6)) for item in KIT] + [("/", "fernway", 300, 1.1)]
+    vests = [("/shop/base-layer/", f"{words}heated vest{more}", volume, 12) for words, more, volume in (("best ", "", 60), ("", " for hiking", 45), ("", " battery life", 30), ("", " vs heated jacket", 25))]
+    stars = [("/guides/choose-a-walking-pole/", f"meteor shower {words}", 40, 11) for words in ("tonight", "times", "where to watch")]
+    for n in range((TRENDS_LAST - TRENDS_FIRST).days + 1):
+        day = TRENDS_FIRST + dt.timedelta(days=n)
+        kept = 1 if day < CORE else AWAY if day < turn else min(1, AWAY + (1 - AWAY) * (day - turn).days / (HOME_AGAIN - turn).days)
+        weeks = max((day - dt.date(2026, 9, 7)).days / 7, 0)
+        today = rows + [(path, query, volume * 1.05 ** weeks, place) for path, query, volume, place in vests] + [(path, query, volume * (30 if dt.date(2026, 11, 9) <= day <= dt.date(2026, 11, 15) else 1), place) for path, query, volume, place in stars]
+        for path, query, volume, position in today:
+            for country, device, share in (("gbr", "MOBILE", .42), ("gbr", "DESKTOP", .28), ("usa", "MOBILE", .18), ("usa", "DESKTOP", .12)):
+                shown = round(volume * share * WEEKDAY[day.weekday()] * rng.gauss(1, .06))
+                if shown < 1:
+                    continue
+                place_now = max(1.0, position + rng.gauss(0, .1) + (5 if path.startswith("/shop/") and (country, device) == ("usa", "MOBILE") and day >= PHONES_FALL else 0))
+                expected = shown * click_rate(place_now) * (kept if path.startswith("/guides/") else 1)
+                clicks = min(shown, max(0, round(rng.gauss(expected, expected ** .5 * .6))))
+                row = (shown, clicks, round((place_now - 1) * shown, 2))
+                db.execute("INSERT INTO searchdata_url_impression VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (day.isoformat(), SITE, f"https://{HOST}{path}", query, 0, 0, country, "WEB", device, *row))
+                db.execute("INSERT INTO searchdata_site_impression VALUES (?,?,?,?,?,?,?,?,?,?)", (day.isoformat(), SITE, query, 0, country, "WEB", device, *row))
+    db.commit()
+    db.close()
+    (out / "trends.json").write_text(json.dumps(config(out / "trends.db"), indent=2) + "\n")
+
+
+def make_files(folder):
+    """The files that other tools give you, for the pages of the growth site from 2 to 29 November. The answers are built in: 80 to 90 sessions for 100 clicks,
+    but the tarp page has lost its tracking and the dry bag page has a third of what it should have. The camping chair guide shows where the shop page was wanted."""
+    out, rng = pathlib.Path(folder).resolve(), random.Random(20261129)
+    db = sqlite3.connect(out / "growth.db")
+    pages = db.execute("SELECT REPLACE(url, ?, ''), SUM(clicks) FROM searchdata_url_impression WHERE data_date BETWEEN ? AND ? GROUP BY 1 ORDER BY 2 DESC, 1", (f"https://{HOST}", *LAST_28)).fetchall()
+    db.close()
+    odd = {"/shop/tarp/": 0, "/shop/dry-bag/": .3}
+    sessions = {page: round(clicks * rng.uniform(.8, .9) * odd.get(page, 1)) for page, clicks in pages}
+    (out / "analytics.csv").write_text("# ----------------------------------------\n# Landing page\n# Organic Search\n# 20261102-20261129\n# ----------------------------------------\n\nLanding page,Sessions,Key events\n"
+                                      + "".join(f"{page if page == '/' else page.rstrip('/')},{count},{round(count * .02)}\n" for page, count in sessions.items() if count) + "(not set),140,0\n/account/login,85,0\n")
+    (out / "targets.csv").write_text("query,page\n" + "".join(f"{query},https://{HOST}{page}\n" for query, page in (("camping chair", "/shop/camping-chairs/"), ("trail running shoes", "/shop/trail-shoes/"), ("knots for camping", "/guides/knots/"),
+                                     ("best tents 2025", "/shop/tents/"), ("tent pole repair", "/guides/repair-tent-pole/"))))
+    (out / "value.csv").write_text("url,cost,revenue,conversions,margin\n" + "".join(f"https://{HOST}{page},{cost},{revenue},{sold},40\n" for page, cost, revenue, sold in (("/guides/camp-coffee/", 300, 1900, 38), ("/guides/knots/", 450, 610, 12),
+                                   ("/guides/best-tents-2025/", 800, 240, 4), ("/shop/camping-chairs/", 200, 5200, 65), ("/guides/keeping-cool/", 350, "", ""))))
+    (out / "visits.csv").write_text("Session source / medium,Landing page,Sessions,Key events\ngoogle / organic,/,21000,410\n(direct) / (none),/,5200,120\nchatgpt.com / referral,/guides/camp-coffee,310,9\nchatgpt.com / referral,/guides/knots,120,1\n"
+                                   "perplexity.ai / referral,/guides/knots,64,2\ngemini.google.com / referral,/shop/camping-chairs,41,3\nnewsletter / email,/,2900,88\n")
+    browser, line = "Mozilla/5.0 (X11; Linux x86_64)", '192.0.2.{} - - [{}/Nov/2026:09:{:02d}:00 +0000] "GET {} HTTP/1.1" {} 5120 "{}" "{}"\n'
+    log = [("/guides/knots/", 200, "https://chatgpt.com/", browser)] * 6 + [("/guides/knots/?utm_source=chatgpt.com", 200, "-", browser)] * 2 + [("/guides/camp-coffee/", 200, "https://www.perplexity.ai/search", browser)] * 3
+    log += [("/", 200, "https://www.google.com/", browser)] * 80 + [("/style.css", 200, "https://chatgpt.com/", browser)] * 4 + [("/old/", 404, "https://chatgpt.com/", browser)]
+    log += [("/guides/knots/", 200, "-", "Mozilla/5.0; compatible; ChatGPT-User/1.0; +https://openai.com/bot")] * 9 + [("/", 200, "-", "Mozilla/5.0; compatible; GPTBot/1.2; +https://openai.com/gptbot")] * 14 + [("/", 200, "-", "Mozilla/5.0 (compatible; Googlebot/2.1)")] * 20
+    (out / "access.log").write_text("".join(line.format(n % 250, f"{2 + n % 28:02d}", n % 60, *one) for n, one in enumerate(log)))
+    cfg = json.loads((out / "growth.json").read_text())
+    cfg["files"].update({name: str(out / f"{name}.csv") for name in ("analytics", "targets", "value", "visits")})
+    (out / "growth.json").write_text(json.dumps(cfg, indent=2) + "\n")
+
+
 def config(db_path):
     cfg = demo.demo_config(db_path)
     cfg["host"] = HOST
@@ -408,6 +479,8 @@ def main(folder):
     (out / "config.json").write_text(json.dumps(config(out / "shop.db"), indent=2) + "\n")
     make_test(out)
     make_growth(out)
+    make_files(out)
+    make_trends(out)
     make_mixed(out)
     make_moved(out)
     make_years(out)
@@ -417,4 +490,4 @@ def main(folder):
 if __name__ == "__main__":
     made = main(sys.argv[1])
     print(made)
-    print(f"{made.with_name('growth.json')} for the guides to CTR, fading pages, forecasts and index status\n{made.with_name('titles.json')} for the guide to page tests\n{made.with_name('mixed.json')} for the guide to numbers that disagree\n{made.with_name('moved.json')} for the guide to a site migration\n{made.with_name('years.json')} for the guide to the seasonal calendar")
+    print(f"{made.with_name('growth.json')} for the guides to CTR, fading pages, forecasts and index status\n{made.with_name('titles.json')} for the guide to page tests\n{made.with_name('mixed.json')} for the guide to numbers that disagree\n{made.with_name('moved.json')} for the guide to a site migration\n{made.with_name('years.json')} for the guide to the seasonal calendar\n{made.with_name('trends.json')} for the guides to Google updates and rising topics")

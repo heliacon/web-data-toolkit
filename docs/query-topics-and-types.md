@@ -68,6 +68,31 @@ The first type that matches wins, in that order, so `best tent near me` is `loca
 
 It's only a list of words, so it can't tell that someone typing `40l rucksack` is shopping and you'll get plenty in `other`.
 
+## See the searches behind each type
+
+`query_types` gives you totals. This lists the searches themselves, so you can find the questions, comparisons and long searches people use and the page each one goes to:
+
+```
+python3 -m toolkit.run run query_type_searches \
+  --start 2026-11-02 --end 2026-11-29
+```
+
+It has the 25 with most impressions for each type. `long` is a search of five words or more that didn't fit another type.
+
+## Find topics that are taking off
+
+One busy week isn't a trend. This looks at the last 12 weeks in three parts and only lists a topic when each part has at least 10% more impressions than the one before:
+
+```
+python3 -m toolkit.run run rising_topics \
+  --start 2026-11-02 --end 2026-11-29
+```
+
+On `demo/shop/trends.json` it finds "heated vest", up 47.1%, and leaves out a meteor shower that everybody searched for in one week. `season` says whether it grew at the same time last
+year too, and `with` tells you if your position got better, because then the growth may be yours and not a trend.
+
+It only knows searches you already show up for, so something completely new won't be here.
+
 ## Use your own
 
 Once you've found topics you like, put them in `query_groups` in `toolkit/config.json` so that they're the same every month

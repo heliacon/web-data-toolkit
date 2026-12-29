@@ -1,0 +1,380 @@
+"""The monthly report, several sites on one page, picking the pages of a test, and the alerts that aren't about a page group."""
+import contextlib
+import csv
+import datetime as dt
+import io
+import json
+import os
+import pathlib
+import shutil
+import sqlite3
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from unittest import mock
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(1, str(ROOT / "site"))
+
+from toolkit import newtest, pages, run, sites, watching  # noqa: E402
+from toolkit.config import load_config  # noqa: E402
+import showcase  # noqa: E402
+
+SECRET = "https://hooks.example.com/T00/very-secret"
+
+
+class Examples(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.made = pathlib.Path(cls.tmp.name, "made"); cls.made.mkdir()
+        for make in (showcase.make_growth, showcase.make_test, showcase.make_files):
+            make(cls.made)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def setUp(self):
+        self.out = pathlib.Path(tempfile.mkdtemp(dir=self.tmp.name))
+
+    def go(self, *words, code=None):
+        """What a command prints. code is the exit code it has to end with."""
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            if code is None:
+                run.main([*words, "--out", str(self.out)])
+            else:
+                with self.assertRaises(SystemExit) as end:
+                    run.main([*words, "--out", str(self.out)])
+                self.assertEqual(end.exception.code, code, printed.getvalue()[-600:])
+        return printed.getvalue()
+
+    def refused(self, *words):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as end:
+            run.main([*words, "--out", str(self.out)])
+        return str(end.exception)
+
+    def copy(self, site="growth", **changes):
+        """A config of its own on the same data, so a test can change it."""
+        cfg = json.loads((self.made / f"{site}.json").read_text())
+        cfg.update(changes)
+        path = self.out / f"{site}-copy.json"; path.write_text(json.dumps(cfg))
+        return str(path)
+
+
+class Monthly(Examples):
+    def test_the_figures_are_the_ones_in_the_data(self):
+        config = str(self.made / "growth.json")
+        said = self.go("ask", "monthly_report", "--month", "2026-10", "--config", config)
+        cfg = load_config(config)
+        with contextlib.closing(sqlite3.connect(cfg["sqlite_db"])) as db:
+            per_day = lambda first, last, days: db.execute("SELECT SUM(clicks) FROM searchdata_site_impression WHERE data_date BETWEEN ? AND ? AND search_type='WEB'", (first, last)).fetchone()[0] / days
+            now, before = per_day("2026-10-01", "2026-10-31", 31), per_day("2026-08-31", "2026-09-30", 31)
+        self.assertIn(f"Clicks went from {round(before, 2):,} to {round(now, 2):,} a day", said)
+        folder = next(self.out.glob("*_ask-monthly_report"))
+        with open(next(folder.glob("*_monthly_numbers")) / "result.csv", newline="", encoding="utf-8") as file:
+            rows = list(csv.DictReader(file))
+        site = next(row for row in rows if row["what"] == "site" and "before" in row["against"])
+        self.assertEqual(float(site["clicks_per_day_now"]), round(now, 2)); self.assertEqual(site["source"], "overview")
+        self.assertEqual(sum(row["what"] == "winner" for row in rows), 3); self.assertEqual(sum(row["what"] == "loser" for row in rows), 3)
+        self.assertIn("doesn't show a cause", said)
+        self.assertRegex(said.split("## Findings")[0], r"In these dates: .*update.*doesn't show a cause")
+        page = (folder / "report.html").read_text()
+        self.assertLess(page.index("id='contribution'"), page.index("<details class=behind>")); self.assertLess(page.index("<details class=behind>"), page.index("id='overview'"))
+        for report in ("overview", "query_classes", "movers"):                 # each source is a link to the table it came from
+            self.assertIn(f"id={report}", page.replace("'", "").replace('"', "")); self.assertIn(f"href=#{report}", page.replace("'", "").replace('"', ""))
+
+    def test_every_number_is_the_one_in_the_report_it_names(self):
+        config = str(self.made / "growth.json")
+        self.go("ask", "monthly_report", "--month", "2026-10", "--config", config)
+        folder = next(self.out.glob("*_ask-monthly_report"))
+        with open(next(folder.glob("*_monthly_numbers")) / "result.csv", newline="", encoding="utf-8") as file:
+            rows = list(csv.DictReader(file))
+        self.assertEqual({row["what"] for row in rows}, {"site", "brand", "page group", "winner", "loser"})
+        keys = {"overview": ("source_table", lambda _name: "searchdata_site_impression"), "query_classes": ("query_class", str), "contribution": ("segment", str), "movers": ("key", str)}
+        source = {}
+        for compare in ("previous", "yoy"):
+            for report in keys:
+                source[report, compare] = run.run_report(report, load_config(config), "sqlite", "2026-10-01", "2026-10-31", compare, "WEB", [])["rows"]
+        for row in rows:
+            column, wanted = keys[row["source"]]
+            found = next(one for one in source[row["source"], "yoy" if "last year" in row["against"] else "previous"] if one[column] == wanted(row["name"]) and one.get("level") in (None, "page"))
+            for name in ("clicks_per_day_now", "clicks_per_day_prev", "clicks_change_per_day", "clicks_change_pct", "impressions_per_day_now", "ctr_now", "position_now", "position_prev"):
+                self.assertEqual(row[name], "" if found.get(name) is None else str(found[name]), (row["what"], row["name"], name))
+        pages = [one for one in source["movers", "previous"] if one["level"] == "page"]
+        best = lambda sign: [one["key"] for one in sorted(pages, key=lambda one: (-sign * one["clicks_change_per_day"], one["key"]))[:3]]
+        self.assertEqual([row["name"] for row in rows if row["what"] == "winner"], best(1)); self.assertEqual([row["name"] for row in rows if row["what"] == "loser"], best(-1))
+        said = json.loads((folder / "findings.json").read_text())
+        other = next(one for one in source["query_classes", "previous"] if one["query_class"] == "non-brand")
+        self.assertIn(f"Clicks without your brand went from {other['clicks_per_day_prev']:,} to {other['clicks_per_day_now']:,} a day ({other['clicks_change_pct']:+}%)", (folder / "FINDINGS.md").read_text())
+        names = [one["name"] for one in (said["findings"] if isinstance(said, dict) else said)]
+        self.assertEqual((names.count("month_total"), names.count("month_non_brand"), names.count("month_winners"), names.count("month_losers"), names.count("page_to_work_on")), (2, 2, 1, 1, 3))
+
+    def test_a_month_is_the_whole_month_and_nothing_else(self):
+        config = str(self.made / "growth.json")
+        self.assertIn("2026-09-01..2026-09-30", self.go("ask", "visibility", "--month", "2026-09", "--config", config))
+        for month in ("2026-13", "2026-9", "October"):
+            self.assertIn("month", self.refused("ask", "monthly_report", "--month", month, "--config", config).lower())
+
+    def test_a_test_that_ran_is_in_it(self):
+        path = self.copy(tests=[{"name": "short titles", "start": "2026-10-10", "end": "2026-10-20", "groups": {}}, {"name": "older one", "start": "2026-01-10", "end": "2026-02-20", "groups": {}}])
+        said = self.go("ask", "monthly_report", "--month", "2026-10", "--config", path)
+        self.assertIn("short titles, from 2026-10-10 to 2026-10-20", said); self.assertNotIn("older one", said)
+
+
+class Sites(Examples):
+    def test_each_site_has_its_own_dates_and_a_bad_one_stops_nothing(self):
+        missing = str(self.out / "nothing.json")
+        said = self.go("sites", "--configs", f"{self.made / 'growth.json'},{self.made / 'titles.json'},{missing}")
+        folder = next(self.out.glob("*_sites"))
+        page = (folder / "sites.html").read_text()
+        self.assertEqual(page.count("<svg"), 2); self.assertEqual(page.count("Not measured"), 1); self.assertIn(str(folder / "sites.html"), said)
+        self.assertLess(page.index("Not measured"), page.index("<svg"))         # the worst news comes first
+        links = [part.split("'")[0] for part in page.split("<a href='")[1:]]
+        self.assertEqual(len(links), 2)
+        for link in links:
+            self.assertTrue((folder / link).is_file(), link)
+        self.assertIn("no site could be measured", self.refused("sites", "--configs", missing))
+
+    def test_a_late_pull_a_gap_and_an_odd_day(self):
+        cfg = load_config(str(self.made / "growth.json"))
+        new = self.out / "gap.db"; shutil.copy(cfg["sqlite_db"], new); cfg["sqlite_db"] = str(new)
+        with contextlib.closing(sqlite3.connect(new)) as db, db:
+            for table in ("searchdata_site_impression", "searchdata_url_impression"):
+                db.execute(f"DELETE FROM {table} WHERE data_date = '2026-11-11'")
+            db.execute("UPDATE searchdata_site_impression SET clicks = clicks * 6 WHERE data_date = '2026-11-18'")
+        row, series, odd = sites.one_site(cfg, "sqlite", 28, "WEB", today=dt.date(2026, 12, 9))
+        self.assertEqual((row["last_day"], row["days_behind"], row["late"], row["missing_days"], odd), ("2026-11-29", 10, "yes", 1, ["2026-11-18"]))
+        self.assertIsNone(dict(series)["2026-11-11"])                            # a gap and never a zero
+        self.assertEqual(sites.line(series, odd).count("<polyline"), 2)
+        self.assertEqual(sites.one_site(cfg, "sqlite", 28, "WEB", today=dt.date(2026, 12, 2))[0]["late"], "no")
+
+    def test_the_figures_of_a_site_are_the_ones_in_its_data(self):
+        cfg = load_config(str(self.made / "growth.json"))
+        row, series, _odd = sites.one_site(cfg, "sqlite", 28, "WEB", today=dt.date(2026, 12, 1))
+        with contextlib.closing(sqlite3.connect(cfg["sqlite_db"])) as db:
+            clicks = dict(db.execute("SELECT data_date, SUM(clicks) FROM searchdata_site_impression WHERE search_type='WEB' GROUP BY 1"))
+        day = lambda ago: str(dt.date(2026, 11, 29) - dt.timedelta(days=ago))
+        now, before = (sum(clicks[day(ago)] for ago in span) / 28 for span in (range(28), range(28, 56)))
+        self.assertEqual((row["start"], row["end"]), ("2026-11-02", "2026-11-29")); self.assertEqual(series, [(day(ago), clicks[day(ago)]) for ago in range(27, -1, -1)])
+        self.assertEqual((row["clicks_per_day_now"], row["clicks_per_day_prev"], row["clicks_change_pct"]), (round(now, 1), round(before, 1), round(100 * (now - before) / before, 1)))
+
+    def test_the_line_goes_from_zero_to_the_most(self):
+        drawn = sites.line([("2026-11-01", 0), ("2026-11-02", 5), ("2026-11-03", 10)], ["2026-11-02"])
+        self.assertIn("points='4.0,46.0 120.0,26.0 236.0,6.0'", drawn); self.assertIn("cx=120.0 cy=26.0 r=4", drawn)
+        self.assertNotIn("cx=4.0", drawn)
+
+    def test_the_worst_site_is_first(self):
+        base = {"last_day": "2026-11-29", "days_behind": 2, "late": "no", "missing_days": 0, "clicks_per_day_now": 5.0, "odd_days": 0, "which_odd_days": "", "problem": ""}
+        found = [(dict(base, site=name, **more), [("2026-11-29", 5)], [], None) for name, more in
+                 (("up", {"clicks_change_pct": 9.0}), ("down", {"clicks_change_pct": -9.0}), ("late", {"clicks_change_pct": 50.0, "late": "yes", "days_behind": 9}), ("new", {"clicks_change_pct": None, "odd_days": None}), ("broken", {"problem": "gone", "clicks_change_pct": None}))]
+        page = pathlib.Path(sites.page(found, str(self.out))).read_text()
+        self.assertEqual(sorted(("up", "down", "late", "new", "broken"), key=lambda name: page.index(f"<th scope=row>{name}")), ["broken", "late", "down", "new", "up"])
+        self.assertIn("(9 days ago)", page); self.assertIn("nothing to compare", page); self.assertIn("too few days to say", page); self.assertIn("▼ -9.0%", page)
+
+    def test_a_name_is_text_and_never_markup(self):
+        row = {"site": "<script>x</script>", "problem": "no <b>data</b>", "late": "", "clicks_change_pct": None}
+        page = pathlib.Path(sites.page([(row, [], [], None)], str(self.out))).read_text()
+        self.assertNotIn("<script>x", page); self.assertNotIn("<b>data", page)
+
+
+class NewTest(Examples):
+    def pick(self, start="2026-12-07", group=None, most=None, name="t", kind="titles", cfg=None):
+        return newtest.pick(cfg or load_config(str(self.made / "growth.json")), "sqlite", kind, start, group, most, name, "WEB", [])
+
+    def test_the_two_groups_are_alike_and_have_no_page_in_common(self):
+        rows, notes, entry, _sql, _windows = self.pick()
+        changed, unchanged = (set(entry["groups"][name]) for name in ("changed", "unchanged"))
+        self.assertEqual(len(changed), len(unchanged)); self.assertGreaterEqual(len(changed), newtest.LEAST); self.assertFalse(changed & unchanged)
+        self.assertNotIn("https://www.example.com/", changed | unchanged)
+        clicks = {name: [row["clicks_per_day"] for row in rows if row["group"] == name] for name in ("changed", "unchanged")}
+        for one, other in zip(sorted(clicks["changed"]), sorted(clicks["unchanged"])):       # the pairs are next to each other in size
+            self.assertLess(abs(one - other), 0.5 * max(one, other) + 1)
+        self.assertEqual(self.pick()[2], entry)                                             # the same name picks the same pages
+        self.assertNotEqual(self.pick(name="another")[2]["groups"], entry["groups"])
+        self.assertTrue(any("range of about" in note for note in notes))
+
+    def test_the_dates_the_metric_and_the_wait_are_the_ones_in_the_guide(self):
+        guide = (ROOT / "docs" / "page-tests.md").read_text()
+        words = {"ctr": "CTR", "position": "Position", "clicks": "Clicks"}
+        for kind, (metric, weeks, _advice) in newtest.KINDS.items():
+            self.assertIn(f"| `{kind}` | {words[metric]} | {weeks} weeks |", guide)
+        rows, notes, entry, _sql, windows = self.pick(kind="links")
+        self.assertEqual((entry["main_metric"], entry["weeks"], entry["start"], entry["control"]), ("position", 8, "2026-12-07", "unchanged"))
+        self.assertTrue(any("not before 2027-02-01, which is 8 full weeks" in note for note in notes)); self.assertTrue(any("home page is left out" in note for note in notes))
+        self.assertEqual({name: tuple(map(str, days)) for name, days in windows.items()}, {"after": ("2026-11-02", "2026-11-29"), "before": ("2026-10-05", "2026-11-01")})
+        with contextlib.closing(sqlite3.connect(load_config(str(self.made / "growth.json"))["sqlite_db"])) as db:
+            one = rows[0]; clicks = db.execute("SELECT SUM(clicks) FROM searchdata_url_impression WHERE url = ? AND search_type='WEB' AND data_date BETWEEN '2026-11-02' AND '2026-11-29'", (one["url"],)).fetchone()[0]
+        self.assertAlmostEqual(one["clicks_per_day"], clicks / 28, delta=.01)
+
+    def test_a_test_that_ends_on_the_day_still_holds_its_pages(self):
+        cfg = load_config(str(self.made / "growth.json"))
+        first = self.pick(most=10, name="first", cfg=cfg)[2]
+        for end, left_out in (("2026-12-07", True), ("2026-12-06", False)):
+            cfg["tests"] = [dict(first, end=end)]
+            self.assertEqual(any("20 pages are left out" in note for note in self.pick(name="second", cfg=cfg)[1]), left_out)
+
+    def test_pages_are_picked_before_the_change_and_never_twice(self):
+        with self.assertRaisesRegex(ValueError, "before they're changed"):
+            self.pick(start="2026-11-29")
+        with self.assertRaisesRegex(ValueError, "no page group"):
+            self.pick(group="nothing")
+        cfg = load_config(str(self.made / "growth.json"))
+        first = self.pick(most=10, name="first", cfg=cfg)[2]
+        cfg["tests"] = [first]
+        second = self.pick(name="second", cfg=cfg)
+        used = lambda entry: {url for group in entry["groups"].values() for url in group}
+        self.assertFalse(used(first) & used(second[2])); self.assertTrue(any("20 pages are left out" in note for note in second[1]))
+        with self.assertRaisesRegex(ValueError, "already"):
+            self.pick(name="first", cfg=cfg)
+        cfg["tests"] = [dict(first, end="2026-11-30")]                            # one that's over gives its pages back
+        self.assertTrue(used(first) & used(self.pick(name="second", cfg=cfg)[2]))
+
+    def test_only_write_changes_the_config_and_the_result_can_be_read(self):
+        path = self.copy()
+        before = pathlib.Path(path).read_text()
+        words = ("test", "new", "--kind", "refresh", "--start", "2026-12-07", "--group", "shop", "--config", path)
+        self.assertIn("nothing was changed", self.go(*words)); self.assertEqual(pathlib.Path(path).read_text(), before)
+        saved = json.loads(next(self.out.glob("*test_new*/test.json")).read_text())
+        self.go(*words, "--write")
+        now, then = json.loads(pathlib.Path(path).read_text()), json.loads(before)
+        self.assertEqual(now.pop("tests"), [*then.pop("tests", []), saved]); self.assertEqual(now, then)
+        self.assertTrue(all("/shop/" in url for group in saved["groups"].values() for url in group))
+        pages.test_config(load_config(path), saved["name"], pages.load_page_data(load_config(path)))
+        self.assertIn("--pairs needs to be", self.refused(*words, "--label", "x", "--pairs", "3"))
+
+
+class Outcomes(Examples):
+    def name(self, path):
+        return json.loads(pathlib.Path(path).read_text())["tests"][0]["name"]
+
+    def test_the_orders_are_compared_like_the_clicks(self):
+        path = str(self.made / "titles.json")
+        with_orders = self.go("test", self.name(path), "--config", path)
+        self.assertRegex(with_orders, r"conversions"); self.assertRegex(with_orders, r"revenue")
+        bare = json.loads(pathlib.Path(path).read_text()); bare.pop("files")
+        plain = self.out / "plain.json"; plain.write_text(json.dumps(bare))
+        without = self.go("test", self.name(path), "--config", str(plain))
+        self.assertNotIn("conversions", without)
+        rows = lambda text: [line for line in text.splitlines() if "\tclicks\t" in line or "\tctr\t" in line]
+        self.assertEqual(rows(with_orders), rows(without))                       # the file changes nothing about the search figures
+
+    def test_a_file_that_covers_half_of_it_is_left_out_and_says_so(self):
+        cfg = json.loads((self.made / "titles.json").read_text())
+        source = pathlib.Path(self.made, os.path.basename(cfg["files"]["outcomes"]))
+        lines = source.read_text().splitlines()
+        half = self.out / "half.csv"; half.write_text("\n".join([lines[0], *(line for line in lines[1:] if "2026-10-05" <= line[:10])]))
+        path = self.copy("titles", files={"outcomes": str(half)})
+        said = self.go("test", self.name(path), "--config", path)
+        self.assertNotIn("\tconversions\t", said); self.assertIn("CHECK: conversions aren't compared, because the file with them doesn't go from", said)
+
+
+class Alerts(Examples):
+    def rows(self, reports, names=("pulls", "index", "falls"), today=dt.date(2026, 12, 1)):
+        def fake(name, start, end):
+            if isinstance(reports.get(name), BaseException):
+                raise reports[name]
+            return {"rows": reports.get(name, [])}
+        return watching.look(list(names), fake, "2026-11-29", today)
+
+    def days(self, *without):
+        return [{"period": "now", "day": str(dt.date(2026, 11, 2) + dt.timedelta(days=n))} for n in range(28) if str(dt.date(2026, 11, 2) + dt.timedelta(days=n)) not in without]
+
+    def test_what_is_an_alert_and_what_is_not(self):
+        dropped = {"what": "dropped out", "page": "https://a/x", "checked_before": "2026-11-10", "checked_now": "2026-11-20", "state_now": "Crawled", "clicks": 4}
+        fading = {"kind": "fading", "page": "https://a/y", "last_year_clicks_per_day": 5, "biggest_drop": "2026-10-01", "clicks_per_day_peak": 9, "clicks_per_day_now": 2}
+        rows, _notes = self.rows({"daily_both": self.days("2026-11-10"), "index_changes": [dropped, dict(dropped, what="came in", page="https://a/z")],
+                                  "fading_pages": [fading, dict(fading, page="https://a/1", biggest_drop="2026-03-01"), dict(fading, page="https://a/2", kind="seasonal"), dict(fading, page="https://a/3", last_year_clicks_per_day=None)]})
+        self.assertEqual([(row["check"], row["subject"]) for row in rows], [("pulls", "2026-11-10"), ("index", "https://a/x"), ("falls", "https://a/y")])
+        self.assertEqual(self.rows({"daily_both": self.days()}, ["pulls"], dt.date(2026, 12, 4))[0], [])
+        self.assertEqual(self.rows({"daily_both": self.days()}, ["pulls"], dt.date(2026, 12, 5))[0][0]["subject"], "the last day")
+
+    def test_the_dates_each_check_looks_at(self):
+        asked = {}
+
+        def fake(name, start, end):
+            asked[name] = (start, end)
+            return {"rows": [{"period": "now", "day": f"{day} 00:00:00"} for day in ("2026-11-02", "2026-11-04")] if name == "daily_both" else []}
+        rows, _notes = watching.look(["pulls", "index", "falls"], fake, "2026-11-29", dt.date(2026, 12, 1), excluded=["2026-11-06"])
+        self.assertEqual((asked["daily_both"], asked["index_changes"]), (("2026-11-02", "2026-11-29"),) * 2)
+        gone = [row["subject"] for row in rows]
+        self.assertEqual((gone[:3], len(gone)), (["2026-11-03", "2026-11-05", "2026-11-07"], 25))
+
+    def test_a_check_that_failed_is_never_a_clean_result(self):
+        rows, notes = self.rows({"daily_both": self.days(), "index_changes": SystemExit("no index checks yet")}, ["pulls", "index"])
+        self.assertEqual(rows, []); self.assertIn("CHECK: index wasn't checked: no index checks yet", notes); self.assertIn("pulls: nothing found", notes)
+        self.assertEqual(watching.chosen("all"), list(watching.CHECKS)); self.assertEqual(watching.chosen(""), [])
+        with self.assertRaisesRegex(ValueError, "not 'everything'"):
+            watching.chosen("pulls,everything")
+
+    ROWS = [{"check": "index", "subject": "https://www.example.com/private-page", "detail": "it had 4,321 clicks"}]
+    CFG = {"site_url": "sc-domain:example.com", "notify": {"webhook": SECRET}}
+
+    def test_the_message_has_counts_in_it_and_nothing_else(self):
+        text = watching.message(self.CFG, 2, self.ROWS)
+        self.assertEqual(text, "Search alerts: 2 page groups below what was expected, 1 page out of the index. The details are on the computer that runs the toolkit.")
+        for word in ("example", "private", "4,321"):
+            self.assertNotIn(word, text)
+        self.assertIn("Search alerts for my shop:", watching.message(dict(self.CFG, notify={"name": "my shop"}), 1, []))
+
+    def test_it_sends_only_to_https_and_only_when_there_is_something(self):
+        sent = mock.Mock()
+        self.assertIn("nothing was sent", watching.notify(self.CFG, 0, [], sent)); sent.open.assert_not_called()
+        for cfg in ({}, {"notify": {"webhook": SECRET.replace("https", "http")}}, {"notify": {"webhook": "file:///etc/hosts"}}):
+            with self.assertRaises(SystemExit) as refused:
+                watching.notify(cfg, 1, [], sent)
+            self.assertNotIn("very-secret", str(refused.exception))
+        sent.open.assert_not_called()
+        for error in (urllib.error.URLError(f"no route to {SECRET}"), urllib.error.HTTPError(SECRET, 404, "gone", {}, None), TimeoutError(SECRET)):
+            sent.open.side_effect = error
+            said = watching.notify(self.CFG, 1, self.ROWS, sent)
+            self.assertIn("couldn't be sent", said); self.assertNotIn("very-secret", said)
+
+    def test_a_redirect_is_not_followed(self):
+        asked = []
+
+        class Moved(BaseHTTPRequestHandler):
+            def do_POST(self):
+                asked.append(self.path); self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(307); self.send_header("Location", "/elsewhere"); self.send_header("Content-Length", "0"); self.end_headers()
+            do_GET = do_POST
+
+            def log_message(self, *args):
+                pass
+        server = HTTPServer(("127.0.0.1", 0), Moved); self.addCleanup(server.server_close); self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        real = watching.urllib.request.build_opener(watching.Stay)
+        plain = mock.Mock(open=lambda request, timeout: real.open(watching.urllib.request.Request(f"http://127.0.0.1:{server.server_address[1]}/hook", request.data), timeout=timeout))
+        self.assertIn("(307)", watching.notify(self.CFG, 1, self.ROWS, plain)); self.assertEqual(asked, ["/hook"])
+
+    def test_refresh_says_which_are_new(self):
+        path = self.copy()
+        words = ("refresh", "--config", path, "--also", "pulls")
+        with mock.patch.object(run.watching, "LATE", -10000):                      # so the pull is always late
+            first = self.go(*words, code=3)
+            again = next(self.out.glob("refresh-*")); again.rename(self.out / again.name.replace("2026-11-29", "2026-11-28"))
+            second = self.go(*words, code=3)
+        self.assertIn("ALERT NEW pulls: the last day", first); self.assertIn("ALERT ONGOING pulls: the last day", second)
+
+    def test_the_other_checks_are_made_when_the_page_groups_cannot_be(self):
+        with mock.patch.object(run.monitor, "alerts", side_effect=ValueError("too few days")), mock.patch.object(run.watching, "LATE", -10000):
+            said = self.go("alerts", "--alert-drop", "20", "--also", "pulls", "--config", self.copy(), code=3)
+        self.assertIn("page groups: too few days", said); self.assertIn("ALERT pulls: the last day", said)
+        with mock.patch.object(run.monitor, "alerts", side_effect=ValueError("too few days")):
+            self.go("alerts", "--alert-drop", "20", "--also", "falls", "--config", self.copy(), code="too few days")
+
+    def test_nothing_is_sent_unless_you_ask(self):
+        path = self.copy(notify={"webhook": SECRET})
+        with mock.patch.object(run.watching, "notify") as send, mock.patch.object(run.watching, "LATE", -10000):
+            self.go("alerts", "--alert-drop", "20", "--also", "pulls", "--config", path, code=3); send.assert_not_called()
+            send.return_value = "sent"
+            self.go("alerts", "--alert-drop", "20", "--also", "pulls", "--notify", "--config", path, code=3); send.assert_called_once()
+
+
+if __name__ == "__main__":
+    unittest.main()

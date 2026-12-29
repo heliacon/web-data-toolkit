@@ -78,6 +78,17 @@ python3 -m toolkit.run ask migration \
   --start 2026-10-05 --end 2026-11-29 --file moves.csv
 ```
 
+**What goes in the monthly report?** You get [a page, the text and a CSV file](docs/monthly-seo-report.md).
+```
+python3 -m toolkit.run ask monthly_report --month 2026-11
+```
+
+**Did we recover after a Google update?** Start [before the update](docs/google-update-recovery.md) and end on your latest day.
+```
+python3 -m toolkit.run run update_recovery \
+  --start 2026-05-01 --end 2026-11-29
+```
+
 **What should we write about, and when?** The calendar needs [two full years](docs/seasonal-calendar.md).
 ```
 python3 -m toolkit.run run content_gaps \
@@ -232,7 +243,12 @@ To run it every Monday at 08:00, add this line to `crontab -e`:
 
 ## Several sites at once
 
-Put a config for each site in one folder, such as `configs/`:
+This makes [one page for all of them](docs/monthly-seo-report.md#see-all-your-sites-on-one-page) with a dashboard for each:
+```
+python3 -m toolkit.run sites --configs configs
+```
+
+To run one report for each site, put their configs in one folder, such as `configs/`:
 ```
 python3 -m toolkit.run portfolio overview \
   --configs configs \
@@ -274,6 +290,8 @@ bothers you if the fall is at least as big as your threshold and beyond normal v
 ```
 python3 -m toolkit.run alerts --end 2026-11-30 --alert-drop 20
 ```
+Add `--also all` for late pulls, pages that dropped out of the index and slow falls. `--notify` [sends you a message](docs/search-console-alerts.md#send-a-message).
+
 `impact` takes each release, test, migration or update on your timeline and compares the days after with the days before:
 ```
 python3 -m toolkit.run impact --start 2026-09-01 --end 2026-11-30
@@ -282,6 +300,10 @@ python3 -m toolkit.run impact --start 2026-09-01 --end 2026-11-30
 ([how to set it up](docs/page-tests.md)):
 ```
 python3 -m toolkit.run test <name>
+```
+`test new` [picks the pages for you](docs/page-tests.md#let-it-pick-the-pages):
+```
+python3 -m toolkit.run test new --kind titles --start 2026-12-07
 ```
 These use the longest history you have, so start from your first day of data:
 ```

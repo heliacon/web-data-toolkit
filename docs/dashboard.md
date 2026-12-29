@@ -48,6 +48,11 @@ Your filters stay as they are when you open a page or a search. The address in y
 a link or in your history. The numbers stop working when you stop the dashboard or
 after 40 newer pages, and an old tab tells you so.
 
+## Add a note to the timeline
+
+Open "Add a note to the timeline" at the top of a served dashboard, choose the day and say what happened, such as "new shop templates went live". It goes in your config next to
+Google's updates, and you'll see it on the charts, in `impact` and in the [monthly report](monthly-seo-report.md). `event add` does the same from the command line.
+
 ## Keep a copy
 
 Leave out `--serve` and you get one HTML file that you can send to somebody. It has the numbers for the dates and filters you give it, but nothing

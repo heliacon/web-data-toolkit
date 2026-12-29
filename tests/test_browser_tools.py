@@ -192,6 +192,10 @@ class Sums(unittest.TestCase):
         few = self.out("M.significance(given[0], given[1])", [[{"date": "2026-01-12", "clicks": 90}, {"date": "2026-01-13", "clicks": 90}], [{"date": "2026-01-05", "clicks": 1}, {"date": "2026-01-06", "clicks": 1}]])
         self.assertEqual(few["verdict"], "too few days to tell")
         self.refused("7 days or more", "M.drop(read(given), 3)", days(20, lambda n: 5))
+        both = "{ periods: 2, parts: ['date'], rows: given.map(([date, now, was]) => ({ date, clicks: now, impressions: 1000, position: 2, before: { clicks: was, impressions: 1000, position: 2 } })) }"
+        for count in (28, 30, 31):                               # a day of one period is never counted in the other
+            got = self.out(f"M.drop({both})", [[str(dt.date(2026, 11, 1) + dt.timedelta(n)), 100, 50] for n in range(count)])
+            self.assertEqual((got["clicks"], got["days"]), ([50, 100], [28, 28]), count)
         self.assertEqual(self.out("[M.drop(read(given)).length, M.drop(read(given)).days]", days(30, lambda n: 5)), [14, [14, 14]])       # what fits, in whole weeks
         self.refused("7 days or more", "M.drop(read(given))", days(13, lambda n: 5))
         self.refused("file with dates", "M.drop(read(given))", "query,clicks,impressions\na,1,2\n")
@@ -224,6 +228,10 @@ class Sums(unittest.TestCase):
         level = [rng.randrange(50, 150) for _ in range(24)]
         self.assertFalse(self.out("M.seasons(read(given))", days(731, lambda n: level[min(23, n // 30)]))["seasonal"])
         self.refused("two full years", "M.seasons(read(given))", days(480, wave))
+        # A step or a line isn't a season, and a season on top of growth is one.
+        for name, value in (("step on day 366", lambda n: 100 if n < 366 else 200), ("step on day 355", lambda n: 100 if n < 355 else 200), ("a line", lambda n: round(200 + n)), ("a slow line", lambda n: round(100 + .3 * n))):
+            self.assertFalse(self.out("M.seasons(read(given))", days(731, value))["seasonal"], name)
+        self.assertTrue(self.out("M.seasons(read(given))", days(731, lambda n: round(wave(n) * (1 if n < 366 else 2))))["seasonal"])
 
     def test_a_migration_with_two_old_pages_to_one_new_one(self):
         before, after = ("page,clicks,impressions\n" + rows for rows in ("https://e.com/a,280,900\nhttps://e.com/b,140,900\nhttps://e.com/lost,28,90\n", "https://e.com/new,105,900\nhttps://e.com/a,14,90\n"))
@@ -233,6 +241,9 @@ class Sums(unittest.TestCase):
         self.assertEqual([one["page"] for one in got["missing"]], ["https://e.com/lost"])
         kept = self.out("M.migration(read(given[0]), read(given[1]), [['https://e.com/a','https://e.com/b'],['https://e.com/b','https://e.com/b']], [28, 14])", [before, "page,clicks,impressions\nhttps://e.com/b,140,900\n"])["rows"][0]
         self.assertEqual((kept["was"], kept["now"], kept["left"]), (15, 10, 0))      # merged into a page that stays, so nothing is left behind
+        written = self.out("M.migration(read(given[0]), read(given[1]), [['https://e.com/é','https://e.com/b']], [28, 28])", ["page,clicks,impressions\nhttps://e.com/%C3%A9,280,900\n", "page,clicks,impressions\nhttps://e.com/b,140,900\n"])["rows"][0]
+        self.assertEqual((written["was"], written["now"]), (10, 5))
+        self.refused("the same apart from http", "M.migration(read(given[0]), read(given[1]), [['http://e.com/a','https://e.com/a/']], [28, 28])", [before, after])
         self.refused("goes to two addresses", "M.migration(read(given[0]), read(given[1]), [['a','b'],['a','c']], [28, 28])", [before, after])
 
 
