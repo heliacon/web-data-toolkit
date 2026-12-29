@@ -44,7 +44,7 @@ Date: 28 and 29 December 2026. Branch `v1.4`. Diff: v1.3.1 to f3f03c8, plus this
 | B3 Persona missions unaided | PASS | 10 missions with only the docs. 7 passed at 00c5702. The other three (monthly report, several sites, alerts) passed at 0fc0345 after fixes |
 | B3 Friction and defects filed | PASS | BUG-1298 and 27 frictions: 26 fixed, and one left on purpose (`update_recovery` lists every page group) |
 | B4 Rendered at narrow and wide widths | PASS | Home page, guides, dashboard, monthly report and sites page at 1280 and 375 px, and the 39 preview pages at 375 px: no overflow and no script errors |
-| B4 Pete's sign-off on the visuals | **OPEN** | Not asked yet |
+| B4 Pete's sign-off on the visuals | PASS | Asked on 29 December 2026 whether the preview looks right and whether to push, merge and release, with a preview of the new pages, the tools and sample reports. Pete: "lets release v1.4" |
 | B5 Docs match | PASS | tests/test_docs.py checks quoted output, messages and counts. The alert script in the guide runs in a test |
 | B5 Tracker clean, fixes closed with learning | PASS | BUG-1282 to BUG-1301 of this project are closed with a green check, the High ones with an independent verdict |
 | B5 Copy follows the writing voice | PASS | Written to it. tests/test_docs.py |
@@ -53,4 +53,4 @@ Not tested: real BigQuery, a real GA4 export, a real cron job and its notificati
 
 ## Verdict
 
-**BLOCKED (item: B4, Pete's sign-off).** Everything else has passed.
+**PASSED** on 29 December 2026.
