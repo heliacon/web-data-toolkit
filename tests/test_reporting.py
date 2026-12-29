@@ -170,6 +170,8 @@ class Monthly(Examples):
             with contextlib.closing(sqlite3.connect(db)) as open_db, open_db:
                 open_db.execute("DELETE FROM searchdata_url_impression WHERE data_date = '2026-11-20'")
             self.assertIn("pulls: 2026-11-20", self.go("alerts", "--alert-drop", "90", "--also", "pulls", "--search-type", "DISCOVER", "--end", "2026-11-29", "--config", path, code=3))
+        self.go("dashboard", "--start", "2026-10-01", "--end", "2026-10-28", "--group", "guides", "--search-type", "DISCOVER", "--config", path)
+        self.assertIn("no data", self.refused("refresh", "--search-type", "GOOGLE_NEWS", "--config", path))
         for command in (("refresh",), ("dashboard",), ("sites", "--configs", path)):
             self.assertIn("the local copy only has it by page", self.refused(*command, "--search-type", "DISCOVER", *(() if command[0] == "sites" else ("--config", path))))
 

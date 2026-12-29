@@ -465,7 +465,7 @@ def build_dashboard(job):
     # The dashboard runs its own fixed set of reports, so every panel has data whatever a playbook would decide.
     if bool(args.start) != bool(args.end):
         job.error("dashboard needs both --start and --end, or neither for the latest 28 days")
-    if not (args.page or args.segment):
+    if not (args.page or args.group):
         needs_whole_site(cfg, engine, search_type, "the dashboard")
     if args.page and args.query:
         job.error("dashboard opens a page or a search and not both")

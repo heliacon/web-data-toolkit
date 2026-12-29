@@ -225,8 +225,9 @@ def worth(cfg):
     thousands_or_not(rows, (columns["cost"], columns["revenue"], columns["conversions"]), path)
     out, comma, partly = {}, with_commas(rows, columns.values()), set()
     margins = [value for row in rows if columns["margin"] and (value := number(row.get(columns["margin"]), path, columns["margin"], comma=comma)) is not None]
-    part = 1 if any(0 < value < 1 for value in margins) and max(margins) <= 1 else 100              # 0.4 or 40, and the whole column decides
-    mixed = max(margins, default=0) > 1 and any(0 < value < 1 for value in margins)
+    signs = any("%" in (row.get(columns["margin"]) or "") for row in rows)
+    part = 1 if not signs and any(0 < value < 1 for value in margins) and max(margins) <= 1 else 100              # 0.4 or 40, and the whole column decides
+    mixed = not signs and max(margins, default=0) > 1 and any(0 < value < 1 for value in margins)
     for row in rows:
         one = out.setdefault(lists.url_key(row[where], cfg.get("host", "")), {"page": row[where], "cost": None, "revenue": None, "conversions": None, "gross": None})
         got = {name: number(row.get(column), path, column, comma=comma) if column else None for name, column in columns.items()}
@@ -401,7 +402,7 @@ def derive_visits(raw, cfg, a, b, excluded, ndays):
                     "pages": len(pages) if best else None, "top_page": best, "top_page_visits": round(pages[best][0]) if best else None, "key_events": round(sum(one[1] for one in pages.values()), 2) if what == "visits" and kind == "export" else None})
     out.sort(key=lambda row: (row["what"] != "visits", -row["visits"], row["assistant"], row["what"]))
     want = R.calendar_days(a, excluded)
-    here = ("CHECK: " if total and len(days) < .9 * want else "") + f"{len(days)} of the {(a[1] - a[0]).days + 1} days are in the file" if days else "the file has no column with dates, so export it for the dates you use here"
+    here = ("CHECK: " if (total or kind == "log") and len(days) < .9 * want else "") + f"{len(days)} of the {(a[1] - a[0]).days + 1} days are in the file" if days else "the file has no column with dates, so export it for the dates you use here"
     more = ["opened for a person means that the assistant read the page while it answered somebody, and the person may never have come. Anyone can write another name in a log, so those lines aren't proof"] if kind == "log" else []
     return out, [*([] if any(row["what"] == "visits" for row in out) else ["no visits from an AI assistant were found in the file"]), here, *([f"{bad:,} lines weren't in the usual log format and are left out" if kind == "log" else f"{bad:,} row{' has' if bad == 1 else 's have'} no date and {'is' if bad == 1 else 'are'} left out"] if bad else []),
                  "these are the visits that say where they came from. Apps and copied links often don't, and those look like direct visits, so the real number is higher", "visits from AI Overviews and AI Mode come from google.com, so they're in the clicks of Search Console and not in here", *more,

@@ -319,7 +319,8 @@ def only_pages(cfg, engine, search_type):
     if search_type not in NO_QUERIES or engine != "sqlite":
         return False
     d = Dialect(engine)
-    return not run_sqlite(f"SELECT 1 AS found FROM {d.table(SITE)} WHERE site_url = {d.string(cfg['site_url'])} AND search_type = {d.string(search_type)} LIMIT 1", cfg)[0]
+    has = lambda table: bool(run_sqlite(f"SELECT 1 AS found FROM {d.table(table)} WHERE site_url = {d.string(cfg['site_url'])} AND search_type = {d.string(search_type)} LIMIT 1", cfg)[0])
+    return has(URL) and not has(SITE)
 
 
 def needs_whole_site(cfg, engine, search_type, what):

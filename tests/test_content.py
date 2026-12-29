@@ -13,7 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(1, str(ROOT / "site"))
 
-from toolkit import audit, demo, fetch, lists, migration  # noqa: E402
+from toolkit import insights, audit, demo, fetch, lists, migration  # noqa: E402
 from toolkit.config import load_config  # noqa: E402
 import showcase  # noqa: E402
 
@@ -147,6 +147,12 @@ class Site(unittest.TestCase):
         self.show("2026-11-01", 28, ("/a/", "a thing", 10, 2, 3), ("/c/", "c thing", 10, 2, 3))
         self.checked("2025-06-01", ("/a", "PASS", "Submitted and indexed")); self.checked("2026-11-20", ("/a/", "FAIL", "Server error (5xx)"), ("/c", "PASS", "Submitted and indexed"), ("/c/", "FAIL", "Blocked by robots.txt"))
         rows = {row["key"].replace(HOME, ""): row["another_spelling_is_fine"] for row in self.report("index_status", "2026-11-01", "2026-11-28")["rows"] if row["level"] == "page"}
+        page = lambda chosen, state: {"url": f"{HOME}/a/", "coverage_state": state, "google_canonical": chosen, "user_canonical": None, "verdict": "FAIL", "checked_at": "2026-11-20", "clicks": 9, "impressions": 90, "last_crawl": None,
+                                      "page_fetch_state": None, "robots_txt_state": None, "in_sitemap": 1}
+        good = dict(page("http://www.example.com/a/", "Submitted and indexed"), url="http://www.example.com/a/", verdict="PASS", clicks=0, impressions=0)
+        for chosen, state, want in ((f"{HOME}/a/", "Server error (5xx)", "no"), (f"{HOME}/other/", "Page with redirect", "no"), (None, "Page with redirect", "yes"), ("http://www.example.com/a/", "Duplicate", "yes")):
+            got = insights.derive_index([page(chosen, state), good], self.cfg, (dt.date(2026, 11, 1), dt.date(2026, 11, 28)), None, [], {})[0]
+            self.assertEqual([row["another_spelling_is_fine"] for row in got if row["level"] == "page"], [want], state)
         self.assertEqual(rows, {"/a/": "no", "/c/": "no"})                    # an old check, and an address that Google shows more than the one that is fine
 
     def test_spellings_do_not_swap_and_the_latest_one_names_the_page(self):
@@ -168,7 +174,7 @@ class Site(unittest.TestCase):
         for address in ("http://www.example.com/old/", "/old/", f"{HOME}/old/"):
             got = self.report("moved_index", "2026-11-01", "2026-11-28", file=self.file(f"old,new\n{address},{HOME}/new/\n"))
             self.assertEqual((got["rows"][0]["what"], got["rows"][0]["state"]), ("no redirect", "Submitted and indexed"), address)
-        insert("http://www.example.com/old/", "2026-01-01", "PASS", "Submitted and indexed", "http://www.example.com/old/"); insert(f"{HOME}/old/", "2026-11-25", "NEUTRAL", "Page with redirect", f"{HOME}/new/"); self.db.commit()
+        insert("http://www.example.com/old/", "2026-11-10", "PASS", "Submitted and indexed", "http://www.example.com/old/"); insert(f"{HOME}/old/", "2026-11-25", "NEUTRAL", "Page with redirect", f"{HOME}/new/"); self.db.commit()
         got = self.report("moved_index", "2026-11-01", "2026-11-28", file=self.file(f"old,new\nhttp://www.example.com/old/,{HOME}/new/\n"))
         self.assertEqual(got["rows"][0]["what"], "goes where you meant")                    # a check from before the move says nothing about it
 

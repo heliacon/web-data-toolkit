@@ -790,7 +790,8 @@ def derive_index(raw, cfg, a, b, excluded, ndays):
     def fine_elsewhere(row):
         """Whether another spelling of the page is in the index and takes the place of this one. An older check says nothing about today, and
         an address with an error of its own that Google shows more than the other one is a problem."""
-        swapped = row["coverage_state"] == "Page with redirect" or row["google_canonical"] and lists.url_key(row["google_canonical"], host) == lists.url_key(row["url"], host)
+        chosen = row["google_canonical"] or ""
+        swapped = lists.url_key(chosen, host) == lists.url_key(row["url"], host) if chosen not in ("", row["url"]) else row["coverage_state"] == "Page with redirect"
         since = str(dt.date.fromisoformat(row["checked_at"][:10]) - dt.timedelta(days=SAME_CHECK))
         return any(other["checked_at"][:10] >= since and (swapped or row["impressions"] <= other["impressions"]) for other in fine.get(lists.url_key(row["url"], host), ()))
     for row in raw:

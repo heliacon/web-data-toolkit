@@ -145,8 +145,8 @@ def derive_checked(raw, cfg, a, b, excluded, ndays):
                 continue
             checks.setdefault(key, []).append(row)
     for key, rows in checks.items():
-        # http and https can both have been checked. The one written as in the file counts, and then the latest. A check from long before the latest is left out.
-        since = str(dt.date.fromisoformat(max(row["checked_at"] for row in rows)[:10]) - dt.timedelta(days=I.SAME_CHECK))
+        # http and https can both have been checked. The one written as in the file counts, and then the latest. A check from before the day of the latest is left out.
+        since = str(dt.date.fromisoformat(max(row["checked_at"] for row in rows)[:10]) - dt.timedelta(days=1))
         checks[key] = max((row for row in rows if row["checked_at"][:10] >= since), key=lambda one: (one["url"] == moved.moves[key][0], one["checked_at"]))
     for key, (old, target, new) in moved.moves.items():
         row = checks.get(key)
