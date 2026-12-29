@@ -42,19 +42,31 @@ def alerts(fetch, cfg, end, recent_days=7, baseline_weeks=8, drop_pct=None, min_
     last_year = _series(fetch((baseline_start - year_back).isoformat(), (recent_end - year_back).isoformat()))
     # Only days with data are used. An excluded or missing day is not zero clicks.
     days_with_data = set(this_year.get("(all)", {}))
+    # An empty result would look like a clean check, so it stops when there's nothing to check.
     recent_dates = [day for day in _span(recent_start, recent_end) if day in days_with_data]
     baseline_dates = [day for day in _span(baseline_start, baseline_end) if day in days_with_data]
-    last_year_recent = [(D(day) - year_back).isoformat() for day in recent_dates]
-    last_year_baseline = [(D(day) - year_back).isoformat() for day in baseline_dates]
-    near = events_between(cfg, recent_start - dt.timedelta(days=3), recent_end)
-    rows, notes = [], []
-    if len(recent_dates) < recent_days:
-        notes.append(f"recent days with data: {len(recent_dates)} of {recent_days}")
-    # No rows would look like a clean check, so it stops when there's nothing to check.
     if not recent_dates:
         raise ValueError(f"nothing was checked: no data from {recent_start} to {recent_end}")
     if not any(this_year["(all)"].get(day) for day in baseline_dates):
         raise ValueError(f"nothing was checked: no clicks from {baseline_start} to {baseline_end} to compare with")
+    # A young site may not have every weekday in its baseline. Those recent days have nothing to be compared with.
+    with_data, weekdays = len(recent_dates), {D(day).weekday() for day in baseline_dates}
+    recent_dates = [day for day in recent_dates if D(day).weekday() in weekdays]
+    if not recent_dates:
+        raise ValueError(f"nothing was checked: none of the weekdays from {recent_start} to {recent_end} have data in the {baseline_weeks} weeks before")
+    too_few = S.smallest_p(recent_dates, baseline_dates, ranks=True) >= alpha
+    if too_few and drop_pct is not None:
+        raise ValueError(f"nothing was checked: {len(recent_dates)} recent and {len(baseline_dates)} earlier days are too few to tell a fall from chance. Use more recent days, more baseline weeks or wait for more data")
+    last_year_recent = [(D(day) - year_back).isoformat() for day in recent_dates]
+    last_year_baseline = [(D(day) - year_back).isoformat() for day in baseline_dates]
+    near = events_between(cfg, recent_start - dt.timedelta(days=3), recent_end)
+    rows, notes = [], []
+    if with_data < recent_days:
+        notes.append(f"recent days with data: {with_data} of {recent_days}")
+    if len(recent_dates) < with_data:
+        notes.append(f"recent days left out because no earlier day falls on the same weekday: {with_data - len(recent_dates)}")
+    if too_few:
+        notes.append(f"{len(recent_dates)} recent and {len(baseline_dates)} earlier days are too few to tell a fall from chance")
     for segment, clicks_by_day in sorted(this_year.items()):
         baseline_values = [clicks_by_day.get(day, 0) for day in baseline_dates]
         recent_values = [clicks_by_day.get(day, 0) for day in recent_dates]
@@ -69,8 +81,10 @@ def alerts(fetch, cfg, end, recent_days=7, baseline_weeks=8, drop_pct=None, min_
                 and sum(last_year_baseline_values) > 0):
             last_year_expected = S.median_by_weekday(last_year_baseline, last_year_baseline_values, last_year_recent)
             last_year_expected_sum = sum(value for value in last_year_expected if value is not None)
-            factor = sum(last_year_recent_values) / last_year_expected_sum if last_year_expected_sum else 1.0
+            factor = sum(last_year_recent_values) / last_year_expected_sum if last_year_expected_sum else 0
             seasonal = f"x{factor:.3f} from last year"
+            if not factor:                                  # expecting 0 clicks would hide any fall
+                factor, seasonal = 1.0, "none (no clicks in the same days last year)"
         else:
             factor, seasonal = 1.0, "none (no complete data a year earlier)"
         expected = sum(value for value in expected_by_day if value is not None) * factor

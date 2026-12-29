@@ -174,7 +174,8 @@ python3 -m toolkit.run refresh \
   --days 28 --alert-drop 20
 ```
 
-If it had nothing to compare, because there are no clicks in the weeks before, it says so in the summary and exits with code 1.
+If it couldn't check anything, because there are no clicks in the weeks before or too few days to tell a fall from chance, it says
+so in the summary and exits with code 1.
 
 To run it every Monday at 08:00, add this line to `crontab -e`:
 ```

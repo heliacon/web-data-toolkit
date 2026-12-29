@@ -76,7 +76,7 @@ class KnownAnswers(unittest.TestCase):
     def test_a_short_history_says_it_cannot_see_seasons(self):
         res = self.report("fading_pages", "2026-05-04")
         self.assertIn("CHECK: there is no data for the same weeks last year", " ".join(res["notes"]))
-        self.assertTrue(all(r["last_year_pct"] is None for r in res["rows"]))
+        self.assertTrue(all(r["last_year_pct"] is None and r["last_year_clicks_per_day"] is None for r in res["rows"]))
         with self.assertRaisesRegex(SystemExit, "at least 168 days"):
             self.report("fading_pages", "2026-09-01")
 
@@ -365,6 +365,8 @@ class ByHand(unittest.TestCase):
         kind = lambda pages: [r["kind"] for r in I.derive_switching([{"query": "q", "url": f"https://a.com/{page}", "week_start": str(day("2026-06-01") + dt.timedelta(days=7 * n)), "clicks": 1, "impressions": 50,
                                                                        "position_sum": 0} for n, page in enumerate(pages)], CFG, None, None, [], {})[0]]
         self.assertEqual([kind("aabbcc"), kind("aabbaa"), kind("aaabbb"), kind("aaaaaa")], [["replaced"], ["swapping"], ["replaced"], []])
+        # one week in front isn't a takeover yet, but it is when the page had been there before
+        self.assertEqual([kind("aaaab"), kind("aaabbc"), kind("aaabba")], [[], ["replaced"], ["swapping"]])
 
     def test_an_indexed_page_can_still_have_a_problem(self):
         page = dict(url="https://a.com/x", verdict="PASS", user_canonical="https://a.com/x", google_canonical="https://a.com/x/")

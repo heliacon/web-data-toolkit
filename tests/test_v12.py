@@ -1,5 +1,6 @@
 """v1.2 features on the synthetic history (tests/test_playbooks.py) and small hand-built inputs, all on SQLite.
 Hand-computed answers are in the comments."""
+import datetime as dt
 import json
 import os
 import pathlib
@@ -15,6 +16,7 @@ sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "tests"))
 from test_playbooks import make_history  # noqa: E402
 from test_toolkit import CFG  # noqa: E402
 from toolkit import events, fetch as F  # noqa: E402
+from toolkit import monitor  # noqa: E402
 from toolkit.playbooks import ctr_move  # noqa: E402
 from toolkit.reports import derive_ctr_drivers, derive_brand_helper  # noqa: E402
 
@@ -150,6 +152,36 @@ class V12(unittest.TestCase):
         self.assertEqual(len([e for e in g if e["type"] == "core" and e["start"] == "2026-11-10"]), 1)   # replaced, not duplicated
 
     # ---------- alerts and estimate ----------
+    def alert_rows(self, clicks, **options):
+        """alerts on made-up days: clicks is {segment: a function of the day that gives its clicks, or None for no data}."""
+        def fetch(start, end):
+            first, last = dt.date.fromisoformat(start), dt.date.fromisoformat(end)
+            days = [first + dt.timedelta(days=n) for n in range((last - first).days + 1)]
+            return [{"day": str(day), "segment": name, "clicks": of(day)} for name, of in clicks.items() for day in days if of(day) is not None]
+        return monitor.alerts(fetch, {}, "2026-11-29", drop_pct=20, **options)
+
+    def test_a_segment_with_no_clicks_last_year_does_not_stop_the_alerts(self):
+        recent, last_year = dt.date(2026, 11, 23), dt.date(2025, 11, 24)
+        rows, _notes = self.alert_rows({"steady": lambda day: 100, "quiet": lambda day: 0 if last_year <= day <= last_year + dt.timedelta(days=6) else 2 if day >= recent else 10})
+        by = {row["segment"]: row for row in rows}
+        self.assertEqual((by["steady"]["alert"], by["quiet"]["alert"], by["quiet"]["expected_clicks"]), (False, True, 70.0))
+        self.assertIn("no clicks in the same days last year", by["quiet"]["seasonal_adjustment"])
+
+    def test_alerts_compare_only_weekdays_that_have_an_earlier_day(self):
+        # 100 a day for 17 days and then 50; with 3 baseline days it can't tell, with 10 it can
+        young = lambda first: {"all": lambda day: None if day < first else 50 if day >= dt.date(2026, 11, 23) else 100}
+        rows, notes = self.alert_rows(young(dt.date(2026, 11, 9)))
+        self.assertEqual((rows[0]["deviation_pct"], rows[0]["alert"]), (-50.0, True)); self.assertFalse(any("left out" in note for note in notes))
+        rows, notes = monitor.alerts(lambda start, end: [{"day": str(day), "segment": "all", "clicks": 50 if day >= dt.date(2026, 11, 23) else 100} for day in (dt.date(2026, 11, 20) + dt.timedelta(days=n) for n in range(10))]
+                                     if end == "2026-11-29" else [], {}, "2026-11-29")
+        self.assertEqual((rows[0]["recent_clicks"], rows[0]["expected_clicks"], rows[0]["deviation_pct"]), (150, 300.0, -50.0))
+        self.assertTrue(any("same weekday: 4" in note for note in notes)); self.assertTrue(any("too few" in note for note in notes))
+
+    def test_alerts_say_when_no_fall_could_be_told_from_chance(self):
+        fall = {"all": lambda day: 0 if day == dt.date(2026, 11, 29) else 100}
+        with self.assertRaisesRegex(ValueError, "nothing was checked: 1 recent and 56 earlier days are too few"):
+            self.alert_rows(fall, recent_days=1)
+
     def test_refresh_alert_uses_your_threshold_and_exit_code(self):
         # last 14 days (17-30 Nov): depth1 4/day; previous 14 (3-16 Nov): 7 days at 10 and 7 at 4 = 7/day -> -42.9%
         # A FRESH drop: 10-16 Nov depth1 4/day against the same weekdays over the 8 weeks before (10/day, one 310 spike
@@ -344,6 +376,10 @@ class CommandHints(unittest.TestCase):
     def test_more_than_a_year_against_last_year_gets_a_plain_message(self):
         for command in (["yoy_health"], ["diagnose", "--compare", "yoy"], ["traffic_change", "--compare", "yoy"]):
             self.says("at most 364 days", "ask", *command, dates=("2025-11-30", "2026-11-30"))
+        # this one sets its own periods, so --compare makes no difference to it
+        r = subprocess.run([sys.executable, "-m", "toolkit.run", "ask", "visibility", "--compare", "yoy", "--start", "2025-11-01", "--end", "2026-11-30", "--out", f"{self.tmp.name}/runs",
+                            "--config", f"{self.tmp.name}/config.json"], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[-300:])
 
     def test_alerts_that_checked_nothing_dont_look_like_all_clear(self):
         self.says("nothing was checked: no data from 2030-01-22 to 2030-01-28", "alerts", "--alert-drop", "10", dates=("2030-01-01", "2030-01-28"))

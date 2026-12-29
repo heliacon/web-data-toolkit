@@ -12,6 +12,7 @@ MONTH = 365 / 12
 # These two look for things that take months to show, so they read further back than the dates that were asked for.
 HISTORY = {"fading_pages": 17 * 28, "page_switching": 26 * 7}
 BY_QUERY = ("ctr_gap", "near_page_one", "page_queries", "page_switching")
+MAIN = .5                                       # a handover explains a fall when those queries brought at least this share of the clicks it lost
 HARDLY = 5                                      # a page shown for less than this % of the impressions it had at its best has gone from Google
 LOCAL = ("index_status",)                       # only in the local copy, and only after its own pull
 NO_QUERIES = ("DISCOVER", "GOOGLE_NEWS")
@@ -64,9 +65,11 @@ def fading(rows):
         if row["kind"] == "fading":
             text = (f"{row['clicks_per_day_peak']} clicks a day at its best ({row['peak']}) and {row['clicks_per_day_now']} now, mostly through {row['mostly']}; "
                     f"the largest fall started around {row['biggest_drop']}")
-            known = row["last_year_pct"] is not None
+            known = row["last_year_clicks_per_day"] is not None
             if not known:
                 text += "; there's no last year to compare with, so it may only be the season"
+            elif not as_number(row["last_year_clicks_per_day"]):
+                text += "; it had no clicks in the same weeks last year, so nobody can say how much of this is its season"
             yield row["page"], {"what": "fading" if known else "down", "extra_clicks_a_month": round(as_number(row["lost_per_day"]) * MONTH) if known else None, "queries": [], "mostly": row["mostly"],
                                 "biggest_drop": row["biggest_drop"], "last_year_pct": row["last_year_pct"]}, text
 
@@ -115,19 +118,36 @@ def replacements(rows):
     return {(row["query"], page): row["latest_page"] for row in rows if row["kind"] == "replaced" for page in (row["page"], row["other_page"]) if page != row["latest_page"]}
 
 
+def took_over(page, lost_per_day, switching_rows):
+    """The page that now shows for the queries behind most of the clicks a page lost, or None."""
+    brought = {}
+    for row in switching_rows:
+        for column, side in (("page", "page"), ("other_page", "other")):
+            if row["kind"] == "replaced" and row[column] == page != row["latest_page"]:
+                brought[row["latest_page"]] = brought.get(row["latest_page"], 0) + as_number(row[f"{side}_clicks"]) / (7 * int(row[f"{side}_weeks"]))
+    latest = max(brought, key=brought.get, default=None)
+    return latest if latest and brought[latest] >= MAIN * lost_per_day else None
+
+
 def gone_pages(fading_rows, replaced, problems):
-    """{page: the page that took over, or None} for pages that redirect and pages Google hardly shows any more. There's
-    nothing to improve on those, so they don't go in the list."""
+    """Two of {page: the page that took over, or None}: pages that redirect, and pages Google hardly shows any more.
+    There's nothing to improve on those, so they don't go in the list. A page that's gone because of an index problem
+    stays in it, because that may be a mistake, unless another page has taken over."""
     latest = {page: now for (_query, page), now in replaced.items()}
-    gone = {row["page"]: latest.get(row["page"]) for row in fading_rows if as_number(row["shown_last_4_weeks_pct"]) < HARDLY}
-    for page, row in problems.items():
-        if row["state"] == "Page with redirect":
-            gone[page] = row["google_canonical"] or latest.get(page)
-    return gone
+    redirects = {page: row["google_canonical"] or latest.get(page) for page, row in problems.items() if row["state"] == "Page with redirect"}
+    hardly = {}
+    for row in fading_rows:
+        page = row["page"]
+        if as_number(row["shown_last_4_weeks_pct"]) < HARDLY and page not in redirects:
+            chosen = problems.get(page, {}).get("google_canonical")
+            now = latest.get(page) or (chosen if chosen != page else None)
+            if now or page not in problems:
+                hardly[page] = now or None
+    return redirects, hardly
 
 
-def describe(page, items, queries, problem, handed_over, search_type):
-    """The sentence of one page, and what to check first."""
+def describe(page, items, queries, problem, handed_over, instead, search_type):
+    """The sentence of one page, and what to check first. instead is the page that took over most of its clicks."""
     largest = items[0][0]
     extra = largest["extra_clicks_a_month"]
     parts = [f"{page}: " + (f"about {extra:,} more clicks a month. " if extra else "no estimate. ")]
@@ -141,8 +161,8 @@ def describe(page, items, queries, problem, handed_over, search_type):
         parts.append(f"Queries: {shown_queries(queries)}. " if queries else "Queries: none to show, because brand, rare and anonymised ones are left out. ")
     if problem:
         check = "inspect the page in Search Console, because the index problem comes first"
-    elif handed_over:
-        check = f"see whether {handed_over[0][1]} was meant to take over from it"
+    elif instead:
+        check = f"see whether {instead} was meant to take over from it"
     else:
         check = next_check([figures for figures, _text in items], search_type)
     return "".join(parts) + f"Next: {check}.", check
@@ -168,7 +188,9 @@ def opportunities(ctx, top=10):
 
     problems = {row["key"]: row for row in rows("index_status") if row["level"] == "page"}
     replaced = replacements(rows("page_switching"))
-    gone = gone_pages(rows("fading_pages"), replaced, problems)
+    redirects, hardly = gone_pages(rows("fading_pages"), replaced, problems)
+    gone = {**hardly, **redirects}
+    lost = {row["page"]: as_number(row["lost_per_day"]) for row in rows("fading_pages") if row["kind"] == "fading"}
     top_queries = {}
     for row in rows("page_queries"):
         top_queries.setdefault(row["page"], []).append(row["query"])
@@ -177,7 +199,8 @@ def opportunities(ctx, top=10):
     found = [*low_ctr(rows("ctr_gap"), days("ctr_gap")), *near_page_one(near, days("near_page_one")), *fading(rows("fading_pages")), *competing(rows("page_switching"))]
     came_from = {"low_ctr": "ctr_gap", "near_page_one": "near_page_one", "fading": "fading_pages", "down": "fading_pages", "competing": "page_switching"}
     looked_at = ", ".join(report for report in results if report in came_from.values()) or "none"
-    pages = by_page(found, gone)
+    # Taking turns with a page that's gone is over, so there's nothing to compare it with.
+    pages = by_page([one for one in found if one[1].get("other_page") not in gone], gone)
     for page, items in pages[:top]:
         queries = list(dict.fromkeys(query for figures, _text in items for query in figures["queries"]))
         problem, handed_over = problems.get(page), [(query, latest) for (query, old), latest in replaced.items() if old == page]
@@ -186,7 +209,8 @@ def opportunities(ctx, top=10):
             queries = top_queries[page]
             sources.append("page_queries")
         sources += ["page_switching"] * bool(handed_over) + ["index_status"] * bool(problem)
-        text, check = describe(page, items, queries, problem, handed_over, search_type)
+        instead = took_over(page, lost[page], rows("page_switching")) if page in lost else None
+        text, check = describe(page, items, queries, problem, handed_over, instead, search_type)
         findings.add(text, ", ".join(dict.fromkeys(sources)), "page_to_work_on", page=page, extra_clicks_a_month=items[0][0]["extra_clicks_a_month"],
                      found=[figures for figures, _text in items], queries=queries, index_problem=problem["problem"] if problem else None, next_check=check)
     if not pages:
@@ -194,10 +218,18 @@ def opportunities(ctx, top=10):
     if len(pages) > top:
         left = len(pages) - top
         findings.add(f"{left} more page{' is' if left == 1 else 's are'} in the reports, with a smaller estimate or none.", looked_at, "more_pages", pages=left)
-    listed_as_gone = {page: latest for page, latest in gone.items() if any(page == other for other, _figures, _text in found)}
-    if listed_as_gone:
-        findings.add("Left out because Google hardly shows them any more: " + "; ".join(page + (f" (now {latest})" if latest else "") for page, latest in listed_as_gone.items())
-                     + ". That's right for a page you redirected or removed, or one that's out of season. If it's neither, inspect it in Search Console first.", "fading_pages, page_switching" + ", index_status" * bool(problems), "gone", pages=listed_as_gone)
+    listed = {page for page, _figures, _text in found}
+    others = [(page, row) for page, row in problems.items() if page not in listed and page not in gone]
+    if others:
+        findings.add(f"Pages with an index problem that aren't in the reports above: {len(others)}. " + "; ".join(f"{page} ({row['state']})" for page, row in others[:3])
+                     + (f"; and {len(others) - 3} more" if len(others) > 3 else "") + ". That's right for pages you marked noindex or removed. Run index_status to see them all.",
+                     "index_status", "other_index_problems", pages=len(others), first=[{"page": page, "state": row["state"]} for page, row in others[:3]])
+    for name, why, after, those in (("redirected", "they redirect", "", redirects),
+                                    ("gone", "Google hardly shows them any more", " That's right for a page you redirected or removed, or one that's out of season. If it's neither, inspect it in Search Console first.", hardly)):
+        left_out = {page: latest for page, latest in those.items() if page in listed}
+        if left_out:
+            findings.add(f"Left out because {why}: " + "; ".join(page + (f" (now {latest})" if latest else "") for page, latest in left_out.items()) + "." + after,
+                         "index_status" if name == "redirected" else "fading_pages, page_switching" + ", index_status" * bool(problems), name, pages=left_out)
     findings.limit("extra clicks are what the page would get if the one thing named were put right and searches stayed as they are. They aren't a forecast")
     findings.limit("a page's estimates can be for the same clicks, so the largest is used and they're never added up. Don't add up the pages either")
     if search_type in NO_QUERIES:

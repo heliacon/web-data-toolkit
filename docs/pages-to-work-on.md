@@ -39,13 +39,15 @@ from and what to check next.
 | Fewer clicks than its position should bring | Your other queries at that position get more clicks | Your own click rate for the position ([`ctr_gap`](ctr-by-position.md#find-pages-with-a-low-ctr-for-their-position)) |
 | Just off page one | Its average position is past 10 and up to 20 | Your own click rate around position 8 ([`near_page_one`](ctr-by-position.md#find-queries-just-off-page-one)) |
 | Losing clicks | It's well down on its best 12 weeks and on last year | Going all the way back to that best ([`fading_pages`](content-decay.md)) |
-| Down from its best | The same, but there's no last year to compare with | None, because it may only be the season |
+| Down from its best | The same, but your data has no last year to compare with | None, because it may only be the season |
 | Takes turns with another page | Google keeps changing which of two pages it shows | None, because nobody can say what a swap costs ([`page_switching`](keyword-cannibalisation.md)) |
 
 Seasonal pages aren't in the list if they're about where they were last year. Pages that Google hardly shows any more are named
 separately, because they've usually been redirected and there's nothing left to improve.
 
 If you've run the [index check](index-status.md), any page with an index problem says so and that's the first thing to look at.
+A page that vanished because of one stays in the list, because it could be a noindex tag that somebody left on by mistake. Pages
+you checked that have a problem but aren't in any of the reports are counted at the end.
 
 ## Don't add the numbers up
 
@@ -70,7 +72,7 @@ Once you've made a change, note the date and leave some similar pages alone so y
 |---|---|
 | `No page stands out in these reports.` | Nothing was far enough from normal to list. Small sites often get this, so try 3 months in place of 28 days |
 | `around position` | You have too few queries at positions 7 to 9 to know your own click rate there. Use a longer period |
-| `fading_pages needs at least` | You need about 6 months of data before it can tell that a page is fading. The rest of the list still works |
+| `four-week blocks have data on half of their days` | You need about 6 months of data before it can tell that a page is fading. The rest of the list still works |
 | `wasn't checked` | Run `basic_index_check.py` if you want index problems in the list |
 
 ## What this can't tell you

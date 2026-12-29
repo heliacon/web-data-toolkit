@@ -289,11 +289,12 @@ def derive_fading(raw, cfg, a, b, excluded, ndays, top=50, least_clicks=30, leas
         placed = [[sum(cells.get(n, (0, 0, 0, 0))[index] for n in which) for index in (2, 3)] for which in (peak, latest)]
         places = [round(total / count + 1, 1) if count else None for total, count in placed]          # Discover has no positions
         last_year = [n - 13 for n in latest]
-        year_change = change(now, mean(cells, last_year, 0)) if all(n in site for n in last_year) else None
+        year_ago = mean(cells, last_year, 0) if all(n in site for n in last_year) else None
+        year_change = change(now, year_ago) if year_ago else None
         from_impressions = math.log(max(impressions[1], 1e-9) / impressions[0]) / math.log(max(now, 1e-9) / before) if now else 1
         out.append({"page": url, "kind": "seasonal" if year_change is not None and year_change > -100 * least_fall / 2 else "fading", "peak": f"{spans[peak[0]][0]}..{spans[peak[-1]][1]}", "clicks_per_day_peak": round(before, 2), "clicks_per_day_now": round(now, 2), "lost_per_day": round(before - now, 2),
                     "change_pct": change(now, before), "site_change_pct": change(mean(site, latest, 0), mean(site, peak, 0)),
-                    "last_year_pct": year_change,
+                    "last_year_pct": year_change, "last_year_clicks_per_day": None if year_ago is None else round(year_ago, 2),       # 0: the site has data and the page had no clicks
                     "shape": "one drop" if biggest >= .6 * (max(series) - series[-1]) else "gradual", "biggest_drop": str(spans[when][0]),
                     "impressions_change_pct": change(impressions[1], impressions[0]), "position_peak": places[0], "position_now": places[1],
                     "shown_last_4_weeks": cells.get(used[-1], (0, 0))[1], "shown_last_4_weeks_pct": round(100 * mean(cells, used[-1:], 1) / impressions[0], 1),
@@ -335,8 +336,13 @@ def derive_switching(raw, cfg, a, b, excluded, ndays, top=50, least=10, clear=.6
             if cell[1] < clear * shown:
                 shared += 1
                 continue
-            led.append(url)
+            led.append((url, cell))
+        # The last week can be one day long, so a page that leads for the first time in it hasn't taken over yet.
+        if len(led) > 1 and led[-1][0] not in [url for url, _cell in led[:-1]]:
+            led.pop()
+        for url, cell in led:
             totals[url] = [x + y for x, y in zip(totals.get(url, [0, 0, 0.0]), cell)]
+        led = [url for url, _cell in led]
         switches = sum(one != two for one, two in zip(led, led[1:]))
         if len(led) < 4 or not switches:
             continue
@@ -344,12 +350,12 @@ def derive_switching(raw, cfg, a, b, excluded, ndays, top=50, least=10, clear=.6
         sums = [sum(cell[index] for week in weeks.values() for cell in week.values()) for index in (0, 1)]
         spot = lambda url: round(totals[url][2] / totals[url][1] + 1, 1)
         out.append({"query": query, "kind": "swapping" if switches >= len(set(led)) else "replaced", "switches": switches, "weeks": len(led), "shared_weeks": shared, "clicks": sums[0], "impressions": sums[1],
-                    "page": first, "page_weeks": led.count(first), "page_position": spot(first), "page_ctr": round(totals[first][0] / totals[first][1], 4),
-                    "other_page": second, "other_weeks": led.count(second), "other_position": spot(second), "other_ctr": round(totals[second][0] / totals[second][1], 4), "latest_page": led[-1]})
+                    "page": first, "page_weeks": led.count(first), "page_clicks": totals[first][0], "page_position": spot(first), "page_ctr": round(totals[first][0] / totals[first][1], 4),
+                    "other_page": second, "other_weeks": led.count(second), "other_clicks": totals[second][0], "other_position": spot(second), "other_ctr": round(totals[second][0] / totals[second][1], 4), "latest_page": led[-1]})
     out.sort(key=lambda row: (row["kind"] != "swapping", -row["impressions"]))
     return out[:top], [brand_note(cfg), NAMED_NOTE,
-                       f"a page leads a week when it has {clear:.0%} of the query's impressions; weeks with fewer than {least} impressions are skipped and weeks with no clear leader are in shared_weeks",
-                       "swapping: a page lost the lead and got it back. replaced: the lead moved on and never came back, which is normal after a redirect or a better page",
+                       f"a page leads a week when it has {clear:.0%} of the query's impressions, and its clicks are from the weeks it led; weeks with fewer than {least} impressions are skipped and weeks with no clear leader are in shared_weeks",
+                       "swapping: a page lost the lead and got it back. replaced: the lead moved on and never came back, which is normal after a redirect or a better page. A new leader has to lead for two weeks to count",
                        f"{len(out)} queries found" + (f", the first {top} are listed" if len(out) > top else "")]
 
 

@@ -125,16 +125,17 @@ def _interval(samples, level):
     return (at(low), at(1 - low))
 
 
-def smallest_p(days_a, days_b):
+def smallest_p(days_a, days_b, ranks=False):
     """The smallest p-value a weekday-matched test can give for these days, however large the change. When it isn't below
-    alpha there are too few days to tell."""
+    alpha there are too few days to tell. With ranks it's for stratified_rank_test, where the largest rise and the largest
+    fall are always equally far from the middle, so both count."""
     groups_a, groups_b = _by_weekday(_strata(days_a) or []), _by_weekday(_strata(days_b) or [])
     ways, balanced = 1, True
     for weekday in groups_a:
         count_a, count_b = len(groups_a[weekday]), len(groups_b.get(weekday, []))
         ways *= math.comb(count_a + count_b, count_a)
         balanced = balanced and (count_a == count_b or not count_b)
-    return min(1.0, (2 if balanced else 1) / ways)
+    return min(1.0, (2 if balanced or ranks else 1) / ways)
 
 
 def bootstrap_diff(a, b, days_a=None, days_b=None, n=5000, seed=11, level=0.95):

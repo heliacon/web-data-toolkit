@@ -37,7 +37,7 @@ are left out.
 
 `shown_last_4_weeks_pct` compares the impressions of the last four weeks with the page's best 12 weeks. If it's close to 0 then
 Google hardly shows the page any more, which is what you'd expect after a redirect. [`ask opportunities`](pages-to-work-on.md) leaves
-those pages out of its list.
+those pages out of its list, unless the index check found a problem with them.
 
 ## Work out why
 

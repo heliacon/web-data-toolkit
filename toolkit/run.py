@@ -359,8 +359,10 @@ def ask(job):
     if args.estimate:
         return estimate(args.target, cfg, engine, args.start, args.end, args.compare, search_type, excluded, opts)
     check_dates(cfg, engine, args.start, args.end, search_type)
+    # Only some playbooks use --compare. The others set the periods of each report themselves.
+    uses_compare = any(step_compare is None for _report, step_compare in STEPS[args.target])
     try:
-        periods(args.start, args.end, "yoy" if args.target == "yoy_health" else args.compare, cfg)
+        periods(args.start, args.end, "yoy" if args.target == "yoy_health" else args.compare if uses_compare else "previous", cfg)
     except ValueError as error:
         raise SystemExit(str(error))
     output_folder = new_folder(args.out, dt.datetime.now().strftime("%Y%m%d-%H%M%S") + f"_ask-{args.target}")

@@ -38,7 +38,7 @@ def context(**reports):
 
 def fading(page, peak=20.0, now=10.0, **more):
     return dict({"page": page, "kind": "fading", "peak": "2026-01-01..2026-03-25", "clicks_per_day_peak": peak, "clicks_per_day_now": now, "lost_per_day": peak - now,
-                 "mostly": "lower position", "biggest_drop": "2026-06-01", "last_year_pct": -40.0, "shown_last_4_weeks_pct": 60.0}, **more)
+                 "mostly": "lower position", "biggest_drop": "2026-06-01", "last_year_pct": -40.0, "last_year_clicks_per_day": 16.0, "shown_last_4_weeks_pct": 60.0}, **more)
 
 
 def near(query, page, extra):
@@ -46,7 +46,7 @@ def near(query, page, extra):
 
 
 def swap(kind="swapping", **more):
-    return dict({"query": "q", "kind": kind, "switches": 4, "weeks": 20, "page": "A", "other_page": "B", "latest_page": "B"}, **more)
+    return dict({"query": "q", "kind": kind, "switches": 4, "weeks": 20, "page": "A", "other_page": "B", "latest_page": "B", "page_weeks": 10, "page_clicks": 700, "other_weeks": 10, "other_clicks": 700}, **more)
 
 
 def pages_of(findings):
@@ -80,7 +80,7 @@ class ExampleSite(unittest.TestCase):
     def test_a_seasonal_page_and_one_that_redirects_are_not_listed(self):
         self.assertNotIn("/guides/keeping-cool/", self.pages)
         self.assertNotIn("/shop/trail-shoes-old/", self.pages)
-        moved = next(entry["figures"]["pages"] for entry in self.said["data"] if entry["name"] == "gone")
+        moved = next(entry["figures"]["pages"] for entry in self.said["data"] if entry["name"] == "redirected")
         self.assertEqual(moved, {f"{HOME}/shop/trail-shoes-old/": f"{HOME}/shop/trail-shoes/"})
 
     def test_the_order_is_extra_clicks_a_month_and_every_page_has_its_queries(self):
@@ -126,7 +126,41 @@ class OnePage(unittest.TestCase):
 
     def test_a_page_that_redirects_is_left_out_whatever_its_numbers_say(self):
         redirect = [{"level": "page", "key": "A", "problem": "Google chose another page", "state": "Page with redirect", "google_canonical": "N"}]
-        self.assertEqual(self.gone(fading_pages=[fading("A")], index_status=redirect), ({"pages": {"A": "N"}}, {}))
+        found = O.opportunities(context(fading_pages=[fading("A")], index_status=redirect))
+        self.assertEqual((found.figures("redirected"), found.figures("gone"), pages_of(found)), ({"pages": {"A": "N"}}, None, {}))
+        self.assertNotIn("hardly", " ".join(text for text, _source in found.items))
+        # a redirect that Google no longer shows is said once, as a redirect
+        both = O.opportunities(context(fading_pages=[fading("A", shown_last_4_weeks_pct=0.0)], index_status=redirect))
+        self.assertEqual((both.figures("redirected"), both.figures("gone")), ({"pages": {"A": "N"}}, None))
+
+    def test_a_page_that_vanished_because_of_an_index_problem_stays_in_the_list(self):
+        noindex = {"level": "page", "key": "A", "problem": "not indexed", "state": "Excluded by 'noindex' tag", "google_canonical": None}
+        vanished = fading("A", now=0.0, shown_last_4_weeks_pct=0.0)
+        found = O.opportunities(context(fading_pages=[vanished], index_status=[noindex]))
+        self.assertEqual((pages_of(found)["A"]["index_problem"], found.figures("gone")), ("not indexed", None))
+        self.assertIsNone(found.figures("other_index_problems"))
+        self.assertIn("Excluded by 'noindex' tag", found.items[0][0]); self.assertIn("index_status", found.items[0][1])
+        # Google chose another page for it, or its query moved, so it has been replaced
+        self.assertEqual(self.gone(fading_pages=[vanished], index_status=[dict(noindex, google_canonical="N")]), ({"pages": {"A": "N"}}, {}))
+        self.assertEqual(self.gone(fading_pages=[vanished], index_status=[noindex], page_switching=[swap("replaced")])[0], {"pages": {"A": "B"}})
+
+    def test_index_problems_on_pages_in_no_report_are_counted(self):
+        rows = [{"level": "page", "key": f"P{n}", "problem": "not indexed", "state": "Not found (404)", "google_canonical": None} for n in range(5)]
+        found = O.opportunities(context(index_status=rows))
+        self.assertEqual((found.figures("other_index_problems")["pages"], len(found.figures("other_index_problems")["first"])), (5, 3))
+        self.assertIn("P2 (Not found (404)); and 2 more", " ".join(text for text, _source in found.items))
+
+    def test_a_page_does_not_take_turns_with_one_that_is_gone(self):
+        self.assertEqual(self.gone(page_switching=[swap()], fading_pages=[fading("B", now=0.0, shown_last_4_weeks_pct=0.0)]), ({"pages": {"B": None}}, {}))
+
+    def test_a_minor_query_that_moved_does_not_decide_what_to_check(self):
+        # the page lost 10 clicks a day; the query brought it 10 a day in one case and 1 in the other
+        check = lambda clicks: pages_of(O.opportunities(context(page_switching=[swap("replaced", page_clicks=clicks)], fading_pages=[fading("A")])))["A"]["next_check"]
+        self.assertIn("whether B was meant", check(700)); self.assertIn("what changed on the page", check(70))
+
+    def test_a_page_with_no_clicks_last_year_still_gets_an_estimate(self):
+        text = O.opportunities(context(fading_pages=[fading("A", last_year_pct=None, last_year_clicks_per_day=0.0)])).items[0][0]
+        self.assertIn("about 304 more clicks a month", text); self.assertIn("no clicks in the same weeks last year", text); self.assertNotIn("16 months of data", text)
 
     def test_a_query_that_moved_to_another_page_is_not_nearly_on_page_one(self):
         _left, pages = self.gone(near_page_one=[near("q", "A", 50.0), near("r", "A", 20.0)], page_switching=[swap("replaced")])
@@ -148,7 +182,7 @@ class OnePage(unittest.TestCase):
         self.assertNotIn("of its queries got", whole.items[0][0])
 
     def test_without_a_last_year_a_fall_may_be_the_season(self):
-        found = O.opportunities(context(fading_pages=[fading("A", peak=500.0, last_year_pct=None), fading("B")]))
+        found = O.opportunities(context(fading_pages=[fading("A", peak=500.0, last_year_pct=None, last_year_clicks_per_day=None), fading("B")]))
         self.assertEqual({page: figures["extra_clicks_a_month"] for page, figures in pages_of(found).items()}, {"B": 304, "A": None})
         self.assertEqual(summary(found.as_data())[1], "A: no estimate. It's down from its best, which may only be the season.")
 

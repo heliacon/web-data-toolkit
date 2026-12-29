@@ -121,8 +121,9 @@ class GuideTables(unittest.TestCase):
                     continue
                 names, _line, *rows = [[cell.strip().strip("`") for cell in line.strip("|").split("|")] for line in table.group(0).split("\n")]
                 result = self.output(match.group(1))[1]
-                if not set(names) <= set(result[0]):              # a table that explains the columns
+                if not set(names) & set(result[0]):               # a table that explains the columns
                     continue
+                self.assertLessEqual(set(names), set(result[0]), path.name)
                 real = {tuple(row[name] for name in names) for row in result}
                 for row in rows:
                     with self.subTest(guide=path.name, row=row):
