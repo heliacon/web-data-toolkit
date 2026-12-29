@@ -113,7 +113,7 @@ class Sentences(unittest.TestCase):
         tested = found("clicks_test", clicks_per_day_prev=10.0, clicks_per_day_now=9.0, beyond_normal_variation=True, alpha=.05)
         self.assertIn("went the other way", summary([tested, found("routes", clicks_change_per_day=2.0, from_impressions=0.0, from_click_rate=2.0)])[2])
         both = found("page_to_work_on", page="A", extra_clicks_a_month=9, found=[{"what": "fading"}, {"what": "competing"}])
-        self.assertEqual(summary([both]), ["A: about 9 more clicks a month. It has been losing clicks for months. It takes turns with another of your pages."])
+        self.assertEqual(summary([both]), ["A: could be about 9 more clicks a month. It has been losing clicks for months. It takes turns with another of your pages."])
 
     def test_an_older_findings_file_still_works(self):
         self.assertEqual(summary([found("cross_check"), found("stopped", too_few_days=False)]), ["So there's nothing to explain yet."])

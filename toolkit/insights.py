@@ -8,6 +8,7 @@ import re
 import sqlite3
 import statistics
 
+from . import lists
 from . import reports as R
 from .reports import D, SITE, URL, Report, named
 
@@ -266,11 +267,14 @@ def derive_fading(raw, cfg, a, b, excluded, ndays, top=50, least_clicks=30, leas
     used = [n for n, name in enumerate(names) if days.get(name, 0) >= BLOCK / 2]
     if len(used) < 6 or used[-1] != len(spans) - 1:
         raise ValueError(f"only {len(used)} of the {len(spans)} four-week blocks have data on half of their days, and it needs 6 with the last one among them")
-    pages, site = {}, {n: [0, 0, 0.0, 0] for n in used}
+    pages, site, latest_name = {}, {n: [0, 0, 0.0, 0] for n in used}, {}
     for row in raw:
         n = int(row["period"][1:])
         if n in site:
-            cell = pages.setdefault(page_of(row["url"]), {}).setdefault(n, [0, 0, 0.0, 0])
+            # A page that moved to https or got a slash at the end is still one page. It has the name it was shown with last.
+            key = lists.url_key(page_of(row["url"]), cfg.get("host", ""))
+            latest_name[key] = max(latest_name.get(key, (-1, 0, "")), (n, row["impressions"] or 0, page_of(row["url"])))
+            cell = pages.setdefault(key, {}).setdefault(n, [0, 0, 0.0, 0])
             for target in (cell, site[n]):
                 for index, name in enumerate(("clicks", "impressions", "position_sum", "placed")):
                     target[index] += row[name] or 0
@@ -278,7 +282,8 @@ def derive_fading(raw, cfg, a, b, excluded, ndays, top=50, least_clicks=30, leas
     def mean(cells, which, index):
         return sum(cells.get(n, (0, 0, 0))[index] for n in which) / sum(days[names[n]] for n in which)
     latest, out, watched = used[-3:], [], 0
-    for url, cells in pages.items():
+    for key, cells in pages.items():
+        url = latest_name[key][2]
         windows = [used[n:n + 3] for n in range(len(used) - 2)]
         peak = max(windows, key=lambda which: mean(cells, which, 0))
         if sum(cells.get(n, (0,))[0] for n in peak) < least_clicks:
@@ -762,7 +767,8 @@ def problem(row):
 def derive_index(raw, cfg, a, b, excluded, ndays):
     if not raw:
         raise ValueError("no pages checked for this property: run GSC-setup/basic_index_check.py")
-    states, listed = {}, []
+    states, listed, host = {}, [], cfg.get("host", "")
+    fine = {lists.url_key(row["url"], host) for row in raw if not problem(row)}
     for row in raw:
         state = states.setdefault(row["coverage_state"] or "(no state)", [0, 0, 0])
         state[0] += 1
@@ -773,10 +779,12 @@ def derive_index(raw, cfg, a, b, excluded, ndays):
     out = [{"level": "state", "key": state, "pages": count, "problem": f"{bad} of {count}" if bad else "", "clicks": clicks} for state, (count, clicks, bad) in sorted(states.items(), key=lambda item: -item[1][0])]
     listed.sort(key=lambda row: (-row["clicks"], -row["impressions"], row["url"]))
     out += [{"level": "page", "key": row["url"], "pages": 1, "problem": problem(row), "clicks": row["clicks"], "impressions": row["impressions"], "state": row["coverage_state"], "last_crawl": (row["last_crawl"] or "")[:10],
-             "fetch": row["page_fetch_state"], "robots_txt": row["robots_txt_state"], "page_canonical": row["user_canonical"], "google_canonical": row["google_canonical"], "in_sitemap": row["in_sitemap"]} for row in listed]
+             "fetch": row["page_fetch_state"], "robots_txt": row["robots_txt_state"], "page_canonical": row["user_canonical"], "google_canonical": row["google_canonical"], "in_sitemap": row["in_sitemap"],
+             "another_spelling_is_fine": "yes" if lists.url_key(row["url"], host) in fine else "no"} for row in listed]
     checked = sorted(row["checked_at"][:10] for row in raw)
     return out, [f"{len(listed)} of the {len(raw)} pages checked have a problem; the checks are from {checked[0]} to {checked[-1]}, and it's only the pages you checked and not the whole site",
-                 "clicks and impressions are for your dates. Not indexed is right for some pages, such as redirects, duplicates and pages you marked noindex"]
+                 "clicks and impressions are for your dates. Not indexed is right for some pages, such as redirects, duplicates and pages you marked noindex",
+                 "another_spelling_is_fine is yes when Google has the same address in its index with https, http or a slash at the end"]
 
 
 MAKE_TOTALS, MAKE_INDEX = "GSC-setup/basic_totals.py", "GSC-setup/basic_index_check.py"

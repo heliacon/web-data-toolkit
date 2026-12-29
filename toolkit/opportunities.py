@@ -165,7 +165,7 @@ def describe(page, items, queries, problem, handed_over, instead, search_type):
     """The sentence of one page, and what to check first. instead is the page that took over most of its clicks."""
     largest = items[0][0]
     extra = largest["extra_clicks_a_month"]
-    parts = [f"{page}: " + (f"about {extra:,} more clicks a month. " if extra else "no estimate. ")]
+    parts = [f"{page}: " + (f"could be about {extra:,} more clicks a month. " if extra else "no estimate. ")]
     for figures, text in items:
         own = f" (about {figures['extra_clicks_a_month']:,} a month)" if len(items) > 1 and figures["extra_clicks_a_month"] else ""
         parts.append(f"{WHAT[figures['what']]}{own}: {text}. ")

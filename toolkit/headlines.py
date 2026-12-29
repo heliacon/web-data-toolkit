@@ -83,6 +83,8 @@ def warnings(series, rows, cfg, window, wanted=None, excluded=(), search_type="W
     hidden = classes.get("anonymised", 0) / sum(classes.values()) if sum(classes.values()) else 0
     if hidden > .5:
         out.append(f"Google doesn't name the searches behind {hidden:.0%} of these clicks, so the lists of searches are only a part.")
+    elif classes and not hidden and search_type not in NO_QUERIES:
+        out.append("These clicks are only from the searches that Google names, so Search Console shows more. The coverage report says how many.")
     if search_type in NO_QUERIES:
         out.append("Discover and Google News have no searches" + (" and Discover has no positions." if search_type == "DISCOVER" else "."))
     if today and "current" in dates and (today - dates["current"][1]).days > 5:

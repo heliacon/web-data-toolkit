@@ -218,7 +218,122 @@ class Small(unittest.TestCase):
             self.assertIn(words, str(said.exception))
 
 
+    def put(self, day, url, query, shown, clicks, position, days=1):
+        for n in range(days):
+            at = str(dt.date.fromisoformat(day) + dt.timedelta(days=n))
+            self.db.execute("INSERT INTO searchdata_url_impression VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (at, SITE, url, query, 0, 0, "gbr", "WEB", "MOBILE", shown, clicks, (position - 1) * shown))
+            self.db.execute("INSERT OR IGNORE INTO searchdata_site_impression VALUES (?,?,?,?,?,?,?,?,?,?)", (at, SITE, query, 0, "gbr", "WEB", "MOBILE", shown, clicks, (position - 1) * shown))
+        self.db.commit()
+
+    def test_what_moved_the_clicks_is_worked_out_search_by_search(self):
+        def cause(*searches):
+            for table in ("url", "site"):
+                self.db.execute(f"DELETE FROM searchdata_{table}_impression")
+            for name, before, after in searches:
+                self.put("2026-10-04", HOME + "/a/", name, *before, days=28); self.put("2026-11-01", HOME + "/a/", name, *after, days=28)
+            return next(row for row in self.fetch("where_it_changed", "2026-11-01", "2026-11-28")["rows"] if row["level"] == "device")["on_the_same_searches"]
+        self.assertEqual(cause(("one", (1000, 300, 1), (800, 240, 1)), ("two", (1000, 0, 10), (2000, 0, 10))), "fewer impressions")             # no search changed position
+        self.assertEqual(cause(("one", (1000, 300, 1), (1000, 150, 3)), ("two", (1000, 0, 10), (2000, 0, 10))), "a lower position")
+        self.assertEqual(cause(("one", (1000, 300, 1), (1000, 150, 1)), ("two", (1000, 5, 40), (1000, 5, 60))), "a lower click rate at about the same position")
+
+    def test_missing_days_do_not_make_or_hide_a_topic(self):
+        """Up 3% every four weeks is no topic, and up 20% is one, with every day there and with days missing."""
+        for rate, want in ((1.03, []), (1.2, ["red kayak"])):
+            for gone in ((), (3, 5, 9, 12, 17, 20, 33, 40), (60, 61, 62, 63, 64)):
+                for table in ("url", "site"):
+                    self.db.execute(f"DELETE FROM searchdata_{table}_impression")
+                for n in range(84):
+                    if n not in gone:
+                        day = str(dt.date(2026, 9, 6) + dt.timedelta(days=n))
+                        for word in ("red kayak", "red kayak sale", "best red kayak"):
+                            self.put(day, HOME + "/a/", word, round(1000 * rate ** (n // 28)), 5, 4)
+                        self.put(day, HOME + "/b/", "green tent", 1000, 5, 4)
+                got = self.fetch("rising_topics", "2026-11-01", "2026-11-28")
+                with self.subTest(rate=rate, gone=len(gone)):
+                    self.assertEqual([row["topic"] for row in got["rows"]], want); self.assertEqual(any(f"CHECK: {len(gone)} of the 84 days" in note for note in got["notes"]), bool(gone))
+                    if want:
+                        self.assertAlmostEqual(got["rows"][0]["change_pct"], 44, delta=.2); self.assertAlmostEqual(got["rows"][0]["impressions_first_4_weeks"], 84000, delta=5)
+
+    def test_a_release_on_the_day_of_the_update_is_named(self):
+        self.cfg["site_events"] = [{"date": "2026-06-01", "what": "new templates went live", "kind": "release"}]
+        self.recovery([50] * 60)
+        said = " ".join(self.fetch("update_recovery", "2026-05-20", "2026-07-30")["notes"])
+        self.assertIn("also since then: release: new templates went live (2026-06-01)", said); self.assertNotIn("then: google", said)
+
+    def test_recovery_in_discover_and_last_year_for_one_search(self):
+        self.cfg["events"]["google"].append({"start": "2026-06-01", "end": "2026-06-10", "type": "discover"})
+        self.site("2026-03-01", [100] * 92 + [50] * 60)
+        self.db.execute("DELETE FROM searchdata_site_impression"); self.db.execute("UPDATE searchdata_url_impression SET search_type = 'DISCOVER'"); self.db.commit()
+        rows = fetch.run_report("update_recovery", self.cfg, "sqlite", "2026-05-20", "2026-07-30", "previous", "DISCOVER", [], {})["rows"]
+        self.assertEqual((rows[0]["segment"], rows[0]["state"]), ("(all)", "still down"))
+        self.db.execute("DELETE FROM searchdata_url_impression")
+        self.site("2026-03-01", [100] * 92 + [50] * 60)
+        for n in range(200):                                            # last year, with a search that has no row at all on two days of the week from July on
+            day = dt.date(2025, 3, 1) + dt.timedelta(days=n)
+            self.put(str(day), HOME + "/b/", "green tent", 100, 5, 4)
+            if day < dt.date(2025, 7, 1) or day.weekday() < 5:
+                self.put(str(day), HOME + "/a/", "red kayak", 100, 10, 4)
+        got = self.fetch("update_recovery", "2026-05-20", "2026-07-30", query="red kayak")["rows"][0]
+        self.assertAlmostEqual(got["last_year_pct"], -28.6, delta=.1)
+
+    def file(self, text, name="f.csv"):
+        (self.folder / name).write_text(text)
+        return str(self.folder / name)
+
+    def refused(self, report, **opts):
+        with self.assertRaises(SystemExit) as said:
+            self.fetch(report, "2026-11-01", "2026-11-28", **opts)
+        return str(said.exception)
+
+    def test_a_filter_that_would_change_one_side_is_refused(self):
+        self.site("2026-11-01", [10] * 28)
+        files = {"analytics_compare": "landing page,sessions\n/a/,4\n", "page_value": "url,cost\n/a/,4\n", "ai_visits": "source,sessions\nchatgpt.com,4\n", "wrong_page": "query,page\nred kayak,/a/\n"}
+        for report, text in files.items():
+            for name, value in (("group", "shop"), ("device", "MOBILE"), ("country", "gbr"), ("page", HOME + "/a/"), ("query", "red kayak")):
+                if report == "wrong_page" and name in ("device", "country"):
+                    self.assertEqual(self.fetch(report, "2026-11-01", "2026-11-28", file=self.file(text), **{name: value})["rows"][0]["state"], "the right page")
+                else:
+                    self.cfg["segments"] = {"order": ["shop"], "other": "other", "patterns": {"shop": "/shop/"}}
+                    self.assertIn(f"--{name} can't be used here", self.refused(report, file=self.file(text), **{name: value}))
+
+    def test_the_dates_and_the_total_of_an_export(self):
+        self.site("2026-11-01", [10] * 28)
+        get = lambda text: self.fetch("ai_visits", "2026-11-01", "2026-11-28", file=self.file(text))
+        self.assertIn("has no rows from 2026-11-01 to 2026-11-28", self.refused("ai_visits", file=self.file("date,source,sessions\n20261005,chatgpt.com,4\n")))
+        for day in ('"Nov 2, 2026"', "11/02/2026", "20261340"):
+            self.assertIn("isn't a date this can read", self.refused("ai_visits", file=self.file(f"date,source,sessions\n{day},chatgpt.com,4\n")))
+        got = get("date,source,sessions\n2026-11-02,chatgpt.com,50\n20261103,google,50\n2026110410,google,0\n,Total,100\n")
+        self.assertEqual((got["rows"][0]["visits"], got["rows"][0]["share_of_visits_pct"]), (50, 50.0)); self.assertIn("3 of the 28 days are in the file", got["notes"])
+        self.assertTrue(any(note.startswith("CHECK: the file says 20260901") for note in get("# 20260901-20260928\nsource,sessions\nchatgpt.com,4\ngoogle,9\n")["notes"]))
+        self.db.execute("DELETE FROM searchdata_site_impression WHERE data_date > '2026-11-03'"); self.db.commit()
+        self.assertTrue(any("search data on 3 of the 28 days" in note for note in get("source,sessions\nchatgpt.com,4\ngoogle,9\n")["notes"]))
+        total = self.fetch("analytics_compare", "2026-11-01", "2026-11-28", file=self.file("landing page,sessions\n/a/,229\nTotal,2229\n"))
+        self.assertEqual(total["rows"][0]["sessions"], 229); self.assertNotIn("landing page yet", " ".join(total["notes"])); self.assertNotIn("had no landing page", " ".join(total["notes"]))
+
+    def test_a_visit_in_a_log_starts_outside_the_site(self):
+        self.site("2026-11-01", [10] * 28)
+        line = lambda path, came="-", how="GET", day="02/Nov/2026", agent="Mozilla/5.0": f'1.2.3.4 - - [{day}:10:00:00 +0000] "{how} {path} HTTP/1.1" 200 10 "{came}" "{agent}"\n'
+        log = "something else first\n" + line("/a/", "https://chatgpt.com/") + "".join(line(f"/p{n}/", "https://www.example.com/a/") for n in range(9)) + line("/a/", "https://chatgpt.com/", "HEAD") + line("/b/", "https://www.google.com/") + line("/a/", day="99/Nov/2026") + line("/a/", day="02/Foo/2026")
+        got = self.fetch("ai_visits", "2026-11-01", "2026-11-28", file=self.file(log, "a.log"))
+        self.assertEqual((got["rows"][0]["visits"], got["rows"][0]["share_of_visits_pct"]), (1, 50.0)); self.assertTrue(any(note.startswith("3 lines weren't") for note in got["notes"]))
+
+    def test_margins_and_costs_that_are_not_there(self):
+        self.site("2026-11-01", [10] * 28)
+        value = lambda text: self.fetch("page_value", "2026-11-01", "2026-11-28", file=self.file(text))
+        got = value("url,revenue,cost,margin\n/a/,1000,100,\n/b/,1000,100,40\n")
+        rows = {row["page"]: row for row in got["rows"] if row["level"] == "page"}
+        self.assertEqual((rows["/a/"]["return"], rows["/b/"]["return"]), (None, 300)); self.assertIn("1 of the 2 pages have no margin", " ".join(got["notes"]))
+        for margin, want in (("1", -90), ("0.4", 300), ("40", 300), ("0,4", 300)):
+            quoted = f'url;revenue;cost;margin\n/a/;1000;100;{margin}\n'
+            self.assertEqual(value(quoted)["rows"][0]["return"], want, margin)
+
+
 class Parts(unittest.TestCase):
+    def test_numbers_with_a_point_for_thousands(self):
+        self.assertEqual([outside.number("1.234", "f", "x", **how) for how in ({}, {"whole": True}, {"comma": True})], [1.234, 1234, 1234])
+        self.assertEqual([outside.number(text, "f", "x") for text in ("0,125", "0.125")], [.125, .125]); self.assertEqual(outside.number("1,234", "f", "x", comma=True), 1.234)
+        self.assertTrue(outside.with_commas([{"a": "1.234,50"}], ["a"])); self.assertFalse(outside.with_commas([{"a": "1,234.50"}, {"a": "1,234"}], ["a", None]))
+
     def test_numbers_however_they_are_written(self):
         for text, want in (("1,234.50", 1234.5), ("1.234,50", 1234.5), ("£12", 12), ("12,5", 12.5), ("1,234", 1234), ("-3", -3), ("", None), ("n/a", None), ("40%", 40)):
             self.assertEqual(outside.number(text, "f", "x"), want, text)

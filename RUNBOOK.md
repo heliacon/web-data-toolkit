@@ -236,7 +236,8 @@ python3 -m toolkit.run refresh \
 If it couldn't check anything, because there are no clicks in the weeks before or too few days to tell a fall from chance, it says
 so in the summary and exits with code 1.
 
-To run it every Monday at 08:00, add this line to `crontab -e`:
+This doesn't get new data and it doesn't tell you when there's an alert. For both, use [the script in the alerts guide](docs/search-console-alerts.md#run-it-every-day-and-get-told).
+To run only this every Monday at 08:00, add this line to `crontab -e`:
 ```
 0 8 * * 1 cd /path/to/web-data-toolkit && python3 -m toolkit.run refresh --days 28 --alert-drop 20
 ```

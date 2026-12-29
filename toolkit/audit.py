@@ -61,8 +61,8 @@ def index_problems(rows, name):
     out = {}
     for row in rows:
         page = name(row["key"])
-        written = page.rstrip("/") == row["key"].rstrip("/")
-        if row["level"] != "page" or not written and (row["state"] == "Page with redirect" or row["google_canonical"] and name(row["google_canonical"]) == page):
+        written = page == row["key"]
+        if row["level"] != "page" or row.get("another_spelling_is_fine") == "yes" or not written and (row["state"] == "Page with redirect" or row["google_canonical"] and name(row["google_canonical"]) == page):
             continue
         if written or page not in out:
             out[page] = dict(row, key=page, google_canonical=name(row["google_canonical"]))

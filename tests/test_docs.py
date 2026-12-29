@@ -138,7 +138,7 @@ class GuideTables(unittest.TestCase):
         quoted = re.findall(r"^\| (https\S+) \| ([\d,]+) \| (.+) \|$", text, re.M)
         self.assertEqual(len(quoted), 5)
         for page, clicks, why in quoted:
-            self.assertIn(f"- {page}: about {clicks} more clicks a month. {why}\n", printed)
+            self.assertIn(f"- {page}: could be about {clicks} more clicks a month. {why}\n", printed)
         from toolkit.opportunities import WHAT
         for name in WHAT.values():                                # every kind of finding is explained
             self.assertIn(f"| {name} |", text)

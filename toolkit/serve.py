@@ -1,4 +1,5 @@
 """Serves the dashboard on this machine only."""
+import datetime
 import errno
 import http.server
 import re
@@ -42,6 +43,8 @@ def written(fields):
     date, what = fields.get("date", "").strip(), " ".join(fields.get("what", "").split())
     if not re.fullmatch(r"\d{4}-\d\d-\d\d", date):
         raise ValueError("Choose the day it happened.")
+    if not "2000" < date < str(datetime.date.today() + datetime.timedelta(days=366)):
+        raise ValueError("Choose a day up to a year from now.")
     if not what or len(what) > 120:
         raise ValueError("Say what happened in 1 to 120 characters.")
     return date, what
@@ -59,7 +62,7 @@ def serve(build, host="127.0.0.1", port=8765, max_age_minutes=60, min_refresh_mi
     same kind of form."""
     session = secrets.token_hex(8)
     named = f"<input type=hidden name=session value={session}>"
-    fresh = lambda view, came=0: {"view": view, "came": came, "page": None, "built": 0.0, "tried": None, "error": None}
+    fresh = lambda view, came=0: {"view": view, "came": came, "page": None, "built": 0.0, "tried": None, "error": None, "said": ""}
     views, last = {0: fresh(first or {})}, [secrets.randbelow(9 * 10 ** 8)]      # a number from an earlier session means nothing here
     lock = threading.Lock()
     headers = {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
@@ -128,12 +131,15 @@ def serve(build, host="127.0.0.1", port=8765, max_age_minutes=60, min_refresh_mi
             if found is None:
                 return self._send(410, OLD_TAB)
             page, error, built, came = found
+            with lock:
+                said = views.get(token, {}).pop("said", "")                  # once, on the first page after the form
             button = (f"built {time.strftime('%H:%M', time.localtime(built))}, refresh" if page else "try again")
             refresh = f"<form id=refresh method=post action='/refresh'><input type=hidden name=from value={token}>{named}</form>"
             press = f"<button class=theme type=submit form=refresh>{button}</button>"
             failed = "The latest rebuild failed" if page or not token else "This can't be shown"
             notice = (f"<p class=chip style='margin:0 0 10px;font-weight:700'>{failed}: {esc(error)}"
                       + (". This page is the last build that worked." if page else "") + "</p>") if error else ""
+            notice += f"<p class=chip role=status style='margin:0 0 10px'>{esc(said)}</p>" if said else ""
             if page is None:
                 page = (f"<!doctype html><meta charset=utf-8><title>Dashboard</title><style>{CSS}</style><body><main>{notice}"
                         "<p>This page has not been built.</p>" + (f"<p><a href='/{f'v/{came}' if came else ''}'>Go back to change it</a></p>" if token else "") + f"{press}</main></body>")
@@ -150,7 +156,7 @@ def serve(build, host="127.0.0.1", port=8765, max_age_minutes=60, min_refresh_mi
             if self.headers.get("Host", "") not in self._names() or not (same_origin and same_site) or self.path not in ("/refresh", "/view", *(["/event"] if add else [])):
                 return self._send(403, b"Forbidden")
             size = self.headers.get("Content-Length") or "0"
-            if not size.isdigit() or int(size) > 20000:
+            if not re.fullmatch(r"[0-9]{1,6}", size) or int(size) > 20000:
                 return self._send(413, b"Too long")
             fields = {name: values[-1] for name, values in urllib.parse.parse_qs(self.rfile.read(int(size)).decode("utf-8", "replace"), keep_blank_values=True).items()}
             token = int(fields["from"]) if re.fullmatch(r"\d{1,9}", fields.get("from", "")) else 0
@@ -170,6 +176,8 @@ def serve(build, host="127.0.0.1", port=8765, max_age_minutes=60, min_refresh_mi
                 with lock:
                     for state in views.values():             # every page shows the timeline, and on BigQuery it waits for the next build
                         state["tried"] = state["tried"] if min_refresh_minutes else None
+                    date, what = written(fields)
+                    views.get(token, {})["said"] = f"Added {date}: {what}. It has a number on the chart when that day is in the dates you're looking at. To change or remove it, edit site_events in your config."
             if self.path in ("/refresh", "/event"):
                 current(token, force=True)
             self._send(303, b"", {"Location": f"/v/{token}" if token else "/"})

@@ -27,11 +27,13 @@ def plan_recovery(cfg, start, end, compare, opts):
 
 def recovery_sql(cfg, d, a, b, excluded, st):
     last_year = [(b[1] - (BEFORE - 1 + YEAR) * DAY, b[1] - YEAR * DAY), (a[1] - (WEEK - 1 + YEAR) * DAY, a[1] - YEAR * DAY)]
-    where = R._common(cfg, d, a, b, excluded, st)
-    return (f"SELECT '(all)' AS segment, {d.day_text()} AS day, SUM(clicks) AS clicks FROM {d.table(SITE)} WHERE {where} GROUP BY 2\n UNION ALL \n"
+    where, site = R._common(cfg, d, a, b, excluded, st), URL if st in R.NO_QUERIES else SITE            # Discover is only in the page table
+    whole, then = getattr(d, "whole", d).table(site), R._common(cfg, d, *last_year, excluded, st)
+    return (f"SELECT '(all)' AS segment, {d.day_text()} AS day, SUM(clicks) AS clicks FROM {d.table(site)} WHERE {where} GROUP BY 2\n UNION ALL \n"
             f"SELECT {R.segment_case(cfg, d)} AS segment, {d.day_text()} AS day, SUM(clicks) AS clicks FROM {d.table(URL)} WHERE {where} GROUP BY 1, 2\n UNION ALL \n"
-            f"SELECT '(last year)' AS segment, {d.day_text()} AS day, SUM(clicks) AS clicks FROM {d.table(SITE)} WHERE {R._common(cfg, d, *last_year, excluded, st)} GROUP BY 2\n UNION ALL \n"
-            f"SELECT '(days)' AS segment, {d.day_text()} AS day, 0 AS clicks FROM {getattr(d, 'whole', d).table(SITE)} WHERE {where} GROUP BY 2")
+            f"SELECT '(last year)' AS segment, {d.day_text()} AS day, SUM(clicks) AS clicks FROM {d.table(site)} WHERE {then} GROUP BY 2\n UNION ALL \n"
+            f"SELECT '(days last year)' AS segment, {d.day_text()} AS day, 0 AS clicks FROM {whole} WHERE {then} GROUP BY 2\n UNION ALL \n"
+            f"SELECT '(days)' AS segment, {d.day_text()} AS day, 0 AS clicks FROM {whole} WHERE {where} GROUP BY 2")
 
 
 def average(values, days, last, length=WEEK, least=5):
@@ -44,7 +46,7 @@ def derive_recovery(raw, cfg, a, b, excluded, ndays):
     series = {}
     for row in raw:
         series.setdefault(row["segment"], {})[D(str(row["day"])[:10])] = row["clicks"] or 0
-    days, last_year = set(series.pop("(days)", {})), series.pop("(last year)", {})
+    days, last_year, days_then = set(series.pop("(days)", {})), series.pop("(last year)", {}), set(series.pop("(days last year)", {}))
     length = (a[1] - a[0]).days + 1
     if length < 2 * WEEK:
         raise ValueError(f"only {length} days since it started, and this needs {2 * WEEK}")
@@ -65,12 +67,12 @@ def derive_recovery(raw, cfg, a, b, excluded, ndays):
         regained = round(100 * (now - low) / (before - low), 1) if fell else None
         back = next((day for day in sorted(after) if day > low_day and after[day] >= BACK * before), None) if fell else None
         state = "no clear fall" if not fell else "back" if now >= BACK * before else "back, then down again" if back else "partly back" if regained >= SOME else "still down"
-        then = [average(last_year, last_year.keys(), last - YEAR * DAY, size) for last, size in ((b[1], BEFORE), (a[1], WEEK))] if segment == "(all)" else [None, None]
+        then = [average(last_year, days_then, last - YEAR * DAY, size) for last, size in ((b[1], BEFORE), (a[1], WEEK))] if segment == "(all)" else [None, None]
         out.append({"segment": segment, "state": state, "clicks_per_day_before": round(before, 2), "change_before_it_pct": pct(before - earlier, earlier, 1) if earlier else None,
                     "lowest_clicks_per_day": round(low, 2), "lowest_week_to": str(low_day), "lowest_pct": pct(low - before, before, 1), "clicks_per_day_latest": round(now, 2),
                     "latest_pct": pct(now - before, before, 1), "regained_pct": regained, "first_back_week_to": str(back) if back else "",
                     "last_year_pct": pct(then[1] - then[0], then[0], 1) if then[0] and then[1] is not None else None})
-    others = [label for label in R.events_between(cfg, a[0], a[1]) if str(a[0]) not in label]
+    others = [label for label in R.events_between(cfg, a[0], a[1]) if not (label.startswith("google ") and f"({a[0]}" in label)]
     return out, [f"before is the {BEFORE} days before the update started. The others are averages of 7 days in a row, and the latest ends on {a[1]}",
                  f"lowest is the lowest week in the first {SOON} days, because a fall after that has more likely got another reason. It counts as a fall when it's under {FELL:.0%} of before and under every week of the {TREND} days before. Back is {BACK:.0%} of before or more, and regained_pct is how far it has come from the lowest week",
                  "change_before_it_pct is what it was already doing in the four weeks before that. last_year_pct is the same dates last year, so a similar number there points to the season",
@@ -92,8 +94,19 @@ def rising_sql(cfg, d, a, b, excluded, st):
     return weeks(a, "now") + "\n UNION ALL \n" + weeks(b, "prev")
 
 
+def rising_days(cfg, d, a, b, excluded, st):
+    """The days with data in all and in each week, so that a week with a day missing isn't a quieter week."""
+    parts = []
+    for window, name in ((a, "now"), (b, "prev")):
+        where, week = R._common(cfg, d, window, window, excluded, st), R.week_of(d, window[0])
+        each = "CASE " + " ".join(f"WHEN {week} = {n} THEN '{name}{n:02d}'" for n in range(BLOCKS * BEFORE // WEEK)) + " END"
+        parts += [f"SELECT '{SITE}' AS source_table, {period} AS period, COUNT(DISTINCT data_date) AS days FROM {d.table(SITE)} WHERE {where} GROUP BY 2" for period in (f"'{name}'", each)]
+    return "\n UNION ALL \n".join(parts)
+
+
 def derive_rising(raw, cfg, a, b, excluded, ndays):
     days, weeks = ndays.get(SITE, {}), BLOCKS * BEFORE // WEEK
+    had = {name: [days.get(f"{name}{n:02d}", 0) for n in range(weeks)] for name in ("now", "prev")}
     if days.get("now", 0) < .9 * weeks * WEEK:
         raise ValueError(f"this needs the {weeks} weeks up to {a[1]}, and there's data on {days.get('now', 0)} of the {weeks * WEEK} days")
     weights = {}
@@ -113,25 +126,30 @@ def derive_rising(raw, cfg, a, b, excluded, ndays):
             one["position"][week] += row["position_sum"] or 0
             if week >= weeks - 4:
                 one["queries"][row["query"]] = one["queries"].get(row["query"], 0) + (row["impressions"] or 0)
-    blocks, out, once = lambda values: [sum(values[n:n + 4]) for n in range(0, weeks, 4)], [], 0
+    if min(sum(had["now"][n:n + 4]) for n in range(0, weeks, 4)) < BEFORE / 2:
+        raise ValueError(f"one of the three parts has data on less than half of its {BEFORE} days")
+    # Four weeks at the average day of the days that have data. With every day there it's simply the sum.
+    blocks = lambda values, name="now": [round(sum(values[n:n + 4]) * BEFORE / count) if (count := sum(had[name][n:n + 4])) else 0 for n in range(0, weeks, 4)]
+    out, once = [], 0
     for topic, one in topics.items():
-        first, middle, latest = shown = blocks(one["now"])
+        first, middle, latest = blocks(one["now"])
         if latest < LEAST or latest < STEP * max(first, 1):
             continue
-        if not (middle >= STEP * first and latest >= STEP * middle and min(one["now"][-4:]) > first / 4):
+        if not (middle >= STEP * first and latest >= STEP * middle and min(shown * WEEK / count for shown, count in zip(one["now"][-4:], had["now"][-4:]) if count) > first / 4):
             once += 1
             continue
-        spots, clicks, before = blocks(one["position"]), blocks(one["clicks"]), blocks(one["prev"])
-        place = [spot / count + 1 if count else None for spot, count in zip(spots, shown)]
+        clicks, before = blocks(one["clicks"]), blocks(one["prev"], "prev")
+        place = [sum(one["position"][n:n + 4]) / count + 1 if (count := sum(one["now"][n:n + 4])) else None for n in range(0, weeks, 4)]
         grew, then = pct(latest - first, first, 1), pct(before[2] - before[0], before[0], 1) if before[0] >= LEAST / 4 and days.get("prev", 0) >= .9 * weeks * WEEK else None
         higher = place[0] is not None and place[0] - place[2] >= 1
         queries = sorted(one["queries"], key=lambda query: (-one["queries"][query], query))
         out.append({"topic": topic, "impressions_first_4_weeks": first, "impressions_next_4_weeks": middle, "impressions_last_4_weeks": latest, "change_pct": grew, "pace": "speeding up" if latest - middle > middle - first else "steady or slowing",
                     "last_year_change_pct": then, "season": "" if then is None else "grew last year too" if grew is not None and then >= grew / 2 else "not last year", "clicks_first_4_weeks": clicks[0], "clicks_last_4_weeks": clicks[2],
                     "position_first_4_weeks": None if place[0] is None else round(place[0], 1), "position_last_4_weeks": round(place[2], 1), "with": "a higher position" if higher else "about the same position or a lower one",
-                    "queries": len(queries), "biggest_search_share_pct": pct(one["queries"][queries[0]], latest, 1), "examples": " | ".join(queries[:3])})
+                    "queries": len(queries), "biggest_search_share_pct": pct(one["queries"][queries[0]], sum(one["now"][-4:]), 1), "examples": " | ".join(queries[:3])})
     out.sort(key=lambda row: (row["season"] == "grew last year too", row["impressions_first_4_weeks"] - row["impressions_last_4_weeks"], row["topic"]))
-    return out, [f"the {weeks} weeks from {a[0]} to {a[1]}, whatever --start is, in three parts of four weeks", f"a topic is here when each part has at least {STEP - 1:.0%} more impressions than the one before, each of the last four weeks is above the average of the first four and the last part has {LEAST} or more",
+    gone = weeks * WEEK - sum(had["now"])
+    return out, [f"the {weeks} weeks from {a[0]} to {a[1]}, whatever --start is, in three parts of four weeks", *([f"CHECK: {gone} of the {weeks * WEEK} days have no data or are left out, so each part is the average day times {BEFORE}"] if gone else []), f"a topic is here when each part has at least {STEP - 1:.0%} more impressions than the one before, each of the last four weeks is above the average of the first four and the last part has {LEAST} or more",
                  f"{once} other topic{' is' if once == 1 else 's are'} up on the first four weeks but not in every step, so one busy week can be the reason",
                  "impressions rise when more people search, when you rank for more searches and when you rank higher. With a higher position, the growth is at least partly yours and not a trend",
                  "a topic only counts searches you already appear for" + ("" if any(row["last_year_change_pct"] is not None for row in out) or not out else ". There's no full last year to tell a season from a trend"), I.brand_note(cfg), NAMED_NOTE]
@@ -143,12 +161,15 @@ def where_sql(cfg, d, a, b, excluded, st):
     now, where, parts = R._period_col(d, a) + " = 'now'", R._common(cfg, d, a, b, excluded, st), []
     known = "1 = 1" if st in R.NO_QUERIES else named(d)                          # Discover has pages and no searches
     each = ", ".join(f"SUM(CASE WHEN {'' if period == 'now' else 'NOT '}({now}) THEN {column} ELSE 0 END) AS {name}_{period}" for period in ("prev", "now") for name, column in (("c", "clicks"), ("i", "impressions"), ("p", "sum_position")))
-    again = ", ".join(f"SUM({name}_{period}) AS {name}_{period}" for period in ("prev", "now") for name in "cip")
+    # What each search would have had now at its click rate of before, the other way round, and its position in both periods weighted by its clicks.
+    split = {"c_then_rate": "c_prev * 1.0 * i_now / NULLIF(i_prev, 0)", "c_now_rate": "c_now * 1.0 * i_prev / NULLIF(i_now, 0)", "w": "c_prev + c_now", "w_prev": "(c_prev + c_now) * p_prev / NULLIF(i_prev, 0)", "w_now": "(c_prev + c_now) * p_now / NULLIF(i_now, 0)"}
+    again = ", ".join([*(f"SUM({name}_{period}) AS {name}_{period}" for period in ("prev", "now") for name in "cip"), *(f"SUM({formula}) AS {name}" for name, formula in split.items())])
+    none = ", ".join(f"0 AS {name}" for name in split)
     for level, columns in (("device", ["device"]), ("country", ["country"]), ("country and device", ["country", "device"])):
         value = " || ', ' || ".join(f"COALESCE({column}, '')" for column in columns)
         parts.append(f"SELECT '{level}' AS level, {value} AS value, CASE WHEN i_prev > 0 AND i_now > 0 THEN 'both' ELSE 'other' END AS state, COUNT(*) AS items, {again} "
                      f"FROM (SELECT query, url, {', '.join(columns)}, {each} FROM {d.table(URL)} WHERE {where} AND {known} GROUP BY query, url, {', '.join(columns)}) t GROUP BY 1, 2, 3")
-        parts.append(f"SELECT '{level}' AS level, {value} AS value, 'unnamed' AS state, 0 AS items, {each} FROM {d.table(URL)} WHERE {where} AND NOT ({known}) GROUP BY 1, 2")
+        parts.append(f"SELECT '{level}' AS level, {value} AS value, 'unnamed' AS state, 0 AS items, {each}, {none} FROM {d.table(URL)} WHERE {where} AND NOT ({known}) GROUP BY 1, 2")
     return "\n UNION ALL \n".join(parts)
 
 
@@ -170,9 +191,11 @@ def derive_where(raw, cfg, a, b, excluded, ndays, most=10):
         if all(shown):
             place = [rate("p", "both", period) / count + 1 if states["both"][f"p_{period}"] is not None else None for period, count in zip(("prev", "now"), shown)]
             ctr = [click / count for click, count in zip(clicks, shown)]
-            from_shown = (shown[1] - shown[0]) * ctr[0]
+            # Search by search, because the average moves when a search low on the page is shown more and no search has changed.
+            same = {name: states["both"][name] or 0 for name in ("c_then_rate", "c_now_rate", "w", "w_prev", "w_now")}
+            from_shown = (same["c_then_rate"] / days["now"] - clicks[0] + clicks[1] - same["c_now_rate"] / days["prev"]) / 2
             from_rate = change("both") - from_shown
-            worse = None not in place and place[1] - place[0]
+            worse = None not in place and same["w"] > 0 and (same["w_now"] - same["w_prev"]) / same["w"]
             row.update(same_impressions_change_pct=pct(shown[1] - shown[0], shown[0], 1), same_ctr_prev=round(ctr[0], 4), same_ctr_now=round(ctr[1], 4), same_position_prev=round(place[0], 1) if place[0] is not None else None,
                        same_position_now=round(place[1], 1) if place[1] is not None else None)
             if abs(change("both")) >= .005:
@@ -184,12 +207,24 @@ def derive_where(raw, cfg, a, b, excluded, ndays, most=10):
         ordered = sorted((row for row in out if row["level"] == level), key=lambda row: (-max(row["clicks_per_day_prev"], row["clicks_per_day_now"]), row["value"]))
         kept += sorted(ordered[:most], key=lambda row: (row["clicks_change_per_day"], row["value"]))
     return kept, [f"for each device and country: what happened on the searches and pages that had impressions there in both periods, and what came from ones that were only in one of them. The {most} biggest of each kind are here",
-                  "on_the_same_searches is what moved clicks most on those", "Discover and Google News have no searches, so this is about the pages that were shown there in both periods" if cfg.get("_search_type") in R.NO_QUERIES else "counted by page. " + NAMED_NOTE + ", apart from from_unnamed_searches and the totals", *R.day_notes(ndays, a, b, excluded, URL)]
+                  "on_the_same_searches is what moved clicks most on those, worked out search by search. same_ctr and same_position are averages over all of them, so they also move when a search with a low position is shown more", "Discover and Google News have no searches, so this is about the pages that were shown there in both periods" if cfg.get("_search_type") in R.NO_QUERIES else "counted by page. " + NAMED_NOTE + ", apart from from_unnamed_searches and the totals", *R.day_notes(ndays, a, b, excluded, URL)]
 
 
 # ---------- the searches of each type ----------
 
 LONG_WORDS, EACH = 5, 25
+
+
+def one_name(raw, cfg):
+    """A function that gives every address the name that has most impressions, so http, https and a slash at the end don't make two of one page."""
+    from .lists import url_key
+    shown, host = {}, cfg.get("host", "")
+    for row in raw:
+        if row["url"]:
+            names = shown.setdefault(url_key(I.page_of(row["url"]), host), {})
+            names[I.page_of(row["url"])] = names.get(I.page_of(row["url"]), 0) + (row["impressions"] or 0)
+    best = {key: max(names, key=lambda name: (names[name], name)) for key, names in shown.items()}
+    return lambda url: best[url_key(I.page_of(url), host)] if url else ""
 
 
 def types_sql(cfg, d, a, b, excluded, st):
@@ -199,10 +234,10 @@ def types_sql(cfg, d, a, b, excluded, st):
 
 
 def derive_types(raw, cfg, a, b, excluded, ndays):
-    grouping, queries = I.query_types(cfg), {}
+    grouping, queries, name_of = I.query_types(cfg), {}, one_name(raw, cfg)
     for row in raw:
         one = queries.setdefault(row["query"], {"type": row["query_type"], "pages": {}, "sums": [0, 0, 0.0]})
-        page = one["pages"].setdefault(I.page_of(row["url"] or ""), [0, 0])
+        page = one["pages"].setdefault(name_of(row["url"] or ""), [0, 0])
         for index, name in enumerate(("clicks", "impressions", "position_sum")):
             one["sums"][index] += row[name] or 0
         page[0], page[1] = page[0] + (row["impressions"] or 0), page[1] + (row["clicks"] or 0)
@@ -240,13 +275,13 @@ def both_periods(ndays):
 
 def derive_groups(raw, cfg, a, b, excluded, ndays):
     from .lists import segment_of
-    days, groups = both_periods(ndays), {}
+    days, groups, name_of = both_periods(ndays), {}, one_name(raw, cfg)
     for row in raw:
         cell = groups.setdefault(segment_of(cfg, row["url"]), {"now": [0] * 4, "prev": [0] * 4, "pages": set()})
         for index, name in enumerate(("ai_clicks", "clicks", "ai_impressions", "impressions")):
             cell[row["period"]][index] += row[name] or 0
         if row["period"] == "now" and row["ai_impressions"]:
-            cell["pages"].add(I.page_of(row["url"]))
+            cell["pages"].add(name_of(row["url"]))
     out = []
     for group, cell in groups.items():
         now, prev, small = cell["now"], cell["prev"], min(cell["now"][3], cell["prev"][3]) < AI_FLOOR
@@ -295,15 +330,15 @@ def together(one, other, n=2000):
 
 
 def derive_ai_clicks(raw, cfg, a, b, excluded, ndays, least=30):
-    days, pages = both_periods(ndays), {}
+    days, pages, name_of = both_periods(ndays), {}, one_name(raw, cfg)
     for row in raw:
         if row["url"]:
-            cell = pages.setdefault(I.page_of(row["url"]), {"now": [0] * 5, "prev": [0] * 5})[row["period"]]
+            cell = pages.setdefault(name_of(row["url"]), {"now": [0] * 5, "prev": [0] * 5})[row["period"]]
             for index, name in enumerate(("clicks", "ai_impressions", "impressions", "position_sum", "position_of")):
                 cell[index] += row[name] or 0
     fair = {url: cell for url, cell in pages.items() if min(cell["now"][2], cell["prev"][2]) >= AI_FLOOR and cell["prev"][0]}
     if len(fair) < least:
-        raise ValueError(f"only {len(fair)} pages have clicks before and {AI_FLOOR} impressions in both periods, and this needs {least}")
+        raise ValueError(f"only {len(fair)} pages have clicks before and {AI_FLOOR} impressions in both periods, and this needs {least}. `run ai_groups` works with fewer")
     change = {url: cell["now"][1] / cell["now"][2] - cell["prev"][1] / cell["prev"][2] for url, cell in fair.items()}
     rate = {url: cell["now"][0] / cell["now"][2] - cell["prev"][0] / cell["prev"][2] for url, cell in fair.items()}
     ordered, out = sorted(fair, key=lambda url: (change[url], url)), []
@@ -326,8 +361,8 @@ def derive_ai_clicks(raw, cfg, a, b, excluded, ndays, least=30):
 
 R.REPORTS.update({
     "update_recovery": Report(recovery_sql, derive_recovery, "each Google update that started in your dates: how far clicks fell after it and how much has come back, by page group", plan=plan_recovery),
-    "rising_topics": Report(rising_sql, derive_rising, "topics with more impressions in each of the last three times four weeks, with the same weeks last year and your position", plan=plan_rising),
-    "where_it_changed": Report(where_sql, derive_where, "every device and country: the change on the searches it had in both periods, on the others and what caused it", table=URL),
+    "rising_topics": Report(rising_sql, derive_rising, "topics with more impressions in each of the last three times four weeks, with the same weeks last year and your position", plan=plan_rising, days=rising_days),
+    "where_it_changed": Report(where_sql, derive_where, "every device and country: the change on the searches it had in both periods, on the others and what moved it", table=URL),
     "query_type_searches": Report(types_sql, derive_types, "the searches behind each query type, such as questions, comparisons and long ones, with the page they show", plan=lambda *asked: I.only_current(*asked), table=URL),
     "ai_groups": Report(groups_sql, derive_groups, "AI Overviews and AI Mode by page group: impressions, share, clicks and CTR (needs basic_ai_pull.py)", table=AI, days=R.ai_days_sql, local=True),
     "ai_and_clicks": Report(ai_clicks_sql, derive_ai_clicks, "whether CTR fell more on the pages where AI share rose more (needs basic_ai_pull.py)", table=AI, days=R.ai_days_sql, local=True),

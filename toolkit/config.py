@@ -103,6 +103,8 @@ def check_config(cfg):
     need(all(isinstance(query, str) for query in cfg.get("watchlist", [])), "watchlist", "must be a list of searches in quotes")
     files = cfg.get("files", {})
     need(isinstance(files, dict) and all(name.startswith("_") or name in FILES and isinstance(path, str) for name, path in files.items()), "files", f"can have {', '.join(FILES)}, each with the name of a file")
+    notify = cfg.get("notify", {})
+    need(isinstance(notify, dict) and all(isinstance(value, str) for value in notify.values()), "notify", 'must be an object with a webhook and a name, such as {"webhook": "https://..."}')
     for number, day in enumerate(cfg.get("exclude_days", []), 1):
         need(is_day(day), f"exclude_days, entry {number},", "must be a day as YYYY-MM-DD")
     for key in ("page_data", "tests"):
@@ -139,9 +141,19 @@ def did_you_mean(name, known):
 
 def write_config(cfg, path):
     """Writes the config to a temporary file and moves it into place, so a crash part way through never leaves a
-    broken config."""
-    temporary_path = path + ".tmp"
-    with open(temporary_path, "w") as file:
+    broken config. The file keeps who can read it, because it can have a webhook in it, and its entries that are null."""
+    temporary_path, mode = path + ".tmp", None
+    if os.path.exists(path):
+        mode, before = os.stat(path).st_mode & 0o777, read_json(path)
+        cfg = {**cfg, **{key: None for key, value in before.items() if value is None and key not in cfg}}
+        for key in SECTIONS:
+            if isinstance(before.get(key), dict) and isinstance(cfg.get(key), dict):
+                cfg[key] = {**cfg[key], **{name: None for name, value in before[key].items() if value is None and name not in cfg[key]}}
+    if os.path.exists(temporary_path):
+        os.remove(temporary_path)                          # left by a crash, perhaps with other permissions
+    with open(temporary_path, "w", opener=lambda name, flags: os.open(name, flags, 0o666 if mode is None else mode)) as file:
+        if mode is not None:
+            os.chmod(temporary_path, mode)
         json.dump(cfg, file, indent=2)
         file.flush()
         os.fsync(file.fileno())

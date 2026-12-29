@@ -108,7 +108,7 @@ python3 -m toolkit.run run where_it_changed \
 ```
 
 You get the change for each one, how much of it is from the same searches and `on_the_same_searches`, which says what moved clicks most: impressions, position or
-click rate. On `demo/shop/trends.json`, phones in the USA lost 30.2% of their clicks through a lower position and no other pair of a country and a device moved by more than 2%.
+click rate. That's worked out search by search. On `demo/shop/trends.json`, phones in the USA lost 30.2% of their clicks through a lower position and no other pair of a country and a device moved by more than 2%.
 
 ## If it doesn't work
 

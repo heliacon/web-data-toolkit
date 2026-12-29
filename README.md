@@ -426,7 +426,7 @@ It always works the same way:
 - Per-day values over the days with data.
 - Year over year 364 days back, so weekdays match.
 - Outlier days stay in unless you name them.
-- Anonymised queries stay in the totals.
+- Anonymised queries stay in the totals on BigQuery. A local copy from the API doesn't have them, and `run coverage` says how many clicks that is.
 - Google updates are reported as timing and never as the cause.
 
 On BigQuery it dry-runs every query, stops above `cost_limit_gb` (default 20GB) and sets BigQuery's own byte cap. Each run is saved in `runs/` (gitignored).

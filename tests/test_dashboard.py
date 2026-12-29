@@ -81,7 +81,7 @@ class Parts(Case):
                 ({"device": "DESKTOP", "country": "gbr", "group": "guides"}, lambda row: row["device"] == "DESKTOP" and row["country"] == "gbr" and "/guides/" in row["page"]))):
             only, same = self.site(f"part{number}", keep), 0
             for name, report in REPORTS.items():
-                if report.local or report.needs or name == "appearance":
+                if report.local or report.needs or name in ("appearance", "analytics_compare", "page_value", "ai_visits"):         # those three need a file and take no filter
                     continue
                 said = []
                 # These leave brand searches out unless you ask for them, so the site with nothing else has to be asked without a brand.
@@ -417,6 +417,8 @@ class Served(Case):
             self.assertEqual(status, 400, wrong); self.assertIn("Go back", text); self.assertNotIn("<b>", text)
         self.assertEqual(added, [])
         self.assertEqual(self.ask("POST", "/event", good)[0], 303); self.assertEqual(added, [("2026-11-20", "new shop templates")])
+        self.assertIn("Added 2026-11-20: new shop templates", self.ask("GET", "/")[2]); self.assertNotIn("Added", self.ask("GET", "/")[2])            # said once
+        self.assertEqual(self.ask("POST", "/event", dict(good, date="9999-12-31"))[0], 400); self.assertEqual(len(added), 1)
 
     def test_without_a_way_to_save_there_is_no_event_address(self):
         self.start(lambda view, token: self.fail("nothing to build"))

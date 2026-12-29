@@ -83,7 +83,7 @@ Once you have the numbers, `skills/seo-diagnosis/SKILL.md` helps you work out wh
 | What goes in the monthly report? Can it be automatic? | `ask monthly_report --month YYYY-MM` ([guide](monthly-seo-report.md)) |
 | How are all our sites doing? | `sites --configs <folder or a,b>` ([guide](monthly-seo-report.md#see-all-your-sites-on-one-page)) |
 | Which pages should I test a change on? | `test new` ([guide](page-tests.md#let-it-pick-the-pages)) |
-| Can it tell me when something falls? | `alerts --also all` ([guide](search-console-alerts.md)) |
+| Can it tell me when something falls? | `alerts --alert-drop N --also all` (N is how big a fall, in percent, you want to hear about) ([guide](search-console-alerts.md)) |
 | When does each topic start to rise? | `run seasonal_calendar` with two full years of data ([guide](seasonal-calendar.md)) |
 | Which pages dropped out of the index or came in? | `run index_changes` ([guide](index-status.md#see-what-changed-between-checks)) |
 | Which pages in the sitemap does Google never show? | `run sitemap_gaps` ([guide](index-status.md#compare-your-sitemap-with-what-google-shows)) |

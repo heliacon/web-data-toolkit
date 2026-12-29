@@ -30,19 +30,42 @@ python3 -m toolkit.run alerts --alert-drop 20 --also all
 
 | Check | When it tells you |
 |---|---|
-| `pulls` | The last day is more than 5 days old, or a day in the last 28 has no data |
+| `pulls` | The last day is more than 5 days old, or a day in the last 28 has no searches or no pages |
 | `index` | A page dropped out of Google's index between two [index checks](index-status.md#see-what-changed-between-checks) in the last 28 days |
 | `falls` | A page [has been fading](content-decay.md) and the largest fall started in the last 12 weeks. It has to be down on last year too |
 
 You can choose, such as `--also pulls,index`. If a check can't be made then it says so, because no alert and no check aren't the same thing.
 
-## Run it every day
+## Run it every day and get told
 
-`alerts` ends with exit code 3 when there's something to look at, so a scheduler can act on it. `refresh` takes the same options and also tells you which alerts are new:
+You don't need to send your data anywhere for this. Save these lines as `check-search.sh` in the toolkit's folder. They get the new days, look for problems and show a
+notification on your Mac when there's something to read:
 
 ```
-python3 -m toolkit.run refresh --alert-drop 20 --also all
+#!/bin/sh
+cd "$(dirname "$0")" || exit 1
+mkdir -p runs
+(cd GSC-setup && python3 basic_gsc_pull.py) > runs/latest.txt 2>&1 &&
+  python3 -m toolkit.run refresh --alert-drop 20 --also pulls,falls >> runs/latest.txt 2>&1
+[ $? -eq 0 ] || osascript -e 'display notification "Read runs/latest.txt" with title "Search alerts"'
 ```
+
+On Linux use `notify-send "Search alerts" "Read runs/latest.txt"` in the last line. Then add this to `crontab -e` to run it every morning at 9:
+
+```
+0 9 * * * sh /path/to/web-data-toolkit/check-search.sh
+```
+
+`refresh` always uses the latest day you have, and it says NEW beside an alert the first time and ONGOING after that. You also hear about it when the pull itself fails, because
+the last line runs for anything but a clean check. Your computer has to be on at that time. If you use BigQuery then leave out the pull.
+
+| Exit code | What it means |
+|---|---|
+| 0 | Everything you asked for was checked and there's nothing to look at |
+| 3 | There are alerts |
+| 1 | Something couldn't be checked, and it says what |
+
+With `--also all`, the index check has to run too or you'll get a 1 every day. Without `--alert-drop` no page group is ever an alert.
 
 ## Send a message
 
@@ -66,6 +89,8 @@ Anyone with the webhook address can post to your channel, so treat it like a pas
 |---|---|
 | `are too few to tell a fall from chance` | Use more recent days with `--recent-days 14` |
 | `wasn't checked` | The reason comes after it, and it's often that the index check hasn't run yet |
+| `without --alert-drop no page group is an alert` | Add how big a fall has to be, such as `--alert-drop 20` |
+| `refresh always uses the latest day with data` | Use `alerts` with `--end` to look at an earlier day |
 | `the message couldn't be sent` | Check the webhook. The alerts themselves are saved as usual |
 
 ## What this can't tell you

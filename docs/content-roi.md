@@ -12,7 +12,7 @@ python3 site/showcase.py demo/shop
 
 ## Put cost and revenue next to clicks
 
-Your CSV file needs a `url` column and one or more of `cost`, `revenue`, `conversions` and `margin`. Margin is a percentage, and here it's 40. The file has to be for
+Your CSV file needs a `url` column and one or more of `cost`, `revenue`, `conversions` and `margin`. Margin is a percentage, and here it's 40. A page without one gets no return if the others have it. The file has to be for
 the same dates as the ones you use here.
 
 ```
@@ -31,7 +31,8 @@ python3 -m toolkit.run run page_value \
 The tents guide has the most clicks and the worst ROI. But it only had 4 sales, and one more or less would change that a lot, which is why
 `few_conversions` says yes. The last page has a cost and no revenue in the file. That's a gap in the file and not a loss, so it gets no ROI.
 
-You also get a row for each page group and one for all of them. Only pages with both a cost and a revenue count towards the ROI.
+You also get a row for each page group and one for all of them. Their return and ROI only count pages with both a cost and a revenue, so you can't work them
+out from the cost and revenue next to them. `pages_in_roi` says how many pages that is.
 
 ## Before you believe it
 

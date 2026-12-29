@@ -60,7 +60,7 @@ STEPS = {
     "explain_metrics": [("daily_devices", None), ("query_cohorts", None), ("same_on_devices", None)],
     "content_audit": [("page_list", "previous"), ("fading_pages", "previous"), ("page_switching", "previous"), ("ctr_gap", "previous"), ("near_page_one", "previous")],
     "migration": [("moved_pages", None), ("moved_weeks", None)],
-    "monthly_report": [("overview", "previous"), ("query_classes", "previous"), ("contribution", "previous"), ("overview", "yoy"), ("query_classes", "yoy"), ("contribution", "yoy"), ("movers", "previous"),
+    "monthly_report": [("overview", "previous"), ("daily_both", "previous"), ("query_classes", "previous"), ("contribution", "previous"), ("overview", "yoy"), ("query_classes", "yoy"), ("contribution", "yoy"), ("movers", "previous"),
                        ("ctr_gap", "previous"), ("near_page_one", "previous"), ("page_queries", "previous"), ("fading_pages", "previous"), ("page_switching", "previous")],
 }
 # How an agent routes a user's question. The first match is the playbook to run.

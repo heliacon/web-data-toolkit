@@ -1,6 +1,10 @@
 """The month on one page: against the days before and last year, without your brand, the pages that moved, what happened in it and what to do next."""
+import datetime as dt
+
 from .events import breaks_in
 from .findings import Findings, as_number
+from .headlines import NOT_REAL, SAYS, unsafe
+from .measures import series_of, verdicts_of
 from .opportunities import opportunities
 from .reports import NO_QUERIES, events_between, D
 
@@ -25,10 +29,30 @@ def monthly_report(ctx, top=3):
             findings.limit(f"{report} against {AGAINST[compare]} couldn't be worked out: {error}")
         return results.get((report, compare), {"rows": []})["rows"]
 
+    def usual():
+        """Whether the change in clicks against the days before is more than normal, in a sentence."""
+        daily = get("daily_both", "previous")
+        by_period = {period: sorted((row for row in daily if row["period"] == period), key=lambda row: row["day"]) for period in ("now", "prev")}
+        if not all(by_period.values()):
+            return ""
+        days = {period: [str(row["day"])[:10] for row in rows] for period, rows in by_period.items()}
+        verdict = verdicts_of(series_of(by_period), days, cfg.get("stats", {}).get("alpha", .05)).get("clicks")
+        return " That's within normal day-to-day variation." if verdict == NOT_REAL else " " + SAYS[verdict] if verdict in SAYS else ""
+
+    # Discover and Google News are only in the page table.
+    table = "searchdata_url_impression" if search_type in NO_QUERIES else "searchdata_site_impression"
+    last = (D(end).replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1)
+    if start.endswith("-01") and start[:7] == end[:7] and D(end) < last:
+        missing = (last - D(end)).days
+        findings.limit(f"this is up to {end}, so the last {f'{missing} days' if missing > 1 else 'day'} of the month {'are' if missing > 1 else 'is'}n't in it")
     for compare in ("previous", "yoy"):
-        site = next((row for row in get("overview", compare) if row["source_table"] == "searchdata_site_impression"), None)
+        site = next((row for row in get("overview", compare) if row["source_table"] == table), None)
         if site and site["clicks_per_day_prev"]:
-            findings.add(f"{words(site)} against {AGAINST[compare]}. Impressions went from {site['impressions_per_day_prev']:,} to {site['impressions_per_day_now']:,} a day.", "overview", "month_total", against=compare,
+            window = results["overview", compare]["windows"][0]
+            _found, barred = unsafe(cfg, window)
+            shown = ("Impressions can't be compared, because of a known fault in Google's data in these dates." if "impressions" in barred else
+                     f"Impressions went from {site['impressions_per_day_prev']:,} to {site['impressions_per_day_now']:,} a day.")
+            findings.add(f"{words(site)} against {AGAINST[compare]}, {window['comparison'][0]} to {window['comparison'][1]}.{usual() if compare == 'previous' and table.endswith('site_impression') else ''} {shown}", "overview", "month_total", against=compare,
                          before=site["clicks_per_day_prev"], now=site["clicks_per_day_now"], pct=site["clicks_change_pct"])
         elif site:
             findings.limit(f"there are no clicks in {AGAINST[compare]} to compare with")
@@ -41,6 +65,18 @@ def monthly_report(ctx, top=3):
             for row in rows:
                 numbers.append({"what": what, "name": row[key] if key else "all", "against": AGAINST[compare], **{name: row.get(name) for name in ("clicks_per_day_now", "clicks_per_day_prev", "clicks_change_per_day", "clicks_change_pct", "impressions_per_day_now",
                                 "impressions_per_day_prev", "ctr_now", "ctr_prev", "position_now", "position_prev")}, "source": "overview" if what == "site" else "query_classes" if what == "brand" else "contribution"})
+    if search_type not in NO_QUERIES and ctx.get("engine", "sqlite") == "sqlite":           # the BigQuery export has the unnamed searches in it
+        try:
+            full = ctx["run"]("coverage", start, end)
+            findings.sources.append(full["folder"])
+            named, everything, days = (sum(row[name] for row in full["rows"]) for name in ("named_clicks", "all_clicks", "days"))
+        except (SystemExit, ValueError):
+            everything = 0
+        if everything:
+            findings.add(f"Search Console itself shows {everything / days:,.0f} clicks a day in these dates. The clicks in this report are from the searches that Google names, which is {100 * named / everything:.1f}% of them.", "coverage", "month_coverage",
+                         clicks=round(everything / days), pct=round(100 * named / everything, 1))
+        else:
+            findings.limit("the clicks are only from the searches that Google names, so Search Console shows more. Run GSC-setup/basic_totals.py and this says how many")
     pages = [row for row in get("movers", "previous") if row["level"] == "page" and as_number(row["clicks_change_per_day"])]
     for name, up in (("winners", True), ("losers", False)):
         found = sorted((row for row in pages if (row["clicks_change_per_day"] > 0) == up), key=lambda row: (-abs(row["clicks_change_per_day"]), row["key"]))[:top]
@@ -63,7 +99,8 @@ def monthly_report(ctx, top=3):
         findings.sources.append(ctx["table"]("monthly_numbers", numbers, ["every row is per day, so months of different lengths can be compared", "source is the report the row comes from, and its folder is next to this one"], start, end))
     windows = [(window[0], window[1]) for result in results.values() for window in (result["windows"][0]["current"], result["windows"][0]["comparison"])]
     for known in breaks_in(cfg, windows) if windows else []:
-        findings.limit(f"known break in the data ({known['date']}): {known['what']}")
+        numbers = ["CTR" if name == "ctr" else name for name in known.get("affects") or []]
+        findings.limit(f"known break in the data ({known['date']}{' to ' + known['end'] if known.get('end') else ''}): {known['what'].rstrip('.')}" + (f". Don't compare {', '.join(numbers)} across it, in the tables either" if numbers else ""))
     for result in results.values():
         for note in result["notes"]:
             if note.startswith("CHECK") or "days with data" in note or "with no data" in note:

@@ -8,12 +8,12 @@ import sqlite3
 import subprocess
 from contextlib import closing
 
-from . import content, explore, filters, indexing, insights, outside, rankings, trends
+from . import content, explore, filters, indexing, insights, moves, outside, rankings, trends
 from .config import ROOT, check_patterns, did_you_mean
 from .dialect import Dialect
 from .events import breaks_in
 from .playbooks import PLAYBOOKS
-from .reports import AI, REPORTS, SITE, URL
+from .reports import NO_QUERIES, AI, REPORTS, SITE, URL
 
 
 TEXT_COLUMNS = {"key", "query", "url", "page", "segment", "query_class", "site_url", "period", "source_table", "level",
@@ -25,7 +25,7 @@ def check_date(text, what):
     # The pattern is strict because newer Pythons' fromisoformat also accepts 20261102.
     valid = re.fullmatch(r"\d{4}-\d{2}-\d{2}", text or "")
     try:
-        valid = valid and dt.date.fromisoformat(text)
+        valid = valid and 1990 < dt.date.fromisoformat(text).year < 2200           # sums with dates stop at the year 9999
     except ValueError:
         valid = None
     if not valid:
@@ -35,7 +35,7 @@ def check_date(text, what):
 # Clicks only, or no dates to compare, or they list the breaks themselves.
 ONE_SEARCH_TYPE = "one search type per result (for example WEB); ALL would mix web, image, video, news and Discover"
 ONE_PERIOD = ("brand_helper", "outlier_days", "weekly", "segment_helper", "ai_share", "conversational_share",
-              "conversational_queries", "ai_signal_check") + insights.CURRENT_ONLY + rankings.CURRENT_ONLY + explore.CURRENT_ONLY + content.CURRENT_ONLY + indexing.CURRENT_ONLY + outside.CURRENT_ONLY + trends.CURRENT_ONLY
+              "conversational_queries", "ai_signal_check") + insights.CURRENT_ONLY + rankings.CURRENT_ONLY + explore.CURRENT_ONLY + content.CURRENT_ONLY + indexing.CURRENT_ONLY + outside.CURRENT_ONLY + trends.CURRENT_ONLY + moves.CURRENT_ONLY
 NO_BREAK_NOTE = ("forecast", "weekly", "index_status", "index_changes", "sitemap_gaps", "segment_helper", "brand_helper", "outlier_days", "outlier_drivers")
 
 
@@ -316,7 +316,7 @@ def period_totals(cfg, engine, start, end, st):
 
 def latest_day(cfg, engine, st):
     dialect = Dialect(engine, cfg.get("project"), cfg.get("dataset"))
-    rows, _ = runner_for(engine)(f"SELECT {dialect.day_text('MAX(data_date)')} AS last_day FROM {dialect.table(SITE)} "
+    rows, _ = runner_for(engine)(f"SELECT {dialect.day_text('MAX(data_date)')} AS last_day FROM {dialect.table(URL if st in NO_QUERIES else SITE)} "
                                  f"WHERE site_url = {dialect.string(cfg['site_url'])} AND search_type = {dialect.string(st)}", cfg)
     if not rows or not rows[0]["last_day"]:
         raise SystemExit("no data for this property and search type")

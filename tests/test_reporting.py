@@ -121,6 +121,29 @@ class Monthly(Examples):
         for month in ("2026-13", "2026-9", "October"):
             self.assertIn("month", self.refused("ask", "monthly_report", "--month", month, "--config", config).lower())
 
+    def test_what_the_figures_leave_out(self):
+        """The level, the days that aren't there yet and a fault in Google's data, so that every number can be defended."""
+        config = str(self.made / "growth.json"); cfg = load_config(config)
+        said = self.go("ask", "monthly_report", "--month", "2026-11", "--config", config)
+        with contextlib.closing(sqlite3.connect(cfg["sqlite_db"])) as db:
+            everything = db.execute("SELECT SUM(clicks) FROM search_totals_daily WHERE data_date BETWEEN '2026-11-01' AND '2026-11-29' AND search_type='WEB'").fetchone()[0] / 29
+        self.assertEqual(said.count(f"Search Console itself shows {everything:,.0f} clicks a day"), 2)                # in short and in the findings
+        self.assertIn("up to 2026-11-29, so the last day of the month isn't in it", said)
+        last_year = next(line for line in said.splitlines() if "against the same weekdays last year" in line and "without" not in line)
+        self.assertIn("Impressions can't be compared", last_year); self.assertRegex(said, r"known break in the data \(2025-05-13 to 2026-04-27\)")
+        self.assertIn("more than normal day-to-day variation", said); self.assertNotRegex(said, r": about [\d,]+ more clicks a month")
+        self.assertNotIn("of the month", self.go("ask", "monthly_report", "--month", "2026-10", "--config", config))
+
+    def test_discover_has_a_total(self):
+        path, db = self.copy(), self.out / "d.db"; shutil.copy(load_config(path)["sqlite_db"], db)
+        with contextlib.closing(sqlite3.connect(db)) as open_db, open_db:
+            open_db.execute("DELETE FROM searchdata_site_impression"); open_db.execute("DELETE FROM searchdata_url_impression WHERE data_date < '2026-09-01'")
+            open_db.execute("UPDATE searchdata_url_impression SET search_type = 'DISCOVER', query = '', is_anonymized_query = 0")
+            now, prev = (open_db.execute("SELECT SUM(clicks) FROM searchdata_url_impression WHERE data_date BETWEEN ? AND ?", dates).fetchone()[0] / 31 for dates in (("2026-10-01", "2026-10-31"), ("2026-08-31", "2026-09-30")))
+        cfg = json.loads(pathlib.Path(path).read_text()); cfg["sqlite_db"] = str(db); pathlib.Path(path).write_text(json.dumps(cfg))
+        said = self.go("ask", "monthly_report", "--month", "2026-10", "--search-type", "DISCOVER", "--config", path)
+        self.assertRegex(said, rf"Clicks went from [\d,.]+ to {round(now, 2):,} a day")
+
     def test_a_test_that_ran_is_in_it(self):
         path = self.copy(tests=[{"name": "short titles", "start": "2026-10-10", "end": "2026-10-20", "groups": {}}, {"name": "older one", "start": "2026-01-10", "end": "2026-02-20", "groups": {}}])
         said = self.go("ask", "monthly_report", "--month", "2026-10", "--config", path)
@@ -176,6 +199,22 @@ class Sites(Examples):
         page = pathlib.Path(sites.page(found, str(self.out))).read_text()
         self.assertEqual(sorted(("up", "down", "late", "new", "broken"), key=lambda name: page.index(f"<th scope=row>{name}")), ["broken", "late", "down", "new", "up"])
         self.assertIn("(9 days ago)", page); self.assertIn("nothing to compare", page); self.assertIn("too few days to say", page); self.assertIn("▼ -9.0%", page)
+
+    def test_what_to_look_at_and_which_config(self):
+        cfg = load_config(str(self.made / "growth.json"))
+        new = self.out / "fall.db"; shutil.copy(cfg["sqlite_db"], new); cfg["sqlite_db"] = str(new)
+        look = lambda **more: sites.one_site(cfg, "sqlite", 28, "WEB", today=dt.date(2026, 12, 1), **more)[0]
+        whole = look()["clicks_per_day_now"]
+        self.assertNotEqual(look(exclude=["2026-11-27"])["clicks_per_day_now"], whole)
+        with contextlib.closing(sqlite3.connect(new)) as db, db:
+            db.execute("UPDATE searchdata_site_impression SET clicks = clicks / 3 WHERE data_date >= '2026-11-02'")
+        self.assertEqual(look()["look_at"], "clicks fell more than normal")
+        with contextlib.closing(sqlite3.connect(new)) as db, db:
+            db.execute("DELETE FROM searchdata_site_impression WHERE data_date < '2026-10-31'")
+        self.assertIn("only 2 of the 28 days before have data", look()["look_at"])
+        self.go("sites", "--configs", f"{self.made / 'growth.json'},{self.made / 'titles.json'}")
+        page = next(self.out.glob("*_sites/sites.html")).read_text()
+        self.assertIn("growth.json", page); self.assertIn("titles.json", page)                    # both are for one property
 
     def test_a_name_is_text_and_never_markup(self):
         row = {"site": "<script>x</script>", "problem": "no <b>data</b>", "late": "", "clicks_change_pct": None}
@@ -279,7 +318,7 @@ class Alerts(Examples):
         def fake(name, start, end):
             if isinstance(reports.get(name), BaseException):
                 raise reports[name]
-            return {"rows": reports.get(name, [])}
+            return {"rows": reports.get(name, reports.get("daily_both", []) if name == "daily_segments" else [])}
         return watching.look(list(names), fake, "2026-11-29", today)
 
     def days(self, *without):
@@ -299,11 +338,53 @@ class Alerts(Examples):
 
         def fake(name, start, end):
             asked[name] = (start, end)
-            return {"rows": [{"period": "now", "day": f"{day} 00:00:00"} for day in ("2026-11-02", "2026-11-04")] if name == "daily_both" else []}
+            return {"rows": [{"period": "now", "day": f"{day} 00:00:00"} for day in ("2026-11-02", "2026-11-04")] if name.startswith("daily_") else []}
         rows, _notes = watching.look(["pulls", "index", "falls"], fake, "2026-11-29", dt.date(2026, 12, 1), excluded=["2026-11-06"])
         self.assertEqual((asked["daily_both"], asked["index_changes"]), (("2026-11-02", "2026-11-29"),) * 2)
         gone = [row["subject"] for row in rows]
         self.assertEqual((gone[:3], len(gone)), (["2026-11-03", "2026-11-05", "2026-11-07"], 25))
+
+    def test_gaps_at_the_start_and_in_the_pages_alone(self):
+        early, whole = [f"2026-11-0{n}" for n in range(2, 9)], self.days()
+        subjects = lambda reports: [row["subject"] for row in self.rows(reports, ["pulls"])[0]]
+        self.assertEqual(subjects({"daily_both": [{"period": "prev", "day": "2026-10-20"}, *self.days(*early)], "daily_segments": self.days(*early)}), early)
+        self.assertEqual(subjects({"daily_both": self.days(*early)}), [])                      # a new site starts somewhere
+        self.assertEqual(subjects({"daily_both": whole, "daily_segments": self.days("2026-11-12")}), ["2026-11-12, pages"])
+
+    def test_a_check_that_was_not_made_has_its_own_exit_code(self):
+        path = self.copy()
+        with mock.patch.object(run.watching, "look", return_value=([], ["CHECK: index wasn't checked: x"])):
+            self.go("alerts", "--alert-drop", "90", "--also", "index", "--config", path, code="CHECK: index wasn't checked: x")
+        self.assertIn("without --alert-drop no page group is an alert", self.go("alerts", "--config", path))
+        self.assertIn("leave out --start and --end", self.refused("refresh", "--end", "2026-11-20", "--config", path))
+
+    def test_the_site_is_not_one_of_its_page_groups(self):
+        row = lambda name, alert=True: {"segment": name, "alert": alert}
+        self.assertEqual(run.fallen([row("(all)"), row("shop"), row("guides", False)]), (1, True))
+        self.assertIn("1 page group below", watching.message({}, 1, [], True)); self.assertIn("the whole site below", watching.message({}, 0, [], True))
+
+    def test_the_address_is_in_no_error(self):
+        for address in ("https://h.invalid/SECRET TOKEN", "https://h.invalid:SECRET/x", "https://[SECRET/x", "https://h.invalid/SECRET\u00e9", "https:///SECRET"):
+            with self.subTest(address), self.assertRaises(SystemExit) as said:
+                watching.notify({"notify": {"webhook": address}}, 1, [])
+            self.assertNotIn("SECRET", str(said.exception))
+        sent = mock.Mock(); sent.open.side_effect = watching.http.client.InvalidURL(SECRET)
+        self.assertNotIn("very-secret", watching.notify(self.CFG, 1, [], sent))
+        self.assertIn("notify must be an object", self.refused("alerts", "--config", self.copy(notify="https://x")))
+
+    def test_the_config_keeps_who_can_read_it_and_its_empty_entries(self):
+        path = self.copy(watchlist=None, stats={"alpha": None}); os.chmod(path, 0o600)
+        self.go("event", "add", "--date", "2026-11-12", "--what", "new templates", "--config", path)
+        saved = json.loads(pathlib.Path(path).read_text())
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600); self.assertEqual((saved["watchlist"], saved["stats"], saved["site_events"][-1]["what"]), (None, {"alpha": None}, "new templates"))
+
+    def test_the_second_time_an_alert_is_not_new(self):
+        path = self.copy()
+        with mock.patch.object(run.watching, "LATE", -10000):
+            self.assertIn("ALERT NEW pulls: the last day", self.go("refresh", "--config", path, "--also", "pulls", code=3))
+            for _again in range(2):                                    # with no newer data, and in the same second
+                self.assertIn("ALERT ONGOING pulls: the last day", self.go("refresh", "--config", path, "--also", "pulls", code=3))
+        self.assertEqual(len(list(self.out.glob("refresh-*"))), 3)
 
     def test_a_check_that_failed_is_never_a_clean_result(self):
         rows, notes = self.rows({"daily_both": self.days(), "index_changes": SystemExit("no index checks yet")}, ["pulls", "index"])

@@ -44,7 +44,7 @@ a control.
 ## Let it pick the pages
 
 If you choose the pages yourself you'll probably choose the ones you care about, and those were going to move differently anyway. So this puts similar pages in pairs and
-picks one of each pair at random:
+picks one of each pair at random. The pages of `titles.json` are in a test already, so use `--config demo/shop/growth.json` for this one:
 
 ```
 python3 -m toolkit.run test new --kind titles \
@@ -63,6 +63,7 @@ python3 -m toolkit.run test new --kind titles \
 
 You get the two lists of pages, what to watch out for and how small an effect these pages could show. The weeks are a rule of thumb, because Google has to read the
 pages again first. Nothing is saved in your config until you add `--write`. `--pairs 20` makes the test smaller and `--label` gives it a name.
+It picks from the whole site or one page group. For a list of your own, make it a page group in `segments`, or [set up the test yourself](#set-up-your-own).
 
 ## Set up your own
 

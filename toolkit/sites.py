@@ -2,6 +2,7 @@
 import datetime as dt
 import os
 
+from . import stats
 from .charts import day_label, esc
 from .fetch import engine_of, latest_day, run_report
 from .files import write_text
@@ -10,12 +11,12 @@ from .render import CSS
 LATE = 5
 
 
-def one_site(cfg, engine, days, search_type, end=None, today=None):
+def one_site(cfg, engine, days, search_type, end=None, today=None, exclude=()):
     """What the page says about one site. The dates end on its own last day with data, unless --end is given."""
     last = latest_day(cfg, engine, search_type)
     end = min(end or last, last)
     start = str(dt.date.fromisoformat(end) - dt.timedelta(days=days - 1))
-    excluded = sorted(set(cfg.get("exclude_days") or []))
+    excluded = sorted(set(cfg.get("exclude_days") or []) | set(exclude))
     rows = run_report("daily_both", cfg, engine, start, end, "previous", search_type, excluded)["rows"]
     clicks = {period: {str(row["day"])[:10]: row["clicks"] or 0 for row in rows if row["period"] == period} for period in ("now", "prev")}
     now, before = ((sum(one.values()) / len(one) if one else None) for one in (clicks["now"], clicks["prev"]))
@@ -24,8 +25,20 @@ def one_site(cfg, engine, days, search_type, end=None, today=None):
         odd = [str(row["day"])[:10] for row in run_report("outlier_days", cfg, engine, start, end, "previous", search_type, excluded)["rows"] if row["outlier"]]
     except (SystemExit, ValueError):                       # too few days to know what's usual
         odd = None
+    gaps = sum(day not in clicks["now"] and day not in excluded for day in span)
     behind = ((today or dt.date.today()) - dt.date.fromisoformat(last)).days
-    return {"site": cfg["site_url"], "last_day": last, "days_behind": behind, "late": "yes" if behind > LATE else "no", "start": start, "end": end, "missing_days": sum(day not in clicks["now"] and day not in excluded for day in span),
+    alpha, look_at = cfg.get("stats", {}).get("alpha", .05), []
+    if behind > LATE:
+        look_at.append(f"the data is {behind} days old")
+    if gaps:
+        look_at.append(f"{gaps} day{'' if gaps == 1 else 's'} without data")
+    if len(clicks["prev"]) < days / 2:
+        look_at.append(f"only {len(clicks['prev'])} of the {days} days before have data, so the change says little")
+    elif now is not None and before and now < before:
+        a, b = sorted(clicks["now"]), sorted(clicks["prev"])
+        if stats.smallest_p(a, b) < alpha and stats.permutation_test([clicks["now"][day] for day in a], [clicks["prev"][day] for day in b], a, b, n=2000)["p"] < alpha:
+            look_at.append("clicks fell more than normal")
+    return {"site": cfg["site_url"], "look_at": "; ".join(look_at), "last_day": last, "days_behind": behind, "late": "yes" if behind > LATE else "no", "start": start, "end": end, "missing_days": gaps,
             "clicks_per_day_now": None if now is None else round(now, 1), "clicks_per_day_prev": None if before is None else round(before, 1), "clicks_change_pct": round(100 * (now - before) / before, 1) if before and now is not None else None,
             "odd_days": None if odd is None else len(odd), "which_odd_days": ", ".join(odd or []), "problem": ""}, [(day, clicks["now"].get(day)) for day in span], odd or []
 
@@ -46,27 +59,34 @@ def line(series, odd):
     return f"<svg viewBox='0 0 240 50' width=240 height=50 role=img aria-label='{esc(said)}'><line x1=4 x2=236 y1=46 y2=46 stroke='var(--grid)' />{''.join(parts)}</svg>"
 
 
+def worst_first(one):
+    """Not measured, then late, then by the change in clicks."""
+    row = one[0]
+    return not row["problem"], row["late"] != "yes", row["clicks_change_pct"] if row["clicks_change_pct"] is not None else 0, row["site"], row.get("config", "")
+
+
 def page(found, folder):
     """found is [(row, series, odd days, path of a dashboard or None)]. The worst news comes first."""
-    order = sorted(found, key=lambda one: (not one[0]["problem"], one[0]["late"] != "yes", one[0]["clicks_change_pct"] if one[0]["clicks_change_pct"] is not None else 0, one[0]["site"]))
-    lines = []
+    order, lines = sorted(found, key=worst_first), []
+    several = {row["site"] for row, *_rest in found if sum(row["site"] == other[0]["site"] for other in found) > 1}         # two configs for one property
     for row, series, odd, inside in order:
         name = f"<a href='{esc(os.path.relpath(inside, folder))}'>{esc(row['site'])}</a>" if inside else esc(row["site"])
+        name += f"<br><span class=sub>{esc(row.get('config', ''))}</span>" if row["site"] in several else ""
         if row["problem"]:
-            lines.append(f"<tr><th scope=row>{name}</th><td colspan=5>Not measured: {esc(row['problem'])}</td></tr>")
+            lines.append(f"<tr><th scope=row>{name}</th><td colspan=6>Not measured: {esc(row['problem'])}</td></tr>")
             continue
         fresh = esc(row["last_day"]) + (f" <b>({row['days_behind']} days ago)</b>" if row["late"] == "yes" else "") + (f"<br><b>{row['missing_days']} days without data</b>" if row["missing_days"] else "")
         change = "nothing to compare" if row["clicks_change_pct"] is None else f"{'▲' if row['clicks_change_pct'] > 0 else '▼' if row['clicks_change_pct'] < 0 else ''} {row['clicks_change_pct']:+}%"
-        lines.append(f"<tr><th scope=row>{name}</th><td>{fresh}</td><td class=n>{row['clicks_per_day_now']:,}</td><td class=n>{change}</td><td>{esc(row['which_odd_days']) or ('none' if row['odd_days'] is not None else 'too few days to say')}</td><td>{line(series, odd)}</td></tr>")
+        lines.append(f"<tr><th scope=row>{name}</th><td>{esc(row.get('look_at', '')) or 'nothing stands out'}</td><td>{fresh}</td><td class=n>{row['clicks_per_day_now']:,}</td><td class=n>{change}</td><td>{esc(row['which_odd_days']) or ('none' if row['odd_days'] is not None else 'too few days to say')}</td><td>{line(series, odd)}</td></tr>")
     text = (f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Your sites</title><style>{CSS}</style><body><main><h1>Your sites</h1>"
-            f"<p class=sub>Each site's latest days against the same number of days before. Yellow dots are odd days. A name opens that site's dashboard.</p>"
-            f"<div class=card><div class=chart tabindex=0 role=region aria-label='Table: your sites'><table><thead><tr><th scope=col>site<th scope=col>last day<th scope=col class=n>clicks a day<th scope=col class=n>change<th scope=col>odd days<th scope=col>clicks</tr></thead><tbody>{''.join(lines)}</tbody></table></div></div></main></body></html>")
+            f"<p class=sub>Each site's latest days against the same number of days before. The ones at the top need you first. Yellow dots are odd days. A name opens that site's dashboard.</p>"
+            f"<div class=card><div class=chart tabindex=0 role=region aria-label='Table: your sites'><table><thead><tr><th scope=col>site<th scope=col>look at<th scope=col>last day<th scope=col class=n>clicks a day<th scope=col class=n>change<th scope=col>odd days<th scope=col>clicks</tr></thead><tbody>{''.join(lines)}</tbody></table></div></div></main></body></html>")
     out = os.path.join(folder, "sites.html")
     write_text(out, text)
     return out
 
 
-def look(cfg, engine_name, days, search_type, end):
+def look(cfg, engine_name, days, search_type, end, exclude=()):
     engine = engine_of(cfg, engine_name)
     kind = (search_type or cfg.get("default_search_type") or "WEB").upper()
-    return one_site(cfg, engine, days, kind, end)
+    return one_site(cfg, engine, days, kind, end, exclude=exclude)

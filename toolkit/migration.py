@@ -79,7 +79,7 @@ def inspected(ctx, findings):
     if still:
         findings.add(f"{len(still)} old address{' has' if len(still) == 1 else 'es have'} no redirect that Google saw: "
                      + "; ".join(f"{row['old_page']} ({row['state']}" + (f", and Google chose {row['google_chose']}" if row["google_chose"] else "") + ")" for row in still[:3]) + more(still),
-                     "moved_index", "move_no_redirect", pages=len(still))
+                     "moved_index", "move_no_redirect", pages=len(still), first=[row["old_page"] for row in still[:3]])
     for note in checked["notes"]:
         if note.startswith("CHECK"):
             findings.limit(note[len("CHECK: "):])

@@ -133,14 +133,19 @@ def derive_checked(raw, cfg, a, b, excluded, ndays):
     """What the last check said about each old address. Only the state "Page with redirect" says that Google was sent on."""
     if not raw:
         raise ValueError("no pages checked for this property: run GSC-setup/basic_index_check.py")
-    moved, checks, out = Moves(cfg), {}, []
+    moved, checks, circles, out = Moves(cfg), {}, {}, []
     for row in raw:
         key = lists.url_key(row["url"], moved.host)
         if key in moved.moves:
+            chosen = row["google_canonical"] or ""
+            if row["coverage_state"] == "Page with redirect" and chosen != row["url"] and chosen and lists.url_key(chosen, moved.host) == key:
+                circles[key] = row                          # from http to https, or to a slash at the end, and that address is still the old page
+                continue
             # http and https can both have been checked. The one written as in the file counts, and then the latest.
             checks[key] = max(checks.get(key, row), row, key=lambda one: (one["url"] == moved.moves[key][0], one["checked_at"]))
     for key, (old, target, new) in moved.moves.items():
         row = checks.get(key)
+        circles.pop(key, None) if row else None
         chosen = (row or {}).get("google_canonical") or ""
         there = lists.url_key(chosen, moved.host) if chosen else ""
         what = ("not checked" if not row else "no redirect" if row["coverage_state"] != "Page with redirect" else "redirect, Google named no page" if there in ("", key)
@@ -151,9 +156,11 @@ def derive_checked(raw, cfg, a, b, excluded, ndays):
     out.sort(key=lambda row: (order.index(row["what"]), -(row["clicks"] or 0), row["old_page"]))
     waiting = sum(row["what"] == "not checked" for row in out)
     return out, [*([f"CHECK: {waiting} of the {len(out)} old addresses haven't been checked. Put the file in EXTRA_PAGES_FILE in GSC-setup/basic_index_check.py and run it"] if waiting else []),
+                 *([f"CHECK: {len(circles)} of them {'was' if len(circles) == 1 else 'were'} only checked at an address that redirects to another spelling of the same old page, such as {min(row['google_canonical'] for row in circles.values())}. Check that one, because it says whether the page redirects"] if circles else []),
                  "it's what Google saw when it last read each address, which can be from before the redirect was made. It isn't a live test"]
 
 
+CURRENT_ONLY = ("moved_index",)
 R.REPORTS.update({
     "moved_index": Report(lambda *asked: I.index_sql(*asked), derive_checked, "a move to new addresses (--file with old and new): where Google was sent from each old address you've checked (local copy; needs basic_index_check.py)",
                           plan=lambda *asked: I.only_current(*asked), table="index_status", days=lambda *asked: I.index_days(*asked), local=True),

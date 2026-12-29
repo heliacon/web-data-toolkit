@@ -4,9 +4,9 @@ a day when nobody saw the part is a day with nothing and not a day without data.
 import re
 
 from .dialect import Dialect
-from .reports import SITE, URL, _common, _period_col, class_case, same_page, segment_case, typed
+from .reports import FILTERS, SITE, URL, _common, _period_col, class_case, same_page, segment_case, typed
 
-NAMES = ("device", "country", "brand", "group", "page", "query")
+NAMES = FILTERS
 DEVICES, BRANDS = ("MOBILE", "DESKTOP", "TABLET"), ("brand", "non-brand")
 SHARED = "data_date, site_url, query, is_anonymized_query, country, search_type, device, impressions, clicks"
 

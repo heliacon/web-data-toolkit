@@ -94,18 +94,22 @@ def several_sites(job):
         inside = None
         try:
             cfg = load_config(path)
-            row, series, odd = sites.look(cfg, args.engine, args.days, args.search_type, args.end)
+            left_out = {day.strip() for day in args.exclude.split(",") if day.strip()}
+            row, series, odd = sites.look(cfg, args.engine, args.days, args.search_type, args.end, left_out)
+            row["config"] = os.path.basename(path)
             one = Job(argparse.Namespace(**{**vars(args), "config": path, "start": row["start"], "end": row["end"], "out": os.path.join(folder, "dashboards"), "serve": False}), job.error)
             one.read_config()
             inside = build_dashboard(one)
         except (SystemExit, Exception) as error:              # one bad site never stops the others
-            row, series, odd = {"site": path if inside is None else row["site"], "late": "", "clicks_change_pct": None, "problem": str(error)}, [], []
+            row, series, odd = {"config": os.path.basename(path), "site": path if inside is None else row["site"], "late": "", "clicks_change_pct": None, "problem": str(error)}, [], []
         found.append((row, series, odd, inside))
+    found.sort(key=sites.worst_first)
     if all(row["problem"] for row, *_rest in found):
         raise SystemExit("no site could be measured:\n" + "\n".join(f"{row['site']}: {row['problem']}" for row, *_rest in found))
-    columns = next(list(row) for row, *_rest in found if not row["problem"])
+    columns = ["config", *(name for name in next(list(row) for row, *_rest in found if not row["problem"]) if name != "config")]
     res = {"report": "sites", "label": f"sites; the latest {args.days} days of each", "rows": [{name: row.get(name) for name in columns} for row, *_rest in found], "sql": "-- daily_both and outlier_days for each site", "bytes_processed": None,
-           "notes": ["each site is compared with the same number of days before its own dates", f"late is yes when the last day with data is more than {sites.LATE} days ago"]}
+           "notes": ["each site is compared with the same number of days before its own dates", f"late is yes when the last day with data is more than {sites.LATE} days ago",
+                     "sites that couldn't be measured come first, then late ones, then the ones that fell most. look_at says what to look at, and it's empty when nothing stands out"]}
     show(res, save(res, folder, "sites", {"days": args.days}), args.json)
     if not args.json:
         print(f"open this in a browser: {sites.page(found, folder)}")
@@ -213,6 +217,8 @@ def watch(job):
             raise SystemExit("end is before start")
         rows, notes = monitor.event_impact(fetch, cfg, args.start, args.end, args.impact_days)
     more = []
+    if args.action == "alerts":
+        notes.append("what's expected follows the same weeks last year when there are any, so it can differ from the dashboard, which compares with the days before")
     if args.action == "alerts" and args.also:
         more, told = more_checks(job, end, None if args.end else dt.date.today())
         notes += told
@@ -224,12 +230,22 @@ def watch(job):
         return
     for row in more if not args.json else ():
         print(f"ALERT {row['check']}: {row['subject']}: {row['detail']}")
-    found = sum(row["alert"] for row in rows)
-    tell(job, found, more)
-    if found or more:
+    groups, whole = fallen(rows)
+    if args.alert_drop is None:
+        print("CHECK: without --alert-drop no page group is an alert, whatever it did. Add how big a fall has to be, in percent, such as --alert-drop 20", file=sys.stderr if args.json else sys.stdout)
+    tell(job, groups, more, whole)
+    if groups or whole or more:
         raise SystemExit(3)
+    # Not checked isn't the same as nothing found, so a scheduler gets another exit code for it.
+    unchecked = unchecked or next((note for note in notes if note.startswith("CHECK") and "wasn't checked" in note), None)
     if unchecked:
         raise SystemExit(unchecked)
+
+
+def fallen(rows):
+    """(page groups with an alert, whether the whole site has one). The site is a row of its own and not a page group."""
+    names = [row["segment"] for row in rows if row["alert"]]
+    return sum(name != "(all)" for name in names), "(all)" in names
 
 
 def more_checks(job, end, today):
@@ -241,10 +257,10 @@ def more_checks(job, end, today):
         raise SystemExit(str(error))
 
 
-def tell(job, groups, more):
+def tell(job, groups, more, whole=False):
     """Sends the counts to the webhook in the config, only with --notify."""
     if job.args.notify:
-        print(watching.notify(job.cfg, groups, more), file=sys.stderr if job.args.json else sys.stdout)
+        print(watching.notify(job.cfg, groups, more, whole_site=whole), file=sys.stderr if job.args.json else sys.stdout)
 
 
 def new_test(job):
@@ -269,7 +285,7 @@ def new_test(job):
         cfg.setdefault("tests", []).append(entry)
         write_config(cfg, args.config)
     if not args.json:
-        print(f"the test is in {args.config}. After {args.start}, `test {name}` has the result" if args.write else f"nothing was changed. test.json in that folder is the entry for \"tests\" in your config, and --write puts it there")
+        print(f"the test is in {args.config}. From {entry['start']} on, `test {name}` shows how it's going, and the result counts after {entry['weeks']} weeks" if args.write else f"nothing was changed. test.json in that folder is the entry for \"tests\" in your config, and --write puts it there")
 
 
 def page_reports(job):
@@ -358,16 +374,19 @@ def check_periods(job):
 def refresh(job):
     """The standard set for the latest days, with what changed since the last one."""
     args, cfg, engine, search_type, excluded = job.args, job.cfg, job.engine, job.search_type, job.excluded
+    if args.start or args.end:
+        raise SystemExit("refresh always uses the latest day with data: leave out --start and --end, or use `alerts --end`")
     end = latest_day(cfg, engine, search_type)
     start = (dt.date.fromisoformat(end) - dt.timedelta(days=args.days - 1)).isoformat()
     tag = f"{search_type}-{args.days}d"
-    earlier_refreshes = sorted(folder for folder in (os.listdir(args.out) if os.path.isdir(args.out) else [])
-                               if re.fullmatch(rf"refresh-\d{{4}}-\d\d-\d\d-{re.escape(tag)}(-\d{{6}})?", folder) and folder < f"refresh-{end}-{tag}")
-    output_folder = os.path.join(args.out, f"refresh-{end}-{tag}")
-    if os.path.exists(output_folder):
-        # A second refresh on the same day gets the time added.
-        output_folder += "-" + dt.datetime.now().strftime("%H%M%S")
-    os.makedirs(output_folder)
+    made = sorted((folder for folder in (os.listdir(args.out) if os.path.isdir(args.out) else [])
+                   if re.fullmatch(rf"refresh-\d{{4}}-\d\d-\d\d-{re.escape(tag)}(-\d{{6}})?(-\d+)?", folder) and folder[8:18] <= end), key=lambda folder: (folder[8:18], os.path.getmtime(os.path.join(args.out, folder)), folder))
+    earlier_refreshes = [folder for folder in made if folder[8:18] < end]
+    # An alert is only new the first time, also when there's no newer data since the last refresh.
+    saved_in = lambda right: next((folder for folder in reversed(made) if any(right(name) for name in os.listdir(os.path.join(args.out, folder)))), None)
+    last_alerts, last_also = saved_in(lambda name: name.endswith("_alerts")), saved_in(lambda name: name == "also.json")
+    # A second refresh on the same day gets the time added.
+    output_folder = new_folder(args.out, f"refresh-{end}-{tag}" + (dt.datetime.now().strftime("-%H%M%S") if os.path.exists(os.path.join(args.out, f"refresh-{end}-{tag}")) else ""))
     summary = [f"# Refresh {start}..{end} (search type {search_type}), compared with the previous {args.days} days", ""]
     alert_lines, unchecked = [], None
     for name in STANDARD_SET:
@@ -385,12 +404,12 @@ def refresh(job):
              output_folder, "alerts", {"engine": engine})
         # Segments the previous refresh of the same search type and length already alerted on.
         alerted_before = set()
-        if earlier_refreshes:
-            previous_folder = os.path.join(args.out, earlier_refreshes[-1])
+        if last_alerts:
+            previous_folder = os.path.join(args.out, last_alerts)
             for entry in os.listdir(previous_folder):
                 if entry.endswith("_alerts") and os.path.getsize(os.path.join(previous_folder, entry, "result.csv")):
                     alerted_before |= {row["segment"] for row in read_csv(os.path.join(previous_folder, entry, "result.csv")) if row["alert"] == "True"}
-        alert_lines = [("ONGOING (also alerted in " + earlier_refreshes[-1] + ") " if row["segment"] in alerted_before else "NEW ")
+        alert_lines = [("ONGOING (also alerted in " + last_alerts + ") " if row["segment"] in alerted_before else "NEW ")
                        + f"{row['segment']}: {row['recent_clicks']} clicks in the last {args.recent_days} days against {row['expected_clicks']} expected "
                        f"({row['deviation_pct']}%, p={row['p']}; seasonal adjustment {row['seasonal_adjustment']})"
                        + (f"; events near: {row['events_near']}" if row["events_near"] else "") for row in alert_rows if row["alert"]]
@@ -402,14 +421,16 @@ def refresh(job):
     if args.also:
         more, told = more_checks(job, end, dt.date.today())
         seen = set()
-        if earlier_refreshes and os.path.exists(os.path.join(args.out, earlier_refreshes[-1], "also.json")):
-            seen = {(row["check"], row["subject"]) for row in json.loads(read_text(os.path.join(args.out, earlier_refreshes[-1], "also.json")))}
+        if last_also:
+            seen = {(row["check"], row["subject"]) for row in json.loads(read_text(os.path.join(args.out, last_also, "also.json")))}
         write_json(os.path.join(output_folder, "also.json"), more)
         summary += ["", "## Pulls, index and lasting falls", ""] + [f"- ALERT {'ONGOING' if (row['check'], row['subject']) in seen else 'NEW'} {row['check']}: {row['subject']}: {row['detail']}" for row in more] + [f"- {note}" for note in told]
+        unchecked = unchecked or next((note for note in told if note.startswith("CHECK")), None)
     write_text(os.path.join(output_folder, "SUMMARY.md"), "\n".join(summary) + "\n")
     print("\n".join(summary))
     print(f"\nsaved: {os.path.relpath(output_folder, ROOT)}")
-    tell(job, len(alert_lines), more)
+    groups, whole = fallen(alert_rows if args.alert_drop is not None else [])
+    tell(job, groups, more, whole)
     if alert_lines or more:
         # A non-zero exit tells a scheduler there are alerts. Everything is saved before it.
         raise SystemExit(3)

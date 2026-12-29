@@ -40,6 +40,7 @@ def calendar_days(p, excluded):
     return length_days - sum(1 for day in excluded if p[0] <= D(day) <= p[1])
 
 
+FILTERS = ("device", "country", "brand", "group", "page", "query")            # what filters.py can pick a part of the site by
 NO_QUERIES = ("DISCOVER", "GOOGLE_NEWS")
 NAMED_NOTE = "only queries that Google names are in here"
 

@@ -26,7 +26,7 @@ python3 -m toolkit.run run ai_visits \
 | Perplexity | 64 | 0.22 | 0.21 | /guides/knots | 2.0 |
 | Gemini | 41 | 0.14 | 0.13 | /shop/camping-chairs | 3.0 |
 
-So ChatGPT brings the example site 1.4 visits for every 100 clicks from Google. Export every source and not only the AI ones, because that's where the share comes from.
+So ChatGPT brings the example site 1.4 visits for every 100 clicks from Google. Those clicks are only from the searches Google names, so against all of them it's less. Export every source and not only the AI ones, because that's where the share comes from.
 
 It knows ChatGPT, Perplexity, Gemini, Copilot, Claude, DeepSeek, Grok, Meta AI, Mistral, Poe and You.com.
 
@@ -47,6 +47,9 @@ python3 -m toolkit.run run ai_visits \
 | ChatGPT | crawled for training | 14 | / |
 | ChatGPT | opened for a person | 9 | /guides/knots/ |
 
+This log is only a small part of the example site's traffic, so its numbers are far below the ones from GA4. With your own files they'd be closer, but never the same. A
+visit here is a page that somebody opened from outside your site, so clicking on from there doesn't count again.
+
 A log also has the bots, and they're not visitors. "Opened for a person" means the assistant read your page while it was answering someone, who may never
 have come to your site. Anyone can write another name in a log, so those rows aren't proof.
 
@@ -62,6 +65,9 @@ AI Overviews and AI Mode aren't in here at all. They're part of Google, so their
 | What it says | What to do |
 |---|---|
 | `has no lines from` | The log is for other dates |
+| `has no rows from` | The export is for other dates |
+| `isn't a date this can read` | Write the dates in the file as 2026-11-02 |
+| `can't be used here` | Your file has the whole site in it, so leave out `--group`, `--device` and the other filters |
 | `lines weren't in the usual log format` | Those lines are left out. If it's most of them, export from GA4 |
 
 ## What this can't tell you

@@ -94,6 +94,12 @@ def routes(figures):
     return f"{first.capitalize()} {'accounts' if first == 'click rate' else 'account'} for {signed(most)} clicks a day and {second} for {signed(rest)}."
 
 
+def first_of(figures, name=None):
+    """The first addresses that a finding is about, to end its sentence."""
+    first = [one[name] if name else one for one in figures.get("first", [])]
+    return (": " + ", ".join(first) + (" and others" if figures["pages"] > len(first) else "") if first else "") + "."
+
+
 def odd_days(days):
     return f"the odd day ({long_day(days[0])})" if len(days) == 1 else f"the {len(days)} odd days"
 
@@ -167,7 +173,7 @@ def summary(data):
             line = "There aren't three complete years of data, so it can't say whether this is seasonal."
         elif name == "page_to_work_on" and listed < 5:
             listed += 1
-            extra = f"about {figures['extra_clicks_a_month']:,} more clicks a month" if figures["extra_clicks_a_month"] else "no estimate"
+            extra = f"could be about {figures['extra_clicks_a_month']:,} more clicks a month" if figures["extra_clicks_a_month"] else "no estimate"
             line = f"{figures['page']}: {extra}. " + " ".join(f"{WORK[one['what']]}." for one in figures["found"])
         elif name == "other_index_problems":
             count = figures["pages"]
@@ -176,6 +182,8 @@ def summary(data):
             line = f"{figures['group'].capitalize()}: {figures['pages']:,} page{'' if figures['pages'] == 1 else 's'} with {figures['clicks']:,} clicks."
         elif name == "month_total":
             line = clicks(figures["before"], figures["now"], figures["pct"])[:-1] + (" against last year." if figures["against"] == "yoy" else " against the days before.")
+        elif name == "month_coverage":
+            line = f"Search Console itself shows {figures['clicks']:,} clicks a day. The figures here are for the searches Google names, which is {figures['pct']}% of them."
         elif name == "month_non_brand" and figures["against"] == "previous":
             line = "Without your brand: " + clicks(figures["before"], figures["now"], figures["pct"])[0].lower() + clicks(figures["before"], figures["now"], figures["pct"])[1:]
         elif name == "month_events":
@@ -186,9 +194,9 @@ def summary(data):
         elif name == "move_recovery":
             line = f"Clicks were back in week {figures['week']}." if figures["week"] else "Clicks aren't back to the level before the move yet." if figures["last_pct"] is not None else None
         elif name == "move_wrong_destination":
-            line = f"{figures['pages']} old address{' goes' if figures['pages'] == 1 else 'es go'} to another page than the one in your file."
+            line = f"{figures['pages']} old address{' goes' if figures['pages'] == 1 else 'es go'} to another page than the one in your file" + first_of(figures, "old")
         elif name == "move_no_redirect":
-            line = f"{figures['pages']} old address{' has' if figures['pages'] == 1 else 'es have'} no redirect that Google saw."
+            line = f"{figures['pages']} old address{' has' if figures['pages'] == 1 else 'es have'} no redirect that Google saw" + first_of(figures)
         elif name == "nothing_to_work_on":
             line = "No page stands out in these dates."
         elif name == "pattern" and "pattern" not in told:

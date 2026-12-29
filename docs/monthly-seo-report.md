@@ -20,15 +20,17 @@ It has these parts:
 
 | Part | What's in it |
 |---|---|
-| Clicks and impressions | Per day, against the days before and the same weekdays last year |
+| Clicks and impressions | Per day, against the days before and the same weekdays last year, and whether the change is more than normal |
+| What Search Console shows | All of its clicks. The rest of the report only has the searches Google names, so its clicks are lower |
 | Without your brand | The same without searches for your name |
 | Winners and losers | The three pages that gained most and the three that lost most |
 | What happened | Google updates, your own releases and the page tests that were running |
 | What to look at next | Three pages from the [list of pages to work on](pages-to-work-on.md) |
-| Limits | Missing days and known faults in Google's data |
+| Limits | Missing days, a month that isn't complete and known faults in Google's data |
 
 Everything is per day, so February and March can be compared. For the example the clicks fell 7.1% against the days before but they're up 26.4% on last year, so
-one without the other would give people the wrong idea.
+one without the other would give people the wrong idea. Search Console itself shows 1,784 clicks a day, because it also counts searches that it doesn't name. For that line run
+[`basic_totals.py`](anonymised-queries.md) first. The clicks beside the pages to work on are what they could bring and not a forecast.
 
 The folder has these files:
 
@@ -59,8 +61,9 @@ If you look after a few sites, give it a folder of configs or a list with commas
 python3 -m toolkit.run sites --configs a.json,b.json
 ```
 
-Each site has its last day with data, the days that are missing, clicks a day against the 28 days before, the odd days and a small chart. A name opens that
-site's dashboard. The ones with a problem come first. On BigQuery every site runs the queries of a dashboard, so look at what that costs you before you put it on a timer.
+Each site has what to look at, its last day with data, clicks a day against the 28 days before, the odd days and a small chart. A name opens that site's dashboard.
+Sites that couldn't be measured come first, then the ones with old data and then the ones that fell most. "Clicks fell more than normal" means it's more than day-to-day
+variation. If two configs are for the same property, the name of the config is under it. On BigQuery every site runs the queries of a dashboard, so look at what that costs you before you put it on a timer.
 
 ## If it doesn't work
 

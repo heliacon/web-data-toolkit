@@ -125,6 +125,36 @@ class Site(unittest.TestCase):
         row = lambda key, state, chosen: {"level": "page", "key": key, "state": state, "google_canonical": chosen}
         self.assertEqual(audit.index_problems([row("http://www.example.com/a/", "Page with redirect", None), row("http://www.example.com/a", "Duplicate", f"{HOME}/a/")], name), {})
         self.assertEqual(list(audit.index_problems([row("http://www.example.com/a/", "Not found (404)", None)], name)), [f"{HOME}/a/"])
+        self.assertEqual(audit.index_problems([row(f"{HOME}/a", "Alternate page with proper canonical tag", f"{HOME}/a/")], name), {})
+
+    def test_a_page_that_moved_to_https_or_got_a_slash_is_still_the_same_page(self):
+        self.show("2025-10-01", 304, ("/steady/", "steady thing", 100, 20, 3), ("/moved/", "moved thing", 100, 20, 3)); self.show("2026-08-01", 120, ("/steady/", "steady thing", 100, 20, 3), ("/moved/", "moved thing", 100, 20, 3))
+        for before in ("http://www.example.com/moved/", f"{HOME}/moved"):
+            self.db.execute("UPDATE searchdata_url_impression SET url = ? WHERE url IN (?, 'http://www.example.com/moved/', ?) AND data_date < '2026-08-01'", (before, f"{HOME}/moved/", f"{HOME}/moved")); self.db.commit()
+            with self.subTest(before):
+                self.assertEqual(self.report("fading_pages", "2025-10-01", "2026-11-28")["rows"], [])
+        self.db.execute("DELETE FROM searchdata_url_impression WHERE url = ? AND data_date > '2026-09-01'", (f"{HOME}/moved/",)); self.db.commit()
+        self.assertEqual([row["page"] for row in self.report("fading_pages", "2025-10-01", "2026-11-28")["rows"]], [f"{HOME}/moved/"])            # a real fall is still found, under its latest name
+
+    def test_an_address_google_has_under_another_spelling_is_fine(self):
+        self.show("2026-11-01", 28, ("/a/", "a thing", 10, 2, 3)); self.checked("2026-11-20", ("/a/", "PASS", "Submitted and indexed"), ("/a", "NEUTRAL", "Crawled - currently not indexed"), ("/b", "NEUTRAL", "Crawled - currently not indexed"))
+        rows = {row["key"].replace(HOME, ""): row for row in self.report("index_status", "2026-11-01", "2026-11-28")["rows"] if row["level"] == "page"}
+        self.assertEqual({key: row["another_spelling_is_fine"] for key, row in rows.items()}, {"/a": "yes", "/b": "no"})
+        name, _respell = audit.one_name([{"page": f"{HOME}/a/"}, {"page": f"{HOME}/b/"}], "www.example.com")
+        self.assertEqual(list(audit.index_problems(list(rows.values()), name)), [f"{HOME}/b/"])
+
+    def test_a_redirect_to_another_spelling_of_the_old_page_is_no_move(self):
+        self.show("2026-10-01", 59, ("/old/", "old thing", 10, 1, 3))
+        insert = lambda url, day, verdict, state, chosen: self.db.execute(f"INSERT OR REPLACE INTO index_status VALUES ({','.join('?' * 12)})", (day + "T09:00:00+00:00", SITE, url, verdict, state, "ALLOWED", "INDEXING_ALLOWED", "SUCCESSFUL", None, chosen, None, 1))
+        insert("http://www.example.com/old/", "2026-11-21", "NEUTRAL", "Page with redirect", f"{HOME}/old/"); self.db.commit()
+        for address in ("http://www.example.com/old/", "/old/", f"{HOME}/old/"):
+            moves = self.file(f"old,new\n{address},{HOME}/new/\n")
+            got = self.report("moved_index", "2026-11-01", "2026-11-28", file=moves)
+            self.assertEqual(got["rows"][0]["what"], "not checked"); self.assertIn(f"such as {HOME}/old/. Check that one", " ".join(got["notes"])); self.assertNotIn("compared with", got["label"])
+        insert(f"{HOME}/old/", "2026-11-20", "PASS", "Submitted and indexed", f"{HOME}/old/"); self.db.commit()
+        for address in ("http://www.example.com/old/", "/old/", f"{HOME}/old/"):
+            got = self.report("moved_index", "2026-11-01", "2026-11-28", file=self.file(f"old,new\n{address},{HOME}/new/\n"))
+            self.assertEqual((got["rows"][0]["what"], got["rows"][0]["state"]), ("no redirect", "Submitted and indexed"), address)
 
     # ---- topics without a page
 

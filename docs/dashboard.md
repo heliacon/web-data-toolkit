@@ -64,7 +64,8 @@ python3 -m toolkit.run dashboard \
   --page https://www.example.com/shop/camping-chairs/
 ```
 
-Notes about your site show up on the chart as numbers. [Add one](page-tests.md) with `event add`.
+Notes about your site show up on the chart as numbers. Use the form on the page or `event add --date 2026-11-12 --what "new templates"`. To change or remove one, edit
+`site_events` in your config.
 
 ## If it doesn't work
 
@@ -82,6 +83,7 @@ It shows what moved and not why. A Google update at the same time as a fall is t
 [playbook](questions.md).
 
 A page is counted by page and the whole site is counted by site, so the figures for all your pages can add up to more impressions than
-the site has. The searches Google doesn't name are in the totals but not in the lists, and [there can be a lot of them](anonymised-queries.md).
+the site has. On BigQuery the searches Google doesn't name are in the totals but not in the lists. A local copy from the API doesn't have them at all, so its clicks are lower than in
+Search Console, and [it can be a lot](anonymised-queries.md).
 
 On BigQuery every new view runs queries that count towards your bill. A page is kept for an hour before it runs them again.

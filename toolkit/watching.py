@@ -1,7 +1,9 @@
 """Alerts that aren't about a page group: a pull that's late or has gaps, pages that dropped out of the index, and pages that keep falling.
 A short message can go to a webhook, only when the config has one and --notify is used. It has counts in it and never a page or a search."""
 import datetime as dt
+import http.client
 import json
+import re
 import urllib.parse
 import urllib.request
 
@@ -27,17 +29,23 @@ def late(run, end, today, excluded=()):
     if behind > LATE:
         yield "pulls", "the last day", f"the last day with data is {end}, {behind} days ago. Search Console is usually two or three days behind, so look at the pull"
     since = str(dt.date.fromisoformat(end) - dt.timedelta(days=RECENT - 1))
-    have = {str(row["day"])[:10] for row in run("daily_both", since, end)["rows"] if row["period"] == "now"}
-    gone = [day for day in (str(dt.date.fromisoformat(since) + dt.timedelta(days=n)) for n in range(RECENT)) if day not in have and day not in excluded and have and day > min(have)]
+    rows, span = run("daily_both", since, end)["rows"], [str(dt.date.fromisoformat(since) + dt.timedelta(days=n)) for n in range(RECENT)]
+    have = {str(row["day"])[:10] for row in rows if row["period"] == "now"}
+    first = since if any(row["period"] != "now" for row in rows) else min(have, default=end)              # a new site has no gap before its first day
+    gone = [day for day in span if day >= first and day not in have and day not in excluded]
     for day in gone:
         yield "pulls", day, "no data on this day, so pull it again"
+    pages = {str(row["day"])[:10] for row in run("daily_segments", since, end)["rows"]}
+    for day in sorted(have - pages):
+        yield "pulls", f"{day}, pages", "the searches are there and the pages aren't, so pull this day again"
 
 
 def dropped(run, end):
     since = str(dt.date.fromisoformat(end) - dt.timedelta(days=RECENT - 1))
     for row in run("index_changes", since, end)["rows"]:
         if row["what"] == "dropped out":
-            yield "index", row["page"], f"out of Google's index between {row['checked_before']} and {row['checked_now']}: {row['state_now']}. It had {row['clicks']} clicks in the last {RECENT} days"
+            how = "it redirects now" if row["state_now"] == "Page with redirect" else "Google shows another page in its place" if re.match("Duplicate|Alternate", row["state_now"]) else "out of Google's index"
+            yield "index", row["page"], f"{how}, between {row['checked_before']} and {row['checked_now']}: {row['state_now']}. It had {row['clicks']} clicks in the last {RECENT} days"
 
 
 def lasting(run, end):
@@ -62,10 +70,10 @@ def look(names, run, end, today=None, excluded=()):
     return rows, notes
 
 
-def message(cfg, groups, rows):
-    """Counts only. The name is the one in notify, so the site is only in it when you put it there."""
+def message(cfg, groups, rows, whole_site=False):
+    """Counts only. whole_site is for when no page group fell and the site as a whole did. The name is the one in notify, so the site is only in it when you put it there."""
     words = {"pulls": ("problem with the data", "problems with the data"), "index": ("page out of the index", "pages out of the index"), "falls": ("page that keeps falling", "pages that keep falling")}
-    counts = [f"{groups} page group{'' if groups == 1 else 's'} below what was expected"] if groups else []
+    counts = [f"{groups} page group{'' if groups == 1 else 's'} below what was expected"] if groups else ["the whole site below what was expected"] if whole_site else []
     for check, (one, many) in words.items():
         found = sum(row["check"] == check for row in rows)
         if found:
@@ -79,18 +87,25 @@ class Stay(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def notify(cfg, groups, rows, opener=None):
+def notify(cfg, groups, rows, opener=None, whole_site=False):
     """Sends the message to the webhook in the config. Returns what happened, for the screen."""
     address = str(cfg.get("notify", {}).get("webhook") or "")
     if not address:
         raise SystemExit('--notify needs "notify": {"webhook": "https://..."} in the config')
-    if urllib.parse.urlsplit(address).scheme != "https":
-        raise SystemExit("the webhook has to start with https://")
-    if not groups and not rows:
+    try:
+        parts = urllib.parse.urlsplit(address)
+        right = parts.scheme == "https" and parts.hostname and (parts.port or 1) and not re.search(r"[\s\x00-\x1f]|[^\x00-\x7f]", address)
+    except ValueError:
+        right = False
+    if not right:
+        raise SystemExit("the webhook has to be a whole address that starts with https:// and has no spaces in it")
+    if not groups and not rows and not whole_site:
         return "nothing was sent, because there are no alerts"
-    request = urllib.request.Request(address, json.dumps({"text": message(cfg, groups, rows)}).encode(), {"Content-Type": "application/json", "User-Agent": "web-data-toolkit"})
+    request = urllib.request.Request(address, json.dumps({"text": message(cfg, groups, rows, whole_site)}).encode(), {"Content-Type": "application/json", "User-Agent": "web-data-toolkit"})
     try:
         with (opener or urllib.request.build_opener(Stay)).open(request, timeout=20) as answer:
             return f"sent to your webhook ({answer.status})"
-    except OSError as error:                                # the address is a secret, so it's never in a message
+    except (OSError, ValueError, http.client.HTTPException) as error:                                # the address is a secret, so it's never in a message
+        if getattr(error, "fp", None):
+            error.close()                                   # an answer such as 404 is still open
         return f"CHECK: the message couldn't be sent ({getattr(error, 'code', None) or type(error).__name__})"
