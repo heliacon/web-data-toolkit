@@ -108,12 +108,14 @@ def history(rows, key, label, bands=(), notes=(), invert=False, height=260):
     known = [one for one in values if one is not None]
     if len(known) < 3:
         return ""
-    width, left, right, top, bottom, decimals = 1000, 62, 20, 30, height - 28, 1 if key == "position" else 2 if key == "ctr" else 0
+    width, left, right, top, bottom, decimals = 1000, 62, 20, 30, height - 28, 1 if key == "position" else 2 if key == "ctr" else 0 if max(known) >= 100 else 1 if max(known) >= 10 else 2
     low, high = 0, nice_ceiling(max(known))
     if invert:                                              # whole positions on the axis
         low = max(1, math.floor(min(known)))
         high = low + 4 * max(1, math.ceil((max(known) - low) / 4))
-    x = lambda index: left + (width - left - right) * index / max(1, len(days) - 1)
+    # By date and not by row, so weeks without data stay open.
+    weeks = [(dt.date.fromisoformat(day) - dt.date.fromisoformat(days[0])).days / 7 for day in days]
+    x = lambda index: left + (width - left - right) * weeks[index] / max(1, weeks[-1])
     share = lambda one: (one - low) / ((high - low) or 1)
     y = lambda one: top + (bottom - top) * (share(one) if invert else 1 - share(one))
     out = [f"<svg viewBox='0 0 {width} {height}' role=img aria-label='{esc(label)} by week from {days[0]} to {days[-1]}'>"]
@@ -126,6 +128,8 @@ def history(rows, key, label, bands=(), notes=(), invert=False, height=260):
             out.append(f"<rect class=update x={x(inside[0]) - 3:.1f} y={top - 14} width={x(inside[-1]) - x(inside[0]) + 6:.1f} height=6 fill='var(--neutral)' data-tip='{esc(name + ': ' + start + ' to ' + (end or 'ongoing'))}' />")
     path, pen = "", "M"
     for index, one in enumerate(values):
+        if index and weeks[index] - weeks[index - 1] > 1:
+            pen = "M"
         path, pen = (path, "M") if one is None else (path + f"{pen}{x(index):.1f},{y(one):.1f} ", "L")
     out.append(f"<path d='{path}' fill=none stroke='var(--now)' stroke-width=2.6 stroke-linejoin=round />")
     out += [f"<circle cx={x(index):.1f} cy={y(one):.1f} r=7 fill=transparent data-tip='{esc(f'week of {days[index]}: {one:,.{decimals}f}')}' />" for index, one in enumerate(values) if one is not None]

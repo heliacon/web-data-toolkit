@@ -167,7 +167,7 @@ class Site:
                                         for folder, name in FOLDERS])]))
         self.order = [entry for _group, items in self.sections for slug, label, children in items
                       for entry in [(slug, label), *(page for _name, pages in children for page in pages)]]
-        self.made, self.links, self.index = [], [], []
+        self.made, self.links, self.index, self.examples = [], [], [], {}
         self.finder = finder.entries(url_of, report_slug, self.reports, self.names)
 
     def related(self, slugs, heading="Related guides", anchor="related-guides"):
@@ -280,6 +280,11 @@ class Site:
             f'<a href="{url_of(s)}">{esc(n)}</a>' for s, n in crumbs) + "</nav>")
         foot = f'<p class="source"><a href="{REPO}/blob/main/{source}">This page on GitHub</a></p>' if source else ""
         heading = "" if home else f"{trail}<h1>{esc(title)}</h1>\n"
+        # The pages that read your files may only load this site's own files, and may fetch nothing but the search index.
+        tool = "data-tool=" in content
+        policy = (f"<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; "
+                  f"connect-src {ORIGIN}{BASE}search.json; form-action 'none'; base-uri 'none'\">" if tool else "")
+        more = "".join(f'<script src="{BASE}{name}" defer></script>' for name in ("measure.js", "tool-data.js", "tools.js")) if tool else ""
         frame = self.frame(slug, f'<main id="main"{' class="home wide"' if home else ' class="wide"' if slug == "example-dashboard" else ""}>{heading}{content}\n{"" if home else self.pager(slug)}{foot}</main>' + ("" if home else layout.contents(content)))
         # code and tables can be wider than the screen, so a keyboard has to be able to scroll them
         frame = re.sub(r"<pre(?![^>]*tabindex)", '<pre tabindex="0"', frame)
@@ -289,7 +294,7 @@ class Site:
 <html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(full)}</title>
 <meta name="description" content="{esc(description)}">
-<link rel="canonical" href="{address}">{verify}
+<link rel="canonical" href="{address}">{verify}{policy}
 <meta property="og:type" content="{'website' if home else 'article'}"><meta property="og:site_name" content="{NAME}">
 <meta property="og:title" content="{esc(search_title or title)}"><meta property="og:description" content="{esc(description)}">
 <meta property="og:url" content="{address}"><meta property="og:image" content="{ORIGIN}{BASE}img/share.png">
@@ -303,7 +308,7 @@ class Site:
 <footer><div><p>{NAME} is open source under the MIT licence.</p>
 <p>Made by <a rel="author" href="{ORIGIN}/">Pete Dainty</a>. Find me on <a rel="me" href="{MEDIUM}">Medium</a>, <a rel="me" href="https://www.linkedin.com/in/petedainty/">LinkedIn</a> and <a rel="me" href="https://github.com/heliacon">GitHub</a>.</p></div>
 <div><p>I wrote about this on Medium:</p><ul>{"".join(f'<li><a href="{u}">{esc(t)}</a></li>' for t, u in ARTICLES.values())}</ul></div></footer>
-<script src="{BASE}copy.js" defer></script><script src="{BASE}find.js" defer></script></body></html>
+<script src="{BASE}copy.js" defer></script><script src="{BASE}find.js" defer></script>{more}</body></html>
 """)
         self.made.append((address, date))
         kind = next((word for start, word in (("reports/", "SQL report"), ("playbooks/", "Playbook")) if slug.startswith(start)), "Guide" if "/" in slug else "Page")
@@ -317,6 +322,19 @@ class Site:
 
     # ---- the pages
 
+    def example_files(self, database):
+        """What Search Console's own export of the example site would hold: the searches of the last four weeks against the four before, and every day."""
+        first, last = showcase.LAST_28
+        with contextlib.closing(sqlite3.connect(database)) as db:
+            queries = db.execute("SELECT query, SUM(CASE WHEN data_date >= ? THEN clicks ELSE 0 END), SUM(CASE WHEN data_date < ? THEN clicks ELSE 0 END), SUM(CASE WHEN data_date >= ? THEN impressions ELSE 0 END), "
+                                 "SUM(CASE WHEN data_date < ? THEN impressions ELSE 0 END), SUM(CASE WHEN data_date >= ? THEN sum_top_position ELSE 0 END), SUM(CASE WHEN data_date < ? THEN sum_top_position ELSE 0 END) "
+                                 "FROM searchdata_site_impression WHERE is_anonymized_query = 0 AND search_type = 'WEB' AND data_date BETWEEN DATE(?, '-28 days') AND ? GROUP BY 1 ORDER BY 2 DESC, 1", (*[first] * 7, last)).fetchall()
+            days = db.execute("SELECT data_date, SUM(clicks), SUM(impressions), SUM(sum_top_position) FROM searchdata_site_impression WHERE search_type = 'WEB' GROUP BY 1 ORDER BY 1").fetchall()
+        rate, place = (lambda clicks, shown: f"{100 * clicks / shown:.2f}%" if shown else "0%"), (lambda total, shown: f"{total / shown + 1:.2f}" if shown else "0")
+        head = ",".join(f"{when} 28 days {name}" for name in ("Clicks", "Impressions", "CTR", "Position") for when in ("Last", "Previous"))
+        self.examples = {"queries": f"Top queries,{head}\n" + "".join(f"{q},{c1},{c0},{i1},{i0},{rate(c1, i1)},{rate(c0, i0)},{place(p1, i1)},{place(p0, i0)}\n" for q, c1, c0, i1, i0, p1, p0 in queries),
+                         "dates": "Date,Clicks,Impressions,CTR,Position\n" + "".join(f"{d},{c},{i},{rate(c, i)},{place(p, i)}\n" for d, c, i, p in days)}
+
     def docs(self):
         checked = json.loads((HERE / "checked.json").read_text(encoding="utf-8"))
         if unknown := set(checked) - {src for _g, items in self.nav for src, *_ in items}:
@@ -324,7 +342,7 @@ class Site:
         for group, items in self.nav:
             for src, slug, _label, title, description, *related in items:
                 lead = note = ""
-                if group in ("How-to guides", "Data and methods"):
+                if group in ("How-to guides", "Data and methods", "Tools in your browser"):
                     lead = f'<p class="lead">{esc(description)}</p>'
                 if src.startswith("skills/"):
                     note = (f'<p class="note">Your agent can load this page as a skill: '
@@ -593,9 +611,17 @@ class Site:
             "url": ORIGIN + BASE, "codeRepository": REPO, "programmingLanguage": ["Python", "SQL"], "license": "https://opensource.org/license/mit",
             "author": AUTHOR, "isPartOf": {"@type": "WebSite", "@id": f"{ORIGIN}{BASE}#site", "name": NAME, "url": ORIGIN + BASE}})
 
+    def tool_data(self):
+        """Google's updates from the example config and two example files, for the tools that run in the browser."""
+        cfg = json.loads((ROOT / "toolkit" / "config.example.json").read_text(encoding="utf-8"))
+        updates = [{"name": f"{one['type']} update", "start": one["start"], "end": one.get("end")} for one in cfg["events"]["google"] if one["type"] != "discover"]
+        text = json.dumps(self.examples).replace("</", "<\\/")
+        (self.out / "tool-data.js").write_text(f"window.WDT_UPDATES = {json.dumps(updates)};\nwindow.WDT_EXAMPLES = {text};\n", encoding="utf-8")
+
     def finish(self):
         (self.out / "search.json").write_text(json.dumps(self.index + finder.commands(self.finder), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-        for name in ("copy.js", "find.js", "icon.svg"):
+        self.tool_data()
+        for name in ("copy.js", "find.js", "measure.js", "tools.js", "icon.svg"):
             shutil.copy(HERE / name, self.out / name)
         style = (HERE / "style.css").read_text(encoding="utf-8")
         (self.out / "style.css").write_text(fill(style), encoding="utf-8")
@@ -658,6 +684,7 @@ def main(out="_site"):
         history = showcase.history(tmp / "history")
         site.home(site.example_shop(tmp))
         site.make_figures(tmp / "config.json", next((tmp / "shop").rglob("config.json")), tmp / "history" / "config.json", tmp)
+        site.example_files(next((tmp / "shop").rglob("growth.db")))
         site.docs()
         site.sql_reports(history)
         site.playbooks(tmp / "config.json", tmp / "shop", tmp)

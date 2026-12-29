@@ -24,6 +24,10 @@ It lost {{fall}} of its Google clicks in November. Here's what the toolkit found
 
 Each finding names the report it came from, so you can read the SQL behind it. There are [{{report_count}} SQL reports](queries) in all and a list of [every question and the command for it](docs/questions.md).
 
+## Only have an export?
+
+The [CSV analyser](site/tools/csv-analyser.md) opens the file from Search Console in your browser and lists what to look at first. There are [calculators](site/tools/calculators.md) and [tools for other files](site/tools/file-tools.md) too. Nothing is uploaded.
+
 ## Install it
 
 You need Python 3.10 or later and a terminal. This builds the example shop on your computer and gives you the numbers above:

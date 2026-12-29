@@ -27,10 +27,18 @@ def brand_of(cfg):
 
 
 def not_brand(cfg, d):
-    return f" AND NOT ({d.regex('query', brand_of(cfg))})" if brand_of(cfg) else ""
+    """Leaves brand searches out, unless somebody asked for one search or for the brand ones."""
+    return f" AND NOT ({d.regex('query', brand_of(cfg))})" if brand_of(cfg) and not brand_wanted(cfg) else ""
+
+
+def brand_wanted(cfg):
+    part = cfg.get("_part") or {}
+    return "query" in part or part.get("brand") == "brand"
 
 
 def brand_note(cfg):
+    if brand_wanted(cfg):
+        return "brand queries are in here when they match the filter"
     return "brand queries are left out: their click rate is far higher" if brand_of(cfg) else "CHECK: no brand_regex in the config, so brand queries are in here and they distort it"
 
 
@@ -373,11 +381,12 @@ def new_pages_days(cfg, d, a, b, excluded, st):
 
 
 def new_pages_sql(cfg, d, a, b, excluded, st):
+    whole = getattr(d, "whole", d).table(URL)               # with a filter, a page is still as old as it is for the whole site
     base = f"site_url = {d.string(cfg['site_url'])} AND search_type = {d.string(st)} AND data_date >= {d.date(str(a[0] - dt.timedelta(days=LOOK_BACK)))} AND data_date <= {d.date(str(a[1]))}"
     age = "DIV(DATE_DIFF(data_date, first_day, DAY), 7)" if d.engine == "bigquery" else "CAST(julianday(data_date) - julianday(first_day) AS INTEGER) / 7"
     return (f"SELECT url, {R.segment_case(cfg, d)} AS segment, first_day, {age} AS week, SUM(clicks) AS clicks, SUM(impressions) AS impressions, "
-            f"(SELECT MIN(data_date) FROM {d.table(URL)} WHERE {base}) AS data_start FROM {d.table(URL)} "
-            f"JOIN (SELECT url AS first_url, MIN(data_date) AS first_day FROM {d.table(URL)} WHERE {base} AND impressions > 0 AND url NOT LIKE '%#%' GROUP BY url "
+            f"(SELECT MIN(data_date) FROM {whole} WHERE {base}) AS data_start FROM {d.table(URL)} "
+            f"JOIN (SELECT url AS first_url, MIN(data_date) AS first_day FROM {whole} WHERE {base} AND impressions > 0 AND url NOT LIKE '%#%' GROUP BY url "
             f"HAVING MIN(data_date) >= {d.date(str(a[0]))}) seen ON first_url = url WHERE {R._common(cfg, d, a, a, excluded, st)} GROUP BY 1, 2, 3, 4")
 
 

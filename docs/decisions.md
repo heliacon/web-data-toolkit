@@ -30,6 +30,7 @@ says what was decided, why and what it costs.
 | D23 | A traffic scenario is a range from the lower and upper quarter of the site's own queries, moved towards what the query itself does now, with impressions held still. It gives no figure where the site has no click rate nearby, and there is no total over the scenarios | One figure looks like a promise, and a query can be in two scenarios | The range covers how queries differ and not whether the move will happen |
 | D24 | A filter goes on the tables and not in each report, so every report works for a device, country, brand, page group, page or search and gives what a site with only that part would give. Days with data are counted for the whole site | One rule to test, and a day when nobody saw the part is a day with nothing | Tables without those columns, such as the index checks, refuse the filter |
 | D25 | A view of the served dashboard is a number held in memory, and its filters travel in the body of a form | A search somebody typed can be personal, so it never gets into an address, the history or a log | A link to a view stops working when the server stops |
+| D26 | The tools on the website do their sums in the browser with their own code, which a test runs against the toolkit's. The pages may only load the site's own files and may fetch nothing but the search index | A file with searches in it never leaves the computer, and the browser enforces that and not only the code | The same sum is written twice, and an export has too little in it for most reports |
 
 ## Known debt
 

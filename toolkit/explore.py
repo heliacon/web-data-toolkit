@@ -13,7 +13,7 @@ def this_page(cfg):
 
 
 def this_query(cfg):
-    return " ".join(cfg["_part"]["query"].lower().split())
+    return R.typed(cfg["_part"]["query"])
 
 
 def one_period(cfg, start, end, compare, opts):
@@ -31,7 +31,7 @@ def derive_expected(raw, cfg, a, b, excluded, ndays):
     cells, _rows = I.ctr_cells(raw)
     mine = [row for row in I.by_page_and_query(raw) if row["url"] == this_page(cfg)]
     if not mine:
-        raise ValueError(f"no named searches with {LEAST} impressions or more for this page")
+        raise ValueError(f"no named searches with {LEAST} impressions or more for this page" + (", and brand searches are left out" if I.brand_of(cfg) else ""))
     out, known = [], [0, 0, 0.0]
     for row in sorted(mine, key=lambda row: (-row["impressions"], row["query"])):
         clicks, shown, place = row["clicks"] or 0, row["impressions"], S.position(row)

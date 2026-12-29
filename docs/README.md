@@ -20,6 +20,7 @@ These live in the repository with the code, so they match the version you have.
 | [Content decay](content-decay.md) | Pages that have been fading for months |
 | [Traffic scenarios](traffic-scenarios.md) | A low and a high figure for moving up, going back to an old position or fixing a low CTR |
 | [Ranking history](ranking-history.md) | Searches in the top 3 and 10 over time, and a watchlist |
+| [CSV analyser](../site/tools/csv-analyser.md), [calculators](../site/tools/calculators.md) and [tools for files](../site/tools/file-tools.md) | Reading a Search Console export in the browser, with nothing to install |
 | [The dashboard](dashboard.md) | Filters, one page or one search, and a copy to keep |
 | [Keyword cannibalisation](keyword-cannibalisation.md) | Queries where Google keeps swapping your pages |
 | [New content](new-content.md) | How long your new pages take to get traffic |

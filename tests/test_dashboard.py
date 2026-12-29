@@ -84,7 +84,9 @@ class Parts(Case):
                 if report.local or report.needs or name == "appearance":
                     continue
                 said = []
-                for cfg, opts in ((self.cfg, wanted), (only, {})):
+                # These leave brand searches out unless you ask for them, so the site with nothing else has to be asked without a brand.
+                plain = wanted.get("brand") == "brand" and name in ("ctr_curve", "ctr_gap", "near_page_one", "page_queries", "traffic_scenarios")
+                for cfg, opts in ((self.cfg, wanted), (dict(only, query_classes=dict(only["query_classes"], brand_regex="")) if plain else only, {})):
                     try:
                         said.append(self.report(name, cfg, **opts)["rows"])
                     except SystemExit as error:
@@ -127,6 +129,65 @@ class Parts(Case):
             db.executemany("INSERT INTO search_totals_daily VALUES (?,?,'WEB',1000000,2000000)", [(day, demo.SITE) for day in sorted({row[0] for row in self.rows})]); db.commit()
         forecast = lambda **opts: str(self.report("forecast", cfg, "2026-07-01", "2026-11-29", **opts)["rows"])
         self.assertRegex(forecast(), r"\d{6}"); self.assertNotRegex(forecast(device="MOBILE"), r"\d{6}")
+
+    def test_a_day_the_url_table_lacks_is_not_a_day_with_nothing(self):
+        """BUG-1281: with a page filter the figures come from the URL table, so its days are the ones that count."""
+        cfg = self.site("urlgap", lambda row: True)
+        steady = lambda n: (dt.date(2026, 10, 5) + dt.timedelta(days=n)).isoformat()
+        with contextlib.closing(sqlite3.connect(cfg["sqlite_db"])) as db:
+            db.execute("DELETE FROM searchdata_url_impression")
+            db.executemany("INSERT INTO searchdata_url_impression (data_date, site_url, url, query, is_anonymized_query, country, search_type, device, impressions, clicks, sum_position) VALUES (?,?,?,'tent',0,'gbr','WEB','MOBILE',100,8,200)",
+                           [(steady(n), demo.SITE, PAGES[0]) for n in range(56) if not 35 <= n < 42])
+            db.executemany("INSERT INTO searchdata_url_impression (data_date, site_url, url, query, is_anonymized_query, country, search_type, device, impressions, clicks, sum_position) VALUES (?,?,?,'',1,'gbr','DISCOVER','MOBILE',50,5,NULL)",
+                           [(steady(n), demo.SITE, PAGES[0]) for n in range(56)])
+            db.commit()
+        for opts in ({"page": PAGES[0]}, {"group": "shop"}):
+            daily = self.report("daily_both", cfg, "2026-11-02", "2026-11-29", **opts)["rows"]
+            self.assertEqual((len(daily), {row["clicks"] for row in daily}), (49, {8}), opts)
+            device = self.report("devices", cfg, "2026-11-02", "2026-11-29", **opts)
+            self.assertEqual([(row["clicks_per_day_prev"], row["clicks_per_day_now"]) for row in device["rows"]], [(8, 8)]); self.assertIn("21 of 28", str(device["notes"]))
+        discover = F.run_report("devices", cfg, "sqlite", "2026-11-02", "2026-11-29", "previous", "DISCOVER", [], {"page": PAGES[0]})["rows"]     # the API only gives Discover by page
+        self.assertEqual(discover[0]["clicks_per_day_now"], 5)
+
+    def test_brand_searches_are_there_when_asked_for(self):
+        note = lambda **opts: str(self.report("ctr_curve", self.cfg, **opts)["notes"])
+        self.assertIn("brand queries are left out", note()); self.assertIn("brand queries are left out", note(brand="non-brand"))
+        self.assertIn("in here", note(brand="brand")); self.assertIn("in here", note(query="acme"))
+
+    def test_a_new_section_has_new_pages(self):
+        cfg = self.site("launch", lambda row: True)
+        with contextlib.closing(sqlite3.connect(cfg["sqlite_db"])) as db:
+            for n in range(40):
+                day = (dt.date(2026, 10, 12) + dt.timedelta(days=n)).isoformat()
+                db.executemany("INSERT INTO searchdata_url_impression (data_date, site_url, url, query, is_anonymized_query, country, search_type, device, impressions, clicks, sum_position) VALUES (?,?,?,'tent',0,'fra','WEB','MOBILE',100,8,200)",
+                               [(day, demo.SITE, f"https://www.example.com/blog/{page}/") for page in range(12)])
+            db.commit()
+        cfg["segments"] = {"order": ["blog"], "patterns": {"blog": "/blog/"}, "other": "rest"}
+        found = self.report("new_pages", cfg, "2026-09-07", "2026-11-29", group="blog")["rows"]
+        self.assertEqual({row["pages"] for row in found if row["segment"] == "blog"}, {12})
+        with self.assertRaises(SystemExit):                                      # seen for the first time in France isn't new
+            self.report("new_pages", dict(self.cfg), "2026-09-07", "2026-11-29", country="gbr")
+
+    def test_the_weeks_of_a_part_are_whole(self):
+        cfg = self.site("rare", lambda row: row["device"] == "DESKTOP" or row["day"][-1] == "1")
+        self.assertEqual({row["days"] for row in self.report("conversational_share", cfg, "2026-09-07", "2026-11-29", device="MOBILE")["rows"]}, {7})
+
+    def test_nothing_found_says_so(self):
+        self.assertIn("nothing in the data matches", str(self.report("movers", self.cfg, country="zzz")["notes"]))
+        self.assertEqual(filters.typed(" Best \t Tent "), "best tent"); self.assertEqual(filters.typed("東京　テント"), "東京　テント")
+        with self.assertRaisesRegex(SystemExit, "--country is empty"):
+            run.main(["run", "movers", "--country", ""])
+        with self.assertRaisesRegex(SystemExit, "leave out the folder to use --device"):
+            run.main(["dashboard", str(self.folder), "--device", "MOBILE"])
+
+    def test_a_redacted_pack_hides_the_search_that_was_asked_for(self):
+        """BUG-1282: it's in the label too, as somebody typed it."""
+        from toolkit import pack, saved
+        for name, opts in (("devices", {"query": "Best  Tent"}), ("query_related", {"query": "best tent"}), ("movers", {}), ("page_competing", {"page": PAGES[0]})):
+            folder = saved.save(self.report(name, self.cfg, **opts), str(self.folder / "packs"), name, {"filters": opts})
+            text = re.sub(r"https?://\S+", "", pathlib.Path(pack.pack(folder, redact=True)).read_text())
+            for query in ("best tent", "Best  Tent", "camp stove", "how to pitch a tent"):
+                self.assertNotIn(query, text, name)
 
     def test_what_cant_be_filtered_or_cant_match_is_refused(self):
         for name, opts, said in (("overview", {"brand": "x"}, "brand or non-brand"), ("overview", {"group": "blog"}, "it is one of shop, guides, rest"), ("overview", {"page": "/shop/tent/"}, "whole address"),
@@ -259,7 +320,22 @@ class Panels(unittest.TestCase):
             series = series_of(data)
             return panels.tile(key, "x", "{:.1f}", "{:+.1f}", lower, series, "within normal variation", True, aligned(series, {"now": ["2026-11-02"], "prev": ["2026-11-01"]}, {})[0])
         self.assertIn("▲ improved by 2.0 places", tile(3, 5)); self.assertIn("▼ worsened by 1.0 places", tile(5, 4)); self.assertIn("class='d bad'", tile(5, 4)); self.assertNotIn("class='d bad'", tile(3, 5))
+        import toolkit.measures as measures
+        series = measures.series_of({name: [{"day": day, "clicks": clicks, "impressions": 100, "position_sum": 0}] for name, day, clicks in (("now", "2026-11-02", 9), ("prev", "2026-11-01", 5))})
+        barred = panels.tile("clicks", "x", "{:.1f}", "{:+.1f}", False, series, "not compared", True, measures.aligned(series, {"now": ["2026-11-02"], "prev": ["2026-11-01"]}, {})[0])
+        self.assertIn("not compared", barred); self.assertNotIn("against", barred); self.assertNotIn("+4", barred)
         self.assertIn(">1,240<", tile(1240.4, 1000, "clicks", False)); self.assertIn("Days differ by about this much anyway", tile(3, 5))
+
+    def test_the_history_keeps_time_to_scale(self):
+        from toolkit.charts import history
+        weeks = ["2026-06-01", "2026-06-08", "2026-06-15", "2026-08-03", "2026-08-10"]
+        drawn = history([{"week_start": week, "clicks_per_day": .14} for week in weeks], "clicks", "Clicks", notes=[("2026-06-09", "a note")])
+        self.assertIn("week of 2026-08-03: 0.14", drawn); self.assertEqual(re.search(r"<path d='([^']+)'", drawn)[1].count("M"), 2)
+        places = [float(x) for x in re.findall(r"<circle cx=([\d.]+) cy=[\d.]+ r=7", drawn)]
+        self.assertAlmostEqual((places[3] - places[2]) / (places[1] - places[0]), 7, 1)
+        run_ = lambda: {"weekly": [({}, [{"week_start": week, "clicks_per_day": 5, "position": 3, "days": 7} for week in weeks])]}
+        out = dashboard.long_history(run_(), [], [("2026-01-01", "before"), ("2026-06-09", "inside"), ("2026-11-12", "after")])
+        self.assertIn("1: 2026-06-09, inside.", out); self.assertNotIn("after", out); self.assertNotIn("before", out)
 
     def test_yellow_only_means_worse(self):
         css = (ROOT / "toolkit/web/dashboard.css").read_text()
@@ -275,8 +351,11 @@ class Served(Case):
             thread.start(); started.wait(10)
         self.addCleanup(held["server"].shutdown)
         self.port = held["server"].server_address[1]
+        self.session = held["server"].session
 
     def ask(self, method, path, fields=None, **headers):
+        if fields is not None and "session" not in fields:
+            fields = {"session": self.session, **fields}
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
         self.addCleanup(connection.close)
         connection.request(method, path, body=urllib.parse.urlencode(fields) if fields is not None else None, headers={"Origin": f"http://127.0.0.1:{self.port}", "Content-Type": "application/x-www-form-urlencoded", **headers} if method == "POST" else headers)
@@ -316,6 +395,13 @@ class Served(Case):
             last = self.ask("POST", "/view", {"from": "0", "query": f"q{n}"})[1]["Location"]
         self.assertEqual(self.ask("GET", last)[0], 200); self.assertEqual(self.ask("GET", "/v/1")[1]["Location"], "/"); self.assertEqual(self.ask("GET", "/")[0], 200)
 
+    def test_an_old_tab_is_told_so(self):
+        """BUG-1284: it used to get the start page's filters, or those of another view after a restart."""
+        self.start(lambda view, token: self.fail("nothing to build"))
+        for fields in ({"from": "7", "page": PAGES[0]}, {"from": "0", "page": PAGES[0], "session": "another"}):
+            status, _headers, text = self.ask("POST", "/view", fields)
+            self.assertEqual(status, 410); self.assertIn("This tab is from an earlier dashboard", text)
+
     def test_a_wrong_filter_says_so_with_a_way_back(self):
         def build(view, token):
             raise SystemExit("no page group 'x'")
@@ -352,7 +438,9 @@ class Pages(Case):
             self.assertIn(title, search)
         self.assertIn("by week from 2026-06-", page)                             # the history is longer than the period
         self.assertIn("Clicks per day", self.build("--page", PAGES[3], "--group", "shop"))          # a page is in one group already
+        self.assertIn("one search</title>", self.build("--query", "what are excluded days in a contract"))       # BUG-1283
         nothing = self.build("--query", "nobody searched this")
+        self.assertIn("This period has nothing for these filters.", nothing); self.assertNotIn("Google kept to one page", nothing)
         self.assertIn("There&#x27;s no data for this in the period.", nothing)
 
 

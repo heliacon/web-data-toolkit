@@ -10,7 +10,7 @@ python3 -m toolkit.run dashboard --serve
 
 **What changed** has the largest changes and the pages behind them. **About the data** is next to it and has anything that could make the
 numbers wrong, such as missing days, a period that starts on another weekday or a known fault in Google's own data. A number that a fault
-affects isn't compared at all.
+affects isn't compared in the tiles or in What changed. The charts and lists still show both periods.
 
 Each tile is an average for a day. Under it you'll see whether the change is larger than the usual differences between days, and you can
 open that to read what it means. Yellow is always something that got worse. Choose a tile to change the chart.
@@ -28,7 +28,7 @@ python3 -m toolkit.run run overview \
   --device MOBILE --country gbr
 ```
 
-There's also `--brand non-brand`, `--group shop`, `--page` with a whole address and `--query`.
+If nothing matches you get a note that says so. There's also `--brand non-brand`, `--group shop`, `--page` with a whole address and `--query`.
 
 A day when nobody saw that part counts as a day with nothing. It isn't treated as a day without data.
 
@@ -45,7 +45,8 @@ Click any search or type one. It has to be written exactly as it is in Search Co
 show for it, whether Google switched between them, devices, countries and other searches that show the same pages.
 
 Your filters stay as they are when you open a page or a search. The address in your browser only has a number in it, so nobody can read a search in
-a link or in your history. The numbers stop working when you stop the dashboard.
+a link or in your history. The numbers stop working when you stop the dashboard or
+after 40 newer pages, and an old tab tells you so.
 
 ## Keep a copy
 

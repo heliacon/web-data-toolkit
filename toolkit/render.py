@@ -26,6 +26,7 @@ from .colours import LIGHT, fill, web
 from .files import read_csv, read_json, read_text, write_text
 from .measures import daily_series, num
 from .reports import all_events
+from .saved import excluded_days
 
 
 CSS, JS = fill(web("report.css")), web("tips.js")
@@ -112,7 +113,7 @@ def _period_note(manifest, main_window, main_comparison=None):
     elif window and main_window and list(window) != list(main_window):
         days_back = (dt.date.fromisoformat(str(main_window[0])[:10]) - dt.date.fromisoformat(str(window[0])[:10])).days
         note = f"Last year, for comparison ({window[0]} to {window[1]}): " if 360 <= days_back <= 370 else f"Another period ({window[0]} to {window[1]}): "
-    if "excluded days" in manifest.get("label", ""):
+    if excluded_days(manifest):
         note += "without the outlier days: "
     return note
 

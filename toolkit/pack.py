@@ -15,6 +15,7 @@ import os
 import re
 
 from .files import read_csv, read_json, read_text, write_text
+from .reports import typed
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROWS = 50
@@ -35,8 +36,8 @@ def _rows(run):
 
 
 # The columns that hold query text, or words taken from queries by brand_helper and topics. examples holds several queries.
-QUERY_COLS = ("query", "word", "close_to", "topic", "examples")
-QUERY_LEVELS = ("query", "move up")        # the levels whose key is a query
+QUERY_COLS = ("query", "word", "close_to", "topic", "examples", "biggest_search")
+QUERY_LEVELS = ("query", "top query", "move up")        # the levels whose key is a query
 TOPIC_ROWS = ("(brand)", "(no topic)")     # the toolkit's own names in the topic column
 
 
@@ -89,8 +90,9 @@ def pack(folder, redact=False):
 
     labels = {}
     if redact:
-        for _run, _manifest, rows in data:
-            for query in _queries(rows):
+        for _run, manifest, rows in data:
+            asked = (manifest.get("filters") or {}).get("query")            # also in the label, and written as somebody typed it
+            for query in [*([asked, typed(asked)] if asked else []), *_queries(rows)]:
                 if query and query not in labels:
                     labels[query] = f"query-{len(labels) + 1:03d}"
     # Longest first, so "red shoes" is replaced before "shoes".

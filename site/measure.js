@@ -1,0 +1,392 @@
+// The sums behind the tools on this website. Nothing here touches the page or the network, so it can be tested by itself.
+// Where the toolkit has the same sum, tests/test_browser_tools.py checks that both give the same answer.
+const Measure = (() => {
+  const refuse = (text) => { throw new Error(text); };
+  const total = (list, of = (one) => one) => list.reduce((sum, one) => sum + of(one), 0);
+  const median = (list) => {
+    const sorted = [...list].sort((a, b) => a - b), half = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
+  };
+  const LONG = 200000;                                   // rows a file can have before a browser gets slow
+
+  // ---- files
+
+  // Rows of cells. The file can use commas, semicolons or tabs, and a quoted cell can hold any of them and line breaks.
+  const parseCsv = (text) => {
+    const clean = text.replace(/^\ufeff/, ""), first = clean.split(/\r?\n/, 1)[0];
+    const mark = [",", ";", "\t"].map((one) => [first.split(one).length, one]).sort((a, b) => b[0] - a[0])[0][1];
+    const rows = [];
+    let row = [], cell = "", quoted = false;
+    for (let at = 0; at < clean.length; at += 1) {
+      const letter = clean[at];
+      if (quoted) {
+        if (letter !== '"') cell += letter;
+        else if (clean[at + 1] === '"') { cell += '"'; at += 1; } else quoted = false;
+      } else if (letter === '"' && cell === "") quoted = true;
+      else if (letter === mark) { row.push(cell); cell = ""; } else if (letter === "\n") {
+        row.push(cell.replace(/\r$/, "")); rows.push(row); row = []; cell = "";
+        if (rows.length > LONG) refuse(`This file has more than ${LONG.toLocaleString("en-GB")} rows, which is too many for a browser. Use the toolkit for it.`);
+      } else cell += letter;
+    }
+    if (cell || row.length) { row.push(cell.replace(/\r$/, "")); rows.push(row); }
+    return rows.filter((one) => one.some((value) => value.trim()));
+  };
+
+  // 1,234 and 1 234 and 12.5% and 12,5% as numbers, or null. A dash or an empty cell isn't zero.
+  const number = (text) => {
+    let value = String(text ?? "").replace(/[\s\u00a0\u202f']/g, "").replace(/\u2212/g, "-");
+    const percent = value.endsWith("%");
+    if (percent) value = value.slice(0, -1);
+    const comma = value.lastIndexOf(","), dot = value.lastIndexOf(".");
+    if (comma >= 0 && dot >= 0) value = comma > dot ? value.replace(/\./g, "").replace(",", ".") : value.replace(/,/g, "");
+    else if (comma >= 0) value = !percent && /^-?\d{1,3}(,\d{3})+$/.test(value) ? value.replace(/,/g, "") : value.replace(",", ".");
+    if (!/^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(value)) return null;
+    return percent ? Number(value) / 100 : Number(value);
+  };
+
+  // Clicks and impressions are whole, so in 1.000 the dot can only be for thousands.
+  const wholeNumber = (text) => { const value = String(text ?? "").trim(); return number(/^\d{1,3}(\.\d{3})+$/.test(value) ? value.replace(/\./g, "") : value); };
+
+  const NAMES = {
+    query: /^(top )?(quer(y|ies)|searche?s?|keywords?)$/, page: /^((top )?pages?|(landing )?page url|urls?|address)$/, date: /^(date|day|data_date|week|week_start)$/, device: /^devices?$/, country: /^(country|countries)$/,
+    clicks: /(^|\s)clicks$/, impressions: /(^|\s)impressions$/, ctr: /(^|\s)(ctr|site ctr|url ctr)$/, position: /(^|\s)((average |avg\.? )?position)$/,
+  };
+  const NUMBERS = ["clicks", "impressions", "ctr", "position"], PARTS = ["query", "page", "date", "device", "country"];
+
+  // What a table holds: {parts, periods, rows}. A row has clicks, impressions, position and, when the export compares two periods, before.
+  const readTable = (cells) => {
+    if (cells.length < 2) refuse("This file has no rows. Export it again from Search Console with some dates that have data.");
+    const heads = cells[0].map((head) => head.trim().toLowerCase().replace(/_/g, " ").replace("data date", "date")), at = {};
+    for (const [name, shape] of Object.entries(NAMES)) heads.forEach((head, place) => { if (shape.test(head)) (at[name] ??= []).push(place); });
+    if (!at.clicks || !at.impressions) {
+      // An export in another language has the same five columns in the same order, and only the CTR has a percent sign.
+      const plain = heads.length === 5 && cells.slice(1, 6).every((row) => /%$/.test((row[3] || "").trim()) && number(row[1]) !== null && number(row[2]) !== null);
+      if (!plain) refuse(`This isn't a Search Console export: it needs columns for clicks and impressions, and it has ${heads.slice(0, 8).join(", ")}.`);
+      const value = cells[1][0];
+      Object.assign(at, { clicks: [1], impressions: [2], ctr: [3], position: [4], [/^\d{4}-\d\d-\d\d/.test(value) ? "date" : /^https?:/.test(value) ? "page" : "query"]: [0] });
+    }
+    const periods = at.clicks.length > 1 ? 2 : 1;
+    if (at.clicks.length > 2) refuse("This file has more than two columns of clicks, so I can't tell which periods they are.");
+    const parts = PARTS.filter((name) => at[name]);
+    const take = (row, turn) => {
+      const got = Object.fromEntries(NUMBERS.map((name) => [name, at[name] && at[name][turn] !== undefined ? (name === "clicks" || name === "impressions" ? wholeNumber : number)(row[at[name][turn]]) : null]));
+      return { clicks: got.clicks, impressions: got.impressions, position: got.impressions ? got.position : null };
+    };
+    const rows = [];
+    let skipped = 0;
+    for (const row of cells.slice(1)) {
+      const now = take(row, 0), names = Object.fromEntries(parts.map((name) => [name, (row[at[name][0]] || "").trim()]));
+      if (names.date) names.date = names.date.slice(0, 10);
+      if (now.clicks === null || now.impressions === null || now.clicks < 0 || now.impressions < now.clicks || (names.date !== undefined && !/^\d{4}-\d\d-\d\d$/.test(names.date))) { skipped += 1; continue; }
+      if (periods === 2) { const before = take(row, 1); Object.assign(now, { before: { ...before, clicks: before.clicks || 0, impressions: before.impressions || 0 } }); }
+      rows.push({ ...names, ...now });
+    }
+    if (!rows.length) refuse("None of the rows could be read. Check that the file is a CSV export and that dates look like 2026-11-30.");
+    return { parts, periods, rows, skipped, cut: rows.length >= 1000 && rows.length % 1000 === 0 };
+  };
+
+  // The files in a ZIP, as {name: text}. The Search Console download is one, with a CSV file for each tab.
+  const unzip = async (buffer) => {
+    const view = new DataView(buffer), out = {};
+    let end = view.byteLength - 22;
+    while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end -= 1;
+    if (end < 0) refuse("This ZIP file can't be read. Open it on your computer and choose the CSV files in it.");
+    let at = view.getUint32(end + 16, true);
+    for (let count = view.getUint16(end + 10, true); count; count -= 1) {
+      const [method, packed, size, nameLength] = [view.getUint16(at + 10, true), view.getUint32(at + 20, true), view.getUint32(at + 24, true), view.getUint16(at + 28, true)];
+      const name = new TextDecoder().decode(new Uint8Array(buffer, at + 46, nameLength)), local = view.getUint32(at + 42, true);
+      const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+      if (/\.csv$/i.test(name) && !/(^|\/)(\.|__MACOSX)/.test(name)) {
+        if (size > 100e6) refuse(`${name} is over 100MB, which is too much for a browser.`);
+        const bytes = new Uint8Array(buffer, start, packed);
+        if (method !== 0 && method !== 8) refuse(`${name} is packed in a way this page can't open. Unpack it on your computer first.`);
+        out[name.split("/").pop()] = method === 0 ? new TextDecoder().decode(bytes) : await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+      }
+      at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+    }
+    return out;
+  };
+
+  // ---- click rate by position. The same sums as toolkit/insights.py.
+
+  const LAST = 20, LEAST = 10, AIM = 8;
+  const sumOf = (row) => (row.position - 1) * row.impressions;
+  const place = (row) => Math.floor(row.position + 0.5);
+  const usable = (rows, brand) => rows.filter((row) => row.impressions >= LEAST && row.position !== null && !(brand && brand.test(row.query || "")));
+
+  const cellsOf = (rows) => {
+    const cells = new Map();
+    for (const row of rows) {
+      if (place(row) > LAST) continue;
+      const cell = cells.get(place(row)) || [0, 0, 0];
+      cells.set(place(row), [cell[0] + row.clicks, cell[1] + row.impressions, cell[2] + sumOf(row)]);
+    }
+    return new Map([...cells].sort((a, b) => a[0] - b[0]));
+  };
+  // A rate that rises further down is averaged with the one above it.
+  const neverRising = (cells) => {
+    const pools = [];
+    for (const [position, [clicks, impressions]] of [...cells].sort((a, b) => a[0] - b[0])) {
+      if (impressions <= 0) continue;
+      pools.push([clicks, impressions, [position]]);
+      while (pools.length > 1 && pools.at(-1)[0] * pools.at(-2)[1] > pools.at(-2)[0] * pools.at(-1)[1]) {
+        const last = pools.pop(), before = pools.pop();
+        pools.push([before[0] + last[0], before[1] + last[1], [...before[2], ...last[2]]]);
+      }
+    }
+    return new Map(pools.flatMap(([clicks, impressions, positions]) => positions.map((position) => [position, clicks / impressions])));
+  };
+  const expectedRate = (cells, curve, at) => {
+    const points = [...curve].map(([position, rate]) => [cells.get(position)[2] / cells.get(position)[1] + 1, rate]).sort((a, b) => a[0] - b[0]);
+    if (at <= points[0][0]) return points[0][1];
+    for (let next = 1; next < points.length; next += 1) {
+      const [[left, high], [right, low]] = [points[next - 1], points[next]];
+      if (at <= right) return high + (low - high) * (at - left) / (right - left);
+    }
+    return points.at(-1)[1];
+  };
+  const curve = (all, brand) => {
+    const rows = usable(all, brand).filter((row) => place(row) <= LAST);
+    if (!rows.length) refuse(`No search in this file has ${LEAST} impressions and a position of ${LAST} or better.`);
+    const cells = cellsOf(rows), smooth = neverRising(cells);
+    return [...cells].map(([position, [clicks, impressions]]) => ({ position, searches: rows.filter((row) => place(row) === position).length, impressions, clicks, ctr: clicks / impressions, curve: smooth.get(position) }));
+  };
+
+  // What the others at its position would bring for each search. The search itself is left out of that.
+  const against = (all, brand) => {
+    const rows = usable(all, brand).filter((row) => place(row) <= LAST), cells = cellsOf(rows), full = neverRising(cells), out = [];
+    for (const row of rows) {
+      let [rest, line] = [cells, full];
+      if (row.impressions >= 100) {
+        rest = new Map(cells);
+        rest.set(place(row), cells.get(place(row)).map((whole, part) => whole - [row.clicks, row.impressions, sumOf(row)][part]));
+        line = neverRising(rest);
+        if (!line.has(place(row))) continue;
+      }
+      out.push({ ...row, expected: row.impressions * expectedRate(rest, line, row.position), lower: row.impressions * expectedRate(rest, line, row.position + 1) });
+    }
+    return out;
+  };
+
+  // The upper tail of the normal distribution, by Acklam's rational approximation.
+  const normalAt = (share) => {
+    const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239], b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+    const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783], d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+    const by = (list, x) => list.reduce((sum, one) => sum * x + one, 0);
+    if (share > 0.97575) return -normalAt(1 - share);
+    if (share < 0.02425) { const q = Math.sqrt(-2 * Math.log(share)); return by(c, q) / (by(d, q) * q + 1); }
+    const q = share - 0.5, r = q * q;
+    return by(a, r) * q / (by(b, r) * r + 1);
+  };
+
+  const lowRate = (all, brand) => {
+    const rows = against(all, brand), apart = rows.filter((row) => row.expected >= 20).map((row) => Math.abs(row.clicks / row.expected - 1));
+    const usual = apart.length >= 8 ? Math.min(0.6, Math.max(0.25, 1.4826 * median(apart))) : 0.25, tested = rows.filter((row) => row.expected >= 5).length;
+    const bar = Math.max(2, normalAt(1 - 0.05 / Math.max(1, tested)));
+    return rows.filter((row) => row.expected >= 5 && row.lower - row.clicks > bar * Math.sqrt(row.lower) && row.clicks <= (1 - usual) * row.expected)
+      .map((row) => ({ ...row, extra: row.expected - row.clicks })).sort((a, b) => b.extra - a.extra);
+  };
+
+  // No clicks at all. With 3 or more expected, chance alone gives none in only 1 of 20 cases.
+  const noClicks = (all, brand) => {
+    const expected = new Map(against(all, brand).map((row) => [row.query ?? row.page, row.expected]));
+    return all.filter((row) => !row.clicks && row.impressions > 0 && !(brand && brand.test(row.query || "")))
+      .map((row) => ({ ...row, expected: expected.get(row.query ?? row.page) ?? null, odd: (expected.get(row.query ?? row.page) ?? 0) >= 3 })).sort((a, b) => b.odd - a.odd || b.impressions - a.impressions);
+  };
+
+  const striking = (all, brand) => {
+    const rows = usable(all, brand), near = rows.filter((row) => Math.abs(place(row) - AIM) <= 1), shown = total(near, (row) => row.impressions);
+    if (near.length < 3 || shown < 500) refuse(`Your own click rate around position ${AIM} can't be told from this file: it takes 3 searches with 500 impressions at positions 7 to 9, and there are ${near.length} with ${shown}.`);
+    const rate = total(near, (row) => row.clicks) / shown;
+    return { rate, rows: rows.filter((row) => row.position > 10 && row.position <= 20 && row.impressions >= 100).map((row) => ({ ...row, extra: row.impressions * rate - row.clicks })).filter((row) => row.extra > 0).sort((a, b) => b.extra - a.extra) };
+  };
+
+  // One line for each search, with the largest estimate and why. Two estimates for one search are never added up.
+  const shortlist = (all, brand) => {
+    const found = new Map();
+    const add = (row, why, extra) => {
+      const old = found.get(row.query ?? row.page);
+      if (!old) found.set(row.query ?? row.page, { ...row, why: [why], extra }); else { old.why.push(why); old.extra = Math.max(old.extra, extra); }
+    };
+    lowRate(all, brand).forEach((row) => add(row, "Fewer clicks than its position should bring", row.extra));
+    noClicks(all, brand).filter((row) => row.odd).forEach((row) => add(row, "No clicks at all", row.expected));
+    try { striking(all, brand).rows.forEach((row) => add(row, "Just off page one", row.extra)); } catch { /* too few searches near position 8 to say */ }
+    return [...found.values()].sort((a, b) => b.extra - a.extra);
+  };
+
+  // ---- two periods
+
+  // Pairs two files by query or page. A row that is only in one of them may have dropped off a list that stops at 1,000 rows.
+  const pair = (now, before, name) => {
+    const old = new Map(), out = [];
+    for (const row of before) old.set(row[name], row);
+    for (const row of now) { out.push({ ...row, before: old.get(row[name]) || { clicks: 0, impressions: 0, position: null } }); old.delete(row[name]); }
+    for (const row of old.values()) out.push({ [name]: row[name], clicks: 0, impressions: 0, position: null, before: row });
+    return out;
+  };
+  const moved = (rows) => {
+    const each = rows.map((row) => ({ ...row, change: row.clicks - row.before.clicks, state: !row.before.impressions ? "only in the later one" : !row.impressions ? "only in the earlier one" : "in both" })).sort((a, b) => a.change - b.change);
+    const sums = (pick) => ({ clicks: total(rows, (row) => pick(row).clicks), impressions: total(rows, (row) => pick(row).impressions) });
+    return { now: sums((row) => row), before: sums((row) => row.before), lost: each.filter((row) => row.change < 0), gained: each.filter((row) => row.change > 0).reverse(), states: ["in both", "only in the later one", "only in the earlier one"].map((state) => ({ state, rows: each.filter((row) => row.state === state).length, change: total(each.filter((row) => row.state === state), (row) => row.change) })) };
+  };
+
+  // ---- words
+
+  const toRegex = (text) => {
+    if (/\(\?(?!i\)|:|P<)|\\[1-9]/.test(text)) refuse("Search Console's own filter can't use lookarounds or backreferences, so this one wouldn't work there either.");
+    try { return new RegExp(text.replace(/^\(\?i\)/, "").replace(/\(\?P</g, "(?<"), "i"); } catch { return refuse("This regular expression has a mistake in it, such as a bracket that isn't closed."); }
+  };
+  // A pattern for Search Console from a list of words. RE2 has no lookarounds, and the filter takes 4,096 characters.
+  const writeRegex = (words, whole) => {
+    const list = [...new Set(words.map((word) => word.trim().toLowerCase()).filter(Boolean))];
+    if (!list.length) refuse("Type a word or two first.");
+    const inside = list.map((word) => word.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&").replace(/ +/g, " +")).join("|"), text = whole ? `(^|\\W)(${inside})(\\W|$)` : `(${inside})`;
+    if (text.length > 4096) refuse(`That's ${text.length} characters, and the filter in Search Console takes 4,096. Use fewer words.`);
+    return text;
+  };
+  const brandShare = (rows, brand) => {
+    const side = (keep) => { const some = rows.filter((row) => brand.test(row.query) === keep); return { searches: some.length, clicks: total(some, (row) => row.clicks), impressions: total(some, (row) => row.impressions) }; };
+    return { brand: side(true), other: side(false) };
+  };
+  const PLAIN = new Set("a an and are as at be by can do does for from how i in is it me my near of on or that the this to vs what when where which who why will with you your best top".split(" "));
+  const wordsOf = (query) => (query.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
+  // Groups by the word that most searches share. Each search is in one group, so the groups add up.
+  const group = (rows, least = 3) => {
+    const seen = new Map();
+    for (const row of rows) for (const word of new Set(wordsOf(row.query))) if (!PLAIN.has(word) && word.length > 1) seen.set(word, (seen.get(word) || 0) + 1);
+    const groups = new Map();
+    for (const row of rows) {
+      const word = [...new Set(wordsOf(row.query))].filter((one) => (seen.get(one) || 0) >= least).sort((a, b) => seen.get(b) - seen.get(a) || (a < b ? -1 : 1))[0] || "(no shared word)";
+      const old = groups.get(word) || { group: word, searches: 0, clicks: 0, impressions: 0, examples: [] };
+      old.searches += 1; old.clicks += row.clicks || 0; old.impressions += row.impressions || 0;
+      if (old.examples.length < 3) old.examples.push(row.query);
+      groups.set(word, old);
+    }
+    return [...groups.values()].sort((a, b) => b.clicks - a.clicks || b.searches - a.searches);
+  };
+  const scenario = ({ impressions, clicks, low, high }) => {
+    if (!(impressions > 0) || !(clicks >= 0) || clicks > impressions) refuse("Impressions have to be more than 0, and clicks can't be more than impressions.");
+    if (!(low >= 0) || !(high >= low) || high > 1) refuse("The low click rate has to be 0% or more and the high one the same or more, up to 100%.");
+    return { now: clicks / impressions, low: impressions * low - clicks, high: impressions * high - clicks };
+  };
+
+  // ---- days. The same test as toolkit/stats.py: whole days are swapped between the periods, Mondays with Mondays.
+
+  const DAY = 86400000, at = (iso) => Date.parse(iso + "T00:00:00Z"), iso = (time) => new Date(time).toISOString().slice(0, 10), weekday = (day) => (new Date(at(day)).getUTCDay() + 6) % 7;
+  const chance = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const ways = (n, k) => { let out = 1; for (let one = 1; one <= k; one += 1) out = out * (n - k + one) / one; return out; };
+  const significance = (now, before, name = "clicks", turns = 5000) => {
+    const byDay = (rows) => { const out = Array.from({ length: 7 }, () => []); rows.forEach((row) => out[weekday(row.date)].push(row[name])); return out; };
+    const [a, b] = [byDay(now), byDay(before)], days = [0, 1, 2, 3, 4, 5, 6].filter((day) => a[day].length && b[day].length);
+    if (!days.length) refuse("The two periods share no weekday, so they can't be compared.");
+    const weight = total(days, (day) => a[day].length), mean = (list) => total(list) / list.length;
+    const side = (one) => total(days, (day) => a[day].length * mean(one[day])) / weight, seen = side(a) - side(b), draw = chance(7);
+    const smallest = Math.min(1, (days.every((day) => a[day].length === b[day].length) ? 2 : 1) / days.reduce((out, day) => out * ways(a[day].length + b[day].length, a[day].length), 1));
+    let hits = 0;
+    for (let turn = 0; turn < turns; turn += 1) {
+      let gap = 0;
+      for (const day of days) {
+        const pool = [...a[day], ...b[day]], size = a[day].length;
+        for (let last = pool.length - 1; last > 0; last -= 1) { const other = Math.floor(draw() * (last + 1)); [pool[last], pool[other]] = [pool[other], pool[last]]; }
+        gap += size * (mean(pool.slice(0, size)) - mean(pool.slice(size)));
+      }
+      if (Math.abs(gap / weight) >= Math.abs(seen) - 1e-12) hits += 1;
+    }
+    const p = (hits + 1) / (turns + 1);
+    return { now: side(a), before: side(b), change: seen, p, verdict: smallest >= 0.05 ? "too few days to tell" : p < 0.05 ? "more than normal day-to-day variation" : "within normal day-to-day variation" };
+  };
+
+  // One row for each day, in order.
+  const daily = (table) => {
+    if (!table.parts.includes("date")) refuse("This needs a file with dates, such as Chart.csv or Dates.csv from the download.");
+    const days = new Map();
+    for (const row of table.rows) { const old = days.get(row.date) || { date: row.date, clicks: 0, impressions: 0, sum: 0 }; old.clicks += row.clicks; old.impressions += row.impressions; old.sum += row.position === null ? 0 : sumOf(row); days.set(row.date, old); }
+    return [...days.values()].map(({ sum, ...row }) => ({ ...row, position: row.impressions ? sum / row.impressions + 1 : null })).sort((a, b) => (a.date < b.date ? -1 : 1));
+  };
+  // The latest days against as many before them. The two parts of the change add up to it.
+  const drop = (table, length = 28) => {
+    const days = daily(table), last = at(days.at(-1).date), between = (from, to) => days.filter((row) => at(row.date) > last - from * DAY && at(row.date) <= last - to * DAY);
+    const [now, before] = [between(length, 0), between(2 * length, length)];
+    if (now.length < 7 || before.length < 7) refuse(`This needs 7 days or more with data in each period, and there are ${now.length} and ${before.length}. Export more days.`);
+    const per = (rows, name) => total(rows, (row) => row[name]) / rows.length, shown = [per(before, "impressions"), per(now, "impressions")], clicks = [per(before, "clicks"), per(now, "clicks")];
+    const rate = shown[0] ? clicks[0] / shown[0] : clicks[1] / shown[1], fromImpressions = (shown[1] - shown[0]) * rate;
+    return { ...significance(now, before), clicks, shown, days: [before.length, now.length], from: before[0].date, to: now.at(-1).date, start: now[0].date, fromImpressions, fromRate: clicks[1] - clicks[0] - fromImpressions, series: days };
+  };
+
+  const competing = (table) => {
+    if (!table.parts.includes("query") || !table.parts.includes("page")) refuse("This needs a file with the query and the page on the same row. The Search Console download has them in separate files, so export them with the toolkit, the API or a spreadsheet add-on.");
+    const queries = new Map();
+    for (const row of table.rows) { const pages = queries.get(row.query) || new Map(), name = row.page.split("#")[0], old = pages.get(name) || { page: name, clicks: 0, impressions: 0, sum: 0 }; old.clicks += row.clicks; old.impressions += row.impressions; old.sum += row.position === null ? 0 : sumOf(row); pages.set(name, old); queries.set(row.query, pages); }
+    const out = [];
+    for (const [query, pages] of queries) {
+      const shown = total([...pages.values()], (one) => one.impressions), some = [...pages.values()].filter((one) => one.impressions >= 0.1 * shown).sort((a, b) => b.impressions - a.impressions);
+      if (shown >= 100 && some.length > 1) out.push({ query, impressions: shown, clicks: total([...pages.values()], (one) => one.clicks), pages: some.map((one) => ({ page: one.page, clicks: one.clicks, share: one.impressions / shown, position: one.sum / one.impressions + 1 })) });
+    }
+    return out.sort((a, b) => b.impressions - a.impressions);
+  };
+
+  // Down for months: four-week blocks back from the last day, the best three in a row against the last three. The rules are the ones of fading_pages.
+  const decay = (table) => {
+    if (!table.parts.includes("page") || !table.parts.includes("date")) refuse("This needs a file with the page and the date on the same row. The Search Console download has them in separate files, so export them with the toolkit, the API or a spreadsheet add-on.");
+    const times = table.rows.map((row) => at(row.date)), last = Math.max(...new Set(times)), blocks = Math.floor((last - Math.min(...new Set(times))) / DAY / 28 + 1 / 28);
+    const have = Array.from({ length: Math.max(blocks, 0) }, () => new Set()), pages = new Map(), block = (time) => blocks - 1 - Math.floor((last - time) / DAY / 28);
+    table.rows.forEach((row, index) => { const n = block(times[index]); if (n < 0) return; have[n].add(times[index]); const name = row.page.split("#")[0]; if (!pages.has(name)) pages.set(name, new Array(blocks).fill(0)); pages.get(name)[n] += row.clicks; });
+    const used = have.map((days, n) => [days.size, n]).filter(([size]) => size >= 14).map(([, n]) => n);
+    if (used.length < 6 || used.at(-1) !== blocks - 1) refuse(`This needs 24 weeks or more with data, and the file has ${used.length * 4}. Fifteen months is better, because then a seasonal page isn't mistaken for a fading one.`);
+    const mean = (cells, which) => total(which, (n) => cells[n]) / total(which, (n) => have[n].size), latest = used.slice(-3), out = [];
+    for (const [page, cells] of pages) {
+      const windows = used.slice(0, -2).map((_n, start) => used.slice(start, start + 3)), peak = windows.reduce((best, one) => (mean(cells, one) > mean(cells, best) ? one : best));
+      const counts = [peak, latest].map((which) => total(which, (n) => cells[n])), since = used.slice(used.indexOf(peak[1])), [before, now] = [mean(cells, peak), mean(cells, latest)];
+      if (counts[0] < 30 || since.length < 4 || now > before * 0.7 || Math.max(...since.slice(-3).map((n) => mean(cells, [n]))) >= Math.min(...peak.map((n) => mean(cells, [n]))) || counts[0] - counts[1] < 3.5 * Math.sqrt(counts[0] + counts[1])) continue;
+      const year = latest.map((n) => n - 13), ago = year.every((n) => used.includes(n)) ? mean(cells, year) : null;
+      out.push({ page, before, now, change: now / before - 1, ago, seasonal: Boolean(ago) && now / ago - 1 > -0.15 });
+    }
+    return { rows: out.sort((a, b) => a.seasonal - b.seasonal || (a.now - a.before) - (b.now - b.before)), year: latest.every((n) => used.includes(n - 13)) };
+  };
+
+  // Months against their own year, so growth from one year to the next isn't read as a season.
+  const seasons = (table) => {
+    const months = new Map();
+    for (const row of daily(table)) { const old = months.get(row.date.slice(0, 7)) || { days: 0, clicks: 0 }; old.days += 1; old.clicks += row.clicks; months.set(row.date.slice(0, 7), old); }
+    const whole = [...months].filter(([month, one]) => one.days >= new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 0)).getUTCDate() - 2).map(([month, one]) => [month, one.clicks / one.days]).sort();
+    const runs = [];                                        // full years back from the last whole month
+    for (let end = whole.length; end >= 12; end -= 12) {
+      const year = whole.slice(end - 12, end), first = +year[0][0].slice(0, 4) * 12 + +year[0][0].slice(5);
+      if (+year[11][0].slice(0, 4) * 12 + +year[11][0].slice(5) - first !== 11) break;
+      runs.unshift(year);
+    }
+    if (runs.length < 2) refuse(`A season needs two full years to compare, and this file has ${whole.length} whole month${whole.length === 1 ? "" : "s"}. Search Console only keeps 16, so it takes an older export or the bulk export to BigQuery.`);
+    const levels = runs.map((year) => { const usual = total(year, (one) => one[1]) / 12; return new Map(year.map(([month, clicks]) => [month.slice(5), usual ? clicks / usual : null])); });
+    const rows = Array.from({ length: 12 }, (_one, n) => String(n + 1).padStart(2, "0")).map((month) => ({ month, levels: levels.map((year) => year.get(month)) }));
+    const ranks = (values) => values.map((value) => total(values, (other) => (other < value ? 1 : other === value ? 0.5 : 0)));
+    const same = (x, y) => { const [mx, my] = [total(x) / 12, total(y) / 12]; const up = x.reduce((sum, one, n) => sum + (one - mx) * (y[n] - my), 0); return up / Math.sqrt(total(x, (one) => (one - mx) ** 2) * total(y, (one) => (one - my) ** 2) || 1); };
+    const last = rows.map((row) => row.levels.at(-1)), before = rows.map((row) => row.levels.at(-2)), agree = same(ranks(last), ranks(before));
+    return { years: runs.map((year) => `${year[0][0]} to ${year[11][0]}`), rows, agree, seasonal: agree >= 0.6 };
+  };
+
+  // Old addresses to new ones. Several old pages can go to one new page. Clicks are per day, because the periods can differ in length.
+  const migration = (before, after, moves, days) => {
+    for (const [table, word] of [[before, "before"], [after, "after"]]) if (!table.parts.includes("page")) refuse(`The file from ${word} the move has no pages in it. Use Pages.csv from the download.`);
+    if (!(days[0] > 0) || !(days[1] > 0)) refuse("Give the number of days in each file.");
+    const sums = (table) => { const out = new Map(); for (const row of table.rows) { const name = row.page.split("#")[0], old = out.get(name) || { clicks: 0, impressions: 0 }; out.set(name, { clicks: old.clicks + row.clicks, impressions: old.impressions + row.impressions }); } return out; };
+    const [old, fresh] = [sums(before), sums(after)], targets = new Map(), given = new Map();
+    for (const [from, to] of moves) { if (given.has(from) && given.get(from) !== to) refuse(`${from} goes to two addresses in your list, so I can't tell where its clicks went.`); if (from && to && !given.has(from)) { given.set(from, to); targets.set(to, [...(targets.get(to) || []), from]); } }
+    if (!given.size) refuse("The list of moves needs two columns, the old address and the new one.");
+    const get = (map, name) => map.get(name) || { clicks: 0, impressions: 0 }, rows = [];
+    for (const [to, froms] of targets) {
+      const earlier = [...new Set([...froms, to])], was = total(earlier, (one) => get(old, one).clicks) / days[0], now = get(fresh, to).clicks / days[1], left = total(froms.filter((one) => one !== to), (one) => get(fresh, one).clicks) / days[1];
+      rows.push({ to, from: froms, was, now, left, kept: was ? now / was : null, seen: get(fresh, to).impressions > 0 });
+    }
+    const missing = [...old].filter(([page, one]) => one.clicks && !given.has(page) && !fresh.has(page)).map(([page, one]) => ({ page, was: one.clicks / days[0] })).sort((a, b) => b.was - a.was);
+    return { rows: rows.sort((a, b) => (a.now - a.was) - (b.now - b.was)), was: total(rows, (row) => row.was), now: total(rows, (row) => row.now), left: total(rows, (row) => row.left), missing };
+  };
+
+  // A cell that starts with one of these would run as a formula in a spreadsheet.
+  const toCsv = (heads, rows) => "\ufeff" + [heads, ...rows].map((row) => row.map((value) => {
+    const text = value === null || value === undefined ? "" : String(value);
+    return '"' + (typeof value !== "number" && /^[=+\-@\t\r]/.test(text) ? "'" + text : text).replace(/"/g, '""') + '"';
+  }).join(",")).join("\r\n");
+
+  return { parseCsv, number, readTable, unzip, curve, neverRising, expectedRate, against, lowRate, noClicks, striking, shortlist, pair, moved, toRegex, writeRegex, brandShare, group, scenario, significance, daily, drop, competing, decay, seasons, migration, toCsv, normalAt, iso };
+})();
+if (typeof module !== "undefined") module.exports = Measure;

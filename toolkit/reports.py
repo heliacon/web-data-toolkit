@@ -84,6 +84,11 @@ def same_page(d, page):
     return f"(url = {d.string(page)} OR SUBSTR(url, 1, {len(page) + 1}) = {d.string(page + '#')})"
 
 
+def typed(query):
+    """A search as Google writes it: lower case, with single spaces. A full-width space in Japanese is a character like any other."""
+    return re.sub(r"[ \t\r\n]+", " ", query.lower()).strip(" \t\r\n")
+
+
 def segment_case(cfg, d):
     segments = cfg["segments"]
     host = cfg.get("host", "")
@@ -1142,7 +1147,7 @@ REPORTS = {
     "ai_share_movers": Report(ai_movers_sql, derive_ai_movers, "pages, countries and devices where the AI share of impressions moved most (needs basic_ai_pull.py)",
                               table=AI, days=ai_days_sql, local=True),
     "conversational_share": Report(conversational_share_sql, derive_conversational_share, "queries worded like a conversation as a share of named queries, by week and signal",
-                                   plan=plan_conversational),
+                                   plan=plan_conversational, grain="week"),
     "conversational_queries": Report(conversational_queries_sql, derive_conversational_queries, "the queries that the conversational patterns match, to check the patterns",
                                      plan=plan_conversational),
     "ai_signal_check": Report(ai_signal_check_sql, derive_ai_signal_check, "whether each conversational signal picks out AI searches, checked against Google's own figures (local copy; needs basic_ai_pull.py)",

@@ -211,7 +211,7 @@ def page_reports(job):
         raise SystemExit(str(error))
     if excluded:
         label += f"; excluded days {', '.join(excluded)}"
-    res = {"report": args.action, "label": label, "rows": rows, "notes": notes, "sql": sql, "windows": [dict(period, label="")], "bytes_processed": None}
+    res = {"report": args.action, "label": label, "rows": rows, "notes": notes, "sql": sql, "windows": [dict(period, label="")], "bytes_processed": None, "search_type": search_type, "excluded_days": list(excluded)}
     res["notes"] += break_notes(cfg, res)
     saved_folder = save(res, args.out, args.action + ("_" + re.sub(r"\W+", "-", args.target) if args.target and args.action == "test" else ""), {"engine": engine})
     if listing:
@@ -320,6 +320,14 @@ def refresh(job):
         raise SystemExit(unchecked)
 
 
+def clear_old(root, keep=86400):
+    """Builds left behind by a served dashboard that was stopped a day ago or more."""
+    for name in os.listdir(root) if os.path.isdir(root) else ():
+        path = os.path.join(root, name)
+        if re.fullmatch(r"\d+|\d{8}-\d{6}_dashboard(-\d+)?", name) and os.path.isdir(path) and time.time() - os.path.getmtime(path) > keep:
+            shutil.rmtree(path, ignore_errors=True)
+
+
 def make_dashboard(job):
     """The dashboard, as a file or served on this machine."""
     args, cfg, engine, search_type, excluded, opts = job.args, job.cfg, job.engine, job.search_type, job.excluded, job.opts
@@ -331,6 +339,10 @@ def make_dashboard(job):
     first = {"period": "own" if args.start else "28", "start": args.start, "end": args.end, "compare": args.compare, **{name: getattr(args, name) for name in FILTERS}}
     first = {name: value for name, value in first.items() if value}
     countries = []
+
+    live_folder = os.path.join(args.out, "dashboard_live", f"{os.getpid()}")       # one for each dashboard, because each clears out its own old builds
+    if args.serve:
+        clear_old(os.path.dirname(live_folder))
 
     def build(view, token=None):
         # Without dates, every build looks for the latest day again, so a served page follows new data.
@@ -349,9 +361,11 @@ def make_dashboard(job):
             raise SystemExit(str(error))
         if wanted.get("page"):
             wanted.pop("group", None)                    # a page is in one group already
+        if wanted.get("query"):
+            wanted.pop("brand", None)                    # and a search is brand or it isn't
         long_ago = (dt.date.fromisoformat(end) - dt.timedelta(days=363)).isoformat()
         # A served page rebuilds often, so it keeps only its latest build, under runs/dashboard_live.
-        root = os.path.join(args.out, "dashboard_live") if args.serve else args.out
+        root = live_folder if args.serve else args.out
         output_folder = new_folder(root, dt.datetime.now().strftime("%Y%m%d-%H%M%S") + "_dashboard")
         for report in reports_for(wanted):
             since = min(start, long_ago) if report in LONG else start
@@ -517,6 +531,8 @@ def main(argv=None):
             raise SystemExit(f"--{option.replace('_', '-')} needs to be 1 or more")
 
     for option in FILTERS:
+        if getattr(args, option) is not None and not getattr(args, option).strip():
+            raise SystemExit(f"--{option} is empty")
         if getattr(args, option) and args.action not in ("run", "sql", "portfolio", "dashboard"):
             raise SystemExit(f"{args.action} has no --{option}: use it with run, sql, portfolio or dashboard")
 
@@ -528,6 +544,9 @@ def main(argv=None):
     if args.action == "dashboard" and args.target:
         if not os.path.isdir(args.target):
             raise SystemExit(f"no folder {args.target}")
+        given = next((option for option in (*FILTERS, "start", "end") if getattr(args, option)), None)
+        if given:
+            raise SystemExit(f"a saved run keeps the dates and filters it was made with: leave out the folder to use --{given}")
         print(dashboard(args.target, load_config(args.config) if os.path.exists(args.config) else None))
         return
     job.read_config()

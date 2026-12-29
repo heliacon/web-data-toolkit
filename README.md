@@ -74,6 +74,7 @@ If you're choosing between a third party MCP server, BigQuery and a local databa
 - Python scripts to pull your data from the Search Console API or the BigQuery bulk export.
 - SQL reports for the whole site and for individual pages, which run on SQLite and BigQuery.
 - A [dashboard](docs/dashboard.md) that runs on your own machine, for the whole site, one page or one search.
+- [Tools on the website](https://heliacon.github.io/web-data-toolkit/tools/search-console-csv-analyser/) that read a Search Console export in your browser, with nothing to install and nothing uploaded.
 - Instructions for AI coding agents in [AGENTS.md](AGENTS.md).
 - Installation scripts for macOS, Linux and Windows.
 - Source code under the MIT licence.

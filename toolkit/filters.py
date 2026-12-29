@@ -4,7 +4,7 @@ a day when nobody saw the part is a day with nothing and not a day without data.
 import re
 
 from .dialect import Dialect
-from .reports import SITE, URL, _common, _period_col, class_case, same_page, segment_case
+from .reports import SITE, URL, _common, _period_col, class_case, same_page, segment_case, typed
 
 NAMES = ("device", "country", "brand", "group", "page", "query")
 DEVICES, BRANDS = ("MOBILE", "DESKTOP", "TABLET"), ("brand", "non-brand")
@@ -44,7 +44,7 @@ def conditions(cfg, d, wanted):
     if "brand" in wanted:
         out.append(f"{class_case(cfg, d)} = {d.string(wanted['brand'])}")
     if "query" in wanted:
-        out.append(f"is_anonymized_query <> {d.true} AND query = {d.string(' '.join(wanted['query'].lower().split()))}")
+        out.append(f"is_anonymized_query <> {d.true} AND query = {d.string(typed(wanted['query']))}")
     pages = []
     if "group" in wanted:
         pages.append(f"{segment_case(cfg, d)} = {d.string(wanted['group'])}")
@@ -68,6 +68,21 @@ class Part(Dialect):
         if name == URL or not self.pages:
             return f"(SELECT * FROM {self.whole.table(name)} WHERE {where})"
         return f"(SELECT {SHARED}, sum_position AS sum_top_position FROM {self.whole.table(URL)} WHERE {where})"
+
+
+class Counted(Dialect):
+    """The whole site, for counting the days with data. Pages are only in the URL table, and that can have other days than the site
+    table, so with a page filter its days are the ones that count."""
+    def __init__(self, whole):
+        super().__init__(whole.engine, whole.project, whole.dataset, whole.shell)
+        self.whole = whole
+
+    def table(self, name):
+        return self.whole.table(URL if name == SITE else name)
+
+
+def days_of(whole, wanted):
+    return Counted(whole) if "page" in wanted or "group" in wanted else whole
 
 
 def days_sql(cfg, d, a, b, excluded, st, grain):

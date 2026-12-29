@@ -67,7 +67,9 @@ def warnings(series, rows, cfg, window, wanted=None, excluded=(), search_type="W
     for name, period, words in (("current", "now", "This period"), ("comparison", "prev", "The period before")):
         if name in dates:
             expected, there = calendar_days(dates[name], excluded), series[period]["_totals"][3]
-            if there < expected:
+            if not there and wanted:
+                out.append(f"{words} has nothing for these filters.")
+            elif there < expected:
                 out.append(f"{words} has data for {there} of its {expected} days. The averages use the days with data.")
     if len(dates) == 2 and (dates["current"][0] - dates["comparison"][0]).days % 7:
         out.append("The two periods don't start on the same weekday, so weekends can make a difference. A multiple of 7 days avoids that.")

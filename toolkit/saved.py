@@ -4,6 +4,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import re
 
 from .config import ROOT
 from .files import write_json, write_text
@@ -24,6 +25,14 @@ def new_folder(out_root, name):
             folder = f"{base}-{suffix}"
 
 
+def excluded_days(manifest):
+    """The days a run left out. A run from before 1.4 only has them at the end of its label, which had no search in it then."""
+    if "excluded_days" in manifest:
+        return manifest["excluded_days"]
+    found = re.search(r"; excluded days ([\d, -]+)$", manifest.get("label", ""))
+    return found.group(1).split(", ") if found and not manifest.get("filters") else []
+
+
 def save(res, out_root, name, extra):
     folder = new_folder(out_root, dt.datetime.now().strftime("%Y%m%d-%H%M%S") + "_" + name)
     rows = res["rows"]
@@ -34,7 +43,7 @@ def save(res, out_root, name, extra):
             writer.writeheader()
             writer.writerows(rows)
     write_text(os.path.join(folder, "query.sql"), res["sql"] + "\n")
-    manifest = {key: res[key] for key in ("report", "label", "notes", "windows", "bytes_processed") if key in res}
+    manifest = {key: res[key] for key in ("report", "label", "notes", "windows", "bytes_processed", "search_type", "excluded_days") if key in res}
     manifest.update(extra)
     manifest["rows"] = len(rows)
     manifest["query_sha256"] = hashlib.sha256(res["sql"].encode()).hexdigest()

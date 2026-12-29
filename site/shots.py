@@ -15,7 +15,7 @@ import showcase  # noqa: E402
 from toolkit import run  # noqa: E402
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-DETAIL = "<style>header,.panel:nth-child(-n+6),.panel:nth-child(n+11){display:none!important}</style>"
+DETAIL = "<style>header,.panel:nth-child(-n+7),.panel:nth-child(n+12){display:none!important}</style>"
 
 
 def shoot(page, out, width, height, scale):

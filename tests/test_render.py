@@ -268,9 +268,9 @@ class DashboardServer(unittest.TestCase):
             try:
                 port = int(re.search(r"http://127\.0\.0\.1:(\d+)/", server.stdout.readline()).group(1))
 
-                def request(method, path, headers=None):
+                def request(method, path, headers=None, body=None):
                     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=120)
-                    connection.request(method, path, headers=headers or {})
+                    connection.request(method, path, body=body, headers=headers or {})
                     response = connection.getresponse()
                     return response.status, dict(response.getheaders()), response.read().decode()
                 status, headers, page = request("GET", "/")
@@ -279,11 +279,13 @@ class DashboardServer(unittest.TestCase):
                 self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
                 self.assertIn("action='/refresh'", page)
                 own = {"Origin": f"http://127.0.0.1:{port}", "Sec-Fetch-Site": "same-origin"}
-                self.assertEqual(request("POST", "/refresh", own)[0], 303)
+                self.assertEqual(request("POST", "/refresh", own)[0], 410)            # not from a page of this session
+                session = re.search(r"name=session value=(\w+)", page).group(1)
+                self.assertEqual(request("POST", "/refresh", own, f"from=0&session={session}")[0], 303)
                 for _ in range(3):
                     request("GET", "/")
                 self.assertIn("frame-ancestors", request("HEAD", "/")[1].get("Content-Security-Policy", ""))   # 501 with headers
-                self.assertEqual(len(list((t / "runs" / "dashboard_live").iterdir())), 1)   # earlier builds removed
+                self.assertEqual(len(list((t / "runs" / "dashboard_live").glob("*/*"))), 1)   # earlier builds removed
                 # DNS rebinding: a request addressed to another name is refused, and so is another site's refresh.
                 self.assertEqual(request("GET", "/", {"Host": f"evil.example:{port}"})[0], 421)
                 self.assertEqual(request("POST", "/refresh", {"Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"})[0], 403)

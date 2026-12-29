@@ -17,10 +17,11 @@ import os
 from .charts import esc, history, time_chart
 from .colours import fill, web
 from .files import read_csv, read_json, write_text
-from .headlines import changes, warnings
+from .headlines import changes, unsafe, warnings
 from .measures import aligned, headline, num, series_of, verdicts_of
 from .panels import amount, diverging_table, grid, movers_table, opens, panel, places, short, tile, top_table
 from .reports import all_events
+from .saved import excluded_days
 
 REPORTS_USED = ["daily_both", "contribution", "query_classes", "ctr_drivers", "devices", "countries", "movers"]
 # What each kind of page runs. The ones in LONG cover the last year up to the end of the period.
@@ -68,7 +69,7 @@ def controls(live, current):
     pick = lambda name, label, pairs: f"<label>{label}<select name={name}>{options(pairs, view.get(name))}</select></label>"
     any_one = lambda word, values: [("", word), *((value, value) for value in values)]
     # The refresh button has a form of its own at the end of the page, because a form can't be inside another.
-    hidden = f"<input type=hidden name=from value={live['token']}>"
+    hidden = f"<input type=hidden name=from value={live['token']}><!--session-->"
     one = view.get("page") or view.get("query")
     back = f"<button class=theme form=go name=whole value=1>{'All pages and searches'}</button>" if one else ""
     group = pick("group", "Page group", any_one("All", live["groups"])) if not view.get("page") else ""
@@ -108,7 +109,12 @@ def percent(value):
 def expected_table(rows):
     shown = lambda row, live: [(opens("query", row["query"], live), row["query"]) if row["query"] else ("All that can be compared", "all"), amount(num(row["clicks"]), 0),
                                amount(num(row["expected_clicks"]), 0 if (num(row["expected_clicks"]) or 0) >= 10 else 1) or "can't be told", percent(row["ctr"]), percent(row["expected_ctr"]), amount(num(row["position"]), 1)]
-    return lambda live: grid(["search", "clicks", "expected", "CTR", "expected", "position"], [shown(row, live) for row in rows[:11]])
+    return lambda live: grid(["search", "clicks", "expected clicks", "CTR", "expected CTR", "position"], [shown(row, live) for row in rows[:11]])
+
+
+def live_brand(runs):
+    """Whether the comparison leaves brand searches out, as the report itself says."""
+    return any("brand queries are left out" in note for manifest, _rows in runs.get("page_expected", []) for note in manifest.get("notes", []))
 
 
 def by_kind(runs, clicks_now, wanted):
@@ -121,6 +127,8 @@ def by_kind(runs, clicks_now, wanted):
 
 def long_history(runs, bands, notes):
     rows = first(runs, "weekly")
+    shown = [row["week_start"][:10] for row in rows]
+    notes = [note for note in notes if shown and shown[0] <= note[0] <= (dt.date.fromisoformat(shown[-1]) + dt.timedelta(days=6)).isoformat()]
     charts = "".join(f"<h3>{label}</h3><div class=long>{drawn}</div>" for key, label, invert in (("clicks", "Clicks a day", False), ("position", "Average position, with the top of the page at the top", True))
                      if (drawn := history(rows, key, label, bands, notes, invert)))
     return panel(12, "History", "by week, up to a year", charts or "<p class=sub>It takes three weeks of data to draw this.</p>", " ".join(f"{number}: {day}, {text}." for number, (day, text) in enumerate(notes, 1)))
@@ -147,16 +155,16 @@ def site_panels(runs, series, wanted, live, movers, floor, note):
 def page_panels(runs, series, wanted, live, movers):
     out = panel(6, "Searches gained and lost", "clicks a day", movers_table(movers, "query", 0, top=8, live=live), counted(runs))
     out += listing(runs, "page_expected", lambda rows: expected_table(rows)(live), 6, "CTR against your own usual", "this period",
-                   "Expected is what your other searches get at the same position. It's empty where there are too few of them near it.")
+                   "Expected is what your other searches get at the same position. It's empty where there are too few of them near it." + (" Brand searches are left out." if live_brand(runs) else ""))
     out += listing(runs, "page_competing", lambda rows: grid(["page", "shared searches", "ahead on", "impressions", "clicks", "position"],
                    [[(opens("page", row["page"], live), row["page"]), row["shared_searches"], row["ahead_on"], amount(num(row["impressions"]), 0), amount(num(row["clicks"]), 0), row["position"]] for row in rows[:8]]) if rows
                    else "<p class=sub>None of your other pages show for the same searches.</p>", 6, "Your other pages for the same searches", "this period", "Two pages for one search is normal. It's a problem when they keep swapping or the wrong one leads.")
     out += listing(runs, "page_index", lambda rows: grid(["", "when it was checked"], [[label, esc(rows[0][name]) or "not given"] for label, name in
                    (("Google says", "state"), ("problem", "problem"), ("last crawl", "last_crawl"), ("canonical on the page", "page_canonical"), ("canonical Google chose", "google_canonical"), ("checked", "checked"))
                    if name != "problem" or rows[0]["problem"]]), 6, "Index status")
-    updates = [row for row in first(runs, "update_windows") if row["level"] == "page"]
+    updates = [row for row in first(runs, "update_windows") if row["level"] == "segment"]          # the page is all there is in its group, with any #parts of it added up
     decimals = places([num(row[name]) for row in updates for name in ("clicks_per_day_prev", "clicks_per_day_now")])
-    out += listing(runs, "update_windows", lambda rows: grid(["update", "clicks a day before", "during", "position before", "during"],
+    out += listing(runs, "update_windows", lambda rows: grid(["update", "clicks a day before", "clicks a day during", "position before", "position during"],
                    [[esc(row["window"]), amount(num(row["clicks_per_day_prev"]), decimals), amount(num(row["clicks_per_day_now"]), decimals), amount(num(row["position_prev"]), 1), amount(num(row["position_now"]), 1)] for row in updates]),
                    6, "Google updates in these dates", "", "The days of the update against as many days before it. That's timing and doesn't show a cause.")
     return out + by_kind(runs, headline(series, "now", "clicks") or 0, wanted)
@@ -174,7 +182,7 @@ def query_panels(runs, series, wanted, live, movers):
     out += listing(runs, "page_switching", lambda rows: grid(["page", "weeks ahead", "clicks", "position"],
                    [[(opens("page", rows[0][name], live), rows[0][name]), rows[0][f"{prefix}_weeks"], amount(num(rows[0][f"{prefix}_clicks"]), 0), rows[0][f"{prefix}_position"]] for name, prefix in (("page", "page"), ("other_page", "other"))])
                    + f"<p class=sub>The page ahead changed {rows[0]['switches']} time{'' if rows[0]['switches'] == '1' else 's'} in {rows[0]['weeks']} weeks" + (", and one of them came back." if rows[0]["kind"] == "swapping" else " and the old one didn't come back.") + "</p>" if rows
-                   else "<p class=sub>Google kept to one page for this search, or there are too few impressions to tell.</p>", 6, "Did Google switch pages?", "up to a year")
+                   else "<p class=sub>" + ("Google kept to one page for this search, or there are too few impressions to tell." if movers else "This search wasn't seen in these dates.") + "</p>", 6, "Did Google switch pages?", "up to a year")
     out += listing(runs, "query_related", lambda rows: grid(["search", "clicks", "impressions", "position"],
                    [[(opens("query", row["query"], live), row["query"]), amount(num(row["clicks"]), 0), amount(num(row["impressions"]), 0), row["position"]] for row in rows[:10]]) if rows
                    else "<p class=sub>No other named search shows the same pages.</p>", 6, "Related searches", "this period", "Other searches that show the same pages of yours.")
@@ -191,8 +199,8 @@ def dashboard(folder, cfg=None, live=None):
     findings = read_json(findings_path) if os.path.exists(findings_path) else None
     manifest, daily = runs["daily_both"][0]
     wanted, window, label_text = manifest.get("filters") or {}, manifest.get("windows", [{}])[0], manifest.get("label", "")
-    search_type = label_text.split("search type ", 1)[1].split(";", 1)[0] if "search type " in label_text else "WEB"
-    excluded = label_text.split("excluded days ", 1)[1].split(";", 1)[0].split(", ") if "excluded days " in label_text else []
+    search_type = manifest.get("search_type") or (label_text.split("search type ", 1)[1].split(";", 1)[0] if "search type " in label_text else "WEB")
+    excluded = excluded_days(manifest)
     current, comparison = window.get("current", ["", ""]), window.get("comparison", ["", ""])
     by_period = {period: sorted((row for row in daily if row["period"] == period), key=lambda row: row["day"]) for period in ("now", "prev")}
     days = {period: [row["day"][:10] for row in by_period[period]] for period in by_period}
@@ -206,15 +214,16 @@ def dashboard(folder, cfg=None, live=None):
 
     movers_runs = runs.get("movers") or runs.get("segment_drill") or []
     movers = movers_runs[0][1] if movers_runs else []
-    chosen = next(((m, r) for m, r in movers_runs if "excluded days" in m.get("label", "")), movers_runs[0] if movers_runs else ({}, []))
+    chosen = next(((m, r) for m, r in movers_runs if excluded_days(m)), movers_runs[0] if movers_runs else ({}, []))
     lines = findings["summary"] if findings and findings.get("summary") else changes(series, verdicts, {"contribution": first(runs, "contribution"), "movers": chosen[1]}, cfg, window, about)
     told = warnings(series, {"query_classes": first(runs, "query_classes")}, cfg, window, wanted, excluded, search_type, dt.date.today() if live and not live["view"].get("end") else None)
+    _found, barred = unsafe(cfg, window)
     bullets = lambda items: "<ul>" + "".join(f"<li>{esc(line)}</li>" for line in items) + "</ul>"
     panels = [f"<section class='panel w{8 if told else 12} short'><h2>{'In short' if findings else 'What changed'}</h2>{bullets(lines)}</section>"]
     if told:
         panels.append(f"<section class='panel w4 warn'><h2>About the data</h2>{bullets(told)}</section>")
     if headline(series, "now", "clicks") is not None:
-        panels += [tile(key, label, value_format, change_format, lower, series, verdicts.get(key, "no test"), key == "clicks", chart)
+        panels += [tile(key, label, value_format, change_format, lower, series, "not compared" if key in barred else verdicts.get(key, "no test"), key == "clicks", chart)
                    for key, label, value_format, change_format, lower in METRICS]
         heroes = []
         inside = [note for note in notes if calendar["now"] and calendar["now"][0] <= note[0] <= calendar["now"][-1]]
@@ -232,12 +241,12 @@ def dashboard(folder, cfg=None, live=None):
         wide = "w12" if about != "site" else "w8"
         panels.append(f"<section class='panel {wide} main' id=chart><a class=full href='#chart'>Full size</a><a class=close href='#top'>Close</a>{legend}{''.join(heroes)}{said}<p class=sub>Choose a tile to change the chart.</p></section>")
     if about == "site":
-        note = ", outlier days left out" if "excluded days" in chosen[0].get("label", "") and findings else ""
+        note = ", outlier days left out" if excluded_days(chosen[0]) and findings else ""
         if movers_runs and "movers" not in runs:
             note += ", inside the segment that changed most"
         floor = max(1.0, (headline(series, "now", "impressions") or 0) * .0005)
         panels.append(panel(4, "Top queries", "a day in this period", top_table(movers, "query", live=live)))
-        panels.append(site_panels(runs, series, wanted, live, chosen[1], floor, note))
+        panels.append(site_panels({name: found for name, found in runs.items() if name != "ctr_drivers" or "ctr" not in barred}, series, wanted, live, chosen[1], floor, note))
     else:
         panels.append(long_history(runs, bands, notes) if "weekly" in runs else "")
         panels.append((page_panels if about == "page" else query_panels)(runs, series, wanted, live, movers))

@@ -7,6 +7,7 @@ VERDICTS = {
     "beyond normal variation": "The change is larger than the usual differences from day to day in these two periods, after comparing the same weekdays. It says that something changed and not why.",
     "within normal variation": "Days differ by about this much anyway, so this change may be nothing.",
     "too few days to tell": "There are too few days in the two periods for a test.",
+    "not compared": "Google's own data has a known fault in these dates, so a change could come from that. See About the data.",
     "no test": "This change can't be tested on these dates."}
 
 
@@ -76,7 +77,9 @@ def tile(key, label, value_format, change_format, lower_better, series, verdict,
         decimals = 0 if max(now, prev or 0) >= 100 else 1
         value_format, change_format = f"{{:,.{decimals}f}}", f"{{:+,.{decimals}f}}"
     change = now - prev if prev is not None else None
-    if change is None or abs(change) < 1e-9:
+    if verdict == "not compared":
+        tone, text = "flat", "not compared"
+    elif change is None or abs(change) < 1e-9:
         tone, text = "flat", "no comparison" if change is None else "no change"
     else:
         improved = change < 0 if lower_better else change > 0
@@ -88,7 +91,7 @@ def tile(key, label, value_format, change_format, lower_better, series, verdict,
             percent = f" ({minus(f'{change / prev * 100:+.1f}')}%)" if prev else ""
             text = ("▲ " if change > 0 else "▼ ") + minus(change_format.format(change)) + percent
     against = (f"against {value_format.format(prev)}<details class=why><summary>{esc(verdict)}</summary><p>{esc(VERDICTS.get(verdict, ''))}</p></details>"
-               if prev is not None else "no comparison data")
+               if prev is not None and verdict != "not compared" else f"<details class=why><summary>why not</summary><p>{esc(VERDICTS[verdict])}</p></details>" if verdict == "not compared" else "no comparison data")
     kind = {"clicks": "average for a day", "impressions": "average for a day", "ctr": "clicks out of impressions", "position": "1 is the top"}[key]
     return (f"<div class='panel w3 tile{' on' if selected else ''}' data-metric={key}>"
             f"<button class=pick type=button aria-pressed={'true' if selected else 'false'}><span class=name>{esc(label)}</span><span class=kind>{kind}</span>"

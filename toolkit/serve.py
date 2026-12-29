@@ -2,6 +2,7 @@
 import errno
 import http.server
 import re
+import secrets
 import threading
 import time
 import traceback
@@ -13,6 +14,8 @@ from .files import read_text
 
 
 KEEP = 40                                               # views and their pages held in memory
+OLD_TAB = (b"<!doctype html><meta charset=utf-8><title>Dashboard</title><body><p>This tab is from an earlier dashboard or has been open for too long, so its filters are gone.</p>"
+           b"<p><a href='/'>Open the start page</a></p></body>")
 FIELDS = ("period", "start", "end", "compare", "device", "country", "brand", "group", "page", "query")
 
 
@@ -41,7 +44,10 @@ def serve(build, host="127.0.0.1", port=8765, max_age_minutes=60, min_refresh_mi
     page, from running up a bill. Only requests addressed to 127.0.0.1 or localhost are answered, so a page on another
     site cannot read the data through DNS rebinding. `build(view, token)` returns the path of a new dashboard.html for one
     view, which is a dict of filters. A view gets a number and the address only has that number, so no search or page is ever in an
-    address. The numbers stop working when the server stops."""
+    address. The numbers stop working when the server stops or after KEEP newer views. Each form also has the name of this session, so a tab
+    from an earlier one is told so and never gets the filters of somebody else's view."""
+    session = secrets.token_hex(8)
+    named = f"<input type=hidden name=session value={session}>"
     fresh = lambda view, came=0: {"view": view, "came": came, "page": None, "built": 0.0, "tried": None, "error": None}
     views, last = {0: fresh(first or {})}, [0]
     lock = threading.Lock()
@@ -112,7 +118,7 @@ def serve(build, host="127.0.0.1", port=8765, max_age_minutes=60, min_refresh_mi
                 return self._send(303, b"", {"Location": "/"})
             page, error, built, came = found
             button = (f"built {time.strftime('%H:%M', time.localtime(built))}, refresh" if page else "try again")
-            refresh = f"<form id=refresh method=post action='/refresh'><input type=hidden name=from value={token}></form>"
+            refresh = f"<form id=refresh method=post action='/refresh'><input type=hidden name=from value={token}>{named}</form>"
             press = f"<button class=theme type=submit form=refresh>{button}</button>"
             failed = "The latest rebuild failed" if page or not token else "This can't be shown"
             notice = (f"<p class=chip style='margin:0 0 10px;font-weight:700'>{failed}: {esc(error)}"
@@ -122,6 +128,7 @@ def serve(build, host="127.0.0.1", port=8765, max_age_minutes=60, min_refresh_mi
                         "<p>This page has not been built.</p>" + (f"<p><a href='/{f'v/{came}' if came else ''}'>Go back to change it</a></p>" if token else "") + f"{press}</main></body>")
             else:
                 page = page.replace("<!--refresh-->", press, 1).replace("<div class=grid>", notice + "<div class=grid>", 1)
+            page = page.replace("<!--session-->", named)
             self._send(200, page.replace("</main>", refresh + "</main>", 1).encode())
 
         def do_POST(self):
@@ -137,9 +144,11 @@ def serve(build, host="127.0.0.1", port=8765, max_age_minutes=60, min_refresh_mi
             fields = {name: values[-1] for name, values in urllib.parse.parse_qs(self.rfile.read(int(size)).decode("utf-8", "replace"), keep_blank_values=True).items()}
             token = int(fields["from"]) if re.fullmatch(r"\d{1,9}", fields.get("from", "")) else 0
             with lock:
-                known = views.get(token) or views[0]
+                known = views.get(token)
+                if known is None or fields.get("session") != session:
+                    return self._send(410, OLD_TAB)
                 if self.path == "/view":
-                    token = number_of(changed(known["view"], fields), token if token in views else 0)
+                    token = number_of(changed(known["view"], fields), token)
             if self.path == "/refresh":
                 current(token, force=True)
             self._send(303, b"", {"Location": f"/v/{token}" if token else "/"})
@@ -158,6 +167,7 @@ def serve(build, host="127.0.0.1", port=8765, max_age_minutes=60, min_refresh_mi
         if problem.errno != errno.EADDRINUSE:
             raise
         raise SystemExit(f"port {port} is in use, perhaps by another dashboard. Stop that one or add --port 0 to use a free port")
+    server.session = session
     if ready:
         ready(server)
     every = "every time the page is opened" if not max_age_minutes else f"when the last build is more than {max_age_minutes:g} minutes old"

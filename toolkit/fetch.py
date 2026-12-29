@@ -131,7 +131,7 @@ def windows(report, cfg, engine, start, end, compare, search_type, exclude, opts
         cfg = dict(cfg, _segment=opts["segment"])
     part = filters.Part(dialect, cfg, others) if others else dialect
     return [(label, spec.build(cfg, part, current, comparison, exclude, search_type_upper),
-             spec.days(cfg, dialect, current, comparison, exclude, search_type_upper), current, comparison)
+             spec.days(cfg, filters.days_of(dialect, others), current, comparison, exclude, search_type_upper), current, comparison)
             for label, current, comparison in plan]
 
 
@@ -257,8 +257,10 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
                 raise SystemExit(f"{report} also needs your queries in the local database: run GSC-setup/basic_gsc_pull.py first")
             raise
         raw = in_order(raw, sql)
+        if not raw and filters.chosen(opts) and not spec.local:
+            notes.append("nothing in the data matches these filters. Check that a page or a search is written exactly as in Search Console")
         if spec.grain and filters.chosen(opts):
-            on_days, more = runner(filters.days_sql(cfg, Dialect(engine, cfg.get("project"), cfg.get("dataset")), current, comparison, exclude, search_type.upper(), spec.grain), cfg)
+            on_days, more = runner(filters.days_sql(cfg, filters.days_of(Dialect(engine, cfg.get("project"), cfg.get("dataset")), filters.chosen(opts)), current, comparison, exclude, search_type.upper(), spec.grain), cfg)
             raw, report_bytes = filters.with_empty_days(raw, on_days, spec.grain), None if report_bytes is None else report_bytes + (more or 0)
         days_rows, days_bytes = runner(days_query, cfg)
         bytes_processed = None if report_bytes is None else bytes_processed + report_bytes + (days_bytes or 0)
@@ -293,7 +295,7 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
     if exclude:
         label += f"; excluded days {', '.join(exclude)}"
     return {"report": report, "label": label, "rows": all_rows, "notes": notes, "sql": "\n;\n".join(queries),
-            "windows": window_records, "bytes_processed": bytes_processed}
+            "windows": window_records, "bytes_processed": bytes_processed, "search_type": search_type.upper(), "excluded_days": exclude}
 
 
 def period_totals(cfg, engine, start, end, st):

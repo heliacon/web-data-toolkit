@@ -38,6 +38,7 @@ Once you have the numbers, `skills/seo-diagnosis/SKILL.md` helps you work out wh
 | Are the latest days unusual for this time of year? | `alerts --end <latest day> --alert-drop N` (N is how big a fall, in percent, you want to hear about) |
 | Are the Google update dates right? | `events sync` checks them and `--write` saves the changes |
 | How are we doing right now? | `dashboard --serve` (the latest 28 days against the 28 before) |
+| What can I see from a Search Console export, without installing anything? | The [CSV analyser](../site/tools/csv-analyser.md) on the website |
 | How is one page or one search doing? | `dashboard --serve`, then click it or paste it ([guide](dashboard.md#open-one-page)) |
 | How much of my search traffic is AI Overviews and AI Mode? Is it growing? | `run ai_share` (needs the [AI pull](ai-search.md#get-the-generative-ai-data-from-the-api)) |
 | Which pages, countries or devices are getting more AI impressions? | `run ai_share_movers` |
