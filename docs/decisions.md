@@ -1,6 +1,6 @@
 # Decisions
 
-The architectural decisions behind v1.2, written on 17 December 2026 after the work. D13 to D17 came with v1.3 and D18 to D23 with v1.4. Each
+The architectural decisions behind v1.2, written on 17 December 2026 after the work. D13 to D17 came with v1.3 and D18 to D31 with v1.4. Each
 says what was decided, why and what it costs.
 
 | ID | Decision | Why | Cost |
@@ -31,6 +31,11 @@ says what was decided, why and what it costs.
 | D24 | A filter goes on the tables and not in each report, so every report works for a device, country, brand, page group, page or search and gives what a site with only that part would give. Days with data are counted for the whole site | One rule to test, and a day when nobody saw the part is a day with nothing | Tables without those columns, such as the index checks, refuse the filter |
 | D25 | A view of the served dashboard is a number held in memory, and its filters travel in the body of a form | A search somebody typed can be personal, so it never gets into an address, the history or a log | A link to a view stops working when the server stops |
 | D26 | The tools on the website do their sums in the browser with their own code, which a test runs against the toolkit's. The pages may only load the site's own files and may fetch nothing but the search index | A file with searches in it never leaves the computer, and the browser enforces that and not only the code | The same sum is written twice, and an export has too little in it for most reports |
+| D27 | A page that moved is counted at its old and new address together, and its redirect is only judged from an inspection of the old address | Google shows both addresses for weeks, so either one by itself looks like a loss. Search data can't see a redirect | Old addresses have to be inspected by name, with `EXTRA_PAGES_FILE` |
+| D28 | Numbers from other tools (GA4, a server log, costs, orders, a crawl) come in as files and are put next to the clicks. The toolkit signs in to none of them | No more credentials to hold, and the same report works for every tool | The user exports the file again each time, and the toolkit checks that its dates fit |
+| D29 | Alerts stay on the machine. With a webhook in the config and `--notify`, a message has counts in it and never a page, search or click | A chat channel has other readers than the data does | You have to open the computer to see what fell |
+| D30 | The served dashboard can write one thing, a note on the timeline, and reads the config again first | A release is only useful on the chart if adding it takes seconds | One more form to protect: it needs the page's own session and origin |
+| D31 | Pages for a test are paired by clicks and one of each pair is picked at random, before the change | People pick the pages they care about, and those move differently | Nothing for a change that's live already. `test` still compares groups you made yourself |
 
 ## Known debt
 

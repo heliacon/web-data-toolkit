@@ -67,7 +67,7 @@ Each item has an acceptance criterion and the evidence that meets it. Tests are 
 | v1.3.1 | Fixes from an outside review of v1.3.0: CTR and position tests that gave too many false alarms (BUG-1256), a home page example that didn't reproduce (BUG-1257), `diagnose` from zero clicks (BUG-1258) and `impact` with a few days (BUG-1259). Gate: the addendum in docs/gates/GATE-v1.3.0-2026-12-28.md |
 | Now | v1.4: find what to work on, and use it without installing anything (S31 to S62, below) |
 | Next | Run `appearance` and the v1.3 and v1.4 reports on a real BigQuery export: needs the owner's export. Try the GA4 join with a real export file |
-| Later | More sources: server logs and a direct GA4 connection (a GA4 CSV export joins through `page_data`). A frontier model through `agent_check` for comparison |
+| Later | More from server logs than visits from AI assistants, and a direct GA4 connection (its CSV export works in v1.4). A frontier model through `agent_check` for comparison |
 
 ## v1.3 scope statement
 
@@ -93,7 +93,7 @@ Written on 28 December 2026, before the work. Pete: "put everything else from th
 The source is an outside review of v1.3.0. Its correctness faults were fixed in v1.3.1 and the rest is here. The stages are
 in the order they get built. Every feature comes with its guide, tests on data with a known answer and its limits.
 
-Built on the `v1.4` branch by 28 December 2026 and not released: stages 1 to 3. The gate comes at the end of v1.4.
+All seven stages are built on the `v1.4` branch, 28 December 2026, and not released. The evidence for each item is under the stages.
 
 ### Stage 1: website and first use
 
@@ -161,6 +161,28 @@ Built on the `v1.4` branch by 28 December 2026 and not released: stages 1 to 3. 
 | S60 | Monthly report and many sites | A short report in HTML, Markdown and CSV with links to the evidence. A page for several sites with fresh data, odd days and a way in to each |
 | S61 | Tests, notes and alerts | Ready-made page tests for titles, links, refreshes, schema and templates. Releases and updates on one timeline, added from the dashboard. Alerts for page groups, index changes, lasting falls and failed pulls. Nothing is sent anywhere unless you turn it on |
 | S62 | More questions answered | Every row of the review's list of searches has a report and a guide, or a reason why not. That includes updates and recovery, one country or device, GSC against GA4, wrong page, question and comparison searches, rising topics, conversions and ROI from a CSV file, AI Overviews and clicks, and visits from ChatGPT or Perplexity from a GA4 or log export |
+
+### Evidence for v1.4
+
+| ID | Evidence |
+|---|---|
+| S31, S32 | `test_site.py` (the home page leads with the demo and stays short). Live since 28 December |
+| S33, S34 | `test_site.py` (search knows every page and heading, the finder has every report and says where it runs) |
+| S35 | `test_docs.py` (every row a guide quotes is in the result, every message in "If it doesn't work" is in the code), `site/checked.json` |
+| S36 to S38 | `test_summary.py`, `test_site.py` (the findings are word for word), `test_files.py` (no unclosed files, no module that fetches where it shouldn't) |
+| S39 | 3.9, 3.12 and 3.14 by hand. The new GitHub job runs on the first push |
+| S40, S41 | `test_site.py` (the build never relies on assert, a build error says what to fix) |
+| S42 | `test_opportunities.py` |
+| S43 | `test_explain.py` |
+| S44 | `test_rankings.py` |
+| S45 | `test_scenarios.py` |
+| S46 to S50 | `test_dashboard.py`, `test_render.py`, a headless browser |
+| S51 to S53 | `test_browser_tools.py`: the sums match the Python reports, and nothing in the tools can send or keep a file |
+| S54 to S57, S59 | `test_content.py`, on sites with known answers |
+| S58 | `test_index_check.py`, `test_content.py` |
+| S60 | `test_reporting.py` (every number is the one in the report it names) |
+| S61 | `test_reporting.py`, `test_dashboard.py` (the form), `test_pages.py` |
+| S62 | `test_trends.py`, `test_reporting.py` (conversions), and a row in [questions](questions.md) for each search on the review's list |
 
 ### Won't have in v1.4
 

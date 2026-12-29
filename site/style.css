@@ -849,6 +849,10 @@ main summary {
   font-weight: 400;
   color: var(--ink2);
 }
+[data-tool] ::placeholder {
+  color: var(--ink2);
+  opacity: 1;
+}
 [data-tool] :is(input:not([type=checkbox]),textarea) {
   display: block;
   width: 100%;

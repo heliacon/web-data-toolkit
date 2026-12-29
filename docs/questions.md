@@ -60,6 +60,7 @@ Once you have the numbers, `skills/seo-diagnosis/SKILL.md` helps you work out wh
 | What traffic should we expect next month? | `run forecast` with all your data ([guide](traffic-forecast.md)) |
 | Which topics are growing? What kinds of query do we get? | `run topics` and `run query_types` ([guide](query-topics-and-types.md)) |
 | What should we do with each page? | `ask content_audit` with a sitemap or a list of your pages ([guide](content-audit.md)) |
+| How do I find pages with no organic traffic? | `ask content_audit` with a list of all your pages, because Search Console only has the ones it showed ([guide](content-audit.md)) |
 | Which growing topics don't have a page? | `run content_gaps` ([guide](content-gaps.md)) |
 | Which pages could link to this one? Which have no links? | `run internal_links` and `run orphan_pages` ([guide](internal-links.md)) |
 | Did our migration keep its traffic, and when did it come back? | `ask migration` with a file of old and new addresses ([guide](site-migration.md)) |
