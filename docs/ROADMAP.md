@@ -94,7 +94,7 @@ Written on 28 December 2026, before the work. Pete: "put everything else from th
 The source is an outside review of v1.3.0. Its correctness faults were fixed in v1.3.1 and the rest is here. The stages are
 in the order they get built. Every feature comes with its guide, tests on data with a known answer and its limits.
 
-All seven stages are built on the `v1.4` branch, 28 December 2026, and not released. The evidence for each item is under the stages.
+All seven stages were released together as v1.4.0 on 29 December 2026. The evidence for each item is under the stages.
 
 ### Stage 1: website and first use
 
