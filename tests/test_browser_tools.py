@@ -38,6 +38,87 @@ def days(count, value, start="2024-01-01"):
     return "date,clicks,impressions,position\n" + "".join(f"{first + dt.timedelta(n)},{value(n)},1000,3\n" for n in range(count))
 
 
+# Just enough of a page to run tools.js itself: elements with children, text, attributes and listeners.
+PAGE = """
+class Node_ {
+  constructor(tag) { this.tag = tag; this.kids = []; this.set = {}; this.on = {}; this.value = ""; this.files = []; this.style = {}; this.dataset = {}; }
+  setAttribute(name, value) { this.set[name] = String(value); if (name === "value") this.value = String(value); if (name === "checked") this.checked = true; }
+  addEventListener(name, use) { (this.on[name] ??= []).push(use); }
+  append(...some) { this.kids.push(...some); }
+  replaceChildren(...some) { this.kids = some; }
+  get firstChild() { return this.kids[0] ?? null; }
+  get textContent() { return this.kids.map((one) => (one instanceof Node_ ? one.textContent : String(one))).join(" "); }
+  set textContent(text) { this.kids = text === "" ? [] : [String(text)]; }
+  all(test) { return this.kids.filter((one) => one instanceof Node_).flatMap((one) => [...(test(one) ? [one] : []), ...one.all(test)]); }
+  querySelector(name) { return this.all((one) => one.set.class === name.slice(1))[0] ?? null; }
+  async fire(name) { for (const use of this.on[name] || []) await use({}); }
+}
+const fs = require("fs"), root = new Node_("div"), days = (n, from) => new Date(Date.UTC(2024, 0, 1) + (from + n) * 864e5).toISOString().slice(0, 10);
+globalThis.window = { innerWidth: 1000 };
+globalThis.document = { body: new Node_("body"), createElement: (tag) => new Node_(tag), createElementNS: (_space, tag) => new Node_(tag), querySelectorAll: () => [root] };
+const [measure, tools, tool, steps] = [process.argv[1], process.argv[2], process.argv[3], JSON.parse(process.argv[4])];
+root.dataset.tool = tool;
+new Function("Measure", fs.readFileSync(tools, "utf8"))(require(measure));
+(async () => {
+  const out = [], sources = root.all((one) => one.set.class === "tool-source"), boxes = root.all((one) => ["input", "textarea"].includes(one.tag) && one.set.type !== "file" && !sources.some((some) => some.all((two) => two === one).length));
+  for (const step of steps) {
+    if (step.type) { boxes[step.type[0]].value = step.type[1]; await boxes[step.type[0]].fire("input"); await boxes[step.type[0]].fire("change"); }
+    if (step.paste) { const from = sources[step.from || 0]; from.all((one) => one.tag === "textarea")[0].value = step.paste; await from.all((one) => one.tag === "button" && one.textContent === "Use these rows")[0].fire("click"); }
+    if (step.files) { const picker = sources[step.from || 0].all((one) => one.set.type === "file")[0]; picker.files = Object.entries(step.files).map(([name, text]) => ({ name, size: text.length, text: async () => text })); await picker.fire("change"); }
+    out.push({ says: sources.map((one) => one.all((two) => two.set.role === "status")[0].textContent), shows: root.querySelector(".tool-out").textContent });
+  }
+  console.log(JSON.stringify(out));
+})();"""
+
+
+@unittest.skipUnless(NODE, "Node isn't installed")
+class Page(unittest.TestCase):
+    def use(self, tool, *steps):
+        done = subprocess.run([NODE, "-e", PAGE, str(SITE / "measure.js"), str(SITE / "tools.js"), tool, json.dumps(steps)], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        return json.loads(done.stdout)
+
+    QUERIES = "query,clicks,impressions,position\n" + "".join(f"tent {n},{40 - n},{400 + n},{1 + n % 9}\n" for n in range(30))
+    PAGES = "page,clicks,impressions,position\nhttps://www.example.com/a/,30,600,4\nhttps://www.example.com/b/,5,400,9\n"
+    # what each tool reads, and what has to be filled in first
+    TOOLS = {"analyser": (QUERIES, []), "curve": (QUERIES, []), "brand": (QUERIES, [{"type": [0, "tent 1"]}]), "group": (QUERIES, []), "significance": (days(60, lambda n: 5 + n % 3), []),
+             "drop": (days(60, lambda n: 5 + n % 3), []), "updates": (days(60, lambda n: 5), []), "seasons": (days(800, lambda n: 5 + n % 40), []),
+             "competing": ("query,page,clicks,impressions\ntent,https://www.example.com/a/,30,600\ntent,https://www.example.com/b/,5,400\n", []),
+             "decay": ("page,date,clicks,impressions\n" + "".join(f"https://www.example.com/a/,{dt.date(2024, 1, 1) + dt.timedelta(n)},5,100\n" for n in range(420)), []),
+             "migration": (PAGES, [{"paste": PAGES, "from": 1}, {"type": [2, "https://www.example.com/a/,https://www.example.com/b/"]}])}
+
+    def test_a_file_that_is_refused_takes_the_answer_before_it_away(self):
+        names = set(re.findall(r'data-tool="(\w+)"', "".join(path.read_text(encoding="utf-8") for path in (SITE / "tools").glob("*.md"))))
+        self.assertEqual(names - set(self.TOOLS), {"scenario", "regex"})                       # the two that read no file
+        for tool, (good, first) in self.TOOLS.items():
+            with self.subTest(tool):
+                right, broken, typed, empty, back = self.use(tool, *first, {"paste": good}, {"paste": "Date,Clicks\n2026-11-01,1\n"}, {"type": [0, "9"]} if tool not in ("group", "updates", "seasons", "competing", "decay") else {}, {"files": {"notes.txt": ""}}, {"paste": good})[len(first):]
+                self.assertTrue(right["shows"] and right["says"][0].startswith("Read the pasted rows"))
+                self.assertIn("needs columns for clicks and impressions", broken["says"][0]); self.assertNotIn("Read ", broken["says"][0])
+                self.assertEqual((broken["shows"], typed["shows"], empty["shows"]), ("", "", ""))
+                self.assertIn("no rows", empty["says"][0])
+                self.assertTrue(back["shows"])
+                # a file that can be read, but isn't the kind this tool needs
+                kind = self.use(tool, *first, {"paste": good}, {"paste": "country,clicks,impressions\nFrance,777,8888\n"})[-1]["shows"]
+                self.assertRegex(kind, "None of these files has|This needs a file")
+                self.assertNotIn("Download as CSV", kind)
+
+    def test_the_earlier_file_can_be_refused_too(self):
+        both, alone = self.use("analyser", {"paste": self.QUERIES}, {"paste": self.QUERIES, "from": 1}, {"paste": "a,b\n1,2\n", "from": 1})[1:]
+        self.assertIn("The two periods", both["shows"]); self.assertNotIn("The two periods", alone["shows"]); self.assertIn("Your shortlist", alone["shows"])
+
+    def test_files_and_rows_that_are_left_out_are_named(self):
+        got = self.use("significance", {"files": {"Dates.csv": days(60, lambda n: 5) + "soon,1,2,3\n", "Notes.csv": "a,b\n1,2\n", "Filters.csv": "Filter,Value\nDate,x\n"}})[0]
+        self.assertIn("Dates.csv (60 rows, 1 row left out: 1 with a date that can't be read, such as soon)", got["says"][0])
+        self.assertIn("Not read: Notes.csv:", got["says"][0]); self.assertNotIn("Filters", got["says"][0]); self.assertIn("clicks", got["shows"])
+
+    def test_the_calculator_shows_the_impressions_of_the_days_it_compares(self):
+        text = "Date,Current clicks,Previous clicks,Current impressions,Previous impressions\n" + "".join(f"2026-11-{n + 1:02},1,1,{1000 if n < 2 else 100},100\n" for n in range(30))
+        for asked, got in zip((28, 7, 14), self.use("significance", {"paste": text}, {"type": [0, "7"]}, {"type": [0, "14"]})):
+            self.assertRegex(got["shows"], r"impressions\s+100\.0\s+100\.0\s+0\.0"); self.assertIn(f"the last {asked} days of each period", got["shows"])
+            self.assertNotIn("Mondays are only compared", got["shows"])
+
+
 @unittest.skipUnless(NODE, "Node isn't installed")
 class Sums(unittest.TestCase):
     def out(self, code, given=None):
@@ -74,6 +155,14 @@ class Sums(unittest.TestCase):
     def test_rows_that_cannot_be_right_are_left_out_and_counted(self):
         got = self.out("read(given)", "query,clicks,impressions\na,5,10\nb,11,10\nc,-,10\n")
         self.assertEqual((len(got["rows"]), got["skipped"]), (1, 2))
+
+    def test_both_periods_get_the_same_check(self):
+        heads = "Query,Current clicks,Previous clicks,Current impressions,Previous impressions\n"
+        got = self.out("read(given)", heads + "boots,10,invalid,100,100\nshoes,10,250,100,100\nhats,5,-,50,-\ntent,,8,,80\nrope,5,-,50,100\nsock,1,1,10,10\n")
+        self.assertEqual({row["query"]: (row["clicks"], row["before"]["clicks"]) for row in got["rows"]}, {"hats": (5, 0), "tent": (0, 8), "sock": (1, 1)})
+        self.assertEqual((got["skipped"], got["left"]), (3, [{"why": "a number that can't be read", "rows": 2, "first": "boots"}, {"why": "more clicks than impressions", "rows": 1, "first": "shoes"}]))
+        for heads in ("Query,Current clicks,Previous clicks,Impressions\n", "Query,Clicks,Current impressions,Previous impressions\n"):
+            self.refused("Export both for the two periods", "read(given)", heads + "boots,1,2,3\n")
 
     def test_a_file_that_stops_at_a_round_number_is_cut_off(self):
         for count, cut in ((1000, True), (999, False), (1500, False), (3, False)):
@@ -193,9 +282,28 @@ class Sums(unittest.TestCase):
         self.assertEqual(few["verdict"], "too few days to tell")
         self.refused("7 days or more", "M.drop(read(given), 3)", days(20, lambda n: 5))
         both = "{ periods: 2, parts: ['date'], rows: given.map(([date, now, was]) => ({ date, clicks: now, impressions: 1000, position: 2, before: { clicks: was, impressions: 1000, position: 2 } })) }"
+        self.refused("7 days or more", f"M.drop({both}, 3)", [[str(dt.date(2026, 11, 1) + dt.timedelta(n)), 1, 1] for n in range(30)])
         for count in (28, 30, 31):                               # a day of one period is never counted in the other
             got = self.out(f"M.drop({both})", [[str(dt.date(2026, 11, 1) + dt.timedelta(n)), 100, 50] for n in range(count)])
             self.assertEqual((got["clicks"], got["days"]), ([50, 100], [28, 28]), count)
+
+    def test_two_periods_in_one_file_use_the_same_days_for_every_figure(self):
+        heads = "Date,Current clicks,Previous clicks,Current impressions,Previous impressions\n"
+        both = lambda rows: heads + "".join(f"{dt.date(2026, 11, 1) + dt.timedelta(n)},{','.join(str(one) for one in row)}\n" for n, row in rows)
+        code = "(({rows, ...got}) => ({ ...got, rows, impressions: M.significance(rows[1], rows[0], 'impressions') }))(M.drop(read(given[0]), given[1]))"
+        # 30 days, and the first two are outside every window asked for. The later ones have 1,000 impressions and the earlier ones 9,000
+        rows = [(n, (1, 1, 1000 if n < 2 else 100, 9000 if n < 2 else 100)) for n in range(30)]
+        for asked in (7, 14, 28):
+            for gone in (None, 25):                              # and with a day missing, which leaves too few of 7
+                if gone and asked == 7:
+                    self.refused("there are 6 and 6", code, [both([row for row in rows if row[0] != gone]), asked])
+                    continue
+                got = self.out(code, [both([row for row in rows if row[0] != gone]), asked])
+                held = asked - (gone is not None)
+                self.assertEqual((got["length"], got["days"], got["shown"], got["clicks"]), (asked, [held, held], [100, 100], [1, 1]), (asked, gone))
+                self.assertEqual((got["impressions"]["before"], got["impressions"]["now"]), (100, 100), (asked, gone))
+                self.assertEqual([len(side) for side in got["rows"]], [held, held])
+        self.assertEqual(self.out(code, [both(rows), 90])["length"], 28)       # what the file has
         self.assertEqual(self.out("[M.drop(read(given)).length, M.drop(read(given)).days]", days(30, lambda n: 5)), [14, [14, 14]])       # what fits, in whole weeks
         self.refused("7 days or more", "M.drop(read(given))", days(13, lambda n: 5))
         self.refused("file with dates", "M.drop(read(given))", "query,clicks,impressions\na,1,2\n")

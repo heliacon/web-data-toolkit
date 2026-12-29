@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: site-${{ github.ref }}
+  group: site-${{ github.event_name }}-${{ github.ref }}      # after a merge the pull request's own run has the ref of main, and would cancel the deploy
   cancel-in-progress: true
 jobs:
   tests:                      # the oldest Python the toolkit supports and the newest. The website is built on 3.12 below

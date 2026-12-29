@@ -181,6 +181,14 @@ class RatioTest(unittest.TestCase):
         self.assertEqual(S.percent_change({"pct": -4.0, "pct_ci": (None, None)}), "-4.0%, too few days for an interval")
         self.assertIn("no percentage", S.percent_change({"pct": None, "pct_ci": (None, None)}))
 
+    def test_an_interval_without_width_says_that_it_is_no_proof(self):
+        flat = S.bootstrap_diff([80] * 7, [100] * 7, days("2026-11-08", 7), days("2026-11-01", 7))
+        self.assertIn("-20.0% to -20.0% (it has no width", S.percent_change(flat))
+        same = S.bootstrap_diff([70 + n for n in range(7)], [80 + n for n in range(7)], days("2026-11-08", 7), days("2026-11-01", 7))     # 10 fewer every day
+        self.assertIn("no width", S.percent_change(same))
+        usual = S.bootstrap_diff([70, 80, 75, 66, 90, 71, 69], [100, 90, 95, 101, 99, 120, 80], days("2026-11-08", 7), days("2026-11-01", 7))
+        self.assertNotIn("no width", S.percent_change(usual)); self.assertEqual(S.no_width((None, None)), "")
+
 
 class DashboardAndPlaybookAgree(unittest.TestCase):
     def test_both_use_one_calculation_and_the_configured_level(self):

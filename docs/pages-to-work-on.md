@@ -49,6 +49,19 @@ If you've run the [index check](index-status.md), any page with an index problem
 A page that vanished because of one stays in the list, because it could be a noindex tag that somebody left on by mistake. Pages
 you checked that have a problem but aren't in the list are counted at the end.
 
+## Where a number comes from
+
+You can check any estimate by hand from the report behind it. For the first page in the example `ctr_gap` has these figures:
+
+| | |
+|---|---|
+| Impressions in 28 days | 17,690 |
+| The site's own click rate at position 2 | 15.95% |
+| Clicks that would bring | 2,821 |
+| Clicks it got | 574 |
+| Missing in 28 days | 2,247 |
+| The same for a month of 30.4 days | 2,441 |
+
 ## Don't add the numbers up
 
 A page that slipped from position 5 to 12 is losing clicks and it's also just off page one, but those are the same clicks. So

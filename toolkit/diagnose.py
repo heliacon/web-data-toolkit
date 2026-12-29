@@ -75,7 +75,7 @@ def diagnose(ctx):
                  smallest_p=lowest, beyond_normal_variation=clicks_test["p"] < alpha,
                  clicks_change_pct=clicks_interval["pct"], clicks_change_pct_interval=list(clicks_interval["pct_ci"]) if clicks_interval["pct"] is not None else None)
     ctr_test, position_test, impressions_test = tests["ctr"], tests["position"], tests["impressions"]
-    ctr_range = "too few days for an interval" if ctr_test["ci"][0] is None else f"interval of the change {ctr_test['ci'][0]:+.4f} to {ctr_test['ci'][1]:+.4f}"
+    ctr_range = "too few days for an interval" if ctr_test["ci"][0] is None else f"interval of the change {ctr_test['ci'][0]:+.4f} to {ctr_test['ci'][1]:+.4f}" + S.no_width(ctr_test["ci"])
     if round(ctr_test["mix"], 4):
         ctr_range += f", after taking out {ctr_test['mix']:+.4f} because the periods hold different weekdays"
     impressions_adjusted, impressions_base, _weights = S._adjusted(impressions_now, impressions_prev, S._strata(days_now), S._strata(days_prev))

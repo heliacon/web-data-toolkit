@@ -312,12 +312,20 @@ def p_text(p):
     return "p<0.001" if p < 0.001 else f"p={p:.3f}"
 
 
+def no_width(ends):
+    """Words to put after an interval whose ends are the same. That happens when every resample gives the same change, for example
+    when each weekday moved by the same amount. It isn't a sign of a certain answer. Empty for any other interval."""
+    if ends[0] is None or not math.isclose(ends[0], ends[1], rel_tol=1e-9, abs_tol=1e-9):
+        return ""
+    return " (it has no width because the days hold no variation to measure it from, so don't read it as certain)"
+
+
 def percent_change(result):
     """The percentage change from bootstrap_diff and its 95% interval, in words."""
     if result["pct"] is None:
         return "no percentage, because the earlier period is zero"
     low, high = result["pct_ci"]
-    return f"{result['pct']:+.1f}%, " + ("too few days for an interval" if low is None else f"95% interval {low:+.1f}% to {high:+.1f}%")
+    return f"{result['pct']:+.1f}%, " + ("too few days for an interval" if low is None else f"95% interval {low:+.1f}% to {high:+.1f}%" + no_width(result["diff_ci"]))
 
 
 def describe(p, alpha, lowest=0.0):

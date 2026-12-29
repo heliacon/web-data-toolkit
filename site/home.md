@@ -2,7 +2,7 @@
 <h1>Find out why your Google organic traffic changed</h1>
 <p class="lead">See which pages and searches gained or lost clicks and whether it's more than the normal ups and downs. It's free, open source and runs on your own Search Console data, on your computer or in BigQuery.</p>
 <p class="actions"><a class="button" href="/web-data-toolkit/example-dashboard/">Explore the live demo</a> <a class="button quiet" href="#install-it">Install it</a></p>
-<p class="caption">The demo is an example shop on synthetic data. There's nothing to install and you don't need a Google account.</p>
+<p class="caption">The demo is an example shop on synthetic data. Nothing to install, no Google account. Already have an export? <a href="/web-data-toolkit/tools/search-console-csv-analyser/">Analyse it here</a>.</p>
 </div>
 
 {{picture:dashboard}}
@@ -12,21 +12,23 @@
 It lost {{fall}} of its Google clicks in November. Here's what the toolkit found:
 
 - **The guides lost {{guides}} clicks a day** while the shop pages gained {{shop}}.
-- **CTR fell by {{ctr}} points** and a change in the mix of search positions accounts for {{ranking}} of them. That's either existing searches ranking lower or new ones appearing further down.
+- **CTR fell by {{ctr}} points** and the mix of search positions accounts for {{ranking}} of them. Next, see which searches changed position and which gained or lost impressions.
 - **One busy day made it look worse.** Without the {{odd_clicks}} clicks on {{odd_day}} the fall is {{fall_without}}.
 - **A Google core update started on {{update}}**, so the dates overlap. That doesn't prove it was the cause.
 
 {{picture:detail}}
 
+**What to work on first:** its page for {{next_page}}, at position {{next_position}}. {{next_shown}} impressions in {{days}} days at the shop's own {{next_rate}} click rate around position {{next_aim}} would be {{next_would}} clicks, {{next_extra}} more than now. [How that list works](docs/pages-to-work-on.md), with another example site.
+
 ## Questions it answers
 
 {{playbooks}}
 
-Each finding names the report it came from, so you can read the SQL behind it. There are [{{report_count}} SQL reports](queries) in all and a list of [every question and the command for it](docs/questions.md).
+Each finding names its report, so you can read the SQL. See all [{{report_count}} SQL reports](queries) or [every question and its command](docs/questions.md).
 
 ## Only have an export?
 
-The [CSV analyser](site/tools/csv-analyser.md) opens the file from Search Console in your browser and lists what to look at first. There are [calculators](site/tools/calculators.md) and [tools for other files](site/tools/file-tools.md) too. Nothing is uploaded.
+The [CSV analyser](site/tools/csv-analyser.md), [calculators](site/tools/calculators.md) and [other file tools](site/tools/file-tools.md) work in your browser and nothing is uploaded.
 
 ## Install it
 

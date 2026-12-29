@@ -580,7 +580,7 @@ class Site:
         """The dashboard of the made-up shop as a page of its own, and the numbers the home page quotes from the same run."""
         cfg, runs = showcase.main(tmp / "shop"), tmp / "shop-runs"
         with contextlib.redirect_stdout(io.StringIO()):
-            for command in (["dashboard"], ["ask", "traffic_change"]):
+            for command in (["dashboard"], ["ask", "traffic_change"], ["ask", "opportunities"]):
                 run.main([*command, *showcase.PERIOD, "--config", str(cfg), "--out", str(runs)])
         page = next(runs.rglob("dashboard.html")).read_text(encoding="utf-8")
         note = f'<p class=note>This shop and its numbers are made up. <a target=_top href="{url_of("example-dashboard")}">Back to {NAME}</a></p>'
@@ -614,7 +614,17 @@ class Site:
         moved = sum(float(r["from_position_mix"]) for r in rows("ctr_drivers")) * -100
         fell = (headline["ctr_prev"] - headline["ctr_now"]) * 100
         need(moved > .8 * fell > 0, f"the home page says ranking is behind most of the CTR fall, but the example data now says {moved:.2f} of {fell:.2f} points")
-        return {"fall": f"{-headline['clicks_change_pct']}%", "guides": f"{-change['guides']:.0f}", "shop": f"{change['shop']:.0f}",
+        # the worked estimate: the first page on the shop's list, with the sum done again from the report's own row
+        first = next(finding["figures"] for finding in json.loads((next(runs.glob("*_ask-opportunities")) / "findings.json").read_text())["findings"] if finding["name"] == "page_to_work_on")
+        need(first["found"][0]["what"] == "near_page_one", f"the home page works out an estimate for a page just off page one, but the first one on the shop's list is now {first['found'][0]['what']}")
+        near = next(r for r in read_csv(next(next(runs.glob("*_ask-opportunities")).glob("*_near_page_one")) / "result.csv") if r["page"] == first["page"])
+        shown, clicks, extra = (float(near[name]) for name in ("impressions", "clicks", "extra_clicks"))
+        days = (dt.date.fromisoformat(end) - dt.date.fromisoformat(start)).days + 1
+        need(first["queries"] == [near["query"]] and abs(first["extra_clicks_a_month"] - extra / days * 30.4) < 2, "the home page's worked estimate has one query, and it doesn't match the finding any more")
+        slug = first["page"].rstrip("/").rsplit("/", 1)[1]
+        return {"next_page": slug.replace("-", " "), "next_position": near["position"], "next_aim": near["aim"], "days": days,
+                "next_shown": f"{shown:,.0f}", "next_extra": f"{extra:,.0f}", "next_would": f"{clicks + extra:,.0f}", "next_rate": f"{100 * (clicks + extra) / shown:.1f}%",
+                "fall": f"{-headline['clicks_change_pct']}%", "guides": f"{-change['guides']:.0f}", "shop": f"{change['shop']:.0f}",
                 "ranking": f"{moved:.1f}", "ctr": f"{fell:.1f}", "odd_day": day(odd["day"]), "odd_clicks": f"{odd['clicks']:,}",
                 "fall_without": f"{-found['without_outlier_days']['clicks_change_pct']}%", "update": day(update), "start": start, "end": end}
 

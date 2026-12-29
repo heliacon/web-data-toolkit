@@ -19,8 +19,9 @@ The dashboard for an example shop with synthetic data. [Open the example](https:
 
 Use one that runs on your own computer, such as [Claude Code](https://code.claude.com/docs/en/overview) in
 the terminal or the [Claude desktop app](https://claude.com/download), [Codex](https://github.com/openai/codex) or
-[Cursor](https://cursor.com/download). Your data and credentials stay on your machine that way and the Google sign-in needs your
-browser anyway. [Quick start](docs/quick-start.md#with-a-coding-agent) has more on this.
+[Cursor](https://cursor.com/download). The files with your data and credentials stay on your machine that way and the Google sign-in
+needs your browser anyway. If the agent uses a hosted model then whatever it reads from your data goes to that provider, and a
+[local model](docs/agents.md#4-local-agents) keeps it with you. [Quick start](docs/quick-start.md#with-a-coding-agent) has more on this.
 
 Open the agent in the folder you want the toolkit in and paste this:
 

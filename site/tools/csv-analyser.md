@@ -1,7 +1,7 @@
 # Search Console CSV analyser
 
-Open the performance report in Search Console, choose Export and then Download CSV. Pick the ZIP file here. It's read in your browser and nothing
-in it is sent anywhere.
+Open the performance report in Search Console, choose Export and then Download CSV. Pick the ZIP file here, you don't have
+to unpack it. It's read in your browser and nothing in it is sent anywhere.
 
 <div data-tool="analyser"><p class="note">This needs JavaScript. Without it you can run the same reports with the toolkit.</p></div>
 
