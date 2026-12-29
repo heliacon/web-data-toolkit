@@ -18,7 +18,7 @@ It lost {{fall}} of its Google clicks in November. Here's what the toolkit found
 
 {{picture:detail}}
 
-**What to work on first:** its page for {{next_page}}, at position {{next_position}}. {{next_shown}} impressions in {{days}} days at the shop's own {{next_rate}} click rate around position {{next_aim}} would be {{next_would}} clicks, {{next_extra}} more than now. [How that list works](docs/pages-to-work-on.md), with another example site.
+**What to work on first:** its page for {{next_page}}, at position {{next_position}}. {{next_shown}} impressions in {{days}} days at the shop's own {{next_rate}} click rate around position {{next_aim}} would be about {{next_would}} clicks. It gets {{next_clicks}}. [How that list works](docs/pages-to-work-on.md), with another example site.
 
 ## Questions it answers
 

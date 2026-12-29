@@ -113,7 +113,7 @@ const nameOf = (row) => row.query ?? row.page;
 
 // Which days were compared, because the file or the number asked for doesn't always give what somebody expects.
 const span = (got) => (got.paired
-  ? `This is the last ${got.length} days of each period in the file. The later ones go up to ${got.to}. The file doesn't have the dates of the earlier period, so I've taken it to be the one just before. If you compared with last year, a Monday may be set against another weekday.`
+  ? `This is the last ${got.length} days of each period in the file. The later ones go up to ${got.to}. The file doesn't have the dates of the earlier period, so I've taken it to be the one just before. If you compared with last year or days are missing at either end, a Monday may be set against another weekday.`
   : `This is ${got.length} days up to ${got.to} against the ${got.length} days before, from ${got.from}. Mondays are only compared with Mondays.`) + (got.days.some((one) => one !== got.length) ? ` There's data on ${got.days[1]} of the later days and ${got.days[0]} of the earlier ones.` : "");
 const listed = () => (UPDATES.length ? `The list has updates from ${UPDATES.map((one) => one.start).sort()[0]} to ${UPDATES.map((one) => one.end || one.start).sort().at(-1)}` : "The list is empty");
 
@@ -139,7 +139,7 @@ const TOOLS = {
       } catch (error) { parts.push(el("h3", {}, "Just off page one"), el("p", {}, error.message)); }
       parts.push(table("No clicks", [what, "impressions", "position", "clicks to expect", ""], none.map((row) => [nameOf(row), whole(row.impressions), tenth(row.position), row.expected === null ? "" : tenth(row.expected), row.odd ? "unusual" : ""]), { note: "Unusual means your click rate would have brought 3 or more. The others may just have had too few impressions or a low position." }));
       let two = null;
-      if (earlier.length) two = M.pair(main.rows, best(earlier, part).rows, part); else if (main.periods === 2) two = main.rows;
+      if (earlier.length) try { two = M.pair(main.rows, best(earlier, part).rows, part); } catch (error) { parts.push(el("h2", {}, "The two periods"), el("p", { class: "note" }, `They can't be compared, because of the earlier file. ${error.message}`)); } else if (main.periods === 2) two = main.rows;
       if (two) {
         const moved = M.moved(two), change = (row) => [nameOf(row), whole(row.before.clicks), whole(row.clicks), signed(row.change), `${tenth(row.before.position)} to ${tenth(row.position)}`], heads = [what, "before", "now", "change", "position"];
         parts.push(el("h2", {}, "The two periods"), el("p", {}, `The ${many} in the files had ${whole(moved.before.clicks)} clicks before and ${whole(moved.now.clicks)} now. Impressions went from ${whole(moved.before.impressions)} to ${whole(moved.now.impressions)}.`),
@@ -205,9 +205,12 @@ const TOOLS = {
 
   group(root) {
     const out = place(), paste = box("Or type searches, one on each line", { rows: 4 });
-    const show = (rows) => into(out, () => { const got = M.group(rows), clicks = rows.some((row) => row.clicks); return [table("Groups", ["group", "searches", "clicks", "impressions", "for example"], got.map((one) => [one.group, whole(one.searches), clicks ? whole(one.clicks) : "", clicks ? whole(one.impressions) : "", one.examples.join(", ")]), { note: "Each search is in one group, the word it shares with the most others, and a group needs 3 searches. It goes by words and doesn't know that tent and shelter mean the same." })]; }, rows);
-    paste.input.addEventListener("input", () => { const rows = paste.input.value.split("\n").map((one) => one.trim()).filter(Boolean).map((query) => ({ query, clicks: 0, impressions: 0 })); show(rows); });
-    root.append(source("Queries.csv from your export", (files) => { let rows = []; into(out, () => { rows = best(files, "query").rows; return []; }, files); if (rows.length) show(rows); }, "queries"), paste.view, out);
+    let files = [];
+    // Typed searches come first. A file empties the box, so what's shown is always the last thing somebody gave it.
+    const typed = () => paste.input.value.split("\n").map((one) => one.trim()).filter(Boolean).map((query) => ({ query, clicks: 0, impressions: 0 }));
+    const show = () => into(out, () => { const mine = typed(), rows = mine.length ? mine : files.length ? best(files, "query").rows : []; if (!rows.length) return []; const got = M.group(rows), clicks = rows.some((row) => row.clicks); return [table("Groups", ["group", "searches", "clicks", "impressions", "for example"], got.map((one) => [one.group, whole(one.searches), clicks ? whole(one.clicks) : "", clicks ? whole(one.impressions) : "", one.examples.join(", ")]), { note: "Each search is in one group, the word it shares with the most others, and a group needs 3 searches. It goes by words and doesn't know that tent and shelter mean the same." })]; });
+    paste.input.addEventListener("input", show);
+    root.append(source("Queries.csv from your export", (some) => { files = some; paste.input.value = ""; show(); }, "queries"), paste.view, out);
   },
 
   significance(root) {

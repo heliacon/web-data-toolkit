@@ -186,6 +186,8 @@ class RatioTest(unittest.TestCase):
         self.assertIn("-20.0% to -20.0% (it has no width", S.percent_change(flat))
         same = S.bootstrap_diff([70 + n for n in range(7)], [80 + n for n in range(7)], days("2026-11-08", 7), days("2026-11-01", 7))     # 10 fewer every day
         self.assertIn("no width", S.percent_change(same))
+        week = [100, 90, 95, 101, 99, 120, 80]                  # 10% fewer every day, which has a width in clicks and none in percent
+        self.assertIn("no width", S.percent_change(S.bootstrap_diff([.9 * n for n in week], week, days("2026-11-08", 7), days("2026-11-01", 7))))
         usual = S.bootstrap_diff([70, 80, 75, 66, 90, 71, 69], [100, 90, 95, 101, 99, 120, 80], days("2026-11-08", 7), days("2026-11-01", 7))
         self.assertNotIn("no width", S.percent_change(usual)); self.assertEqual(S.no_width((None, None)), "")
 

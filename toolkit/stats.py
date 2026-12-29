@@ -325,7 +325,7 @@ def percent_change(result):
     if result["pct"] is None:
         return "no percentage, because the earlier period is zero"
     low, high = result["pct_ci"]
-    return f"{result['pct']:+.1f}%, " + ("too few days for an interval" if low is None else f"95% interval {low:+.1f}% to {high:+.1f}%" + no_width(result["diff_ci"]))
+    return f"{result['pct']:+.1f}%, " + ("too few days for an interval" if low is None else f"95% interval {low:+.1f}% to {high:+.1f}%" + (no_width(result["diff_ci"]) or no_width(result["pct_ci"])))
 
 
 def describe(p, alpha, lowest=0.0):

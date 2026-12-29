@@ -56,11 +56,11 @@ You can check any estimate by hand from the report behind it. For the first page
 | | |
 |---|---|
 | Impressions in 28 days | 17,690 |
-| The site's own click rate at position 2 | 15.95% |
+| The site's own click rate at position 2 | 15.948% |
 | Clicks that would bring | 2,821 |
 | Clicks it got | 574 |
 | Missing in 28 days | 2,247 |
-| The same for a month of 30.4 days | 2,441 |
+| The same for a month, which is 365 ÷ 12 days | 2,441 |
 
 ## Don't add the numbers up
 

@@ -81,7 +81,7 @@ const Measure = (() => {
     const take = (row, turn) => {
       const got = Object.fromEntries(NUMBERS.map((name) => [name, at[name] && at[name][turn] !== undefined ? (name === "clicks" || name === "impressions" ? wholeNumber : number)(row[at[name][turn]]) : null]));
       // In a comparison two empty cells or dashes mean that it wasn't shown in that period.
-      if (periods === 2 && ["clicks", "impressions"].every((name) => blank(row[at[name][turn]]))) Object.assign(got, { clicks: 0, impressions: 0 });
+      if (periods === 2 && ["clicks", "impressions"].every((name) => blank(row[at[name][turn]]))) return { clicks: 0, impressions: 0, position: null, empty: true };
       return { clicks: got.clicks, impressions: got.impressions, position: got.impressions ? got.position : null };
     };
     // Why a row can't be used, or nothing. Both periods get the same check.
@@ -342,27 +342,38 @@ const Measure = (() => {
     return { now: side(a), before: side(b), change: seen, p, verdict: smallest >= 0.05 ? "too few days to tell" : p < 0.05 ? "more than normal day-to-day variation" : "within normal day-to-day variation" };
   };
 
-  // One row for each day, in order.
+  // One row for each day with data, in order. Empty cells are zero for a search, and for a day they mean that nothing was recorded.
   const daily = (table) => {
     if (!table.parts.includes("date")) refuse("This needs a file with dates, such as Chart.csv or Dates.csv from the download.");
     const days = new Map();
-    for (const row of table.rows) { const old = days.get(row.date) || { date: row.date, clicks: 0, impressions: 0, sum: 0 }; old.clicks += row.clicks; old.impressions += row.impressions; old.sum += row.position === null ? 0 : sumOf(row); days.set(row.date, old); }
+    for (const row of table.rows.filter((one) => !one.empty)) { const old = days.get(row.date) || { date: row.date, clicks: 0, impressions: 0, sum: 0 }; old.clicks += row.clicks; old.impressions += row.impressions; old.sum += row.position === null ? 0 : sumOf(row); days.set(row.date, old); }
     return [...days.values()].map(({ sum, ...row }) => ({ ...row, position: row.impressions ? sum / row.impressions + 1 : null })).sort((a, b) => (a.date < b.date ? -1 : 1));
   };
   // The latest days against as many before them. The two parts of the change add up to it. The days are chosen once, here, and
   // rows has them as [before, now], so everything that's said about the two periods has to come from the same days.
   const drop = (table, asked = 28) => {
-    const days = daily(table), last = at(days.at(-1).date), held = (last - at(days[0].date)) / DAY + 1, paired = table.periods === 2;
-    const length = Math.min(7 * Math.floor(asked / 7), 7 * Math.floor(held / (paired ? 7 : 14)));
+    if (!(asked >= 7)) refuse("Each period needs 7 days or more. Choose a larger number of days.");
+    const paired = table.periods === 2, reach = (rows) => (rows.length ? (at(rows.at(-1).date) - at(rows[0].date)) / DAY + 1 : 0);
+    // 27 days is nearly always 28 with the first or last one missing. Taken as 27, each Monday would be set against a Tuesday.
+    const whole = (days) => ([6, 13, 27].includes(days) ? days + 1 : days);
+    let days = daily(table), earlier = days, apart = 0;
+    if (paired) {
+      // Both periods are on one row and only the later date is known. When the earlier period comes just before then the two dates
+      // on a row are as far apart as that period is long. A day only counts when both periods have data for it.
+      const was = daily({ parts: ["date"], rows: table.rows.map((row) => ({ date: row.date, ...row.before })) }), both = new Set(was.map((row) => row.date)), have = new Set(days.map((row) => row.date));
+      const first = table.rows.reduce((least, row) => (row.date < least ? row.date : least), table.rows[0].date);
+      if (was.length) apart = whole((at(was.at(-1).date) - at(first)) / DAY + 1);
+      days = days.filter((row) => both.has(row.date));
+      earlier = was.filter((row) => have.has(row.date)).map((row) => ({ ...row, date: iso(at(row.date) - apart * DAY) }));
+    }
+    const held = paired ? whole(reach(days)) : reach(days), length = Math.min(7 * Math.floor(asked / 7), 7 * Math.floor(held / (paired ? 7 : 14)));
     if (!(length >= 7)) refuse(`This needs 7 days or more in each period${paired ? "" : ", so 14 days in the file"}. Export more days.`);
-    // A comparison has both periods on one row and only the later date. The earlier day gets the date it has when that period
-    // comes just before, and the days of the two periods are never mixed.
-    const gap = (paired ? held : length) * DAY, earlier = paired ? daily({ parts: ["date"], rows: table.rows.map((row) => ({ date: iso(at(row.date) - gap), ...row.before })) }) : days;
-    const upTo = (rows, end) => rows.filter((row) => at(row.date) > end - length * DAY && at(row.date) <= end), [before, now] = [upTo(earlier, last - gap), upTo(days, last)];
+    const last = at(days.at(-1).date), gap = paired ? apart : length;
+    const upTo = (rows, end) => rows.filter((row) => at(row.date) > end - length * DAY && at(row.date) <= end), [before, now] = [upTo(earlier, last - gap * DAY), upTo(days, last)];
     if (now.length < 7 || before.length < 7) refuse(`This needs 7 days or more with data in each period, and there are ${now.length} and ${before.length}. Export more days.`);
     const per = (rows, name) => total(rows, (row) => row[name]) / rows.length, shown = [per(before, "impressions"), per(now, "impressions")], clicks = [per(before, "clicks"), per(now, "clicks")];
     const rate = shown[0] ? clicks[0] / shown[0] : shown[1] ? clicks[1] / shown[1] : 0, fromImpressions = (shown[1] - shown[0]) * rate;
-    return { ...significance(now, before), clicks, shown, days: [before.length, now.length], from: before[0].date, to: now.at(-1).date, start: now[0].date, fromImpressions, fromRate: clicks[1] - clicks[0] - fromImpressions, length, paired, held, gap: gap / DAY, rows: [before, now] };
+    return { ...significance(now, before), clicks, shown, days: [before.length, now.length], from: before[0].date, to: now.at(-1).date, start: now[0].date, fromImpressions, fromRate: clicks[1] - clicks[0] - fromImpressions, length, paired, held, gap, rows: [before, now] };
   };
 
   const competing = (table) => {

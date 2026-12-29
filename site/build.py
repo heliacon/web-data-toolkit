@@ -623,7 +623,7 @@ class Site:
         need(first["queries"] == [near["query"]] and abs(first["extra_clicks_a_month"] - extra / days * 30.4) < 2, "the home page's worked estimate has one query, and it doesn't match the finding any more")
         slug = first["page"].rstrip("/").rsplit("/", 1)[1]
         return {"next_page": slug.replace("-", " "), "next_position": near["position"], "next_aim": near["aim"], "days": days,
-                "next_shown": f"{shown:,.0f}", "next_extra": f"{extra:,.0f}", "next_would": f"{clicks + extra:,.0f}", "next_rate": f"{100 * (clicks + extra) / shown:.1f}%",
+                "next_shown": f"{shown:,.0f}", "next_clicks": f"{clicks:,.0f}", "next_would": f"{clicks + extra:,.0f}", "next_rate": f"{100 * (clicks + extra) / shown:.1f}%",
                 "fall": f"{-headline['clicks_change_pct']}%", "guides": f"{-change['guides']:.0f}", "shop": f"{change['shop']:.0f}",
                 "ranking": f"{moved:.1f}", "ctr": f"{fell:.1f}", "odd_day": day(odd["day"]), "odd_clicks": f"{odd['clicks']:,}",
                 "fall_without": f"{-found['without_outlier_days']['clicks_change_pct']}%", "update": day(update), "start": start, "end": end}

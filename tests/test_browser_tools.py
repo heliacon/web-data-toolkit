@@ -107,6 +107,17 @@ class Page(unittest.TestCase):
         both, alone = self.use("analyser", {"paste": self.QUERIES}, {"paste": self.QUERIES, "from": 1}, {"paste": "a,b\n1,2\n", "from": 1})[1:]
         self.assertIn("The two periods", both["shows"]); self.assertNotIn("The two periods", alone["shows"]); self.assertIn("Your shortlist", alone["shows"])
 
+    def test_an_earlier_file_of_the_wrong_kind_keeps_the_main_answer(self):
+        got = self.use("analyser", {"paste": self.QUERIES}, {"paste": self.PAGES, "from": 1})[1]["shows"]
+        self.assertIn("Your shortlist", got); self.assertIn("because of the earlier file", got)
+
+    def test_typed_searches_and_a_file_take_turns(self):
+        typed, file, again, erased, refused = self.use("group", {"type": [0, "red kite\nblue kite\nbig kite"]}, {"paste": self.QUERIES}, {"type": [0, "red kite\nblue kite\nbig kite"]}, {"type": [0, ""]}, {"paste": "a,b\n1,2\n"})
+        self.assertIn("kite", typed["shows"]); self.assertIn("kite", again["shows"])
+        for one in (file, erased):
+            self.assertIn("tent", one["shows"]); self.assertNotIn("kite", one["shows"])
+        self.assertEqual(refused["shows"], "")
+
     def test_files_and_rows_that_are_left_out_are_named(self):
         got = self.use("significance", {"files": {"Dates.csv": days(60, lambda n: 5) + "soon,1,2,3\n", "Notes.csv": "a,b\n1,2\n", "Filters.csv": "Filter,Value\nDate,x\n"}})[0]
         self.assertIn("Dates.csv (60 rows, 1 row left out: 1 with a date that can't be read, such as soon)", got["says"][0])
@@ -163,6 +174,23 @@ class Sums(unittest.TestCase):
         self.assertEqual((got["skipped"], got["left"]), (3, [{"why": "a number that can't be read", "rows": 2, "first": "boots"}, {"why": "more clicks than impressions", "rows": 1, "first": "shoes"}]))
         for heads in ("Query,Current clicks,Previous clicks,Impressions\n", "Query,Clicks,Current impressions,Previous impressions\n"):
             self.refused("Export both for the two periods", "read(given)", heads + "boots,1,2,3\n")
+
+    def test_a_day_without_data_is_not_a_day_without_clicks(self):
+        heads = "Date,Last 28 days Clicks,Previous 28 days Clicks,Last 28 days Impressions,Previous 28 days Impressions\n"
+        def both(count, later=lambda n: True, earlier=lambda n: True, blank="", value=lambda n: 100):
+            side = lambda there, n: (value(n), 1000) if there(n) else (blank, blank)
+            return heads + "".join("{},{},{},{},{}\n".format(dt.date(2026, 10, 1) + dt.timedelta(n), *[one[k] for k in (0, 1) for one in (side(later, n), side(earlier, n))]) for n in range(count))
+        for text, asked, held in ((both(28, earlier=lambda n: n < 14), 28, 14), (both(28, later=lambda n: n < 25), 28, 21), (both(28, later=lambda n: n < 25), 7, 7), (both(31, earlier=lambda n: n < 30, blank="-"), 28, 28),
+                                  (both(31, earlier=lambda n: n < 30, blank="-"), 7, 7), (both(28, earlier=lambda n: n not in (8, 20)), 28, 26)):
+            got = self.out("M.drop(read(given[0]), given[1])", [text, asked])
+            self.assertEqual((got["clicks"], got["shown"], got["days"], got["verdict"]), ([100, 100], [1000, 1000], [held, held], "within normal day-to-day variation"))
+        self.assertEqual(self.out("M.drop(read(given)).gap", both(31, earlier=lambda n: n < 30)), 30)                       # October next to September
+        self.refused("7 days or more", "M.drop(read(given))", both(28, earlier=lambda n: False))
+        self.assertEqual(self.out("M.moved(read(given).rows).lost.length", "Query,Last 28 days Clicks,Previous 28 days Clicks,Last 28 days Impressions,Previous 28 days Impressions\ntent,,8,,80\n"), 1)
+        # a week with quiet weekends, and the first or last row gone: the weekdays still have to match, or the 20% fall drowns
+        rows = [f"{dt.date(2026, 10, 1) + dt.timedelta(n)},{(8 if n % 7 in (2, 3) else 80) + n % 3},{(10 if n % 7 in (2, 3) else 100) + n % 2},1000,1000\n" for n in range(28)]
+        for some in (rows, rows[1:], rows[:-1]):
+            self.assertEqual(self.out("(({verdict, gap, length}) => [verdict, gap, length])(M.drop(read(given)))", heads + "".join(some)), ["more than normal day-to-day variation", 28, 28])
 
     def test_a_file_that_stops_at_a_round_number_is_cut_off(self):
         for count, cut in ((1000, True), (999, False), (1500, False), (3, False)):
