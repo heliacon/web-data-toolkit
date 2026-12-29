@@ -1,11 +1,13 @@
 # Questions and the report that answers each
 
-Use `ask` for a guided analysis or `run` for a single report. The SQL files open separately. Both commands take your dates:
+Use `ask` for a guided analysis or `run` for a single report. Put `python3 -m toolkit.run` in front of each command in the tables and your dates after it:
 
 ```
 python3 -m toolkit.run ask traffic_change --start 2026-11-01 --end 2026-11-28
 python3 -m toolkit.run run overview --start 2026-11-01 --end 2026-11-28
 ```
+
+A path that ends in `.sql` is a query you can paste into a database tool or run with `sqlfile`.
 
 <!-- agents -->
 Go for a playbook if there's one that fits and only write your own SQL if nothing here does. Save yours in the `custom` folder under

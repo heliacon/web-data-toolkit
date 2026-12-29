@@ -401,7 +401,8 @@ class Site:
             self.sql_report(path, title, description, cfg)
         self.page("reports", "Find a Search Console report",
                   f"{len(self.finder)} ready to run Search Console reports by the question they answer, for a local SQLite database or the BigQuery bulk export.",
-                  finder.table(self.finder) + "<p>Put <code>python3 -m toolkit.run</code> in front of a command and add <code>--start</code> and <code>--end</code> for your dates. The SQL reports have a page each.</p>", ["queries", "site/finder.json"], search_title="Search Console reports in SQL, by question")
+                  "<p>Put <code>python3 -m toolkit.run</code> in front of a command that starts with <code>ask</code> or <code>run</code> and add <code>--start</code> and <code>--end</code> for your dates. "
+                  "A playbook runs several reports and explains the result. An SQL report has a page with the query to copy.</p>" + finder.table(self.finder), ["queries", "site/finder.json"], search_title="Search Console reports in SQL, by question")
 
     def sql_report(self, path, title, description, cfg):
         raw = (ROOT / path).read_text(encoding="utf-8")
@@ -421,7 +422,7 @@ class Site:
         if not bq_only:
             plain = re.sub(r"(?m)^--.*\n", "", raw)
             sql.append(f'<details name="sql" id="sqlite" open><summary>SQL for SQLite</summary>'
-                       f"<p>For the local database that the pull scripts make. Save your copy and run it:</p><pre><code>sqlite3 GSC-setup/gsc.db &lt; {path}</code></pre>{code(plain)}</details>")
+                       f"<p>For the local database that the pull scripts make. Edit the file in your toolkit folder, then run it from there:</p><pre><code>sqlite3 GSC-setup/gsc.db &lt; {path}</code></pre>{code(plain)}</details>")
         bq = fetch.translate(raw, {**cfg, "project": "your-project", "dataset": "searchconsole"}, "bigquery")
         sql.append(f'<details name="sql" id="bigquery"{" open" if bq_only else ""}><summary>SQL for BigQuery</summary>'
                    "<p>For the Search Console bulk export. Replace <code>your-project</code> as well. BigQuery charges you for what the query reads, so leave the <code>data_date</code> filter in.</p>"

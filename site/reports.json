@@ -18,7 +18,7 @@
 "queries/site/comparisons/site_new_lost_queries.sql": ["New and lost queries", "SQL to find the queries that started or stopped bringing clicks between two periods of Search Console data."],
 "queries/url/url_top_pages.sql": ["Top pages by clicks", "SQL to list your top pages by Search Console clicks with impressions, CTR and average position."],
 "queries/url/url_queries_for_url.sql": ["Queries for a page or folder", "SQL to list the top 100 Search Console queries that bring traffic to one page or one folder of your site."],
-"queries/url/url_page_query_pairs.sql": ["Page and query pairs", "SQL to list the top page and query pairs in Search Console data and see which page gets the clicks for each query."],
+"queries/url/url_page_query_pairs.sql": ["Page and query pairs", "SQL to list the top page and query pairs in Search Console data and see the clicks and impressions for each pair."],
 "queries/url/url_page_movers.sql": ["Pages that gained or lost clicks", "SQL to compare two periods of Search Console data and list the pages with the largest rise or fall in clicks."],
 "queries/url/url_striking_distance.sql": ["Striking distance pages and queries", "SQL to find the page and query pairs in striking distance: an average position of more than 10, up to 20."],
 "queries/url/url_shared_queries.sql": ["Queries shared by multiple pages", "SQL to find queries for which Google showed more than one of your pages. Includes the checks to make before you call it keyword cannibalisation."],

@@ -49,7 +49,7 @@ companion article's questions. Use it to pick the playbook or report. All comman
   never add the two. `conversational_share` is the wording of queries. Never call it AI traffic. Only `follow_up` queries are
   likely to be AI searches and `ai_signal_check` tests that for the site. Questions and long queries mostly are not. All of it is in `docs/ai-search.md`.
 - **Page tests.** `test <name>` for pages that were changed against pages that were not. `pages` for one row per page and any
-  joined data. Join on `url_key` and never on the raw URL. See `docs/page-tests.md`.
+  joined data. Join on `url_key` and never on the raw URL. See `docs/page-tests.md` and `docs/join-page-data.md`.
 - **Long views.** `fading_pages` and `forecast` need all the data there is. Never call a page fading when `kind` is seasonal or
   the CHECK note says there is no last year. Give a forecast with its range and its error and never as one number.
 - **Numbers that disagree.** `ask explain_metrics` for impressions up and clicks down, or a position or CTR that improves while clicks

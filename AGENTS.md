@@ -195,7 +195,7 @@ The full map from a question to a command is `docs/questions.md`. The rows below
 | Which pages aren't indexed? | `run index_status` after `GSC-setup/basic_index_check.py` ([guide](docs/index-status.md)) |
 | Are the sitemaps working? | `GSC-setup/basic_index_check.py` prints the errors and the pages it found in each one |
 | How many clicks are missing from the query reports? | `run coverage` after `GSC-setup/basic_totals.py` ([guide](docs/anonymised-queries.md)) |
-| Which pages bring sales? | `pages` with a [GA4 export joined by URL](docs/page-tests.md#google-analytics-which-pages-bring-sales) |
+| Which pages bring sales? | `pages` with a [GA4 export joined by URL](docs/join-page-data.md#google-analytics-which-pages-bring-sales) |
 | Did the pages we changed do better than the ones we did not? | `test <name>`. The groups are in the config: `docs/page-tests.md`. Give the CHECK note first if there is one |
 | How do pages compare by something Search Console does not have? | `pages --by <column>` with `page_data` in the config |
 | Did a Google update hit us? What changed during the update? | `ask update_impact --start --end` (a range that includes the update and a few weeks before it) |

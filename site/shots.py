@@ -15,7 +15,6 @@ import showcase  # noqa: E402
 from toolkit import run  # noqa: E402
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-DETAIL = "<style>header,.panel:nth-child(-n+7),.panel:nth-child(n+12){display:none!important}</style>"
 
 
 def shoot(page, out, width, height, scale):
@@ -44,11 +43,10 @@ def main():
             themed = text.replace("<html lang=en>", f"<html lang=en data-theme={theme}>")
             if themed == text:
                 raise SystemExit("the dashboard no longer starts with <html lang=en>, so the theme can't be set for the pictures")
-            for name, extra, height in (("dashboard", "", 760), ("detail", DETAIL, 640)):
-                page, png = tmp / f"{name}-{theme}.html", tmp / f"{name}-{theme}.png"
-                page.write_text(themed.replace("</style>", "</style>" + extra, 1))
-                shoot(page, png, 1280, height, 2)
-                subprocess.run(["cwebp", "-quiet", "-q", "82", str(png), "-o", str(HERE / "img" / f"{name}-{theme}.webp")], check=True)
+            page, png = tmp / f"dashboard-{theme}.html", tmp / f"dashboard-{theme}.png"
+            page.write_text(themed)
+            shoot(page, png, 1280, 760, 2)
+            subprocess.run(["cwebp", "-quiet", "-q", "82", str(png), "-o", str(HERE / "img" / f"dashboard-{theme}.webp")], check=True)
         shoot(tmp / "dashboard-light.html", HERE / "img" / "share.png", 1200, 630, 1)
 
 

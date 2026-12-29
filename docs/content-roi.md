@@ -15,7 +15,10 @@ Your CSV file needs a `url` column and at least one of `cost`, `revenue` and `co
 | `conversions` | The number of sales or leads |
 | `margin` | A percentage from 0 to 100, written with the sign as 40% or 0.5% |
 
-`ROI` is the return divided by the cost. Without any % sign, a file where no margin is over 1 and at least one is between 0 and 1 is read as fractions, so
+The return is the revenue times the margin, minus the cost. `ROI` is that return as a percentage of the cost. In the sample below the margin is 40%, so camping
+chairs is (5,200 × 40% − 200) ÷ 200, which is 940%.
+
+Without any % sign, a file where no margin is over 1 and at least one is between 0 and 1 is read as fractions, so
 0.5 is 50% and a note says so. Each row also has the `margin_pct` that was used. A page without one gets no return if the others have it.
 
 ```

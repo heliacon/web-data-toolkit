@@ -102,7 +102,7 @@ Add the pages that are missing from your sitemap if you want them in Google. The
 | Server error (5xx) | Your server failed when Google asked, so check the logs for that day |
 | URL is unknown to Google | Google has never seen it, so check that it's in a sitemap Google reads |
 
-Leave out the pages you don't want in search, such as redirects, filters and thank you pages.
+Don't aim for 100%, because redirects, filters, thank you pages and others like them shouldn't be indexed.
 
 <details markdown="1"><summary>Use sample data</summary>
 

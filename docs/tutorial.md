@@ -20,8 +20,8 @@ python3 -m toolkit.run run overview --start 2026-11-03 --end 2026-11-30 \
 note: cross-check: url-table clicks differ from site-table clicks by 0.0% (tolerance 1.0%) - ok
 ```
 
-Search Console keeps a site table and a page table and adds them up differently. If they're more than 1% apart, pull those dates again
-and run this once more before you go any further.
+Search Console keeps a site table and a page table and adds them up differently. On a real site they'll rarely match exactly. If they're
+more than 1% apart, look for missing days first. With a local copy, pull those dates again and run this once more.
 
 ## Step 2: ask why clicks changed
 

@@ -42,7 +42,8 @@ def entries(url_of, report_slug, sql_files, names):
         for name, (question, about, gives, *rest) in items.items():
             needs, page = (*rest, "", "")[:2]
             command, address = {"playbooks": (f"ask {name}", url_of("playbooks/" + name.replace("_", "-"))),
-                                "reports": (f"run {name}" + {"segment_drill": " --segment <name>", "outlier_drivers": " --day <date>"}.get(name, ""), url_of(page)), "commands": (name, url_of(page)),
+                                "reports": (f"run {name}" + {"segment_drill": " --segment <name>", "outlier_drivers": " --day <date>",
+                                            **dict.fromkeys(("internal_links", "page_expected", "page_competing", "page_index"), " --page <url>"), "query_related": " --query <query>"}.get(name, ""), url_of(page)), "commands": (name, url_of(page)),
                                 "sql": (paths.get(name, ""), url_of(report_slug(paths[name])) if name in paths else "")}[group]
             out.append({"name": name, "question": question, "about": about, "gives": gives, "needs": needs or "Just your data",
                         "on": runs_on(name, needs), "kind": KINDS[group], "command": command, "url": address,

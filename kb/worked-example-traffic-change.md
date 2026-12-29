@@ -5,7 +5,7 @@ Clicks fell during a Google update, but the dates alone can't establish why. Bot
 
 | In the data | What it is |
 |---|---|
-| `depth1` | Pages one folder deep. There's one and it goes from 10 to 4 clicks a day on 10 November, during a core update |
+| `depth1` | Pages one folder deep. The main one goes from 10 to 4 clicks a day on 10 November, during a core update. `/spike` only exists on 20 October |
 | `depth2` | Pages two folders deep. There's one and it stays flat |
 | Queries | One brand, one non-brand and some anonymised ones |
 | 20 October | A spike of 300 clicks |

@@ -5,8 +5,8 @@ description: Interprets a change in Google organic search traffic without guessi
 
 # Diagnosing a search traffic change
 
-Check that the data is complete and compare matching weekdays. Then [choose the pattern you see](#shape-of-the-line-and-what-it-can-mean), such as a
-sudden drop across the site or a slow decline in one section.
+Work through the checklist in order. It starts with whether the data is complete, then helps you [match the shape of the
+line](#shape-of-the-line-and-what-it-can-mean), such as a sudden drop across the site or a slow decline in one section, to what could be behind it.
 
 <!-- agents -->
 `docs/questions.md` has a command for each question and
@@ -15,8 +15,6 @@ sudden drop across the site or a slow decline in one section.
 <!-- /agents -->
 
 ## Triage checklist
-
-Where a command here starts with `run`, `ask`, `check`, `impact` or `events`, put `python3 -m toolkit.run` in front of it.
 
 This follows Google's guide to debugging traffic drops and its 2021 post on analysing them. Go through all of it, even if step two already seems
 to explain everything.
@@ -48,11 +46,11 @@ go any further.
 python3 -m toolkit.run run overview --start 2026-11-01 --end 2026-11-28
 ```
 
-**2. Shape of the line.** The first command shows it with updates and site events marked. The second tests the change and finds when it
-started. Then look the shape up below for an idea of where to start.
+**2. Shape of the line.** The first command shows six months with updates and site events marked, because a slow decline doesn't show in four weeks. The
+second tests the change and finds when it started. Then look the shape up below for an idea of where to start.
 
 ```
-python3 -m toolkit.run run weekly --start 2026-11-01 --end 2026-11-28
+python3 -m toolkit.run run weekly --start 2026-06-01 --end 2026-11-29
 python3 -m toolkit.run ask diagnose --start 2026-11-01 --end 2026-11-28
 ```
 
@@ -73,7 +71,7 @@ weekdays match, which they don't if you use last year's calendar dates.
 python3 -m toolkit.run ask traffic_change --start 2026-11-01 --end 2026-11-28
 ```
 
-After that there's `run segment_drill --segment <name>`, `run page_lifecycle`, `run countries` and `run devices`. On
+Short commands from here on go after `python3 -m toolkit.run`. Next there's `run segment_drill --segment <name>`, `run page_lifecycle`, `run countries` and `run devices`. On
 BigQuery you also have `run appearance`, but its rows overlap so don't add them up.
 
 **6. Each search type.** `queries/site/site_search_type_breakdown.sql` puts them side by side. An SQL file has dates of its own, so replace both with `--set`. If one of them moved, run the

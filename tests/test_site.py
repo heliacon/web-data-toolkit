@@ -326,7 +326,7 @@ class TheSite(unittest.TestCase):
         import subprocess, tempfile
         with tempfile.TemporaryDirectory() as t:
             subprocess.run([sys.executable, "site/showcase.py", t], cwd=ROOT, check=True, capture_output=True)
-            for slug, config, says in (("content-audit", "growth", "No data"), ("migration", "moved", "kept 79.8% of their clicks"), ("monthly-report", "growth", "In short")):
+            for slug, config, says in (("content-audit", "growth", "No data"), ("migration", "moved", "kept 79.8% of their clicks"), ("monthly-report", "growth", "2026-11-01")):
                 config_file = pathlib.Path(t, config + ".json"); settings = json.loads(config_file.read_text())
                 settings.pop("files", None); config_file.write_text(json.dumps(settings))      # as for a reader who hasn't put the files in the config
                 command = html.unescape(re.sub(r"<[^>]+>", "", re.search(r"<pre.*?</pre>", self.pages["playbooks/" + slug], re.S)[0]))
@@ -337,6 +337,27 @@ class TheSite(unittest.TestCase):
         page = self.pages["quick-start"]
         self.assertLess(page.index("git clone"), page.index('id="part-2-connect-your-own-data"'))
         self.assertLess(page.index("git clone"), page.index('id="part-1'))
+
+    def test_a_link_between_repository_files_goes_to_a_heading_that_is_there(self):
+        # AGENTS.md isn't on the site, so the build didn't see that a heading it links to had moved
+        listed = subprocess.run(["git", "ls-files", "*.md"], cwd=ROOT, capture_output=True, text=True).stdout.split("\n")
+        files = [ROOT / name for name in listed if name and not name.startswith("site/")]          # the build checks those
+        code = lambda text: re.sub(r"(?ms)^```.*?^```", "", text)
+        heads = lambda path: {self.build.slugify(re.sub(r"\[([^]]*)\]\([^)]*\)", r"\1", head).replace("`", "")) for head in re.findall(r"(?m)^#+ (.+)$", code(path.read_text(encoding="utf-8")))}
+        seen = 0
+        for path in files:
+            for target, anchor in re.findall(r"\]\(([^)#:\s]*\.md)?#([^)\s]+)\)", code(path.read_text(encoding="utf-8"))):
+                seen += 1
+                with self.subTest(file=str(path.relative_to(ROOT)), link=f"{target}#{anchor}"):
+                    self.assertIn(anchor, heads((path.parent / target).resolve() if target else path))
+        self.assertGreater(seen, 50)
+
+    def test_the_notes_for_agents_stay_off_the_website(self):
+        for name in ("skills/seo-diagnosis/SKILL.md", "docs/questions.md"):
+            self.assertIn("<!-- agents -->", (ROOT / name).read_text(encoding="utf-8"))
+        for slug, page in self.pages.items():
+            with self.subTest(page=slug):
+                self.assertNotIn("Triage progress:", page); self.assertNotIn("Go for a playbook if there", page)
 
     def test_the_structured_data_is_valid_and_names_the_page(self):
         for slug, text in self.pages.items():

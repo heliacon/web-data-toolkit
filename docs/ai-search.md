@@ -37,7 +37,7 @@ python3 -m toolkit.run run ai_share \
   --start 2026-05-18 --end 2026-11-29
 ```
 
-You get a row for each week and a line that compares the start with the end:
+You get a row for each week and a line that compares the start with the end. Sample output:
 
 ```
 AI share of impressions: 4.54% in the first 4 full weeks (from 2026-05-18), 11.77% in the last 4 (from 2026-10-26)
@@ -128,9 +128,7 @@ This looks at the wording of your searches and not at AI answers, so never add i
 | Goes back to | 18 May 2026 | The start of your data |
 | Works on BigQuery | You need the API pull, because the export doesn't have it | Yes |
 
-They're two different measures, so put them side by side and never add them together. A search like `how to wash a down jacket`
-might not have had an AI answer and `down jacket` might have had one.
-
+A search like `how to wash a down jacket` might not have had an AI answer and `down jacket` might have had one.
 
 ```
 python3 -m toolkit.run run conversational_share \

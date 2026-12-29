@@ -107,7 +107,7 @@ if (finder) {
     form.append(wrap);
     return control;
   };
-  const typed = label("Search reports", Object.assign(document.createElement("input"), { type: "search", autocomplete: "off", placeholder: "A task or a command" }));
+  const typed = label("Search reports", Object.assign(document.createElement("input"), { type: "search", autocomplete: "off" }));
   const chosen = filters.map(([key, name]) => {
     const select = document.createElement("select");
     // A report that runs on both suits either, so "both" isn't a choice.
@@ -121,7 +121,8 @@ if (finder) {
   clear.onclick = () => { typed.value = ""; for (const [, select] of chosen) select.value = ""; apply(); typed.focus(); };
   form.append(clear);
   const apply = () => {
-    const asked = words(typed.value);
+    // A whole command or the path of an SQL file finds its report. The rows only have the short form.
+    const asked = words(typed.value.replace(/^\s*python3?\s+-m\s+toolkit\.run\s+(sqlfile\s+)?/, "").replace(/\bqueries\/\S*\//, "").replace(/\s--.*$/, ""));
     let left = 0;
     for (const row of rows) {
       const text = words(`${row.textContent} ${row.dataset.title} ${row.dataset.about}`).join(" ");

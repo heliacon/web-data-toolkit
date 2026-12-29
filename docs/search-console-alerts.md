@@ -1,18 +1,19 @@
 # Get an alert when your search traffic drops
 
-You get an alert when a page group falls by more than the limit you set and by more than you'd expect for the time of year. Search
+You get an alert when a page group's clicks are further below what's expected for the time of year than the limit you set. Search
 Console is two or three days behind, so it can't warn you on the day itself.
 
 ## Check your page groups
 
-`--alert-drop` is how big a fall has to be, in percent, before you want to hear about it:
+`--alert-drop` is how far below the expected clicks a group has to be, in percent, before you want to hear about it:
 
 ```
 python3 -m toolkit.run alerts --alert-drop 20
 ```
 
-It compares your latest days with the same weekdays in the eight weeks before and with what those weeks did last year. The fall also has to be more
-than normal day-to-day variation. Add `--alert-min-clicks 10` to leave out tiny groups.
+The expected clicks come from the same weekdays in the eight weeks before, adjusted by what those weeks did last year. If clicks are 25% down and they
+fell 15% at the same time last year then they're only about 12% below what's expected, so a limit of 20 doesn't alert. Without complete data from a
+year earlier there's no adjustment and `seasonal_adjustment` says so. The fall also has to be more than normal day-to-day variation. Add `--alert-min-clicks 10` to leave out tiny groups.
 
 ## Check the pull, the index and slow falls
 
@@ -87,8 +88,8 @@ Anyone with the webhook address can post to your channel, so treat it like a pas
 
 <details markdown="1"><summary>Use sample data</summary>
 
-The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
-give you the same ones:
+These commands create a made-up site on your computer and check it. Its data ends on 29 November 2026, so `--also all` tells you that the last day is
+more than 5 days old. The commands exit with code 3 when there's an alert:
 
 ```
 python3 site/showcase.py demo/shop
