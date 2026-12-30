@@ -2,7 +2,7 @@
 <h1>Analyse Google Search Console data</h1>
 <p class="lead">See which pages and searches gained or lost clicks and whether it's more than the usual ups and downs. It's free, open source and runs on your own computer or in BigQuery.</p>
 <p class="actions"><a class="button" href="/web-data-toolkit/tools/search-console-csv-analyser/">Analyse an export</a> <a class="button quiet" href="/web-data-toolkit/quick-start/#get-the-toolkit">Connect your property</a></p>
-<p class="caption">Your export stays in your browser and there's nothing to install. You can also <a href="/web-data-toolkit/example-dashboard/">view a sample dashboard</a>.</p>
+<p class="caption" id="why-did-the-shops-traffic-drop">Your export stays in your browser and there's nothing to install. You can also <a href="/web-data-toolkit/example-dashboard/">view a sample dashboard</a>.</p>
 </div>
 
 ## Use a Search Console export

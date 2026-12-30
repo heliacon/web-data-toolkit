@@ -203,8 +203,12 @@ class TheSite(unittest.TestCase):
 
     def test_an_old_address_of_a_heading_still_works(self):
         for slug, old, now in (("quick-start", "part-2-connect-your-own-data", "connect-with-the-api"), ("tools/seo-calculators", "is-the-change-real", "compare-two-periods"),
-                               ("guides/seo-ab-testing-search-console", "matching-addresses", "join-any-data-by-url"), ("reports/site-overview", "related-guides", "related"), ("playbooks/diagnose", "findings", "example")):
+                               ("guides/seo-ab-testing-search-console", "matching-addresses", "join-any-data-by-url"), ("reports/site-overview", "related-guides", "related"), ("playbooks/diagnose", "findings", "example"),
+                               ("quick-start", "run-the-agent-on-your-own-computer", "with-a-coding-agent"), ("quick-start", "pick-an-agent", "with-a-coding-agent"), ("diagnose-a-traffic-drop", "what-is-in-the-demo", "check-your-answer"),
+                               ("questions", "questions-from-my-article", "questions-by-goal"), ("guides/seo-ab-testing-search-console", "try-it-on-example-pages", "read-the-result"),
+                               *((slug, "asks", "run") for slug in self.pages if slug.startswith("playbooks/"))):
             self.assertRegex(self.pages[slug], rf'<span id="{old}"></span>(<span id="[^"]+"></span>)*<h[23] id="{now}"', slug)
+        self.assertRegex(self.pages["."], r'id="why-did-the-shops-traffic-drop">[^<]*<a href="/web-data-toolkit/example-dashboard/">')      # the shop's story is there now
         for slug, page in self.pages.items():
             ids = re.findall(r'\bid="([^"]+)"', page)
             self.assertEqual(len(ids), len(set(ids)), (slug, [one for one in ids if ids.count(one) > 1][:3]))

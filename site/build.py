@@ -111,14 +111,16 @@ PLAYBOOK_FILE = {                                      # these need a file that 
     "migration": ("moves.csv", "You need a CSV file with the old and new addresses. Leave out <code>--file</code> if it's in your config already."),
 }
 MOVED = {                                              # headings that had another address: page -> old id -> the heading that has it now. Other sites link to these
-    "quick-start": {"part-1-try-it-on-the-demo-data-2-minutes": "try-sample-data", "part-2-connect-your-own-data": "connect-with-the-api"},
+    "quick-start": {"part-1-try-it-on-the-demo-data-2-minutes": "try-sample-data", "part-2-connect-your-own-data": "connect-with-the-api", **dict.fromkeys(("run-the-agent-on-your-own-computer", "pick-an-agent"), "with-a-coding-agent")},
+    "diagnose-a-traffic-drop": {"what-is-in-the-demo": "check-your-answer"},
+    "questions": {"questions-from-my-article": "questions-by-goal"},
     "credentials": {"4-the-bulk-export-to-bigquery": "4-create-the-bulk-export-to-bigquery", "5-bigquery-from-your-own-machine-with-the-toolkit": "5-read-an-existing-export-from-your-own-machine"},
     "tools/seo-calculators": {"is-the-change-real": "compare-two-periods", "what-they-cant-do": "where-to-go-next"},
     "guides/ai-overviews-google-search-console": {"are-ai-overviews-taking-your-clicks": "did-clicks-change-as-ai-visibility-increased", **dict.fromkeys(("google-search-console-regex-for-conversational-queries", "do-the-signals-find-ai-searches", "check-the-patterns-on-your-own-queries"), "are-your-search-queries-getting-more-conversational")},
     "guides/google-update-recovery": {"check-that-it-was-the-update": "did-the-decline-start-before-the-update"},
     "guides/google-ranking-wrong-page": {"compare-the-page-you-want-with-the-page-they-see": "compare-the-intended-and-most-visible-urls"},
     "guides/join-page-data-search-console": {"see-everything-about-each-page": "check-matched-urls", "google-analytics-which-pages-bring-sales": "join-ga4-sessions-and-key-events"},
-    "guides/seo-ab-testing-search-console": dict.fromkeys(("google-analytics-which-pages-bring-sales", "matching-addresses"), "join-any-data-by-url") | {"get-a-result-you-can-trust": "check-the-test-before-you-use-it"},
+    "guides/seo-ab-testing-search-console": dict.fromkeys(("google-analytics-which-pages-bring-sales", "matching-addresses"), "join-any-data-by-url") | {"get-a-result-you-can-trust": "check-the-test-before-you-use-it", "try-it-on-example-pages": "read-the-result"},
     "guides/seo-traffic-diagnosis": {"1-is-the-change-real": "1-is-it-more-than-broken-data-or-an-odd-day"},
     "guides/worked-example": {"1-pick-the-playbook": "3-pick-the-playbook", "2-the-playbooks-findings": "4-the-playbooks-findings", "3-a-good-answer": "1-a-good-answer", "4-a-bad-answer-and-what-is-wrong-with-it": "2-a-bad-answer-and-what-is-wrong-with-it"},
     "": {"only-have-an-export": "use-a-search-console-export", "questions-it-answers": "work-with-a-connected-property"},
@@ -297,7 +299,7 @@ class Site:
         """title is the h1. search_title replaces it in the <title>, short replaces it in the breadcrumb data."""
         need(len(search_title or title) <= 72, f"/{slug}: the title has {len(search_title or title)} characters and the most is 72: {search_title or title}")
         need(50 <= len(description) <= 160, f"/{slug}: the description has {len(description)} characters and it takes 50 to 160: {description}")
-        old_ids = MOVED.get(slug, {}) or ({"notes": "sql", "related-guides": "related"} if slug.startswith("reports/") else {"findings": "example"} if slug.startswith("playbooks/") else {})
+        old_ids = MOVED.get(slug, {}) or ({"notes": "sql", "related-guides": "related"} if slug.startswith("reports/") else {"asks": "run", "findings": "example"} if slug.startswith("playbooks/") else {})
         for old, now in old_ids.items():
             found = re.search(rf'<h[23] id="{re.escape(now)}"', content)
             need(found and f'id="{old}"' not in content, f"/{slug}: MOVED sends #{old} to #{now}, and that heading isn't there or the old one still is")
