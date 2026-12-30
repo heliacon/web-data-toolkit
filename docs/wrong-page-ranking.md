@@ -3,7 +3,7 @@
 Make a CSV file with two columns, `query` and `page`. This compares the page you want for each search with the one that gets the most
 impressions for it.
 
-## Compare the page you want with the page they see
+## Compare the intended and most visible URLs
 
 Write each search in the file exactly as it is in Search Console.
 
@@ -13,7 +13,7 @@ python3 -m toolkit.run run wrong_page \
   --file targets.csv
 ```
 
-Sample output:
+`not seen` means there's no impression for the search in your data. `level with another page` is a tie, so `page_shown` has both. Sample output:
 
 | state | query | impressions | wanted_page | wanted_share_pct | page_shown | shown_position |
 |---|---|---|---|---|---|---|
@@ -27,8 +27,6 @@ file may be the one to change.
 `the right page` can still have a low share. If it's near half, as it is for "camping chair", then two pages may be
 [taking turns](keyword-cannibalisation.md).
 
-If two pages have just as many impressions as each other, the state is `level with another page` and `page_shown` has both.
-
 ## What to do about it
 
 1. Search for it yourself. If the other results are all guides, then a product page is unlikely to take their place.
@@ -38,8 +36,7 @@ If two pages have just as many impressions as each other, the state is `level wi
 
 <details markdown="1"><summary>Use sample data</summary>
 
-The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
-give you the same ones:
+Create the sample dataset, which is a made-up site, and reproduce this result:
 
 ```
 python3 site/showcase.py demo/shop

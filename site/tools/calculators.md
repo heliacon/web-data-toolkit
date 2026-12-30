@@ -17,7 +17,7 @@ What your own searches get at each position, and what that would bring for a num
 
 ## Traffic scenario
 
-A low and a high figure for a better click rate. Take the two rates from your own curve above and not from somebody else's.
+A low and a high figure for a better click rate, with the impressions you have now. It says nothing about how to get there. Take the two rates from your own curve above and not from somebody else's.
 
 <div data-tool="scenario"></div>
 
@@ -42,7 +42,6 @@ thousands of times, which is [the same test the toolkit uses](../../skills/searc
 
 <div data-tool="significance"></div>
 
-## What they can't do
+## Where to go next
 
-None of them know your site or your market. A scenario keeps impressions where they are and says nothing about how to get there. To work through a real
-drop, use the [tutorial](../../docs/tutorial.md).
+To work through a real drop, use the [tutorial](../../docs/tutorial.md).

@@ -82,7 +82,7 @@ what the numbers mean.
 | Which indexed pages get no clicks? | `run index_changes` lists them too ([guide](index-status.md#see-what-changed-between-checks)) |
 | Which SEO changes improved conversions? | `test <name>` with a file of conversions by page and day ([guide](page-tests.md#compare-conversions-and-revenue)) |
 | How do I measure content ROI? | `run page_value` with a file of cost and revenue ([guide](content-roi.md)) |
-| Are AI Overviews reducing our clicks? | Search Console can't prove it. `run ai_and_clicks` shows whether CTR fell more where AI's share grew more ([guide](ai-search.md#are-ai-overviews-taking-your-clicks)) |
+| Are AI Overviews reducing our clicks? | Search Console can't prove it. `run ai_and_clicks` shows whether CTR fell more where AI's share grew more ([guide](ai-search.md#did-clicks-change-as-ai-visibility-increased)) |
 | Which content does best in AI search? | `run ai_groups` by page group. Not by topic, because Google never gives the searches ([guide](ai-search.md#which-content-does-best-in-ai-search)) |
 | How much traffic comes from ChatGPT or Perplexity? | `run ai_visits` with a GA4 export or a server log ([guide](chatgpt-traffic.md)) |
 | What goes in the monthly report? Can it be automatic? | `ask monthly_report --month YYYY-MM` ([guide](monthly-seo-report.md)) |
@@ -95,7 +95,7 @@ what the numbers mean.
 | Which pages aren't indexed? | `run index_status` after `GSC-setup/basic_index_check.py` ([guide](index-status.md)) |
 | Are the sitemaps working? | `GSC-setup/basic_index_check.py` prints the errors and the pages it found in each one |
 | How many clicks are missing from the query reports? | `run coverage` after `GSC-setup/basic_totals.py` ([guide](anonymised-queries.md)) |
-| Which pages bring sales? | `pages` with a [GA4 export joined by URL](join-page-data.md#google-analytics-which-pages-bring-sales) |
+| Which pages bring sales? | `pages` with a [GA4 export joined by URL](join-page-data.md#join-ga4-sessions-and-key-events) |
 | I only want one view of the data | `run overview`, `run contribution`, `run query_classes`, `run reach`, `run weekly`, `run yoy_monthly`, `run seasonality`, `run update_windows` |
 | I want one of the SQL reports | `sqlfile <file in queries> [--set OLD=NEW]` (fills in your property and the BigQuery date functions) |
 

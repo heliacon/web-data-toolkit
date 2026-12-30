@@ -1,4 +1,4 @@
--- Totals for each month for one page or folder.
+-- Monthly totals for the URL pattern you choose.
 -- Check whether the first and last months are complete.
 -- Edit the url pattern to match your site.
 -- For BigQuery, change strftime to FORMAT_DATE('%Y-%m', data_date).

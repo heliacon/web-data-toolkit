@@ -1,4 +1,4 @@
--- The top 100 pairs of page and query by clicks.
+-- The top 100 pairs of page and query by clicks. The limit is for all of them together and not for each query.
 -- A query can be on several rows, one for each page.
 -- Anonymised queries aren't in here, so this adds up to less than your total.
 -- Edit the url pattern to match your site.

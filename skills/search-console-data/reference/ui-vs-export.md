@@ -1,6 +1,6 @@
 # Search Console UI, API and bulk export: why the numbers differ
 
-If you add up the Pages table it won't match the chart, because the chart counts by property and the Pages table counts by page.
+Page totals can differ from the chart because they count impressions differently: the chart by property and the Pages table by page.
 Query tables leave out anonymised queries, the interface only exports 1,000 rows and the API only
 gives you the top ones.
 

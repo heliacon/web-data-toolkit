@@ -1,5 +1,6 @@
 -- Clicks, impressions and position for two months that you choose.
--- These are totals, so divide by the days when the months have different lengths.
+-- Clicks and impressions are totals, so divide them by the days with data when the months have different lengths.
+-- Average position is an average already.
 -- Edit the two date ranges.
 WITH current_period AS (
   SELECT SUM(clicks) AS clicks,

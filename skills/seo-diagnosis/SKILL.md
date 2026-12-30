@@ -5,8 +5,8 @@ description: Interprets a change in Google organic search traffic without guessi
 
 # Diagnosing a search traffic change
 
-Work through the checklist in order. It starts with whether the data is complete, then helps you [match the shape of the
-line](#shape-of-the-line-and-what-it-can-mean), such as a sudden drop across the site or a slow decline in one section, to what could be behind it.
+Check that the data is complete first. Then [match the shape of the line](#shape-of-the-line-and-what-it-can-mean), such as a sudden drop across
+the site or a slow decline in one section, to what could be behind it.
 
 <!-- agents -->
 `docs/questions.md` has a command for each question and
@@ -71,8 +71,16 @@ weekdays match, which they don't if you use last year's calendar dates.
 python3 -m toolkit.run ask traffic_change --start 2026-11-01 --end 2026-11-28
 ```
 
-Short commands from here on go after `python3 -m toolkit.run`. Next there's `run segment_drill --segment <name>`, `run page_lifecycle`, `run countries` and `run devices`. On
-BigQuery you also have `run appearance`, but its rows overlap so don't add them up.
+Then look at one part at a time:
+
+```
+python3 -m toolkit.run run segment_drill --segment <name> --start 2026-11-01 --end 2026-11-28
+python3 -m toolkit.run run page_lifecycle --start 2026-11-01 --end 2026-11-28
+python3 -m toolkit.run run countries --start 2026-11-01 --end 2026-11-28
+python3 -m toolkit.run run devices --start 2026-11-01 --end 2026-11-28
+```
+
+On BigQuery you also have `run appearance`, but its rows overlap so don't add them up.
 
 **6. Each search type.** `queries/site/site_search_type_breakdown.sql` puts them side by side. An SQL file has dates of its own, so replace both with `--set`. If one of them moved, run the
 playbook again for that type, which has to be in your local copy. Never mix them in one figure.
@@ -87,6 +95,8 @@ python3 -m toolkit.run ask traffic_change --start 2026-11-01 --end 2026-11-28 --
 actions or how many people search for your top queries. If you haven't looked at one of them, say so in the answer.
 
 ## Shape of the line and what it can mean
+
+The commands in this table go after `python3 -m toolkit.run`, with your dates.
 
 | Shape | Can mean | Evidence it needs | Check outside the toolkit |
 |---|---|---|---|

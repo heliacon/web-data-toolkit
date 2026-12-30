@@ -392,7 +392,7 @@ Some questions need more than two periods next to each other:
 | `topics` and `query_types` | [What do people search for and what's growing?](docs/query-topics-and-types.md) |
 | `rising_topics` and `query_type_searches` | [Which topics keep growing, and which searches are behind each type?](docs/query-topics-and-types.md#find-topics-that-are-taking-off) |
 | `index_status` | [Which pages aren't indexed?](docs/index-status.md) Run `GSC-setup/basic_index_check.py` first |
-| `index_changes` and `sitemap_gaps` | [Which pages dropped out of the index, and which in your sitemap are never shown?](docs/index-status.md#see-what-changed-between-checks) Run it every week |
+| `index_changes` and `sitemap_gaps` | [Which pages dropped out of the index, and which in your sitemap have no impressions?](docs/index-status.md#see-what-changed-between-checks) Run it every week |
 | `coverage` | [How much do the query reports leave out?](docs/anonymised-queries.md) Run `GSC-setup/basic_totals.py` first |
 
 Other commands:

@@ -1,4 +1,4 @@
--- The 50 countries with the most web clicks for one page or folder.
+-- Up to 50 countries by web clicks, for one page or folder.
 -- Edit the url pattern to match your site.
 SELECT country,
        SUM(clicks) AS clicks,

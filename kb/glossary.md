@@ -33,7 +33,7 @@
 | **Traffic scenario** | What your impressions would bring at another position or click rate, as a low and a high figure from your own queries. |
 | **Orphan page** | A page that no other page of the site links to, as far as a crawl could see. |
 | **Content gap** | A growing topic where you're past page one and none of your pages has most of the impressions. It only covers searches you already appeared for. |
-| **No data, no traffic** | A page with no data was never shown for a search Google names. A page with no traffic was shown and nobody clicked. |
+| **No data, no traffic** | A page with no data is in your list and has no row in the search data. Google may still have shown it for searches it doesn't name. A page with no traffic has impressions and no clicks. |
 | **Kept** | For a migration, the clicks a day of the old and new address together as a share of what they were before. |
 | **Regained** | After a Google update, how much of the clicks lost at the lowest week has come back. |
 | **Return** | For a page, its revenue (times the margin, if you gave one) minus its cost. |

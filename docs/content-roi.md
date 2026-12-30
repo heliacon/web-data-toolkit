@@ -29,12 +29,12 @@ python3 -m toolkit.run run page_value \
 
 Sample output:
 
-| page | clicks | conversions | revenue | cost | roi_pct |
-|---|---|---|---|---|---|
-| https://www.example.com/shop/camping-chairs/ | 215 | 65.0 | 5200.0 | 200.0 | 940.0 |
-| https://www.example.com/guides/camp-coffee/ | 574 | 38.0 | 1900.0 | 300.0 | 153.3 |
-| https://www.example.com/guides/best-tents-2025/ | 870 | 4.0 | 240.0 | 800.0 | -88.0 |
-| https://www.example.com/guides/keeping-cool/ | 3 |  |  | 350.0 |  |
+| page | clicks | conversions | revenue | cost | margin_pct | roi_pct | few_conversions |
+|---|---|---|---|---|---|---|---|
+| https://www.example.com/shop/camping-chairs/ | 215 | 65.0 | 5200.0 | 200.0 | 40.0 | 940.0 | no |
+| https://www.example.com/guides/camp-coffee/ | 574 | 38.0 | 1900.0 | 300.0 | 40.0 | 153.3 | no |
+| https://www.example.com/guides/best-tents-2025/ | 870 | 4.0 | 240.0 | 800.0 | 40.0 | -88.0 | yes |
+| https://www.example.com/guides/keeping-cool/ | 3 |  |  | 350.0 |  |  |  |
 
 A page with only a few sales says yes in `few_conversions`, so don't rank it by its ROI. The last page has a cost and no revenue in the file. That's a gap in
 the file and not a loss, so it gets no ROI.
@@ -53,8 +53,7 @@ To find out if a change you made brought more sales, [test it against pages you 
 
 <details markdown="1"><summary>Use sample data</summary>
 
-The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
-give you the same ones:
+Create the sample dataset, which is a made-up site, and reproduce this result:
 
 ```
 python3 site/showcase.py demo/shop
@@ -79,4 +78,4 @@ python3 -m toolkit.run run page_value \
 
 ## What this can't tell you
 
-It can't tell you what a page would've earned if you'd never made it. It's your own numbers side by side, and they're as good as the file.
+It can't tell you what a page would've earned if you'd never made it. It's your own numbers side by side.

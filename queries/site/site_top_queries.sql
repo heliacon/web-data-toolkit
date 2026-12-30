@@ -1,4 +1,4 @@
--- The top 100 named web queries by clicks.
+-- Up to 100 named queries by web clicks.
 -- Anonymised queries and anything below the top 100 aren't in here, so this adds up to less than your total.
 SELECT query,
        SUM(clicks) AS clicks,

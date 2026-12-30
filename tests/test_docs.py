@@ -58,8 +58,8 @@ class DocsMatchOutput(unittest.TestCase):
 
 
 class AiSearchGuide(unittest.TestCase):
-    """docs/ai-search.md quotes the example shop, and shows the default signals and an example config that must load."""
-    TEXT = (ROOT / "docs" / "ai-search.md").read_text()
+    """docs/ai-search.md quotes the example shop, and docs/conversational-queries.md shows the default signals and an example config that must load."""
+    TEXT = (ROOT / "docs" / "ai-search.md").read_text() + (ROOT / "docs" / "conversational-queries.md").read_text()
 
     def test_the_quoted_output_is_real(self):
         import re

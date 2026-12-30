@@ -1,14 +1,22 @@
 # Ways to run it
 
-Use SQLite for a local copy of your data or BigQuery for the bulk export. With either one you can run the commands yourself or have an agent
-do it.
+Use SQLite for a local copy of your data or BigQuery for the bulk export. That's where the data is. Who runs the commands is a separate choice: you, or an agent.
 
 ## Compare the ways
 
-| Way | Where the data is | What runs | What the agent needs |
+### Where the data is
+
+| Way | Where the data is | What runs | What an agent needs |
 |---|---|---|---|
 | [Local database](#1-local-database) | `GSC-setup/gsc.db` on your machine | Everything | To run commands, or no agent at all |
 | [BigQuery with the Google Cloud CLI](#2-bigquery-with-the-google-cloud-cli) | The bulk export in BigQuery | Everything, with a cost check first | To run commands, with `bq` signed in |
+
+### How an agent gets to it
+
+You don't need any of these to run the commands yourself.
+
+| Way | Where the data is | What runs | What the agent needs |
+|---|---|---|---|
 | [BigQuery through an MCP server or connector](#3-bigquery-through-an-mcp-server-or-connector) | The bulk export in BigQuery | Only the SQL | A BigQuery connector |
 | [The toolkit's own MCP server](#4-the-toolkits-own-mcp-server) | Local database or BigQuery | Everything that reads data | An MCP client, such as a desktop app |
 | [A local model](#5-a-local-model) | Any of the above | Any of the above | A model you've tested with `agent_check` |
@@ -78,7 +86,7 @@ python3 -m toolkit.run ask diagnose --start 2026-11-10 --end 2026-11-30
 ```
 
 All the playbooks work here. So does the `appearance` report for rich results, which you can't run locally because the
-local copy doesn't have those columns. [Credentials section 5](credentials.md#5-bigquery-from-your-own-machine-with-the-toolkit)
+local copy doesn't have those columns. [Credentials section 5](credentials.md#5-read-an-existing-export-from-your-own-machine)
 has the install and the roles you need.
 
 ## 3. BigQuery through an MCP server or connector

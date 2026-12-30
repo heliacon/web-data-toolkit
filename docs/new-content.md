@@ -1,7 +1,8 @@
 # How long does new content take to get traffic?
 
-Group your new pages by age and see what they got in week 1, week 2 and so on. Week 1 starts when Google first showed the page, which
-can be later than the day you published it.
+Group your new pages by age and see what they got in week 1, week 2 and so on. Week 1 starts with the page's first recorded
+impression, which can be later than the day you published it. Pages with an impression in the first 28 days of your data are left out, because they might have been
+there for years.
 
 ## See how your new pages grow
 
@@ -23,7 +24,7 @@ Sample output:
 
 | Column | What it tells you |
 |---|---|
-| `week` | Weeks since the page first had an impression |
+| `week` | Weeks since the page's first recorded impression |
 | `pages` | How many pages are old enough to count, so later weeks have fewer |
 | `still_shown_pct` | Pages that had an impression that week |
 | `had_a_click_pct` | Pages that have had at least one click so far |
@@ -43,8 +44,7 @@ the work.
 
 <details markdown="1"><summary>Use sample data</summary>
 
-The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
-give you the same ones:
+Create the sample dataset, which is a made-up site, and reproduce this result:
 
 ```
 python3 site/showcase.py demo/shop
@@ -59,13 +59,12 @@ python3 -m toolkit.run run new_pages \
 
 | What it says | What to do |
 |---|---|
-| `no page was seen for the first time in this period` | Use an earlier `--start`. It also leaves out anything seen in the first 28 days of your data |
+| `no page was seen for the first time in this period` | Use an earlier `--start`. Pages from the first 28 days of your data don't count |
 | `new pages have a full week of data` | There are too few new pages for an average, so use a longer period |
 
 ## What this can't tell you
 
 If you need the time since you published, compare it with your own publication dates. A page that moved to a new address counts as
-new. Anything seen in the first 28 days of your data is left out because it might have been there for
-years.
+new.
 
 If you use the API, a page only turns up once Google names one of its queries, so small pages look later than they were.

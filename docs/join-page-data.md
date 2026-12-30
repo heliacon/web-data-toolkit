@@ -5,22 +5,26 @@ column of page addresses from your crawler, CMS, analytics or shop.
 
 ## Add your file
 
-Point the config at the file and name the column with the address:
+Say your crawl starts like this:
+
+```
+address,title_version,words
+https://www.example.com/shop/tents/,new,715
+```
+
+Open `toolkit/config.json` and add the file to the `page_data` list, with the name of the column that has the address. Keep the other settings as they are:
 
 ```
 "page_data": [
-  {
-    "name": "crawl",
-    "file": "data/crawl.csv",
-    "url": "address",
-    "columns": ["title_version", "words"]
-  }
+  {"name": "crawl", "file": "data/crawl.csv", "url": "address", "columns": ["title_version", "words"]}
 ]
 ```
 
+There's one `page_data` list. For a second file, add another line to it and not a second `page_data`.
+
 The path starts from the toolkit's folder. Leave out `columns` to get all of them.
 
-## See everything about each page
+## Check matched URLs
 
 This gives you one row for each page:
 
@@ -40,20 +44,23 @@ python3 -m toolkit.run pages --by crawl.words \
 A column of numbers is put into four bands, so you can see whether long pages get a better CTR or whether the ones with no
 internal links are losing impressions. That shows you the two go together but it doesn't prove that one causes the other.
 
-## Google Analytics: which pages bring sales?
+## Join GA4 sessions and key events
 
 Filter the Landing page report in GA4 to Organic Search before you export it as a CSV file, because otherwise the key events
 will include visits from ads, email and everywhere else. Organic Search includes other search engines too, so it still won't
-be only Google. Then point the config at the file and it'll skip the notes that GA4 puts above the table:
+be only Google. The export has notes above the table, which are skipped, and then this:
+
+```
+Landing page,Sessions,Key events
+/shop/tents,1582,24
+```
+
+Add it to the same list, so that both files are in it:
 
 ```
 "page_data": [
-  {
-    "name": "ga4",
-    "file": "data/landing-pages.csv",
-    "url": "Landing page",
-    "columns": ["Sessions", "Key events"]
-  }
+  {"name": "crawl", "file": "data/crawl.csv", "url": "address", "columns": ["title_version", "words"]},
+  {"name": "ga4", "file": "data/landing-pages.csv", "url": "Landing page", "columns": ["Sessions", "Key events"]}
 ]
 ```
 
@@ -65,7 +72,12 @@ key event is only a sale if you've set it up that way.
 
 Different tools write the same address in different ways, so both sides are turned into a `url_key` first. It drops `http` or
 `https`, the `#fragment` and the slash at the end and puts the host in lower case. The path, its capitals, the query string
-and `www` stay because those can be different pages.
+and `www` stay because those can be different pages. With `host` set to `www.example.com`:
+
+| Where it's from | What it says | `url_key` |
+|---|---|---|
+| Search Console | `https://www.example.com/shop/tents/` | `www.example.com/shop/tents` |
+| GA4 | `/shop/tents` | `www.example.com/shop/tents` |
 
 Use `url_key` if you're joining in a spreadsheet or a database yourself. It tells you how many pages matched and it stops if a file
 has two different rows for the same page.

@@ -1,4 +1,4 @@
--- The top 100 rows by clicks from Discover and Google News, with one row for each page on each of the two.
+-- Up to 100 pages by clicks from Discover and Google News. A page that was on both has a row for each.
 -- Google doesn't give you any queries for these.
 SELECT url, search_type,
        SUM(clicks) AS clicks,

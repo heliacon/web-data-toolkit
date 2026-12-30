@@ -1,7 +1,7 @@
 # Find content decay in Google Search Console
 
 Compare each page's latest 12 weeks with its best 12 weeks to find the ones that have been losing clicks for months. You need at least
-six months of data. With 15 months or more it can also tell a seasonal page from a fading one.
+six months of data. With 15 months of history it also compares the decline with the same weeks last year.
 
 ## Find the pages that are fading
 
@@ -53,8 +53,7 @@ similar ones alone and you'll be able to [test whether it worked](page-tests.md)
 
 <details markdown="1"><summary>Use sample data</summary>
 
-The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
-give you the same ones:
+Create the sample dataset, which is a made-up site, and reproduce this result:
 
 ```
 python3 site/showcase.py demo/shop
@@ -76,5 +75,5 @@ python3 -m toolkit.run run fading_pages \
 ## What this can't tell you
 
 With less than about 15 months of data a seasonal page looks the same as a fading one and the report says so when that
-happens. Google only keeps 16 months, so it's worth [starting your own copy](quick-start.md#part-2-connect-your-own-data)
+happens. Google only keeps 16 months, so it's worth [starting your own copy](quick-start.md#connect-with-the-api)
 now.

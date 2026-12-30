@@ -1,5 +1,5 @@
--- Up to 100 queries with the biggest rise or fall in clicks between two periods, including the ones you only see
--- in one of them.
+-- Up to 100 queries with the largest absolute change in clicks between two periods, including the ones you only
+-- see in one of them.
 -- Use the same number of days in each period because these are totals.
 -- Anonymised queries aren't in here, so this adds up to less than your total.
 -- Edit the two date ranges.

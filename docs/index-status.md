@@ -5,7 +5,7 @@ its index, which can be weeks behind the live page, so look at the date of the l
 
 ## Run the check
 
-Set up the [API pull](quick-start.md#part-2-connect-your-own-data) first because this uses the same property, credentials and
+Set up the [API pull](quick-start.md#connect-with-the-api) first because this uses the same property, credentials and
 database. Then run:
 
 ```
@@ -27,7 +27,8 @@ refuses, it stops and keeps what it has.
 
 ## See what's wrong
 
-Once the check has run, this shows you the pages with a problem:
+Once the check has run, this shows you the pages with a problem. It only knows the pages you've checked, which is about 200 for each run: half are the ones with the most impressions
+and half are in your sitemap and nobody sees them. So it's a sample until you've checked the whole site, and each answer is from the day of that check:
 
 ```
 python3 -m toolkit.run run index_status \

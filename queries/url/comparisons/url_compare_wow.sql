@@ -1,4 +1,4 @@
--- Clicks, impressions and position for one page or folder in two weeks that you choose.
+-- Compare one URL pattern in two weeks that you choose: clicks, impressions and position.
 -- Edit the url pattern and the two date ranges.
 WITH current_period AS (
   SELECT SUM(clicks) AS clicks,

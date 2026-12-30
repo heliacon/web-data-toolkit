@@ -21,10 +21,11 @@ It has these parts:
 | What to look at next | Three pages from the [list of pages to work on](pages-to-work-on.md) |
 | Limits | Missing days, a month that isn't complete and known faults in Google's data |
 
-Look at both comparisons before you send it. In the sample data clicks fell 7.1% against the days before and they're up 26.4% on last year. For the line with
+Look at both comparisons before you send it. The sample data is for 1 to 29 November 2026 and 30 November is missing. In those 29 days clicks a day fell 7.1% against the 29 days before
+and they're up 26.4% on last year. When a month isn't complete, the summary says so before it gives the change. For the line with
 all the clicks in Search Console, run [`basic_totals.py`](anonymised-queries.md) first. The clicks beside the pages to work on are what they could bring and not a forecast.
 
-The folder has these files:
+It prints the folder it saved, which is in `runs/` and ends in `_ask-monthly_report`. Send `report.html`, or paste from `FINDINGS.md`:
 
 | File | What it's for |
 |---|---|
@@ -59,8 +60,7 @@ variation. If two configs are for the same property, the name of the config is u
 
 <details markdown="1"><summary>Use sample data</summary>
 
-The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
-give you the same ones:
+Create the sample dataset, which is a made-up site, and reproduce this result:
 
 ```
 python3 site/showcase.py demo/shop

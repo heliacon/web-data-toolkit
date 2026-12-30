@@ -1,5 +1,6 @@
 """The month on one page: against the days before and last year, without your brand, the pages that moved, what happened in it and what to do next."""
 import datetime as dt
+import re
 
 from .events import breaks_in
 from .findings import Findings, as_number
@@ -9,6 +10,13 @@ from .opportunities import opportunities
 from .reports import NO_QUERIES, events_between, D
 
 AGAINST = {"previous": "the same number of days before", "yoy": "the same weekdays last year"}
+
+
+def long_days(start, end):
+    """1 to 29 November 2026."""
+    first, last = D(start), D(end)
+    front = "" if first.month == last.month and first.year == last.year else f" {first:%B}" + (f" {first.year}" if first.year != last.year else "")
+    return f"{first.day}{front} to {last.day} {last:%B %Y}"
 
 
 def words(row, name="Clicks"):
@@ -42,14 +50,29 @@ def monthly_report(ctx, top=3):
     # Discover and Google News are only in the page table.
     table = "searchdata_url_impression" if search_type in NO_QUERIES else "searchdata_site_impression"
     last = (D(end).replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1)
-    if start.endswith("-01") and start[:7] == end[:7] and D(end) < last:
-        missing = (last - D(end)).days
+    missing = (last - D(end)).days if start.endswith("-01") and start[:7] == end[:7] else 0
+    if missing:
         findings.limit(f"this is up to {end}, so the last {f'{missing} days' if missing > 1 else 'day'} of the month {'are' if missing > 1 else 'is'}n't in it")
+
+    def coverage(notes):
+        """Which days the figures are for, before the figures themselves, when it isn't every day of the month."""
+        found = next((hit for note in notes if (hit := re.match(rf"{table}: current period .* has data on (\d+) of (\d+) days", note))), None)
+        there, days = map(int, found.groups()) if found else (None, None)
+        if missing or found:
+            text = f"This is for {long_days(start, end)}."
+            if missing:
+                text += f" The last {f'{missing} days' if missing > 1 else 'day'} of the month {'are' if missing > 1 else 'is'}n't in it."
+            if found:
+                text += f" There's data on {there} of these {days} days."
+            findings.add(text, "overview", "month_dates", start=start, end=end, days_missing_at_the_end=missing, days_with_data=there, days=days)
+
     if search_type in NO_QUERIES:
         findings.limit("whether the change is more than normal day-to-day variation isn't tested for Discover and Google News")
     faults = {}
     for compare in ("previous", "yoy"):
         site = next((row for row in get("overview", compare) if row["source_table"] == table), None)
+        if compare == "previous":
+            coverage(results.get(("overview", compare), {"notes": []})["notes"])
         if site and site["clicks_per_day_prev"]:
             window = results["overview", compare]["windows"][0]
             _found, barred = unsafe(cfg, window)

@@ -1,5 +1,5 @@
--- Queries grouped by average position: up to 3, more than 3 and up to 10, more than 10 and up to 20, and more than
--- 20.
+-- Queries grouped by average position, in four bands: 1 to 3, up to 10, up to 20 and past 20.
+-- A band starts right after the one before, so a query at 10.5 is in the third one.
 SELECT CASE
          WHEN avg_position <= 3 THEN '1 (3 or less)'
          WHEN avg_position <= 10 THEN '2 (more than 3, up to 10)'

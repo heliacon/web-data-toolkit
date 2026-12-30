@@ -7,9 +7,10 @@
 
 ## Use a Search Console export
 
-- [CSV analyser](site/tools/csv-analyser.md): a shortlist of searches to look at, your CTR by position and what was gained and lost.
-- [Tools for files](site/tools/file-tools.md): traffic drops, Google updates, competing pages, content decay, seasons and migrations.
-- [Calculators](site/tools/calculators.md): traffic scenarios, brand share, a regex builder and a test for two periods.
+- **Search Console ZIP:** [find searches with no clicks and compare CTR by position](site/tools/csv-analyser.md) or [check a traffic drop](site/tools/file-tools.md#traffic-drop).
+- **Additional files:** [check a migration](site/tools/file-tools.md#migration) with two page exports and a list of old and new addresses. [Competing pages](site/tools/file-tools.md#competing-pages) and [content decay](site/tools/file-tools.md#content-decay) need a file that has the fields together, which the standard download doesn't.
+- **Stored history:** [check seasonality](site/tools/file-tools.md#seasonal-trend) with two complete years of daily data.
+- **No file:** [calculators](site/tools/calculators.md) for traffic scenarios, brand share and a regex.
 
 ## Work with a connected property
 
@@ -27,7 +28,7 @@ cd web-data-toolkit
 ./setup.sh        # Windows: .\setup.ps1
 ```
 
-Then [connect your property](docs/quick-start.md#part-2-connect-your-own-data) or [try the demo data](docs/quick-start.md#part-1-try-it-on-the-demo-data-2-minutes) without signing in.
+Then [connect your property](docs/quick-start.md#connect-with-the-api) or [try the demo data](docs/quick-start.md#try-sample-data) without signing in.
 
 <details markdown="1"><summary>Set it up with an AI agent</summary>
 

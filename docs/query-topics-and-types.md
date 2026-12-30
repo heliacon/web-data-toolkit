@@ -1,7 +1,9 @@
 # Group and classify Search Console queries
 
-Group your searches by the words they share or sort them into types such as questions and comparisons. An automatic topic needs at least
-three searches and you can [set up your own](#use-your-own) as well.
+There are two ways to start:
+
+- **Discover topics automatically** from the words your searches share. A topic needs at least three searches.
+- **[Define categories](#use-your-own)** of your own in the config, or use the types that come with it, such as questions and comparisons.
 
 ## Let it find the topics
 
@@ -115,8 +117,7 @@ order and patterns. You'll need to if your searches aren't in English.
 
 <details markdown="1"><summary>Use sample data</summary>
 
-The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
-give you the same ones:
+Create the sample dataset, which is a made-up site, and reproduce this result:
 
 ```
 python3 site/showcase.py demo/shop

@@ -5,7 +5,7 @@ it has to come from the [bulk export](credentials.md) or from a pull you've been
 
 ## Get the calendar
 
-It looks back up to five years from your end date, whatever your start date is:
+The end date selects the lookback, which is up to five years. The start date doesn't cut off the stored history, so 28 days is enough here:
 
 ```
 python3 -m toolkit.run run seasonal_calendar \
@@ -38,8 +38,7 @@ The topics come from words that your searches share, as in [query topics and typ
 
 <details markdown="1"><summary>Use sample data</summary>
 
-The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
-give you the same ones:
+Create the sample dataset, which is a made-up site, and reproduce this result:
 
 ```
 python3 site/showcase.py demo/shop

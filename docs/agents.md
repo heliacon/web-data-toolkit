@@ -98,7 +98,7 @@ the entry to paste in.
 
 ## 4. Local agents
 
-If the model runs on your computer then your searches and pages never go to an AI company. You need an agent and something to
+If both the model and the agent run on your computer, with no cloud model as a fallback and no web tools switched on, then your searches and pages aren't sent to an AI company. You need an agent and something to
 run the model:
 
 | Agent | What it is | Local models through |

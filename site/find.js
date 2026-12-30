@@ -2,7 +2,16 @@
 const base = document.currentScript.src.replace(/find\.js.*$/, "");
 
 // American spellings find the British ones: "cannibalization", "analyze". Both sides go through this.
-const words = (text) => (text.toLowerCase().match(/[a-z0-9_]+/g) || []).map((word) => word.replace(/([a-z]{3})([iy])z(?=[aei]|$)/, "$1$2s"));
+// So do the forms of the words for losing traffic, so that "traffic dropped" finds "traffic drop".
+const FORMS = { drops: "drop", dropped: "drop", dropping: "drop", lose: "lost", loses: "lost", losing: "lost", falls: "fall", fell: "fall", falling: "fall", fallen: "fall" };
+const words = (text) => (text.toLowerCase().match(/[a-z0-9_]+/g) || []).map((word) => FORMS[word] || word.replace(/([a-z]{3})([iy])z(?=[aei]|$)/, "$1$2s"));
+// The words that only make a question of it. "no", "not" and "without" aren't in here, because they change what's asked.
+const ASKING = new Set("a an the of to is my our me we i in do does did how why what which when where and for vs or on it are was were be has have had can should with there this that".split(" "));
+const terms = (text) => { const all = words(text), kept = all.filter((word) => (word.length > 1 || /\d/.test(word)) && !ASKING.has(word)); return kept.length ? kept : all; };
+// A number has to be the whole word, or "2" would find every page with 2026 on it. So does "no", or it would find "now".
+const fits = (found, word) => (/^(\d+|no)$/.test(word) ? found === word : found.startsWith(word));
+// The phrases are what people type for a page that calls it something else, such as "low hanging fruit" for searches just off page one.
+const called = (phrases, asked) => asked.length > 0 && phrases.some((phrase) => { const known = words(phrase); return (asked.length > 1 || known.length === 1) && asked.every((word) => known.some((found) => fits(found, word))); });
 
 // ---- search
 
@@ -18,19 +27,15 @@ if (opener && window.HTMLDialogElement) {
   document.body.append(box);
   const [input, status, list] = ["input", "p", "ul"].map((name) => box.querySelector(name));
 
-  // A number has to be the whole word, or "2" would find every page with 2026 on it.
-  const fits = (found, word) => (/^\d+$/.test(word) ? found === word : found.startsWith(word));
   const starts = (text, word) => words(text).some((found) => fits(found, word));
-  // The page has the phrase under another name, such as "low hanging fruit" for searches just off page one.
-  const called = (page, asked) => (page.a || []).some((phrase) => { const known = words(phrase); return asked.length > 1 && asked.every((word) => known.some((found) => fits(found, word))); });
 
   // Every word has to be on the page. A word in the title counts most, then the headings, then the rest.
   const score = (page, asked) => {
-    if (called(page, asked)) return 100;
+    if (called(page.a || [], asked)) return 100;
     let total = asked.length === 1 && page.n === asked[0] ? 50 : 0;
     for (const word of asked) {
       const points = (starts(page.t, word) ? 12 : 0) + (page.h.some(([, head]) => starts(head, word)) ? 5 : 0)
-        + (starts(page.d, word) ? 3 : 0) + ((/^\d+$/.test(word) ? ` ${page.w} `.includes(` ${word} `) : ` ${page.w}`.includes(` ${word}`)) ? 1 : 0);
+        + (starts(page.d, word) ? 3 : 0) + ((/^(\d+|no)$/.test(word) ? ` ${page.w} `.includes(` ${word} `) : ` ${page.w}`.includes(` ${word}`)) ? 1 : 0);
       if (!points) return 0;
       total += points;
     }
@@ -38,7 +43,7 @@ if (opener && window.HTMLDialogElement) {
   };
 
   const show = () => {
-    const asked = words(input.value).filter((word) => (word.length > 1 || /\d/.test(word)) && !["the", "of", "to", "is", "my", "in", "do", "how", "why", "what", "and", "for", "vs", "or", "on", "it", "are", "does", "did"].includes(word));
+    const asked = terms(input.value);
     list.replaceChildren();
     if (!asked.length || !pages) { status.textContent = ""; return; }
     const found = pages.map((page) => [score(page, asked), page]).filter(([points]) => points)
@@ -96,18 +101,24 @@ if (opener && window.HTMLDialogElement) {
 
 const finder = document.querySelector(".finder");
 if (finder) {
-  const rows = [...finder.querySelectorAll("tbody tr")];
+  const rows = [...finder.querySelectorAll("tbody tr")], body = rows[0].parentNode;
+  const tools = document.querySelector(".finder-tools"), offers = [...tools.children];
   const filters = [["about", "About"], ["gives", "Gives you"], ["on", "I have"], ["needs", "Needs"]];
   const form = document.createElement("form");
   form.className = "filters";
   form.onsubmit = (event) => event.preventDefault();
-  const label = (text, control) => {
+  // On a phone the four choices are behind "Filters", so that the results stay in view.
+  const more = document.createElement("details"), choices = document.createElement("div");
+  more.append(Object.assign(document.createElement("summary"), { textContent: "Filters" }), choices);
+  more.open = matchMedia("(min-width: 761px)").matches;
+  const label = (text, control, into = choices) => {
     const wrap = document.createElement("label");
     wrap.append(text, control);
-    form.append(wrap);
+    into.append(wrap);
     return control;
   };
-  const typed = label("Search reports", Object.assign(document.createElement("input"), { type: "search", autocomplete: "off" }));
+  const typed = label("Search reports", Object.assign(document.createElement("input"), { type: "search", autocomplete: "off" }), form);
+  form.append(more);
   const chosen = filters.map(([key, name]) => {
     const select = document.createElement("select");
     // A report that runs on both suits either, so "both" isn't a choice.
@@ -122,19 +133,38 @@ if (finder) {
   form.append(clear);
   const apply = () => {
     // A whole command or the path of an SQL file finds its report. The rows only have the short form.
-    const asked = words(typed.value.replace(/^\s*python3?\s+-m\s+toolkit\.run\s+(sqlfile\s+)?/, "").replace(/\bqueries\/\S*\//, "").replace(/\s--.*$/, ""));
+    const asked = terms(typed.value.replace(/^\s*python3?\s+-m\s+toolkit\.run\s+(sqlfile\s+)?/, "").replace(/\bqueries\/\S*\//, "").replace(/\s--.*$/, ""));
+    const first = [], filtered = chosen.some(([, select]) => select.value);
     let left = 0;
     for (const row of rows) {
-      const text = words(`${row.textContent} ${row.dataset.title} ${row.dataset.about}`).join(" ");
-      const fits = asked.every((word) => text.includes(word))
+      const text = words(`${row.textContent} ${row.dataset.title} ${row.dataset.about}`), named = called(row.dataset.also.split("|"), asked);
+      const shown = (named || asked.every((word) => (word === "no" ? text.includes(word) : text.join(" ").includes(word))))
         && chosen.every(([key, select]) => !select.value || (key === "on" ? row.dataset.on.includes(select.value) : row.dataset[key] === select.value));
-      row.hidden = !fits;
-      left += fits;
+      row.hidden = !shown;
+      left += shown;
+      if (shown && named) first.push(row);
     }
-    clear.hidden = !typed.value && chosen.every(([, select]) => !select.value);
-    count.textContent = left ? `${left} of ${rows.length} reports` : "No matching reports. Try a shorter phrase or use Search at the top for all guides and tools.";
+    // The ones that go by this name come first and the rest keep their order.
+    body.append(...first, ...rows.filter((row) => !first.includes(row)));
+    let offered = 0;
+    for (const offer of offers) offered += !(offer.hidden = filtered || !called(offer.dataset.also.split("|"), asked));
+    tools.hidden = !offered;
+    clear.hidden = !typed.value && !filtered;
+    count.textContent = left ? `${left} of ${rows.length} reports` : offered ? "No report does this, but a tool in your browser does:" : "No matching reports. Try a shorter phrase or use Search at the top for all guides and tools.";
+    // The address keeps the search, so you can share it. What comes after # is never sent to a server.
+    const state = new URLSearchParams([["q", typed.value.trim()], ...chosen.map(([key, select]) => [key, select.value])].filter(([, value]) => value));
+    if (ready) history.replaceState(null, "", `${location.pathname}${location.search}${String(state) && "#" + state}`);
+  };
+  let ready = false;
+  const read = () => {
+    const asked = new URLSearchParams(location.hash.slice(1));
+    typed.value = asked.get("q") || "";
+    for (const [key, select] of chosen) { select.value = asked.get(key) || ""; if (select.selectedIndex < 0) select.value = ""; if (select.value) more.open = true; }
+    apply();
   };
   form.oninput = apply;
-  finder.before(form, count);
-  apply();
+  finder.before(form, count, tools);
+  read();
+  ready = true;
+  addEventListener("hashchange", read);
 }

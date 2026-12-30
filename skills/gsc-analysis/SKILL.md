@@ -64,7 +64,7 @@ companion article's questions. Use it to pick the playbook or report. All comman
   estimates can be for the same clicks, so never add them up. Give the next check with each page. See
   `docs/pages-to-work-on.md`.
 - **Every page.** `ask content_audit` sorts pages into groups with a reason. Give the reason and never say that a page should be deleted. No data
-  (never shown) and no traffic (shown, not clicked) are different. See `docs/content-audit.md`.
+  (no row in the search data) and no traffic (impressions, no clicks) are different. See `docs/content-audit.md`.
 - **A migration.** `ask migration` with `--file` (old and new addresses) and `--start` on the first day after the move. Compare it with the pages that
   didn't move. Redirects are only known for inspected addresses. See `docs/site-migration.md`.
 - **After an update.** `update_recovery` gives the fall, the lowest week and what came back for each page group. Check `change_before_it_pct` and

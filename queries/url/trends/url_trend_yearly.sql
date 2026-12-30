@@ -1,4 +1,4 @@
--- Totals for each year for one page or folder.
+-- Yearly totals for the URL pattern you choose.
 -- Check how many months each year has and that the pattern fits the addresses you had in all of them.
 -- Edit the url pattern to match your site.
 -- For BigQuery, change strftime to FORMAT_DATE('%Y', data_date).

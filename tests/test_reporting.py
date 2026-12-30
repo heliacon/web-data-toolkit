@@ -150,10 +150,21 @@ class Monthly(Examples):
             everything = db.execute("SELECT SUM(clicks) FROM search_totals_daily WHERE data_date BETWEEN '2026-11-01' AND '2026-11-29' AND search_type='WEB'").fetchone()[0] / 29
         self.assertEqual(said.count(f"Search Console itself shows {everything:,.0f} clicks a day"), 2)                # in short and in the findings
         self.assertIn("up to 2026-11-29, so the last day of the month isn't in it", said)
+        first = said.split("## In short")[1].strip().splitlines()[0]                             # BUG-1313: before the change it's about
+        self.assertEqual(first, "- This is for 1 to 29 November 2026. The last day of the month isn't in it.")
         last_year = next(line for line in said.splitlines() if "against the same weekdays last year" in line and "without" not in line)
         self.assertIn("Impressions can't be compared", last_year); self.assertRegex(said, r"known break in the data \(2025-05-13 to 2026-04-27\)")
         self.assertIn("more than normal day-to-day variation", said); self.assertNotRegex(said, r": about [\d,]+ more clicks a month")
         self.assertNotIn("of the month", self.go("ask", "monthly_report", "--month", "2026-10", "--config", config))
+
+    def test_a_day_missing_inside_the_month_is_in_the_summary(self):
+        path, db = self.copy(), self.out / "gap.db"; shutil.copy(load_config(path)["sqlite_db"], db)
+        with contextlib.closing(sqlite3.connect(db)) as open_db, open_db:
+            open_db.execute("DELETE FROM searchdata_site_impression WHERE data_date IN ('2026-10-10', '2026-10-11')")
+        cfg = json.loads(pathlib.Path(path).read_text()); cfg["sqlite_db"] = str(db); pathlib.Path(path).write_text(json.dumps(cfg))
+        for month, first in (("2026-10", "- This is for 1 to 31 October 2026. There's data on 29 of these 31 days."), ("2026-09", None)):
+            said = self.go("ask", "monthly_report", "--month", month, "--config", path).split("## In short")[1].strip().splitlines()[0]
+            self.assertEqual(said, first) if first else self.assertNotIn("This is for", said)
 
     def test_discover_has_a_total(self):
         path, db = self.copy(), self.out / "d.db"; shutil.copy(load_config(path)["sqlite_db"], db)

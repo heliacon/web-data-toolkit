@@ -1,7 +1,5 @@
 # Analysis mistakes and what to do instead
 
-Go through these when a conclusion looks surprising and before you send it to anyone.
-
 ## Four core errors
 
 The numbers come from the demo data on 18 Dec 2026, so you can run `python3 -m toolkit.demo /tmp/kbf-demo` and get the same ones. The [data

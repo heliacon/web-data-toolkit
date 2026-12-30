@@ -9,7 +9,7 @@ from .opportunities import LOCAL, competing, gone_pages, low_ctr, near_page_one,
 NEW, MOST = 90, .8                              # days a page is new, and the share of the clicks that the pages to protect bring
 GROUPS = {
     "check indexing": "pages Google doesn't have in its index, or where it chose another page",
-    "no data": "pages in your list that no search showed in all of the data",
+    "no data": "pages in your list with no row in the search data",
     "too early": f"pages less than {NEW} days old",
     "seasonal": "pages that are down from their best, but not on the same weeks last year",
     "refresh": "pages that have been losing clicks for months",
@@ -102,9 +102,9 @@ def content_audit(ctx, top=3):
         elif problem:
             group, why = "check indexing", f"{problem['problem']} ({problem['state']})"
         elif row["seen"] == "never":
-            group, why = "no data", "no search showed it in the data"
+            group, why = "no data", "no row for it in the search data"
         elif is_new(row, end):
-            group, why = "too early", f"published {row['published']}" if row["published"] else f"first shown {row['first_seen']}"
+            group, why = "too early", f"published {row['published']}" if row["published"] else f"first impression on {row['first_seen']}"
         elif down and down["kind"] == "seasonal" and not hardly.get(page):
             group, why = "seasonal", f"{down['clicks_per_day_now']} clicks a day now, {down['clicks_per_day_peak']} at its best ({down['peak']}), and last year was the same"
         elif page in hardly:
@@ -135,7 +135,7 @@ def content_audit(ctx, top=3):
             findings.add(f"{group.capitalize()} ({what}): {len(found):,} page{'' if len(found) == 1 else 's'} with {clicks:,} clicks. " + " ".join(f"{row['page']}: {row['why']}." for row in found[:top])
                          + (f" The other {len(found) - top:,} are in audit_pages." if len(found) > top else "") + f" Next: {NEXT[group]}.", "audit_pages", "audit_group", group=group, pages=len(found), clicks=clicks, first=[row["page"] for row in found[:top]])
     findings.limit("search data doesn't know what a page is for. Support pages, legal pages and pages people reach another way can be fine without a click from Google, so nothing here says to remove one")
-    findings.limit("no data and no traffic aren't the same: a page with no data was never seen in a search Google names, and a page with no traffic was shown and not clicked")
+    findings.limit("no data and no traffic aren't the same: a page with no data has no row in the search data, though Google may have shown it for searches it doesn't name, and a page with no traffic has impressions and no clicks")
     if not any(row["in_list"] for row in pages):
         findings.limit("without a list of your pages, the ones Google never showed are missing. Add --file with a sitemap or a list from your CMS")
     for result in results.values():

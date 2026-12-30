@@ -15,6 +15,7 @@ SESSIONS = ("sessions", "visits", "engaged sessions", "total users", "active use
 QUERY = ("query", "keyword", "search", "search term", "search query", "top queries")
 EVENTS = ("key events", "conversions", "goals", "leads", "orders", "sales", "transactions")
 REVENUE, COST, MARGIN = ("revenue", "total revenue", "purchase revenue", "value", "income"), ("cost", "costs", "spend", "price"), ("margin", "margin %", "margin pct")
+NOT_THERE = "not in your file"
 FEW, WORTH = 20, 10                             # clicks before a page's ratio says anything, and conversions before a rate does
 
 
@@ -30,6 +31,10 @@ CODES = ("AED ARS AUD BDT BGN BRL CAD CHF CLP CNY COP CZK DKK EGP EUR GBP HKD HU
 either = lambda names: "|".join(sorted(map(re.escape, names), key=len, reverse=True))
 MONEY = rf"(?:(?:{either(SHORT)})\.?|{either((*SAME, *CODES))})"               # in $.50 the point belongs to the number
 SHAPE = re.compile(rf"(?P<sign>[-+])?(?P<front>{MONEY})?(?P<open>\()?(?P<within>-)?(?P<middle>{MONEY})?(?P<inner>-)?(?P<digits>\d[\d.,]*|[.,]\d+)(?P<power>e[+-]?\d{{1,2}})?(?P<after>%|{MONEY})?(?P<close>\))?", re.I)
+
+
+# A space or an apostrophe between digits only groups thousands: 1 234 567 and 1'234, but not 12 34 or 1234 567.
+BAD_GROUPS = re.compile(r"\d[\s'\u2019]+(?!\d{3}(?!\d))\d|(?:\d{4}|[.,]\d+)[\s'\u2019]+\d")
 
 
 def tidied(text):
@@ -56,6 +61,8 @@ def number(text, path, what, whole=False, comma=False, percent=False):
         return None
     hit = SHAPE.fullmatch(tidy)
     wrong = ValueError(f"{path}: {text!r} isn't a number for {what}")
+    if BAD_GROUPS.search((text or "").strip()):
+        raise wrong
     if not hit or bool(hit["open"]) != bool(hit["close"]) or sum(bool(hit[name]) for name in ("open", "sign", "within", "inner")) > 1 or hit["front"] and hit["middle"] or hit["after"] == "%" and not percent:
         raise wrong
     plain = hit["digits"]
@@ -85,6 +92,8 @@ def visits_of(row, count, path, name):
     visits = number(row.get(count), path, count, whole=True)
     if visits is None:
         raise ValueError(f"{path}: {count} is empty for {name!r}. Write 0 if there were none, or leave the row out")
+    if visits < 0 or visits != int(visits):
+        raise ValueError(f"{path}: {count} is {row.get(count)!r} for {name!r}, and a count is a whole number from 0")
     return visits
 
 
@@ -189,22 +198,26 @@ def derive_analytics(raw, cfg, a, b, excluded, ndays):
     if not together:
         raise ValueError("none of the landing pages are in the search data, so compare an address in your file with one in Search Console. Paths need host in the config")
     ratios = [visits[key][1] / pages[key][1] for key in together if pages[key][1] >= FEW]
-    usual = statistics.median(ratios) if ratios else None
+    usual = statistics.median(ratios) if ratios else None              # 0 when at least half of the pages have no sessions, and None without a page to go by
     out = []
     for key in pages.keys() | visits.keys():
         page, clicks, shown = pages.get(key) or (visits[key][0], 0, 0)
-        came = visits[key][1] if key in visits else 0
-        ratio = came / clicks if clicks else None
-        state = ("only in Google Analytics" if key not in pages else "too few to tell" if clicks < FEW else "clicks but no sessions" if not came else
-                 "far fewer sessions than usual" if usual and ratio < usual / 2 else "far more sessions than usual" if usual and ratio > usual * 2 else "as usual")
-        out.append({"level": "page", "page": page, "state": state, "clicks": clicks, "sessions": round(came), "sessions_per_100_clicks": round(100 * ratio, 1) if ratio is not None else None})
-    order = ["clicks but no sessions", "far fewer sessions than usual", "far more sessions than usual", "only in Google Analytics", "as usual", "too few to tell"]
-    out.sort(key=lambda row: (order.index(row["state"]), -max(row["clicks"], row["sessions"]), row["page"]))
-    clicks, sessions = sum(row["clicks"] for row in out), sum(row["sessions"] for row in out)
+        came = visits[key][1] if key in visits else None                # no row in the file isn't the same as a row with 0
+        ratio = came / clicks if clicks and came is not None else None
+        state = ("only in Google Analytics" if key not in pages else NOT_THERE if came is None else "too few to tell" if clicks < FEW else "clicks but no sessions" if not came else
+                 "nothing to compare with" if not usual else "far fewer sessions than usual" if ratio < usual / 2 else "far more sessions than usual" if ratio > usual * 2 else "as usual")
+        out.append({"level": "page", "page": page, "state": state, "clicks": clicks, "sessions": None if came is None else round(came), "sessions_per_100_clicks": round(100 * ratio, 1) if ratio is not None else None})
+    order = ["clicks but no sessions", "far fewer sessions than usual", "far more sessions than usual", "nothing to compare with", NOT_THERE, "only in Google Analytics", "as usual", "too few to tell"]
+    out.sort(key=lambda row: (order.index(row["state"]), -max(row["clicks"], row["sessions"] or 0), row["page"]))
+    clicks, sessions = sum(row["clicks"] for row in out), sum(row["sessions"] or 0 for row in out)
+    absent = [row["clicks"] for row in out if row["state"] == NOT_THERE]
     top = {"level": "all", "page": "", "state": "", "clicks": clicks, "sessions": sessions, "sessions_per_100_clicks": pct(sessions, clicks, 1)}
     broken = sum(row["state"] in ("clicks but no sessions", "far fewer sessions than usual") for row in out)
     return [top] + out, still_in(a, excluded) + file_dates(path, a) + [*not_sessions(count), *([f"{broken} page{'' if broken == 1 else 's'} with clicks and hardly any sessions: see first whether the Google Analytics tag is on {'it' if broken == 1 else 'them'}"] if broken else []),
-        "only in Google Analytics means that this address isn't in the search data for these dates. Google may not have shown it, which is normal for a page such as a login, or it shows the page under another address", f"usual is {100 * usual:.0f} sessions for 100 clicks, the middle of your pages with {FEW} clicks or more. Far is half of that or double" if usual else f"no page has {FEW} clicks or more, so nothing says what's usual",
+        *([f"{len(absent)} page{' has' if len(absent) == 1 else 's have'} clicks ({sum(absent):,} in all) and no row in your file, so there's nothing to say about {'its' if len(absent) == 1 else 'their'} sessions. See whether the export has every row, and whether Google Analytics has the page under another address"] if absent else []),
+        "only in Google Analytics means that this address isn't in the search data for these dates. Google may not have shown it, which is normal for a page such as a login, or it shows the page under another address", f"usual is {100 * usual:.0f} sessions for 100 clicks, the middle of your pages with {FEW} clicks or more. Far is half of that or double" if usual else
+        f"usual is 0 sessions, because at least half of your {len(ratios)} pages with {FEW} clicks or more have none. See whether the file is the right one and the tag works before you look at single pages" if ratios else
+        f"no page that's in both has {FEW} clicks or more, so nothing says what's usual",
         f"sessions is the column {count!r} of your file" + (f", and {unknown:,.0f} of them had no landing page, which is a session where Google Analytics recorded no page view" if unknown else ""),
         "the two never match. A click is one press on a result, and a session can start without one or have several. People who refuse cookies or block scripts are clicks and not sessions",
         "Search Console days are in Pacific Time and Google Analytics uses your own time zone. If the file has Organic Search and not only Google, other search engines are in it", "Search Console gives the clicks to the canonical page, and Google Analytics to the page that loaded",

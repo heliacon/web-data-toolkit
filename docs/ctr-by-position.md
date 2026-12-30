@@ -60,7 +60,7 @@ will have nothing wrong with them.
 Search for the query yourself before you rewrite the title, because there are a few reasons people might not click:
 
 - There's an AI Overview, a featured snippet or a box of products above you, which takes clicks whatever your title says.
-- The answer is already on the results page, so nobody needs to click anything.
+- The result may answer the question directly.
 - The title promises something other than what people want, which is the one you can fix.
 
 If you do change some titles then leave some similar pages alone, so you can [test whether it worked](page-tests.md).
@@ -94,8 +94,7 @@ curve, so it's good for deciding which ones to work on first but I wouldn't prom
 
 <details markdown="1"><summary>Use sample data</summary>
 
-The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
-give you the same ones:
+Create the sample dataset, which is a made-up site, and reproduce this result:
 
 ```
 python3 site/showcase.py demo/shop

@@ -1,4 +1,4 @@
--- The 50 countries with the most web clicks for the whole property.
+-- Up to 50 countries by web clicks, for the whole property.
 SELECT country,
        SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,

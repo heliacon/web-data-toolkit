@@ -39,7 +39,7 @@ import showcase  # noqa: E402
 from toolkit.colours import fill  # noqa: E402
 from toolkit.files import read_csv  # noqa: E402
 from toolkit.charts import chart_for  # noqa: E402
-from toolkit import demo, fetch, run  # noqa: E402
+from toolkit import demo, fetch, monthly, run  # noqa: E402
 from toolkit.playbooks import PLAYBOOKS  # noqa: E402
 
 MARKER = ".built-by-web-data-toolkit"                  # in the output folder: this script made it and may replace it
@@ -90,28 +90,43 @@ PLAYBOOK_TEXT = {
     "update_impact": ("Compare each Google update with the days just before it, for each page group and your top pages, and check whether they were already moving.",
                       "Start your dates a few weeks before the update. Anything else that changed in the same weeks looks the same, so the dates can't show that the update was the cause. "
                       "To see how much came back later, use the [recovery guide](guides/google-update-recovery)."),
-    "yoy_health": ("Compare your clicks with 364 days earlier, so the weekdays match, for each month, brand searches and each page group.",
+    "yoy_health": ("Compare clicks with the same weekdays 364 days earlier. You get the result by month, brand searches and page group.",
                    "You need three years of data before it can tell you anything about seasonality."),
     "visibility": ("Count the pages and the named searches that got impressions in each page group and compare them with the period before and last year.",
                    "Searches that Google doesn't name can't be counted, so a change in how many it names changes this count too. [Check how many are missing](guides/anonymised-queries)."),
-    "opportunities": ("Put your pages in order by the clicks each one could gain, with the searches behind it and the reason.",
-                      "Use the latest 28 days. It doesn't know what a page earns or how much work it takes, so check those before you choose. The estimates for one page can't be added up."),
-    "explain_metrics": ("Follow the searches you had in both periods and keep the new and lost ones apart, then see which explanations fit your numbers and which don't.",
+    "opportunities": ("Put your pages in order by the clicks a month each one could gain, with the searches behind it and the reason.",
+                      "Use the latest 28 days. It doesn't know what a page earns or how much work it takes, so check those before you choose. The estimates for one page can't be added up. [How the estimates are worked out](guides/seo-quick-wins-search-console)."),
+    "explain_metrics": ("Follow the searches you had in both periods and keep the new and lost ones apart, then see how many clicks came from each.",
                         "It can only follow searches that Google names."),
     "content_audit": ("Put every page in a group such as protect, refresh or consolidate, with the reason for each one.",
-                      "You need a sitemap or a list of your pages. Leave out <code>--file</code> if the list is in your config already. Without either, you don't see the pages that have no data. "
-                      "No data isn't a reason to remove a page."),
-    "migration": ("Compare the clicks of each old and new address together with the days before the move, next to the pages that didn't move.",
-                  "You need a CSV file with the old and new addresses. Leave out <code>--file</code> if it's in your config already. The two are counted together because Google can show both for a while. "
+                      "No data isn't a reason to remove a page. [How to do a content audit](guides/content-audit-search-console) has what each group means."),
+    "migration": ("Add up the clicks of each old and new address and compare them with the days before the move, next to the pages that didn't move.",
+                  "The two are counted together because Google can show both for a while. "
                   "It doesn't follow redirects. Once you've [asked Google about the old addresses](guides/seo-migration-traffic#check-the-redirects), it tells you which page Google chose for each one."),
     "monthly_report": ("Get the clicks a day for a calendar month against the days before and last year, with the winners, the losers and what to look at next.",
                        "You get a page for the browser, the text and a CSV file. They have your pages and searches in them, so check the dates and read it through before you share it."),
 }
-PLAYBOOK_FILE = {"content_audit": "pages.csv", "migration": "moves.csv"}      # these need a file that the dates alone don't give
+PLAYBOOK_FILE = {                                      # these need a file that the dates alone don't give, and it's named before the command
+    "content_audit": ("pages.csv", "You need a sitemap or a list of your pages. Without one it still runs, but the pages with no search data aren't in it. Leave out <code>--file</code> if the list is in your config already."),
+    "migration": ("moves.csv", "You need a CSV file with the old and new addresses. Leave out <code>--file</code> if it's in your config already."),
+}
+MOVED = {                                              # headings that had another address: page -> old id -> the heading that has it now. Other sites link to these
+    "quick-start": {"part-1-try-it-on-the-demo-data-2-minutes": "try-sample-data", "part-2-connect-your-own-data": "connect-with-the-api"},
+    "credentials": {"4-the-bulk-export-to-bigquery": "4-create-the-bulk-export-to-bigquery", "5-bigquery-from-your-own-machine-with-the-toolkit": "5-read-an-existing-export-from-your-own-machine"},
+    "tools/seo-calculators": {"is-the-change-real": "compare-two-periods"},
+    "guides/ai-overviews-google-search-console": {"are-ai-overviews-taking-your-clicks": "did-clicks-change-as-ai-visibility-increased", **dict.fromkeys(("google-search-console-regex-for-conversational-queries", "do-the-signals-find-ai-searches", "check-the-patterns-on-your-own-queries"), "are-your-search-queries-getting-more-conversational")},
+    "guides/google-update-recovery": {"check-that-it-was-the-update": "did-the-decline-start-before-the-update"},
+    "guides/google-ranking-wrong-page": {"compare-the-page-you-want-with-the-page-they-see": "compare-the-intended-and-most-visible-urls"},
+    "guides/join-page-data-search-console": {"see-everything-about-each-page": "check-matched-urls", "google-analytics-which-pages-bring-sales": "join-ga4-sessions-and-key-events"},
+    "guides/seo-ab-testing-search-console": dict.fromkeys(("google-analytics-which-pages-bring-sales", "matching-addresses"), "join-any-data-by-url") | {"get-a-result-you-can-trust": "check-the-test-before-you-use-it"},
+    "guides/seo-traffic-diagnosis": {"1-is-the-change-real": "1-is-it-more-than-broken-data-or-an-odd-day"},
+    "guides/worked-example": {"1-pick-the-playbook": "3-pick-the-playbook", "2-the-playbooks-findings": "4-the-playbooks-findings", "3-a-good-answer": "1-a-good-answer", "4-a-bad-answer-and-what-is-wrong-with-it": "2-a-bad-answer-and-what-is-wrong-with-it"},
+    "": {"only-have-an-export": "use-a-search-console-export", "questions-it-answers": "work-with-a-connected-property"},
+}
 PLAYBOOK_SEARCH_TITLES = {                             # the <title>: the h1 question alone does not name Search Console
     "diagnose": "Is a traffic drop normal? Test your Search Console data",
     "traffic_change": "Why did Google organic traffic drop or grow?",
-    "update_impact": "Google core update impact: did it affect my site?",
+    "update_impact": "Google core update: what changed on my site?",
     "yoy_health": "Year over year search traffic from Search Console data",
     "visibility": "Is my site showing for fewer searches? How to check",
     "opportunities": "SEO opportunities: which pages to work on first",
@@ -282,6 +297,11 @@ class Site:
         """title is the h1. search_title replaces it in the <title>, short replaces it in the breadcrumb data."""
         need(len(search_title or title) <= 72, f"/{slug}: the title has {len(search_title or title)} characters and the most is 72: {search_title or title}")
         need(50 <= len(description) <= 160, f"/{slug}: the description has {len(description)} characters and it takes 50 to 160: {description}")
+        old_ids = MOVED.get(slug, {}) or ({"notes": "sql", "related-guides": "related"} if slug.startswith("reports/") else {"findings": "example"} if slug.startswith("playbooks/") else {})
+        for old, now in old_ids.items():
+            found = re.search(rf'<h[23] id="{re.escape(now)}"', content)
+            need(found and f'id="{old}"' not in content, f"/{slug}: MOVED sends #{old} to #{now}, and that heading isn't there or the old one still is")
+            content = content[:found.start()] + f'<span id="{old}"></span>' + content[found.start():]
         address, date = ORIGIN + url_of(slug), changed(*sources, since=since)
         full = search_title or title
         if not home and len(f"{full} | {NAME}") <= TITLE_LIMIT:
@@ -401,8 +421,9 @@ class Site:
             self.sql_report(path, title, description, cfg)
         self.page("reports", "Find a Search Console report",
                   f"{len(self.finder)} ready to run Search Console reports by the question they answer, for a local SQLite database or the BigQuery bulk export.",
-                  "<p>Put <code>python3 -m toolkit.run</code> in front of a command that starts with <code>ask</code> or <code>run</code> and add <code>--start</code> and <code>--end</code> for your dates. "
-                  "A playbook runs several reports and explains the result. An SQL report has a page with the query to copy.</p>" + finder.table(self.finder), ["queries", "site/finder.json"], search_title="Search Console reports in SQL, by question")
+                  finder.table(self.finder) + finder.tools(url_of) + '<h2 id="run-a-report">Run a report</h2><p>Put <code>python3 -m toolkit.run</code> in front of a command that starts with <code>ask</code> or <code>run</code> and your dates after it:</p>'
+                  "<pre><code>python3 -m toolkit.run run overview --start 2026-11-01 --end 2026-11-28</code></pre>"
+                  "<p>A playbook runs several reports and explains the result. An SQL report has a page with the query to copy.</p>", ["queries", "site/finder.json"], search_title="Search Console reports in SQL, by question")
 
     def sql_report(self, path, title, description, cfg):
         raw = (ROOT / path).read_text(encoding="utf-8")
@@ -422,7 +443,7 @@ class Site:
         if not bq_only:
             plain = re.sub(r"(?m)^--.*\n", "", raw)
             sql.append(f'<details name="sql" id="sqlite" open><summary>SQL for SQLite</summary>'
-                       f"<p>For the local database that the pull scripts make. Edit the file in your toolkit folder, then run it from there:</p><pre><code>sqlite3 GSC-setup/gsc.db &lt; {path}</code></pre>{code(plain)}</details>")
+                       f"<p>Edit the SQL file, then run this from the toolkit&#x27;s folder:</p><pre><code>sqlite3 GSC-setup/gsc.db &lt; {path}</code></pre>{code(plain)}</details>")
         bq = fetch.translate(raw, {**cfg, "project": "your-project", "dataset": "searchconsole"}, "bigquery")
         sql.append(f'<details name="sql" id="bigquery"{" open" if bq_only else ""}><summary>SQL for BigQuery</summary>'
                    "<p>For the Search Console bulk export. Replace <code>your-project</code> as well. BigQuery charges you for what the query reads, so leave the <code>data_date</code> filter in.</p>"
@@ -446,7 +467,7 @@ class Site:
             out.append(self.example(path, raw, cfg))
         place = " Positions are stored from 0, which is why it adds 1." if "position" in raw and "+1" in raw else ""
         out += [f'<h2 id="sql">The SQL</h2><p>{esc(change)}{place}</p>', *sql,
-                f'<p>If it doesn&#x27;t match what you see in Search Console, <a href="{url_of("guides/ui-api-bigquery-differences")}">here&#x27;s why</a>.</p>']
+                f'<p><a href="{url_of("guides/ui-api-bigquery-differences")}">Why Search Console totals differ</a></p>']
         twin = re.sub(r"/(site|url)/", lambda m: "/url/" if m[1] == "site" else "/site/", path).replace("/site_", "/@_").replace("/url_", "/site_").replace("/@_", "/url_")
         follow = next(slug for names, slug in NEXT_FOR if any(name in path for name in names))
         out.append(self.related([*([report_slug(twin)] if twin in self.reports else []), follow], "Where to go next", "related"))
@@ -462,11 +483,11 @@ class Site:
         number = [all(isinstance(r[k], (int, float, type(None))) for r in rows) for k in rows[0]]         # numbers line up on the right
         cells = lambda tag, values: "<tr>" + "".join(f"<{tag}{' class=n' if n else ''}>{esc('' if v is None else v)}</{tag}>"
                                                      for v, n in zip(values, number)) + "</tr>"
-        other = f" for the URL pattern <code>{EXAMPLE_PATTERN[1]}</code>" if EXAMPLE_PATTERN[0] in raw else ""
+        other = f'<p class="caption">The sample is for the URL pattern <code>{EXAMPLE_PATTERN[1]}</code>. Put your own in the SQL.</p>' if EXAMPLE_PATTERN[0] in raw else ""
         more = f" The first 5 of {len(rows)} rows:" if len(rows) > 5 else ""
         drawn = figures.report(pathlib.Path(path).stem, rows, self.daily_clicks(raw, cfg) if "compare" in path else None)
         picture = layout.figure(*drawn) if drawn else ""
-        return ('<h2 id="example">Sample output</h2><p class="caption">Sample data' + other + "</p>" + picture + (f"<p>{more.strip()}</p>" if more else "") +
+        return ('<h2 id="example">Sample output</h2>' + other + picture + (f"<p>{more.strip()}</p>" if more else "") +
                 f'<div class="scroll"><table class="data"><thead>{cells("th", rows[0])}</thead><tbody>'
                 + "".join(cells("td", r.values()) for r in rows[:5]) + "</tbody></table></div>")
 
@@ -525,8 +546,8 @@ class Site:
         self.figures["docs/ai-search.md"] = [
             ("how-much-traffic-comes-from-ai-overviews-and-ai-mode", guide("ai_share", "AI's share of impressions and clicks, from the sample data. The shaded week is the one Google under-counted.", since_ai)),
             ("which-pages-get-traffic-from-ai-overviews", guide("ai_share_movers", "The guides gained the most and the shop pages hardly moved.", ("2026-10-12", "2026-11-08"))),
-            ("are-your-search-queries-getting-more-conversational", guide("conversational_share", "The sample data over the same weeks. The wording of the searches didn't change.", since_ai)),
         ]
+        self.figures["docs/conversational-queries.md"] = [("see-how-the-share-changes", guide("conversational_share", "The sample data from May. The wording of the searches didn't change.", since_ai))]
         grown = lambda report, caption, dates=showcase.LAST_28: layout.figure(draw(shop_cfg.parent / "growth.json", report, *dates), caption)
         everything = (showcase.GROWTH_FIRST.isoformat(), showcase.GROWTH_LAST.isoformat())
         self.figures["docs/ctr-by-position.md"] = [("work-out-your-own-ctr-curve", grown("ctr_curve", "The curve in the sample data. The grey bars show how far apart queries at the same position are."))]
@@ -576,10 +597,11 @@ class Site:
             picture = layout.figure(self.chart(next((tmp / "runs").glob(f"*_ask-{name}")), report), caption)
             does, needs = (re.sub(r"\[(.+?)\]\((.+?)\)", lambda m: f'<a href="{url_of(m[2].partition("#")[0])}{"#" * ("#" in m[2])}{m[2].partition("#")[2]}">{m[1]}</a>', part) for part in PLAYBOOK_TEXT[name])
             dates = f"--month {start[:7]}" if name == "monthly_report" else f"--start {start} --end {end}"
-            file = f" \\\n  --file {PLAYBOOK_FILE[name]}" if name in PLAYBOOK_FILE else ""
-            content = (f'<p class="lead">{does}</p><h2 id="run">Run it</h2><pre><code>python3 -m toolkit.run ask {name} \\\n  {dates}{file}</code></pre><p>{needs}</p>'
-                       f'<p>If you haven&#x27;t set it up yet, start with the <a href="{url_of("quick-start")}">quick start</a>.</p>'
-                       f'<h2 id="example">Example output</h2><p class="caption">Sample data</p>{picture}<div class="findings">{found}</div>\n'
+            given, wanted = PLAYBOOK_FILE.get(name, ("", ""))
+            file, before = (f" \\\n  --file {given}", f"<p>{wanted}</p>") if given else ("", "")
+            content = (f'<p class="lead">{does}</p><h2 id="run">Run it</h2>{before}<pre><code>python3 -m toolkit.run ask {name} \\\n  {dates}{file}</code></pre><p>{needs}</p>'
+                       f'<p><a href="{url_of("quick-start")}">Setup instructions</a></p>'
+                       f'<h2 id="example">Example output</h2><p class="caption">Sample data, {monthly.long_days(start, end)}</p>{picture}<div class="findings">{found}</div>\n'
                        + self.related(["guides/seo-traffic-diagnosis", "guides/search-traffic-statistics", "guides/analysis-mistakes", "glossary"]))
             self.page(slug, title, description, content, PLAYBOOK_CODE, crumbs=[("playbooks", "Playbooks")], source="toolkit/playbooks.py",
                       search_title=PLAYBOOK_SEARCH_TITLES[name], since=GENERATED_TEXT)

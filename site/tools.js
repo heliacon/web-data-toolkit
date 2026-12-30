@@ -37,7 +37,7 @@ const table = (title, heads, rows, { most = 25, file = null, note = null, full =
   return el("div", {}, el("h3", {}, title), note ? el("p", {}, note) : null,
     el("div", { class: "scroll", tabindex: 0, role: "region", "aria-label": title }, el("table", { class: "data" }, el("thead", {}, el("tr", {}, heads.map((head) => el("th", {}, head)))),
       el("tbody", {}, shown.map((row) => el("tr", {}, row.map((cell) => el("td", {}, cell === null || cell === undefined ? "" : String(cell)))))))),
-    el("p", { class: "caption" }, rows.length > most ? `The first ${most} of ${rows.length.toLocaleString("en-GB")}. ` : "", el("button", { type: "button", class: "small", onclick: save }, "Download as CSV")));
+    el("p", { class: "caption" }, rows.length > most ? `The first ${most} of ${rows.length.toLocaleString("en-GB")}. ` : "", el("button", { type: "button", class: "small", onclick: save }, `Download ${/^[A-Z][a-z]/.test(title) ? title[0].toLowerCase() + title.slice(1) : title} as CSV`)));
 };
 
 const lines = (title, series, { days, bands = [], format = whole, top = null } = {}) => {
@@ -137,6 +137,7 @@ const TOOLS = {
     const show = () => into(out, () => {
       const part = now.some((one) => one.table.parts.includes("query")) ? "query" : "page", main = best(now, part), test = part === "query" ? brandOf(brand.input) : null, what = part === "query" ? "search" : "page", many = part === "query" ? "searches" : "pages";
       const list = M.shortlist(main.rows, test), none = M.noClicks(main.rows, test), parts = [];
+      parts.push(el("h2", {}, "Results"));
       parts.push(table("Your shortlist", [what, "why", "clicks", "impressions", "position", "extra clicks"], list.map((row) => [nameOf(row), row.why.join(". "), whole(row.clicks), whole(row.impressions), tenth(row.position), `about ${whole(row.extra)}`]), { most: 15, file: "shortlist", full: list.map((row) => [nameOf(row), row.why.join(". "), row.clicks, row.impressions, row.position, Math.round(row.extra)]),
         note: list.length ? "Extra clicks is what your own click rate would bring for the impressions you have now, over the same dates as the file. It's an estimate and not a promise, and the lines can't be added up." : `No ${what} stands out in this file.` }));
       try {

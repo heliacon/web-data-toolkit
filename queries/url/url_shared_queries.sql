@@ -1,4 +1,6 @@
--- Queries with 100 impressions or more where Google showed more than one of your pages.
+-- Queries with 100 impressions or more, all pages together, where Google showed more than one of your pages.
+-- You get 200 rows at most and the last query can be cut off, so look a query up by itself before you say you have
+-- all of its pages.
 -- That's often fine, for example a page and the section it's in. Check whether the pages answer the same thing and
 -- whether you lost clicks when they swapped before you merge any.
 -- Anonymised queries aren't in here, so this adds up to less than your total.

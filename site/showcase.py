@@ -437,7 +437,7 @@ def make_trends(folder):
 
 def make_files(folder):
     """The files that other tools give you, for the pages of the growth site from 2 to 29 November. The answers are built in: 80 to 90 sessions for 100 clicks,
-    but the tarp page has lost its tracking and the dry bag page has a third of what it should have. The camping chair guide shows where the shop page was wanted."""
+    but the tarp page has lost its tracking, the dry bag page has a third of what it should have and the walking pole page isn't in the export. The camping chair guide shows where the shop page was wanted."""
     out, rng = pathlib.Path(folder).resolve(), random.Random(20261129)
     db = sqlite3.connect(out / "growth.db")
     pages = db.execute("SELECT REPLACE(url, ?, ''), SUM(clicks) FROM searchdata_url_impression WHERE data_date BETWEEN ? AND ? GROUP BY 1 ORDER BY 2 DESC, 1", (f"https://{HOST}", *LAST_28)).fetchall()
@@ -445,7 +445,7 @@ def make_files(folder):
     odd = {"/shop/tarp/": 0, "/shop/dry-bag/": .3}
     sessions = {page: round(clicks * rng.uniform(.8, .9) * odd.get(page, 1)) for page, clicks in pages}
     (out / "analytics.csv").write_text("# ----------------------------------------\n# Landing page\n# Organic Search\n# 20261102-20261129\n# ----------------------------------------\n\nLanding page,Sessions,Key events\n"
-                                      + "".join(f"{page if page == '/' else page.rstrip('/')},{count},{round(count * .02)}\n" for page, count in sessions.items() if count) + "(not set),140,0\n/account/login,85,0\n")
+                                      + "".join(f"{page if page == '/' else page.rstrip('/')},{count},{round(count * .02)}\n" for page, count in sessions.items() if page != "/shop/walking-pole/") + "(not set),140,0\n/account/login,85,0\n")
     (out / "targets.csv").write_text("query,page\n" + "".join(f"{query},https://{HOST}{page}\n" for query, page in (("camping chair", "/shop/camping-chairs/"), ("trail running shoes", "/shop/trail-shoes/"), ("knots for camping", "/guides/knots/"),
                                      ("best tents 2025", "/shop/tents/"), ("tent pole repair", "/guides/repair-tent-pole/"))))
     (out / "value.csv").write_text("url,cost,revenue,conversions,margin\n" + "".join(f"https://{HOST}{page},{cost},{revenue},{sold},40\n" for page, cost, revenue, sold in (("/guides/camp-coffee/", 300, 1900, 38), ("/guides/knots/", 450, 610, 12),

@@ -1,4 +1,4 @@
-# Runbook: run the analyses yourself
+# Runbook: command reference
 
 Open a terminal in the repository, copy a block and change the dates. It all works on your local database (`GSC-setup/gsc.db`) or straight on
 the BigQuery export.

@@ -1,5 +1,4 @@
--- Queries with 100 impressions or more and an average position of more than 10 and up to 20, with the most
--- impressions first.
+-- Queries with 100 impressions or more and an average position past 10 and up to 20, most impressions first.
 -- It's an average, so a query at 12 may have been on page one some of the time.
 -- Anonymised queries aren't in here, so this adds up to less than your total.
 WITH totals AS (

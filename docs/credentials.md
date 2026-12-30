@@ -1,7 +1,7 @@
 # Credentials
 
 Use OAuth to sign in as yourself or a service account if the pull has to run without you. If you already have the BigQuery export, go to
-[BigQuery from your own machine](#5-bigquery-from-your-own-machine-with-the-toolkit).
+[BigQuery from your own machine](#5-read-an-existing-export-from-your-own-machine).
 
 ## Which credential for which path
 
@@ -17,7 +17,8 @@ default). Both only ask for read access, `webmasters.readonly`.
 
 ## 1. A Google Cloud project with the Search Console API
 
-You need this for every path.
+You need this for the API pull and the index check. The BigQuery export doesn't use it, so go to [step 4](#4-create-the-bulk-export-to-bigquery) to create an export or to
+[step 5](#5-read-an-existing-export-from-your-own-machine) to read one you already have.
 
 1. Open the [Google Cloud console](https://console.cloud.google.com/) and create a project, or pick one you have.
 2. Search for "Search Console" in **APIs & Services > Library** and enable the Search Console API. Its service name is
@@ -105,7 +106,7 @@ Sources: [Create credentials](https://developers.google.com/workspace/guides/cre
 [Managing owners, users and permissions](https://support.google.com/webmasters/answer/7687615),
 [BigQuery access control](https://cloud.google.com/bigquery/docs/access-control).
 
-## 4. The bulk export to BigQuery
+## 4. Create the bulk export to BigQuery
 
 You only need this for the BigQuery paths. A property owner has to set it up and the project needs billing turned on, since
 BigQuery charges for storage and queries once you're past the free tier.
@@ -131,7 +132,7 @@ The first export can take up to 48 hours and only covers data from then on. If y
 
 Source: [Start a new bulk data export](https://support.google.com/webmasters/answer/12917675).
 
-## 5. BigQuery from your own machine with the toolkit
+## 5. Read an existing export from your own machine
 
 With `"engine": "bigquery"` in the config, the toolkit uses the `bq` command line, signed in as you.
 

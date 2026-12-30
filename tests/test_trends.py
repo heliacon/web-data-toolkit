@@ -79,6 +79,7 @@ class Examples(unittest.TestCase):
         got = self.report("analytics_compare", "growth")
         state = {row["page"].replace(HOME, ""): row["state"] for row in got["rows"][1:]}
         self.assertEqual((state["/shop/tarp/"], state["/shop/dry-bag/"], state["/account/login"]), ("clicks but no sessions", "far fewer sessions than usual", "only in Google Analytics"))
+        self.assertEqual(state["/shop/walking-pole/"], "not in your file")
         self.assertNotIn("far more sessions than usual", state.values())
         self.assertIn("usual is 85 sessions for 100 clicks", " ".join(got["notes"])); self.assertNotIn("CHECK", " ".join(got["notes"]))
         self.assertIn("CHECK: the file says 20261102 to 20261129", " ".join(self.report("analytics_compare", "growth", "2026-11-09")["notes"]))
@@ -371,6 +372,30 @@ class Parts(unittest.TestCase):
         for text in ("unknown", "12 of 40", "1,23,4", "1.2.3", "(12", "12)", "(-12)", "--3", "40%", "3 to 4", "2026-11-02", "1e999x", "12abcd", "12k", "1.5M", "€12k", "3 bn", "2 Mio", "12 hr", "5 pct", "120 CR", "$12$x", "£ $5"):
             with self.assertRaisesRegex(ValueError, "isn't a number for sessions", msg=text):
                 outside.number(text, "f", "sessions")
+
+    def test_a_page_that_is_not_in_the_export_is_not_a_page_without_sessions(self):
+        """BUG-1312: three pages with 40 clicks each, and what the file says about them."""
+        both = (dt.date(2026, 11, 2), dt.date(2026, 11, 29))
+        raw = [dict(url=f"https://www.example.com/{name}", impressions=400, clicks=40) for name in "abc"]
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "f.csv"
+            def got(*cells):
+                path.write_text("Landing page,Sessions\n" + "".join(f"/{name},{cell}\n" for name, cell in zip("abc", cells) if cell is not None), encoding="utf-8")
+                rows, notes = outside.derive_analytics(raw, {"host": "www.example.com", "_file": str(path)}, both, both, [], {})
+                return {row["page"][-1:]: (row["state"], row["sessions"], row["sessions_per_100_clicks"]) for row in rows if row["level"] == "page"}, " ".join(notes)
+            pages, notes = got("40", "40", None)
+            self.assertEqual(pages["c"], ("not in your file", None, None))
+            self.assertIn("1 page has clicks (40 in all) and no row in your file", notes); self.assertNotIn("tag is on", notes)
+            pages, notes = got("40", "40", "0")
+            self.assertEqual(pages["c"], ("clicks but no sessions", 0, 0)); self.assertIn("tag is on", notes); self.assertNotIn("no row in your file", notes)
+            pages, notes = got("0", "0", "80")
+            self.assertEqual(pages["c"], ("nothing to compare with", 80, 200)); self.assertIn("usual is 0 sessions, because at least half of your 3 pages", notes); self.assertNotIn("20 clicks or more, so nothing", notes)
+            for cell, sessions in (("1 234", 1234), ("1\u00a0234\u00a0567", 1234567), ("1'234", 1234), ("0", 0), ("40.0", 40)):
+                self.assertEqual(got(cell, "40", "40")[0]["a"][1], sessions, cell)
+            for cell in ("-20", "1.5", "12 34", "1 2345", "1234 567", "1.5 234", "(20)"):
+                with self.assertRaisesRegex(ValueError, "whole number from 0|isn't a number for sessions", msg=cell) as error:
+                    got(cell, "40", "40")
+                self.assertIn(cell, str(error.exception))
 
     def test_what_a_file_does_not_say_stays_unknown(self):
         with tempfile.TemporaryDirectory() as folder:

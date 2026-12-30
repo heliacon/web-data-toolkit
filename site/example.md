@@ -7,7 +7,13 @@ The sample is a camping shop with made-up data. It lost {{fall}} of its Google c
 - **One busy day made it look worse.** Without the {{odd_clicks}} clicks on {{odd_day}} the fall is {{fall_without}}.
 - **A Google core update started on {{update}}**, so the dates overlap. That doesn't prove it was the cause.
 
-**What to work on first:** its page for {{next_page}}, at position {{next_position}}. {{next_shown}} impressions in {{days}} days at the shop's own {{next_rate}} click rate around position {{next_aim}} would be about {{next_would}} clicks. It gets {{next_clicks}}. [How that list works](../docs/pages-to-work-on.md)
+**What to work on first:** its page for {{next_page}}, at position {{next_position}}. These are the figures for {{days}} days:
+
+- **Now:** {{next_clicks}} clicks from {{next_shown}} impressions.
+- **Compared with:** a click rate of {{next_rate}}, which is what the shop's own searches get around position {{next_aim}}.
+- **Estimate:** about {{next_would}} clicks at that rate.
+
+ [How that list works](../docs/pages-to-work-on.md)
 
 ## Run it on your computer
 
@@ -23,4 +29,4 @@ python3 -m toolkit.run ask traffic_change \
 python3 -m toolkit.run dashboard --serve --config demo/shop/config.json
 ```
 
-The last command prints an address to open in your browser. For your own data, [connect your property](../docs/quick-start.md#part-2-connect-your-own-data) and leave out `--config`.
+The last command prints an address to open in your browser. For your own data, [connect your property](../docs/quick-start.md#connect-with-the-api) and leave out `--config`.

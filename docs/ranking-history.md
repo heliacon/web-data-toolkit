@@ -10,7 +10,7 @@ python3 -m toolkit.run run ranking_bands \
   --start 2026-06-01 --end 2026-11-29
 ```
 
-Sample output:
+`searches` counts every search that had impressions that week and `same` only the ones that were there every week. Sample output:
 
 | week_start | searches | searches_top_10_pct | same | same_top_10_pct |
 |---|---|---|---|---|
@@ -18,10 +18,7 @@ Sample output:
 | 2026-07-20 | 82 | 53.7 | 58 | 75.9 |
 | 2026-11-23 | 95 | 87.4 | 58 | 79.3 |
 
-| Column | What it counts |
-|---|---|
-| `searches` | Every search that had impressions that week. New pages usually start low, so publishing a lot can bring its share down |
-| `same` | Only the searches that were there every week, so use this one for a trend |
+Use `same` for a trend. New pages usually start low, so publishing a lot can bring the share of `searches` down.
 
 A search that disappears isn't in `same` any more, so check that `searches` isn't falling too. There's also a column for each
 [band of positions](../kb/glossary.md). A position goes to the nearest place, so 3.4 is in the top 3 and 3.6 isn't.
@@ -92,8 +89,7 @@ The country is the three letter code that Search Console uses.
 
 <details markdown="1"><summary>Use sample data</summary>
 
-The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
-give you the same ones:
+Create the sample dataset, which is a made-up site, and reproduce this result:
 
 ```
 python3 site/showcase.py demo/shop

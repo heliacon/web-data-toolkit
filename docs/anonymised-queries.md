@@ -1,13 +1,13 @@
 # How much Search Console data is missing? Anonymised queries
 
-Compare your daily totals with the clicks on searches that Google names. The difference is how much is missing from your query reports,
-because Google doesn't show you the searches that only a few people made.
+Compare your daily totals with the clicks on searches that Google names. The rest is missing from your query reports, because Google leaves out
+searches that only a few people made.
 
 ## Get the full totals
 
 | Your data | What to do |
 |---|---|
-| API | Run the script below once after the [normal pull](quick-start.md#part-2-connect-your-own-data) |
+| API | Run the script below once after the [normal pull](quick-start.md#connect-with-the-api) |
 | Bulk export | Nothing. The rows without a query are already in it, marked `is_anonymized_query` |
 
 ```
@@ -37,7 +37,7 @@ Sample output:
 | 2026-11-16 | 7565 | 12231 | 61.9 | 70.7 |
 | 2026-11-23 | 7505 | 12101 | 62.0 | 71.7 |
 
-The percentages are what's left after Google hides the rest. Sites with lots of long and unusual searches lose the most. The
+`named_click_pct` is `named_clicks` as a percentage of `all_clicks`, and `named_impression_pct` is the same for impressions. In the first week that's 8,118 of 13,139. Sites with lots of long and unusual searches lose the most. The
 API also stops at 50,000 rows a day, so on a very big site some of the gap comes from that and the pull warns you when you
 reach it.
 
@@ -55,8 +55,7 @@ so check it before you explain a fall in non-brand clicks.
 
 <details markdown="1"><summary>Use sample data</summary>
 
-The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
-give you the same ones:
+Create the sample dataset, which is a made-up site, and reproduce this result:
 
 ```
 python3 site/showcase.py demo/shop

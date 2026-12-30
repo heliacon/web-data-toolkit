@@ -1,6 +1,6 @@
 # Forecast SEO traffic with Google Search Console data
 
-Forecast your weekly clicks and see how far out the same method was on weeks you already have. A wider range means it's less certain.
+Forecast your weekly clicks and check the forecast errors against earlier weeks. A wider range means it's less certain.
 
 ## Forecast the next 28 days
 
@@ -37,8 +37,8 @@ Then it goes back a week at a time, makes each forecast with only what was known
 happened. The method with the smallest average error gives you `clicks`. `low` and `high` cover the worst miss in those tests
 and whatever the other methods say.
 
-There's no machine learning in it because with 16 months of data there's only a Christmas or two to learn from, so a cleverer
-model would just be guessing with more decimals.
+There's no machine learning in it because with 16 months of data there's only a Christmas or two to learn from, so a more
+complicated model has very little to learn from.
 
 ## Read the notes
 
@@ -54,8 +54,7 @@ they're up to date and go back far enough. The bulk export has them already.
 
 <details markdown="1"><summary>Use sample data</summary>
 
-The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
-give you the same ones:
+Create the sample dataset, which is a made-up site, and reproduce this result:
 
 ```
 python3 site/showcase.py demo/shop

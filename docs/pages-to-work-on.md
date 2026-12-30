@@ -1,7 +1,7 @@
 # How to find SEO quick wins in Google Search Console
 
 Rank your pages by the extra clicks each one could bring, worked out from your own site. Use the latest 28 days and check sales or
-leads before you decide which page to change, because this doesn't know which ones make you money.
+leads before you decide which page to change.
 
 ## Get the list
 
@@ -12,7 +12,7 @@ python3 -m toolkit.run ask opportunities \
   --start 2026-11-02 --end 2026-11-29
 ```
 
-The clicks are estimates and [you can't add them up](#dont-add-the-numbers-up). You get a line for each of the first five pages:
+The clicks are estimates and [you can't add them up](#dont-add-the-numbers-up). Each figure is an estimate for a month. You get a line for each of the first five pages:
 
 | Page | More clicks a month | Why |
 |---|---|---|
@@ -74,8 +74,7 @@ Once you've made a change, note the date and leave some similar pages alone so y
 
 <details markdown="1"><summary>Use sample data</summary>
 
-The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
-give you the same ones:
+Create the sample dataset, which is a made-up site, and reproduce this result:
 
 ```
 python3 site/showcase.py demo/shop

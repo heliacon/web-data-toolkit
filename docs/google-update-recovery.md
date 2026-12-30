@@ -31,9 +31,9 @@ lost clicks in November, long after the guides came back.
 | `back` | The latest week is at 95% of before or more |
 | `back, then down again` | It got to 95% and has fallen since |
 
-## Check that it was the update
+## Did the decline start before the update?
 
-It could've been falling already, so look at `change_before_it_pct`. That's what the four weeks before the update did against the four before those.
+Look at `change_before_it_pct`. That's what the four weeks before the update did against the four before those.
 `last_year_pct` has the same dates last year, and if that fell by about as much then it's probably your season.
 
 A fall that starts more than six weeks after an update isn't put down to it. If two updates overlap then the notes say so, because their effects can't be told apart.
@@ -42,8 +42,7 @@ A fall that starts more than six weeks after an update isn't put down to it. If 
 
 <details markdown="1"><summary>Use sample data</summary>
 
-The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
-give you the same ones:
+Create the sample dataset, which is a made-up site, and reproduce this result:
 
 ```
 python3 site/showcase.py demo/shop

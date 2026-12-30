@@ -15,7 +15,8 @@
 |---|---|
 | [Prompt library](prompts.md) | Prompts to paste into your coding agent |
 | [Credentials](credentials.md) | Google access with OAuth, a service account, the bulk export or `gcloud` |
-| [Track AI Overviews and AI Mode](ai-search.md) | Track the share of your search traffic that comes from AI answers and how conversational your queries are |
+| [Track AI Overviews and AI Mode](ai-search.md) | Track the share of your search traffic that comes from AI answers |
+| [Conversational searches](conversational-queries.md) | See whether people word their searches more like a question or a reply |
 | [What to work on first](pages-to-work-on.md) | One list of the pages with the most clicks to gain |
 | [Impressions up, clicks down](metrics-that-disagree.md) | Why your clicks, impressions, CTR and position disagree |
 | [Test a change on some of your pages](page-tests.md) | Compare groups of pages before and after a change |

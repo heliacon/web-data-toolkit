@@ -15,15 +15,21 @@ BOTH, LOCAL, BIGQUERY = "Local database or BigQuery", "Local database", "BigQuer
 # What people type for a page or report that calls it something else. The key is a report's name or the end of an address.
 ALSO = {"near_page_one": ["page 2", "page two", "second page", "low hanging fruit", "striking distance", "quick wins"],
         "guides/seo-quick-wins-search-console": ["low hanging fruit", "quick wins", "striking distance", "page 2", "second page"],
-        "ctr_gap": ["zero clicks", "no clicks", "impressions but no clicks", "low ctr"],
-        "tools/search-console-csv-analyser": ["zero clicks", "no clicks", "impressions but no clicks", "low hanging fruit", "striking distance", "page 2"],
+        "ctr_gap": ["low ctr"],
+        "tools/search-console-csv-analyser": [*(NO_CLICKS := ["queries with no clicks", "searches keywords with zero clicks", "queries searches keywords without clicks", "impressions but no zero clicks"]),
+                                             "low hanging fruit", "striking distance", "page 2", *(EXPORT := ["csv", "zip", "analyse a search console export", "upload a csv zip file"])],
+        "movers": ["lost clicks", "queries searches keywords pages that lost clicks", "queries pages that gained clicks"],
+        "reports/site-query-movers": ["lost clicks", "queries searches keywords that lost clicks", "queries that gained clicks"], "reports/url-page-movers": ["lost clicks", "pages that lost clicks", "pages that gained clicks"],
+        "analytics_compare": [*(GA4 := ["search console vs ga4", "gsc vs ga4", "google analytics vs search console", "clicks vs sessions"])], "guides/search-console-vs-google-analytics": GA4,
         "reports/url-shared-queries": ["keyword cannibalisation"],
-        "playbooks/diagnose": ["is this change real", "is the drop real", "when did it start"], "playbooks/traffic-change": ["why did clicks drop", "why did clicks go up or down", "what happened last month"],
+        "playbooks/diagnose": ["is this change real", "is the drop real", "when did it start"], "playbooks/traffic-change": ["why did clicks drop", "why did my organic search traffic drop", "why did clicks go up or down", "what happened last month"],
         "playbooks/update-impact": ["did a google update affect my site", "did the core update hit us"], "playbooks/yoy-health": ["is it seasonal", "against last year"],
         "playbooks/visibility": ["showing for fewer pages"], "playbooks/opportunities": ["quick wins", "most to gain"],
         "playbooks/explain-metrics": ["why do my numbers disagree", "position improved clicks fell"], "playbooks/content-audit": ["pages with no traffic", "update merge or leave alone"],
         "playbooks/migration": ["wrong redirects", "did our migration work"], "playbooks/monthly-report": ["how did we do last month", "client report"],
         "guides/seo-migration-traffic": ["redirects", "domain change", "replatform"], "wrong_page": ["wrong page ranking"]}
+# What the finder offers next to the reports, because the browser does it and no report does: address, task and what people type for it.
+TOOLS = [("tools/search-console-csv-analyser", "Queries with zero clicks, in the CSV analyser", NO_CLICKS), ("tools/search-console-csv-analyser", "Analyse a Search Console export", EXPORT)]
 KINDS = {"playbooks": "Playbook", "reports": "Report", "commands": "Command", "sql": "SQL report"}
 
 
@@ -45,21 +51,27 @@ def entries(url_of, report_slug, sql_files, names):
                                 "reports": (f"run {name}" + {"segment_drill": " --segment <name>", "outlier_drivers": " --day <date>",
                                             **dict.fromkeys(("internal_links", "page_expected", "page_competing", "page_index"), " --page <url>"), "query_related": " --query <query>"}.get(name, ""), url_of(page)), "commands": (name, url_of(page)),
                                 "sql": (paths.get(name, ""), url_of(report_slug(paths[name])) if name in paths else "")}[group]
-            out.append({"name": name, "question": question, "about": about, "gives": gives, "needs": needs or "Just your data",
+            also = ALSO.get(name, ALSO.get(address.partition("/web-data-toolkit/")[2].strip("/"), []))
+            out.append({"also": also, "name": name, "question": question, "about": about, "gives": gives, "needs": needs or "Just your data",
                         "on": runs_on(name, needs), "kind": KINDS[group], "command": command, "url": address,
-                        "title": " ".join([names.get(report_slug(paths[name]) if name in paths else page if page.startswith("guides/") else "", ""), *ALSO.get(name, ALSO.get(address.partition("/web-data-toolkit/")[2].strip("/"), []))]).strip()})
+                        "title": " ".join([names.get(report_slug(paths[name]) if name in paths else page if page.startswith("guides/") else "", ""), *also]).strip()})
     return out
 
 
 def table(rows):
     """Every report as a plain table. find.js adds the filters, so it works the same without JavaScript."""
     body = "".join(
-        f'<tr data-about="{esc(r["about"])}" data-gives="{esc(r["gives"])}" data-on="{esc(r["on"])}" data-needs="{esc(r["needs"])}" data-title="{esc(r["title"])}">'
+        f'<tr data-about="{esc(r["about"])}" data-gives="{esc(r["gives"])}" data-on="{esc(r["on"])}" data-needs="{esc(r["needs"])}" data-title="{esc(r["title"])}" data-also="{esc("|".join(r["also"]))}">'
         f'<td><a href="{r["url"]}">{esc(r["question"])}</a></td><td>{r["kind"]}<br><code>{esc(r["command"].rpartition("/")[2])}</code></td><td>{esc(r["gives"])}</td>'
         f'<td>{"Local or BigQuery" if r["on"] == BOTH else esc(r["on"])}</td><td>{esc(r["needs"])}</td></tr>' for r in rows)
     made = ("<table><thead><tr><th>Question</th><th>Run</th><th>Gives you</th><th>Runs on</th><th>Needs</th></tr></thead>"
             f"<tbody>{body}</tbody></table>")
     return f'<div class="scroll finder">{layout.labelled(made)}</div>'
+
+
+def tools(url_of):
+    """The browser tools the finder can offer. They're hidden until a search asks for one."""
+    return '<ul class="finder-tools" hidden>' + "".join(f'<li data-also="{esc("|".join(also))}"><a href="{url_of(slug)}">{esc(task)}</a></li>' for slug, task, also in TOOLS) + "</ul>"
 
 
 def facts(entry):

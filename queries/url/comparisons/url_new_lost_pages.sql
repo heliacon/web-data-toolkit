@@ -1,4 +1,4 @@
--- Pages that got clicks in only one of two periods.
+-- New or lost clicks by page: the pages that got clicks in only one of two periods.
 -- New means clicks only in the later period and lost means clicks only in the earlier one. It doesn't mean the
 -- page was published or removed, so check the impressions first.
 -- You get up to 100 of each.

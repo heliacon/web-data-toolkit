@@ -5,7 +5,7 @@ pages, so look at the ones with no search data yourself before you remove anythi
 
 ## Sort your pages
 
-Give it a list of your pages, because Search Console doesn't know about the ones Google never showed. A sitemap works, and so does a
+Give it a list of your pages, because Search Console has no row for a page without impressions. A sitemap works, and so does a
 CSV file from your CMS. Without a list it still runs but it can't show you the pages with no data:
 
 ```
@@ -31,8 +31,8 @@ It says how many pages are in each group, how many clicks they have and names th
 | Protect | 45 | 23,057 |
 | Leave | 30 | 4,666 |
 
-No data and no traffic aren't the same thing. One was never shown and the other was shown and not clicked, and neither is a reason to
-remove a page.
+`No data` means the page is in your list but has no row in the search data, and `No traffic` means it has impressions and no clicks. Neither is a reason to
+remove a page. For `No data`, check the dates, the address and [how many searches Google doesn't name](anonymised-queries.md) before you change anything.
 
 Every page is in `audit_pages` in the run folder, with its group and the reason. Use the latest 28 days for your dates. It reads up to 16
 months back by itself.
@@ -44,14 +44,14 @@ A page goes in the first group that fits, in this order:
 | Group | What it found | What to do |
 |---|---|---|
 | Check indexing | Google doesn't have the page in its index or it chose another one | [Inspect it](index-status.md) before anything else |
-| No data | It's in your list and no search showed it | See whether other pages link to it and it's in your sitemap |
+| No data | It's in your list and has no row in the search data | Check the dates, the address and the [searches without a name](anonymised-queries.md). Then see whether other pages link to it |
 | Too early | It's less than 90 days old | Look again in three months |
 | Seasonal | It's down from its best but was just as low this time last year | Get it ready before [its season](seasonal-calendar.md) |
 | Refresh | It has been [losing clicks for months](content-decay.md) | See what changed on the page or in its results |
 | Consolidate | It [takes turns with another page](keyword-cannibalisation.md) for the same search | Read them side by side. Two pages can both have a reason to exist |
 | Improve | It has a [low click rate for its position](ctr-by-position.md) or it's just off page one | Look at the title and at what ranks above it |
 | Review | It redirects, Google hardly shows it or its clicks stopped | Read the reason beside it |
-| No traffic | Google shows it and nobody clicked in all of your data | See whether people reach it another way |
+| No traffic | It has impressions and no clicks in all of your data | See whether people reach it another way |
 | Protect | It's one of the pages behind 80% of your clicks | Take care when you change it |
 | Leave | It has some clicks and nothing stands out | Nothing |
 
@@ -59,7 +59,7 @@ The index check only counts if you've run `GSC-setup/basic_index_check.py`. With
 
 ## See everything about every page
 
-`page_list` has the figures behind it, with the first and last day Google showed each page:
+`page_list` has the figures behind it, with the first and last day each page had an impression (`never` means there's no row for it):
 
 ```
 python3 -m toolkit.run run page_list \
@@ -76,8 +76,7 @@ Sample output:
 
 <details markdown="1"><summary>Use sample data</summary>
 
-The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
-give you the same ones:
+Create the sample dataset, which is a made-up site, and reproduce this result:
 
 ```
 python3 site/showcase.py demo/shop

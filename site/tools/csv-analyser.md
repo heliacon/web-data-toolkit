@@ -22,7 +22,6 @@ If you compare two dates in Search Console before you export then you also get w
 
 ## What an export can't do
 
-Search Console puts searches, pages and days in separate files and stops at 1,000 rows. So it can't tell you which page a search leads to, and a small
-search may be missing. For that you need the data by page, search and day, which the toolkit [pulls for you](../../docs/quick-start.md).
+It stops at 1,000 rows and can't tell you which page a search leads to. The toolkit [pulls that data for you](../../docs/quick-start.md).
 
 The [other tools](file-tools.md) each take one kind of file. [How the click rate is worked out](../../docs/ctr-by-position.md) has the detail.

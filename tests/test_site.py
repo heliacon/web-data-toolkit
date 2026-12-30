@@ -148,12 +148,67 @@ class TheSite(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "Node isn't installed")
     def test_what_people_type_finds_the_page(self):
         code = (ROOT / "site" / "find.js").read_text(encoding="utf-8")
-        cut = code[code.index("const words"):code.index("// ---- search")] + code[code.index("  const fits"):code.index("  const show = ")]
+        cut = code[code.index("const FORMS"):code.index("// ---- search")] + code[code.index("  const starts"):code.index("  const show = ")]
         ask = cut + """const pages = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).map((page) => ({ ...page, w: words(page.w).join(" ") }));
-            console.log(JSON.stringify(process.argv.slice(2).map((text) => pages.map((page) => [score(page, words(text)), page.n || page.u]).filter(([points]) => points).sort((a, b) => b[0] - a[0]).slice(0, 4).map((one) => one[1]))));"""
-        out = json.loads(subprocess.run(["node", "-e", ask, str(self.out / "search.json"), "page 2", "low hanging fruit", "zero clicks", "cannibalization"], capture_output=True, text=True, encoding="utf-8", check=True).stdout)
-        for found, want in zip(out, ("near_page_one", "near_page_one", "ctr_gap", "cannibalisation")):
+            console.log(JSON.stringify(process.argv.slice(2).map((text) => pages.map((page) => [score(page, terms(text)), page.n || page.u]).filter(([points]) => points).sort((a, b) => b[0] - a[0]).slice(0, 4).map((one) => one[1]))));"""
+        out = json.loads(subprocess.run(["node", "-e", ask, str(self.out / "search.json"), "page 2", "low hanging fruit", "cannibalization", "zero clicks", "queries with no clicks", "search console vs ga4", "why did my traffic drop", "lost clicks"], capture_output=True, text=True, encoding="utf-8", check=True).stdout)
+        for found, want in zip(out, ("near_page_one", "near_page_one", "cannibalisation")):
             self.assertTrue(any(want in one for one in found), (want, found))
+        for found, want in zip(out[3:], ("tools/search-console-csv-analyser", "tools/search-console-csv-analyser", "search-console-vs-google-analytics analytics_compare", "playbooks/traffic-change", "movers")):
+            self.assertTrue(any(one in found[0] for one in want.split()), (want, found))              # it comes first
+
+    @unittest.skipUnless(shutil.which("node"), "Node isn't installed")
+    def test_the_finder_answers_a_keyword_and_a_sentence_the_same(self):
+        """BUG-1314: a sentence gave nothing, and "zero clicks" gave the pages with a low CTR."""
+        page, tests = self.pages["reports"], {
+            "traffic drop": "ask traffic_change", "why did my traffic drop": "ask traffic_change", "traffic dropped": "ask traffic_change", "organic traffic drop": "ask traffic_change",
+            "page 2": "run near_page_one", "page two": "run near_page_one", "low hanging fruit": "run near_page_one", "GA4": "run analytics_compare", "search console vs ga4": "run analytics_compare",
+            "lost clicks": "run movers", "which queries lost clicks": "run movers", "monthly report": "ask monthly_report", "content decay": "run fading_pages", "cannibalization": "run page_switching",
+            "python3 -m toolkit.run ask traffic_change --start 2026-11-01 --end 2026-11-28": "ask traffic_change", "queries/site/site_query_movers.sql": "site_query_movers.sql", "zzzz": None,
+            "zero clicks": "TOOL", "queries with no clicks": "TOOL", "keywords without clicks": "TOOL", "csv": "TOOL", "": "ALL"}
+        rows = [{"also": html.unescape(also), "title": html.unescape(title), "about": html.unescape(about), "text": html.unescape(re.sub(r"<[^>]+>", " ", inside)), "code": html.unescape(re.search(r"<code>(.*?)</code>", inside)[1])}
+                for about, title, also, inside in re.findall(r'<tr role="row" data-about="([^"]*)".*?data-title="([^"]*)" data-also="([^"]*)">(.*?)</tr>', page, re.S)]
+        self.assertEqual(len(rows), page.count('<tr role="row" data-about='))
+        stub = """const data = JSON.parse(process.argv[1]), asks = JSON.parse(process.argv[2]);
+            class El { constructor() { this.kids = []; this.dataset = {}; this.value = ""; this.options = []; } append(...k) { for (const one of k) { this.kids = this.kids.filter((x) => x !== one); this.kids.push(one); } } before() {} setAttribute() {} focus() {}
+              get selectedIndex() { return 0; } }
+            const body = new El(), rows = data.rows.map((row) => Object.assign(new El(), { textContent: row.text, code: row.code, parentNode: body, dataset: { title: row.title, about: row.about, also: row.also, on: "", gives: "", needs: "" } }));
+            body.kids = [...rows]; const tools = Object.assign(new El(), { children: data.tools.map((also) => Object.assign(new El(), { dataset: { also } })) });
+            const made = [], table = Object.assign(new El(), { querySelectorAll: () => rows });
+            globalThis.window = {}; globalThis.Option = El; globalThis.matchMedia = () => ({ matches: true }); globalThis.addEventListener = () => {}; globalThis.location = { hash: "", pathname: "/", search: "" }; globalThis.history = { replaceState() {} };
+            globalThis.document = { currentScript: { src: "/find.js" }, querySelector: (what) => ({ ".finder": table, ".finder-tools": tools })[what] || null, createElement: (tag) => { const el = new El(); el.tag = tag; made.push(el); return el; } };
+            """
+        ask = stub + (ROOT / "site" / "find.js").read_text(encoding="utf-8") + """
+            const input = made.find((el) => el.tag === "input"), form = made.find((el) => el.tag === "form");
+            console.log(JSON.stringify(asks.map((text) => { input.value = text; form.oninput(); const left = body.kids.filter((row) => !row.hidden);
+              return { first: left.length ? left[0].code : null, left: left.length, tools: tools.hidden ? 0 : tools.children.filter((one) => !one.hidden).length, same: body.kids.every((row, n) => row === rows[n]) }; })));"""
+        data = {"rows": rows, "tools": [html.unescape(also) for also in re.findall(r'<li data-also="([^"]*)">', page)]}
+        self.assertEqual(len(data["tools"]), 2)
+        out = json.loads(subprocess.run(["node", "-e", ask, json.dumps(data), json.dumps(list(tests))], capture_output=True, text=True, encoding="utf-8", check=True).stdout)
+        for (text, want), got in zip(tests.items(), out):
+            with self.subTest(asked=text):
+                if want == "TOOL":
+                    self.assertEqual((got["left"], got["tools"]), (0, 1))
+                elif want == "ALL":
+                    self.assertEqual((got["left"], got["tools"], got["same"]), (len(rows), 0, True))
+                elif want is None:
+                    self.assertEqual((got["left"], got["tools"]), (0, 0))
+                else:
+                    self.assertTrue(got["first"] and got["first"].startswith(want), got)
+
+    def test_an_old_address_of_a_heading_still_works(self):
+        for slug, old, now in (("quick-start", "part-2-connect-your-own-data", "connect-with-the-api"), ("tools/seo-calculators", "is-the-change-real", "compare-two-periods"),
+                               ("guides/seo-ab-testing-search-console", "matching-addresses", "join-any-data-by-url"), ("reports/site-overview", "related-guides", "related"), ("playbooks/diagnose", "findings", "example")):
+            self.assertRegex(self.pages[slug], rf'<span id="{old}"></span>(<span id="[^"]+"></span>)*<h[23] id="{now}"', slug)
+        for slug, page in self.pages.items():
+            ids = re.findall(r'\bid="([^"]+)"', page)
+            self.assertEqual(len(ids), len(set(ids)), (slug, [one for one in ids if ids.count(one) > 1][:3]))
+
+    def test_the_days_a_month_leaves_out_are_seen_without_opening_anything(self):
+        """BUG-1313: the page said clicks fell 7.1% in November, and that a day is missing was behind Limits."""
+        page = self.pages["playbooks/monthly-report"]
+        seen = re.sub(r"<details.*?</details>", "", page[page.index('id="example"'):], flags=re.S)
+        self.assertLess(seen.index("1 to 29 November 2026. The last day of the month isn't in it"), seen.index("7.1%"))
 
     def test_the_examples_give_every_file_tool_something_to_show(self):
         data = (self.out / "tool-data.js").read_text(encoding="utf-8")
@@ -335,8 +390,9 @@ class TheSite(unittest.TestCase):
                 with self.subTest(playbook=slug):
                     self.assertEqual(done.returncode, 0, done.stderr); self.assertIn(says, done.stdout)
         page = self.pages["quick-start"]
-        self.assertLess(page.index("git clone"), page.index('id="part-2-connect-your-own-data"'))
-        self.assertLess(page.index("git clone"), page.index('id="part-1'))
+        self.assertLess(page.index("git clone"), page.index('id="connect-with-the-api"'))
+        self.assertLess(page.index('id="connect-with-the-api"'), page.index('id="use-an-existing-bigquery-export"'))
+        self.assertLess(page.index('id="use-an-existing-bigquery-export"'), page.index('id="try-sample-data"'))          # the demo looked compulsory when it was first
 
     def test_a_link_between_repository_files_goes_to_a_heading_that_is_there(self):
         # AGENTS.md isn't on the site, so the build didn't see that a heading it links to had moved
@@ -413,7 +469,7 @@ class TheSite(unittest.TestCase):
             page = self.pages[self.build.report_slug(path)]
             if 'id="example"' in page:
                 with self.subTest(path=path):
-                    self.assertEqual("/blog/%" in (ROOT / path).read_text(), "Sample data for the URL pattern" in page)
+                    self.assertEqual("/blog/%" in (ROOT / path).read_text(), "The sample is for the URL pattern" in page)
 
     def test_no_list_is_left_as_text(self):
         for slug, page in self.pages.items():

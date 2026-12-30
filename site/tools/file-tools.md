@@ -2,13 +2,20 @@
 
 The files are read in your browser and never sent anywhere. Each tool tells you when yours can't answer the question.
 
-- [Traffic drop](#traffic-drop) and [Google updates](#google-updates-on-your-chart): `Chart.csv` or `Dates.csv` from a Search Console download.
-- [Migration](#migration): two `Pages.csv` files, one from before the move and one from after, and a list of old and new addresses.
+**From a Search Console download**
+
+- [Traffic drop](#traffic-drop) and [Google updates](#google-updates-on-your-chart): `Chart.csv` or `Dates.csv`.
+- [Migration](#migration): two `Pages.csv` files, one from before the move and one from after, and your list of old and new addresses.
+
+**From a file with the fields together**, which the download doesn't have and the [toolkit](../../docs/quick-start.md) can pull:
+
 - [Competing pages](#competing-pages): the search and the page on the same row.
 - [Content decay](#content-decay): the page and the date on the same row.
-- [Seasonal trend](#seasonal-trend): two full years of days.
 
-Search Console's own download doesn't have the files for the last three, but the [toolkit](../../docs/quick-start.md) can pull that data.
+**From stored history**
+
+- [Seasonal trend](#seasonal-trend): two complete years of daily data. Search Console keeps about 16 months, so a new pull can't give you this. It has to come from a bulk export or a pull that
+  has been running for long enough.
 
 ## Traffic drop
 

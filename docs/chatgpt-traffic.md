@@ -5,7 +5,8 @@ came from will be missing, so the real number is higher.
 
 ## Count them from Google Analytics
 
-In GA4, open the Landing page report, add Session source / medium as a second column and download the CSV file:
+In GA4, open the Landing page report and add Session source / medium as a second column. Export every source and not only the AI ones, because the share is out of all of your
+visits. Then download the CSV file and run this:
 
 ```
 python3 -m toolkit.run run ai_visits \
@@ -21,7 +22,7 @@ Sample output:
 | Perplexity | 64 | 0.22 | 0.21 | /guides/knots | 2.0 |
 | Gemini | 41 | 0.14 | 0.13 | /shop/camping-chairs | 3.0 |
 
-Export every source and not only the AI ones, because that's where the share comes from. `per_100_google_clicks` only has clicks from the searches Google
+`per_100_google_clicks` only has clicks from the searches Google
 names, so against all of them it's less.
 
 <details markdown="1"><summary>Assistants it knows</summary>
@@ -64,8 +65,7 @@ AI Overviews and AI Mode aren't in here at all. They're part of Google, so their
 
 <details markdown="1"><summary>Use sample data</summary>
 
-The results on this page are from a made-up site, so don't read them as a benchmark. These commands create it on your computer and
-give you the same ones:
+Create the sample dataset, which is a made-up site, and reproduce this result:
 
 ```
 python3 site/showcase.py demo/shop
