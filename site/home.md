@@ -7,10 +7,10 @@
 
 ## Use a Search Console export
 
-- **Search Console ZIP:** [find searches with no clicks and compare CTR by position](site/tools/csv-analyser.md) or [check a traffic drop](site/tools/file-tools.md#traffic-drop).
-- **Additional files:** [check a migration](site/tools/file-tools.md#migration) with two page exports and a list of old and new addresses. [Competing pages](site/tools/file-tools.md#competing-pages) and [content decay](site/tools/file-tools.md#content-decay) need a file that has the fields together, which the standard download doesn't.
-- **Stored history:** [check seasonality](site/tools/file-tools.md#seasonal-trend) with two complete years of daily data.
-- **No file:** [calculators](site/tools/calculators.md) for traffic scenarios, brand share and a regex.
+- **Search Console ZIP:** [find searches with no clicks and compare CTR by position](site/tools/csv-analyser.md), [check a traffic drop](site/tools/file-tools.md#traffic-drop) or [work out your brand share](site/tools/calculators.md#brand-share).
+- **Additional files:** [check a migration](site/tools/file-tools.md#migration) with two page exports and your URL map. [Competing pages](site/tools/file-tools.md#competing-pages) and [content decay](site/tools/file-tools.md#content-decay) need the fields together in one file, which the standard download doesn't have.
+- **Stored history:** [check seasonality](site/tools/file-tools.md#seasonal-trend) with two years of daily data.
+- **No file:** [estimate traffic](site/tools/calculators.md#traffic-scenario) or [build a regex](site/tools/calculators.md#regex-for-search-console).
 
 ## Work with a connected property
 
@@ -28,7 +28,7 @@ cd web-data-toolkit
 ./setup.sh        # Windows: .\setup.ps1
 ```
 
-Then [connect your property](docs/quick-start.md#connect-with-the-api) or [try the demo data](docs/quick-start.md#try-sample-data) without signing in.
+Then [connect your property](docs/quick-start.md#connect-with-the-api) or [try the demo data](docs/quick-start.md#try-sample-data).
 
 <details markdown="1"><summary>Set it up with an AI agent</summary>
 

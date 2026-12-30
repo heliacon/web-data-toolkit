@@ -1,6 +1,6 @@
 # Are your search queries getting more conversational?
 
-Track how many of your searches are worded like a question or a reply, and see how often each kind was an AI search on your site.
+Track how often your queries look like questions, requests or replies. The patterns can also match brand names and ordinary searches, so read what they matched before you trust the number.
 
 ## See how the share changes
 
@@ -27,29 +27,34 @@ It looks for four signals and gives each one its own column, so you can see whic
 
 | Signal | Matches | Example |
 |---|---|---|
-| `follow_up` | A reply with no topic in it, which only makes sense after something else was said | `yes please` |
+| `follow_up` | Only words with no topic in them, like a reply in a chat | `yes please` |
 | `question` | Starts with a question word such as how, what, can or is | `how to waterproof boots` |
 | `first_person` | Someone talking about themselves or asking for help | `what size tent do i need` |
 | `long` | 8 words or more | `best tent for a family of four in summer` |
 
 A query can match more than one, so they don't add up to the `any` column.
 
-Follow-ups are the most useful of the four. Nobody opens Google and types `yes please` or `show me pictures`, so if your
-pages are getting impressions for them then someone's talking to AI Mode and it's using your page to answer.
+`follow_up` matches single words too, such as `next`, `photos`, `videos` or `more`. If that's your brand or something you sell, those are ordinary searches.
 
-I checked all four against Google's own AI figures on a site with about 5,000 pages:
+### How the signals did on one site
 
-| Queries | How often they were AI searches |
-|---|---|
-| Every query | 0.5% |
-| `follow_up` | 97% |
-| `first_person` | 70% |
-| `question` | 2.8% |
-| `long` | 2.1% |
+On a site with about 5,000 pages, follow-up phrases were far more common among the queries I could match to AI results. Google only gives
+AI figures for a page and not for a query, so I could only use pages on days when all of their impressions were AI or none were. Days with a mix are
+left out, most of what's left is quiet pages and the figures have AI Overviews and AI Mode together.
 
-So you can't tell much from a question. Even on the same pages, questions were hardly more likely to be AI than the other
-queries. That's only one site and most of those searches were on quiet pages, so [check it on
-yours](#do-the-signals-find-ai-searches).
+This is 18 May to 24 December 2026. Each count is one query on one page on one day:
+
+| Queries | Count | AI share of that count | Same pages, these queries | Same pages, other queries |
+|---|---|---|---|---|
+| Every query | 714,849 | 0.5% | | |
+| `follow_up` | 443 | 97.3% | 97.3% | 14.9% |
+| `first_person` | 396 | 70.2% | 70.1% | 26.4% |
+| `question` | 12,037 | 2.8% | 2.6% | 1.8% |
+| `long` | 4,650 | 2.1% | 2.0% | 1.9% |
+
+It's not the chance that a search like that used AI Mode, on that site or on yours. The follow-ups found about one in eight of the AI
+queries in the count, and questions hardly differed from the other queries on the same pages. You can [run the same check on your
+site](#do-the-signals-find-ai-searches).
 
 People typed questions into Google long before it had AI answers, so a site full of guides starts high anyway and it's the
 change over time that you're looking for. In the sample data it stays at about 18% while the AI share more than doubles.
@@ -96,12 +101,15 @@ total at the top of the chart. You can use `.*` for that.
 ### Check the patterns on your own queries
 
 The patterns won't get everything right, since product names can run past 8 words and a song title can look like a question.
-Read what they matched before you use the number:
+Read what they matched before you make anything of a rise:
 
 ```
 python3 -m toolkit.run run conversational_queries \
   --start 2026-10-12 --end 2026-11-08
 ```
+
+The `brand` column says `yes` when a query matches your `brand_regex` too. Those queries are still in the share, because taking them out would change the
+history you've already got.
 
 If it's wrong for your site, or your site isn't in English, put your own signals in `query_classes` in `toolkit/config.json`.
 They replace all four defaults:
@@ -132,8 +140,9 @@ python3 -m toolkit.run run ai_signal_check \
 
 | Column | What it tells you |
 |---|---|
-| `were_ai_pct` | How often the signal's queries were AI searches. Compare it with the `(every query)` row |
-| `share_of_ai_found_pct` | How many of the AI searches the signal picked up |
+| `query_days` | How many there were to go by: one query on one page on one day |
+| `were_ai_pct` | The AI share of those. Compare it with the `(every query)` row |
+| `share_of_ai_found_pct` | How much of the AI in the count the signal picked up |
 | `same_pages_ai_pct` and `same_pages_other_queries_ai_pct` | The signal against the other queries on the same pages. If they're close then you're seeing which pages get AI traffic and not how people word things |
 
 It needs the [normal API pull](quick-start.md#connect-with-the-api) in the same local database, even if you use BigQuery

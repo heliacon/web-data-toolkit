@@ -56,9 +56,9 @@ visit here is a page that somebody opened from outside your site, so clicking on
 A log also has the bots, and they're not visitors. "Opened for a person" means the assistant read your page while it was answering someone, who may never
 have come to your site. Anyone can write another name in a log, so those rows aren't proof.
 
-## Why the real number is higher
+## Which referrals may be missing
 
-These are only the visits that say where they came from. Apps often don't and neither does a link that somebody copied, so they look like direct visits.
+These are only the visits that say where they came from. Apps often don't and neither does a link that somebody copied, so they look like direct visits. A visit with no referrer could have come from anywhere, so you can't tell how many are missing.
 
 AI Overviews and AI Mode aren't in here at all. They're part of Google, so their clicks are in Search Console and you'll find them with
 [the AI report](ai-search.md).

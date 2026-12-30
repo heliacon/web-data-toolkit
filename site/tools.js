@@ -27,14 +27,15 @@ const count = (number, one, many = one + "s") => `${number.toLocaleString("en-GB
 let made = 0;
 // A spreadsheet needs 1,234 and \u221284 as numbers. The first column is a name, and a name can look like a number.
 const plain = (row) => row.map((cell, n) => (n && typeof cell === "string" && /^[+\u2212]?\d{1,3}(,\d{3})*(\.\d+)?$/.test(cell) ? Number(cell.replace(/,/g, "").replace("\u2212", "-")) : cell));
-const table = (title, heads, rows, { most = 25, file = null, name = title, note = null, full = null } = {}) => {
-  if (!rows.length) return el("div", {}, el("h3", {}, title), el("p", {}, note || "Nothing to list."));
+const table = (title, heads, rows, { most = 25, file = null, name = title, note = null, full = null, id = null } = {}) => {
+  const named = id ? { id } : {};
+  if (!rows.length) return el("div", {}, el("h3", named, title), el("p", {}, note || "Nothing to list."));
   const shown = rows.slice(0, most), save = () => {
     const link = el("a", { download: `${file || title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv`, href: URL.createObjectURL(new Blob([M.toCsv(heads, full || rows.map(plain))], { type: "text/csv" })) });
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };
-  return el("div", {}, el("h3", {}, title), note ? el("p", {}, note) : null,
+  return el("div", {}, el("h3", named, title), note ? el("p", {}, note) : null,
     el("div", { class: "scroll", tabindex: 0, role: "region", "aria-label": title }, el("table", { class: "data" }, el("thead", {}, el("tr", {}, heads.map((head) => el("th", {}, head)))),
       el("tbody", {}, shown.map((row) => el("tr", {}, row.map((cell) => el("td", {}, cell === null || cell === undefined ? "" : String(cell)))))))),
     el("p", { class: "caption" }, rows.length > most ? `The first ${most} of ${rows.length.toLocaleString("en-GB")}. ` : "", el("button", { type: "button", class: "small", onclick: save }, `Download ${name[0].toLowerCase() + name.slice(1)} as CSV`)));
@@ -139,9 +140,11 @@ const TOOLS = {
     const show = () => into(out, () => {
       const part = now.some((one) => one.table.parts.includes("query")) ? "query" : "page", main = best(now, part), test = part === "query" ? brandOf(brand.input) : null, what = part === "query" ? "search" : "page", many = part === "query" ? "searches" : "pages";
       const list = M.shortlist(main.rows, test), none = M.noClicks(main.rows, test), parts = [];
+      const branded = test ? main.rows.filter((row) => !row.clicks && row.impressions > 0 && test.test(row.query || "")).length : 0, amount = (n) => `${whole(n)} ${n === 1 ? what : many}`;
+      const left = branded ? ` ${amount(branded)} with no clicks ${branded === 1 ? "matches" : "match"} your brand and ${branded === 1 ? "isn't" : "aren't"} in this list.` : "";
       parts.push(el("h2", {}, "Results"));
       parts.push(table("Your shortlist", [what, "why", "clicks", "impressions", "position", "extra clicks"], list.map((row) => [nameOf(row), row.why.join(". "), whole(row.clicks), whole(row.impressions), tenth(row.position), `about ${whole(row.extra)}`]), { most: 15, file: "shortlist", name: "shortlist", full: list.map((row) => [nameOf(row), row.why.join(". "), row.clicks, row.impressions, row.position, Math.round(row.extra)]),
-        note: list.length ? "Extra clicks is what your own click rate would bring for the impressions you have now, over the same dates as the file. It's an estimate and not a promise, and the lines can't be added up." : `No ${what} stands out in this file.` }));
+        note: list.length ? "Extra clicks is what your own click rate would bring for the impressions you have now, over the same dates as the file. It's an estimate and not a promise, and the lines can't be added up." : none.length ? el("span", {}, `No ${what} met the shortlist criteria. `, el("a", { href: "#no-clicks" }, `View ${amount(none.length)} with impressions and no clicks`), ".") : `No ${what} met the shortlist criteria.` }));
       try {
         const curve = M.curve(main.rows, test), at = [...Array(20)].map((_one, n) => curve.find((row) => row.position === n + 1) || null);
         parts.push(lines("Your click rate by position", [{ name: "your own", values: at.map((row) => row && row.ctr), kind: "thin" }, { name: "smoothed", values: at.map((row) => row && row.curve), kind: "thick" }], { days: at.map((_one, n) => String(n + 1)), format: (value) => percent(value, 0) }));
@@ -151,7 +154,7 @@ const TOOLS = {
         const near = M.striking(main.rows, test);
         parts.push(table("Just off page one", [what, "clicks", "impressions", "position", "extra clicks near position 8"], near.rows.map((row) => [nameOf(row), whole(row.clicks), whole(row.impressions), tenth(row.position), `about ${whole(row.extra)}`]), { note: `At an average position from 10 to 20, with 100 impressions or more. Your ${many} at positions 7 to 9 have a click rate of ${percent(near.rate)}.` }));
       } catch (error) { parts.push(el("h3", {}, "Just off page one"), el("p", {}, error.message)); }
-      parts.push(table("No clicks", [what, "impressions", "position", "clicks to expect", ""], none.map((row) => [nameOf(row), whole(row.impressions), tenth(row.position), row.expected === null ? "" : tenth(row.expected), row.odd ? "unusual" : ""]), { name: `${many} with no clicks`, note: "Unusual means your click rate would have brought 3 or more. The others may just have had too few impressions or a low position." }));
+      parts.push(table("No clicks", [what, "impressions", "position", "clicks to expect", "flag"], none.map((row) => [nameOf(row), whole(row.impressions), tenth(row.position), row.expected === null ? "insufficient data" : tenth(row.expected), row.odd ? "unusual" : ""]), { id: "no-clicks", name: `${many} with no clicks`, note: none.length ? `Unusual means your click rate would have brought 3 or more. The others may just have had too few impressions or a low position. Insufficient data means your file has too little near that position to say, or the position is past 20.${left}` : `There are none in this file.${left}` }));
       let two = null;
       if (earlier.length) try { two = M.pair(main.rows, best(earlier, part).rows, part); } catch (error) { parts.push(el("h2", {}, "The two periods"), el("p", { class: "note" }, `They can't be compared, because of the earlier file. ${error.message}`)); } else if (main.periods === 2) two = main.rows;
       if (two) {

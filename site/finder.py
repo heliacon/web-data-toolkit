@@ -16,7 +16,7 @@ BOTH, LOCAL, BIGQUERY = "Local database or BigQuery", "Local database", "BigQuer
 # together and in that order, and the ones after it can be there or not. Without a colon any two of the words will do, so only use that where no two of them mean something else.
 ALSO = {"near_page_one": ["page 2", "page two", "second page", "low hanging fruit", "striking distance", "quick wins"],
         "guides/seo-quick-wins-search-console": ["low hanging fruit", "quick wins", "striking distance", "page 2", "second page"],
-        "ctr_gap": ["low ctr"],
+        "ctr_gap": ["low ctr: find pages page improve fix"],
         "tools/search-console-csv-analyser": [*(NO_CLICKS := ["no clicks: queries searches keywords pages impressions"]),
                                              "low hanging fruit", "striking distance", "page 2", *(EXPORT := ["csv: analyse analyser search console export upload file tool", "zip: analyse search console export upload file", "export: analyse search console", "analyse search console: data", "analyse search:", "download csv:"])],
         "movers": ["lost clicks: queries searches keywords pages", "gained clicks: queries searches keywords pages"],
@@ -30,8 +30,8 @@ ALSO = {"near_page_one": ["page 2", "page two", "second page", "low hanging frui
         "playbooks/migration": ["wrong redirects", "did our migration work"], "playbooks/monthly-report": ["how did we do last month", "client report"],
         "guides/seo-migration-traffic": ["redirects", "domain change", "replatform"], "wrong_page": ["wrong page: ranking"],
         "reports/site-top-queries": ["queries clicks:", "top queries:"], "reports/site-new-lost-queries": ["lost queries: new", "new queries:"], "reports/url-new-lost-pages": ["lost pages: new"],
-        "index_status": ["not indexed: pages google"], "index_changes": [], "sitemap_gaps": [],          # these two share the guide below and don't answer it
-        "guides/index-status-url-inspection-api": ["not indexed: pages google"],
+        "index_status": ["not indexed: pages google", *(INDEXED := ["indexed: check if page pages url google see", "url inspection: api check google"])], "page_index": INDEXED, "index_changes": [], "sitemap_gaps": [],          # these two share the guide below and don't answer it
+        "guides/index-status-url-inspection-api": ["not indexed: pages google", *INDEXED],
         "tools/seo-calculators": (CALCULATORS := ["calculator: seo ctr", "calculators: seo ctr", "regex: builder brand"]), "tools/search-console-file-tools": (FILES := ["content decay tool:", "migration tool:", "seasonal tool:", "traffic drop tool:", "file tools:"])}
 # What the finder offers next to the reports, because the browser does it and no report does: address, task and what people type for it.
 TOOLS = [("tools/search-console-csv-analyser", "Queries or pages with zero clicks, in the CSV analyser", NO_CLICKS), ("tools/search-console-csv-analyser", "Analyse a Search Console export", EXPORT),

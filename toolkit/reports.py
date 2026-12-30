@@ -837,7 +837,7 @@ AI_FIRST_DAY = "2026-05-18"
 AI_FLOOR = 100          # impressions: a share of fewer than this moves too much to rank
 # Logging errors that made AI impressions too low. Source: skills/search-console-data/reference/anomalies.md.
 AI_ERRORS = (("DISCOVER", "2026-06-24", "2026-06-24"), ("DISCOVER", "2026-08-13", "2026-08-13"), ("WEB", "2026-11-09", "2026-11-11"))
-# Words that carry no topic. A query made only of these means nothing without the turn before it, so it is a follow-up in a chat.
+# Words that carry no topic. A query made only of these reads like a reply in a chat, but "next" or "photos" can be a brand or an ordinary search.
 _CHAT = ("yes|yeah|yep|no|ok|okay|sure|please|thanks|thank|you|more|continue|next|go|on|ahead|show|me|give|send|see|a|an|the|some|any|of|it|this|that|them|these|those|can|could|"
          "would|i|need|want|to|and|with|in|do|like|another|other|again|explain|further|pictures?|pics?|images?|photos?|videos?|diagrams?|examples?")
 CONVERSATIONAL = {
@@ -1045,7 +1045,7 @@ def derive_conversational_share(raw, cfg, a, b, excluded, ndays):
     notes = ends_note(rows, [("conversational share of named impressions", "any_impressions", "named_impressions"),
                              ("conversational share of named clicks", "any_clicks", "named_clicks")])
     hidden = sum(row["all_impressions"] - row["named_impressions"] for row in raw)
-    notes += ["this is how a query is worded, not whether Google showed an AI answer; read the movement, not the level, because people asked questions long before AI answers",
+    notes += ["this is how a query is worded, not whether Google showed an AI answer. A brand or an ordinary search can match too, so run conversational_queries and read what matched before you explain a rise; read the movement, not the level, because people asked questions long before AI answers",
               "a query can match more than one signal, so the signals do not add up to 'any'",
               f"{pct(hidden, sum(row['all_impressions'] for row in raw))}% of impressions have no query name and are left out" if hidden
               else "this data has no anonymised queries, so the size of the part Google does not name is not known here"]
@@ -1060,9 +1060,14 @@ def conversational_queries_sql(cfg, d, a, b, excluded, st):
 
 
 def derive_conversational_queries(raw, cfg, a, b, excluded, ndays):
-    names = list(conversational_patterns(cfg))
-    return ([{"query": row["query"], "impressions": row["impressions"], "clicks": row["clicks"], "signals": "; ".join(name for name in names if row[f"matches_{name}"])} for row in raw],
-            [f"the {len(raw)} matching queries with the most impressions (500 at most): read them before you trust the share, and change query_classes.conversational if they are wrong for your site"])
+    names, pattern = list(conversational_patterns(cfg)), cfg.get("query_classes", {}).get("brand_regex", "")
+    brand = re.compile(insensitive(pattern)) if pattern else None
+    rows = [{"query": row["query"], "impressions": row["impressions"], "clicks": row["clicks"], "signals": "; ".join(name for name in names if row[f"matches_{name}"]),
+             "brand": "yes" if brand and brand.search(row["query"] or "") else ""} for row in raw]
+    also = [row["query"] for row in rows if row["brand"]]
+    return (rows,
+            [f"CHECK: {len(also)} of these match your brand too, such as {also[0]!r}, and they're in the share" if also else "none of these match your brand" if brand else "CHECK: no brand_regex in the config, so brand names in this list aren't marked",
+             f"the {len(raw)} matching queries with the most impressions (500 at most): read them before you trust the share, and change query_classes.conversational if they are wrong for your site"])
 
 
 def ai_signal_check_sql(cfg, d, a, b, excluded, st):

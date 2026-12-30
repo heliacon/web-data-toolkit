@@ -1,4 +1,4 @@
-# Quick start
+# Connect Search Console data
 
 Check Python, clone the repository and choose where your data comes from.
 
@@ -47,22 +47,7 @@ Run these in the toolkit's folder:
    cd ..
    ```
 
-4. Copy the example config and fill in your property, host and brand name:
-
-   ```
-   cp toolkit/config.example.json toolkit/config.json
-   ```
-
-5. Check the numbers before you use them:
-
-   ```
-   python3 -m toolkit.run run overview \
-     --start 2026-11-01 --end 2026-11-28
-   ```
-
-   You're looking for a note that says `cross-check: ... - ok`, which means the two Search Console tables agree.
-
-6. Ask it something. `python3 -m toolkit.run playbooks` lists the questions it knows how to answer.
+Then [set up the config](#set-up-the-config) and [check the numbers](#check-the-numbers).
 
 The API leaves out anonymised queries, so your totals will be lower than the chart in Search Console. The toolkit's
 cross-check won't notice because both of its tables are missing the same rows.
@@ -74,10 +59,19 @@ cross-check won't notice because both of its tables are missing the same rows.
 | BigQuery only | Runs the reports on the export without storing anything locally | The bulk export and the `bq` command line |
 | BigQuery to local | Copies the bulk export into the local database each day | The bulk export and a service account |
 
-For BigQuery only, sign in with `gcloud init`. Then do step 4 above with `"engine": "bigquery"`, `project` and `dataset` in the config, followed by steps 5 and 6. The
-[credentials page](credentials.md#5-read-an-existing-export-from-your-own-machine) has the details.
+### BigQuery only
 
-For BigQuery to local, do the steps above with a [service account](credentials.md#3-service-account-no-browser) and use `basic_big_query_pull.py` in step 3 in place of `basic_gsc_pull.py`. It has its own settings at the top: `PROJECT`, `DATASET`, `SITE_URL` and `START_DATE`.
+1. Sign in with `gcloud init`. The [credentials page](credentials.md#5-read-an-existing-export-from-your-own-machine) has the access you need.
+2. [Set up the config](#set-up-the-config) with `"engine": "bigquery"` and your `project` and `dataset` in it.
+3. [Check the numbers](#check-the-numbers).
+
+### BigQuery to local
+
+1. Follow [Connect with the API](#connect-with-the-api) with a [service account](credentials.md#3-service-account-no-browser), but run `basic_big_query_pull.py` in place of `basic_gsc_pull.py`. It has its own settings at the top: `PROJECT`, `DATASET`, `SITE_URL` and `START_DATE`.
+2. [Set up the config](#set-up-the-config). Leave `"engine"` as it is, because the reports read your local copy.
+3. [Check the numbers](#check-the-numbers).
+
+### Before you compare dates
 
 The export only has days from when you turned it on, so many people pull the history with the API first and move to the export later. BigQuery has the
 anonymised queries, which means clicks and
@@ -85,6 +79,27 @@ impressions step up on the day you switch. Add that date to `known_breaks` in yo
 With `"affects": ["clicks", "impressions", "ctr", "position"]` in the entry, `ask explain_metrics` doesn't compare those numbers across it.
 
 If you don't have the export yet, [create it](credentials.md#4-create-the-bulk-export-to-bigquery) first.
+
+## Set up the config
+
+However you connect, copy the example config and fill in your property, host and brand name:
+
+```
+cp toolkit/config.example.json toolkit/config.json
+```
+
+## Check the numbers
+
+Do this before you use them:
+
+```
+python3 -m toolkit.run run overview \
+  --start 2026-11-01 --end 2026-11-28
+```
+
+You're looking for a note that says `cross-check: ... - ok`, which means the two Search Console tables agree.
+
+Then ask it something. `python3 -m toolkit.run playbooks` lists the questions it knows how to answer.
 
 ## Try sample data
 

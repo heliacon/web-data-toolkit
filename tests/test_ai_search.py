@@ -16,7 +16,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from test_pull_scripts import fake_google_modules, load  # noqa: E402
 from toolkit import demo, fetch as F  # noqa: E402
 from toolkit.charts import chart_for  # noqa: E402
-from toolkit.reports import AI_ERRORS, CONVERSATIONAL  # noqa: E402
+from toolkit.reports import AI_ERRORS, CONVERSATIONAL, derive_conversational_queries  # noqa: E402
 
 SITE = "sc-domain:example.com"
 A, B = "https://example.com/a", "https://example.com/b"
@@ -289,6 +289,12 @@ class AiReports(unittest.TestCase):
 
     def test_the_matching_queries_are_listed_with_their_signals(self):
         rows = self.run_report("conversational_queries")["rows"]
+        self.assertEqual({row["brand"] for row in rows}, {""})
+        # BUG-1324: a brand that is also a word of the follow_up pattern is marked and stays in the list
+        made, notes = derive_conversational_queries([{"query": query, "impressions": 9, "clicks": 1, "matches_follow_up": 1, "matches_question": 0, "matches_first_person": 0, "matches_long": 0} for query in ("next", "yes please")],
+                                                      {"query_classes": {"brand_regex": "next"}}, None, None, [], {})
+        self.assertEqual([(row["query"], row["brand"]) for row in made], [("next", "yes"), ("yes please", "")])
+        self.assertIn("1 of these match your brand too, such as 'next'", notes[0])
         self.assertEqual([(r["query"], r["impressions"], r["signals"]) for r in rows],
                          [("how do i wash a jacket", 1400, "question; first_person"), ("where to camp", 700, "question")])
 

@@ -5,7 +5,10 @@ The files are read in your browser and never sent anywhere. Each tool tells you 
 **From a Search Console download**
 
 - [Traffic drop](#traffic-drop) and [Google updates](#google-updates-on-your-chart): `Chart.csv` or `Dates.csv`.
-- [Migration](#migration): two `Pages.csv` files, one from before the move and one from after, and your list of old and new addresses.
+
+**Two exports plus your URL map**
+
+- [Migration](#migration): two `Pages.csv` files, one from before the move and one from after, and your own list of old and new addresses.
 
 **From a file with the fields together**, which the download doesn't have and the [toolkit](../../docs/quick-start.md) can pull:
 

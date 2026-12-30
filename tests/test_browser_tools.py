@@ -107,6 +107,16 @@ class Page(unittest.TestCase):
                 self.assertRegex(kind, "None of these files has|This needs a file")
                 self.assertNotIn("Download as CSV", kind)
 
+    def test_searches_with_no_clicks_are_not_called_nothing(self):
+        """BUG-1326: the shortlist said that nothing stands out, above a table with two searches that had no clicks."""
+        rows = "Top queries,Clicks,Impressions,Position\nalpha,0,30,6\nbeta,0,140,10\ngamma,2,60,2\n"
+        plain, brand, none = self.use("analyser", {"paste": rows}, {"type": [0, "beta"]}, {"paste": "Top queries,Clicks,Impressions,Position\ngamma,2,60,2\n"})
+        self.assertRegex(plain["shows"], r"No search met the shortlist criteria\.\s+View 2 searches with impressions and no clicks")
+        self.assertRegex(plain["shows"], r"clicks to expect\s+flag\s+beta\s+140\s+10\.0\s+insufficient data\s+alpha\s+30\s+6\.0\s+0\.0")
+        self.assertNotIn("match your brand", plain["shows"])
+        self.assertRegex(brand["shows"], r"View 1 search with impressions"); self.assertIn("1 search with no clicks matches your brand and isn't in this list", brand["shows"])
+        self.assertNotIn("View", none["shows"]); self.assertIn("There are none in this file", none["shows"])
+
     def test_the_earlier_file_can_be_refused_too(self):
         both, alone = self.use("analyser", {"paste": self.QUERIES}, {"paste": self.QUERIES, "from": 1}, {"paste": "a,b\n1,2\n", "from": 1})[1:]
         self.assertIn("The two periods", both["shows"]); self.assertNotIn("The two periods", alone["shows"]); self.assertIn("Your shortlist", alone["shows"])

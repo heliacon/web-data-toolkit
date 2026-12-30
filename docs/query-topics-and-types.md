@@ -56,7 +56,7 @@ Sample output:
 | Type | Queries with words like |
 |---|---|
 | `brand` | Your `brand_regex` |
-| `follow_up` | `yes please` or `show me more`, which are nearly always [from AI Mode](ai-search.md) |
+| `follow_up` | `yes please` or `show me more`, and single words such as `photos`. [What that can tell you](conversational-queries.md#how-the-signals-did-on-one-site) |
 | `local` | near me, open now |
 | `buying` | buy, price, cheap, delivery |
 | `comparison` | best, vs, review, alternative |

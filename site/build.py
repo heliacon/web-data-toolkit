@@ -118,6 +118,7 @@ PLAYBOOK_FILE = {                                      # these need a file that 
 MOVED = {                                              # headings that had another address: page -> old id -> the heading that has it now. Other sites link to these
     "quick-start": {"part-1-try-it-on-the-demo-data-2-minutes": "try-sample-data", "part-2-connect-your-own-data": "connect-with-the-api", **dict.fromkeys(("run-the-agent-on-your-own-computer", "pick-an-agent"), "with-a-coding-agent")},
     "diagnose-a-traffic-drop": {"what-is-in-the-demo": "check-your-answer"},
+    "guides/chatgpt-perplexity-traffic": {"why-the-real-number-is-higher": "which-referrals-may-be-missing"},
     "questions": {"questions-from-my-article": "questions-by-goal"},
     "credentials": {"4-the-bulk-export-to-bigquery": "4-create-the-bulk-export-to-bigquery", "5-bigquery-from-your-own-machine-with-the-toolkit": "5-read-an-existing-export-from-your-own-machine"},
     "tools/seo-calculators": {"is-the-change-real": "compare-two-periods", "what-they-cant-do": "where-to-go-next"},

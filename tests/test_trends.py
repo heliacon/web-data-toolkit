@@ -373,6 +373,24 @@ class Parts(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "isn't a number for sessions", msg=text):
                 outside.number(text, "f", "sessions")
 
+    def test_money_is_not_a_count(self):
+        """BUG-1325: a column that shifted can put the revenue under Sessions."""
+        both = (dt.date(2026, 11, 2), dt.date(2026, 11, 29))
+        raw = [dict(url=f"https://www.example.com/{name}", impressions=400, clicks=40) for name in "abc"]
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "f.csv"
+            def got(cell):
+                path.write_text(f'Landing page,Sessions\n/a,"{cell}"\n', encoding="utf-8")
+                return outside.derive_analytics(raw, {"host": "www.example.com", "_file": str(path)}, both, both, [], {})[0]
+            for cell in ("\u00a312", "5 USD", "12 \u20ac", "GBP 12", "$0", "R12", "kr 5", "1,234 USD"):
+                with self.assertRaisesRegex(ValueError, "money and not a count", msg=cell):
+                    got(cell)
+            for cell, sessions in (("12", 12), ("1,234", 1234), ("1 234", 1234), ("0", 0)):
+                rows = got(cell)
+                self.assertEqual([(row["state"], row["clicks"], row["sessions"]) for row in rows[:2]], [("every page", 120, sessions), ("pages in both", 40, sessions)], cell)
+                self.assertEqual([row["sessions_per_100_clicks"] for row in rows[:2]], [None, round(sessions / 40 * 100, 1)])
+        self.assertEqual(outside.number("\u00a312.50", "f", "revenue"), 12.5)
+
     def test_a_page_that_is_not_in_the_export_is_not_a_page_without_sessions(self):
         """BUG-1312: three pages with 40 clicks each, and what the file says about them."""
         both = (dt.date(2026, 11, 2), dt.date(2026, 11, 29))
@@ -391,7 +409,7 @@ class Parts(unittest.TestCase):
             raw.append(dict(url="https://www.example.com/d", impressions=50, clicks=0))                # impressions only, and the file doesn't have it
             pages, notes = got("40", "20", None)
             self.assertEqual(pages["d"], ("too few to tell", None, None)); self.assertIn("1 page has clicks (40 in all)", notes)
-            self.assertEqual(outside.derive_analytics(raw, {"host": "www.example.com", "_file": str(path)}, both, both, [], {})[0][0]["sessions_per_100_clicks"], 75)     # 60 for 80, without the 40 clicks of c
+            self.assertEqual(outside.derive_analytics(raw, {"host": "www.example.com", "_file": str(path)}, both, both, [], {})[0][1], {"level": "all", "page": "", "state": "pages in both", "clicks": 80, "sessions": 60, "sessions_per_100_clicks": 75})     # without the 40 clicks of c
             raw.pop()
             pages, notes = got("0", "0", "80")
             self.assertEqual(pages["c"], ("nothing to compare with", 80, 200)); self.assertIn("usual is 0 sessions, because at least half of your 3 pages", notes); self.assertNotIn("20 clicks or more, so nothing", notes)
