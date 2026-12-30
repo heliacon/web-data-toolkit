@@ -7,7 +7,7 @@ What was decided, why and what it costs. What's still owed is under [Known debt]
 | v1.2 | D1 to D12, written on 17 December 2026 after the work |
 | v1.3 | D13 to D17 |
 | v1.4 | D18 to D31 |
-| After v1.4.1 | D32 |
+| v1.4.2 | D32 |
 
 | ID | Decision | Why | Cost |
 |---|---|---|---|
