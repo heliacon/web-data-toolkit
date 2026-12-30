@@ -318,7 +318,7 @@ class Panels(unittest.TestCase):
         def tile(now, prev, key="position", lower=True):
             data = {name: [{"day": "2026-11-02", "clicks": place, "impressions": 100, "position_sum": (place - 1) * 100}] for name, place in (("now", now), ("prev", prev))}
             series = series_of(data)
-            return panels.tile(key, "x", "{:.1f}", "{:+.1f}", lower, series, "within normal variation", True, aligned(series, {"now": ["2026-11-02"], "prev": ["2026-11-01"]}, {})[0])
+            return panels.tile(key, "x", "{:.1f}", "{:+.1f}", lower, series, "no clear change", True, aligned(series, {"now": ["2026-11-02"], "prev": ["2026-11-01"]}, {})[0])
         self.assertIn("▲ improved by 2.0 places", tile(3, 5)); self.assertIn("▼ worsened by 1.0 places", tile(5, 4)); self.assertIn("class='d bad'", tile(5, 4)); self.assertNotIn("class='d bad'", tile(3, 5))
         import toolkit.measures as measures
         series = measures.series_of({name: [{"day": day, "clicks": clicks, "impressions": 100, "position_sum": 0}] for name, day, clicks in (("now", "2026-11-02", 9), ("prev", "2026-11-01", 5))})

@@ -41,10 +41,12 @@ def main():
         text = next((tmp / "runs").rglob("dashboard.html")).read_text()
         for theme in ("light", "dark"):
             themed = text.replace("<html lang=en>", f"<html lang=en data-theme={theme}>")
+            if text.count("<main>") != 1:
+                raise SystemExit("the note about sample data goes after <main>, and the dashboard doesn't have it once")
             if themed == text:
                 raise SystemExit("the dashboard no longer starts with <html lang=en>, so the theme can't be set for the pictures")
             page, png = tmp / f"dashboard-{theme}.html", tmp / f"dashboard-{theme}.png"
-            page.write_text(themed)
+            page.write_text(themed.replace("<main>", "<main><p style='margin:0 0 10px'><b>Sample data.</b> The numbers are made up.</p>"))
             shoot(page, png, 1280, 760, 2)
             subprocess.run(["cwebp", "-quiet", "-q", "82", str(png), "-o", str(HERE / "img" / f"dashboard-{theme}.webp")], check=True)
         shoot(tmp / "dashboard-light.html", HERE / "img" / "share.png", 1200, 630, 1)

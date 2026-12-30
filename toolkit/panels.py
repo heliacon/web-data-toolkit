@@ -4,8 +4,8 @@ from .measures import headline, num
 
 NOTHING = "<p class=sub>Nothing to list for these dates.</p>"
 VERDICTS = {
-    "beyond normal variation": "The change is larger than the usual differences from day to day in these two periods, after comparing the same weekdays. It says that something changed and not why.",
-    "within normal variation": "Days differ by about this much anyway, so this change may be nothing.",
+    "beyond normal variation": "The change is larger than the usual differences from day to day in these two periods, after comparing the same weekdays. It's evidence that something changed and doesn't say why.",
+    "no clear change": "Days differ by about this much anyway, so the test can't tell. That isn't proof that nothing changed: a longer period can show a small change.",
     "too few days to tell": "There are too few days in the two periods for a test.",
     "not compared": "Google's own data has a known fault in these dates, so a change could come from that. See About the data.",
     "no test": "This change can't be tested on these dates."}

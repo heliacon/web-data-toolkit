@@ -11,6 +11,8 @@ These are the steps to set up the Web Data Toolkit for a user. Follow them in or
   `.gitignore` file excludes them. Do not change it to include them.
 - **The user supplies credentials.** Do not create Google credentials, projects or service accounts for the
   user unless they ask you to. Tell them where the file goes and wait for them to put it there.
+- **Say where the data goes.** If you run on a hosted model, what you read goes to your provider. Tell the user before you read their
+  data for the first time, and offer a local model (`docs/agents.md`) or `pack --redact-queries` if that is a problem.
 - **Keep the data local.** Do not upload `gsc.db`, query results or exports to any service. `pack` writes a file
   for the user to share with an agent that has no data access: the user decides where it goes, never you. Offer
   `--redact-queries`.
@@ -252,6 +254,8 @@ update is part of the question.
 
 ### Rules that stop wrong conclusions
 
+- **A test that finds nothing is not proof of no change.** Say that the test cannot tell the change apart from normal day-to-day variation, and
+  give the size and the interval.
 - A Google update inside the window is **timing, not cause**. Say a cause only after `update_impact` shows which pages
   and queries moved inside the rollout window. Say where the update dates came from.
 - **Seasonality needs three comparable years.** With fewer, say it cannot be settled.

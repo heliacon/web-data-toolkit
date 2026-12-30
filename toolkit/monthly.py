@@ -48,7 +48,7 @@ def monthly_report(ctx, top=3):
             return ""
         days = {period: [str(row["day"])[:10] for row in rows] for period, rows in by_period.items()}
         verdict = verdicts_of(series_of(by_period), days, cfg.get("stats", {}).get("alpha", .05)).get("clicks")
-        return " That's within normal day-to-day variation." if verdict == NOT_REAL else " " + SAYS[verdict] if verdict in SAYS else ""
+        return " That can't be told apart from normal day-to-day variation." if verdict == NOT_REAL else " " + SAYS[verdict] if verdict in SAYS else ""
 
     # Discover and Google News are only in the page table.
     table = "searchdata_url_impression" if search_type in NO_QUERIES else "searchdata_site_impression"

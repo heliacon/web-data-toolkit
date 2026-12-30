@@ -161,7 +161,7 @@ if (finder) {
     for (const offer of offers) offered += !(offer.hidden = filtered || !called(offer.dataset.also.split("|"), asked));
     tools.hidden = !offered;
     clear.hidden = !typed.value && !filtered;
-    count.textContent = left ? `${left} of ${rows.length} reports` : offered ? "No report does this, but a tool in your browser does:" : "No matching reports. Try a shorter phrase or use Search at the top for all guides and tools.";
+    count.textContent = left ? `${left} of ${rows.length} reports, playbooks and commands` : offered ? "No report does this, but a tool in your browser does:" : "No matching reports. Try a shorter phrase or use Search at the top for all guides and tools.";
     // The address keeps the search, so you can share it. What comes after # is never sent to a server.
     const state = new URLSearchParams([["q", typed.value.trim()], ...chosen.map(([key, select]) => [key, select.value])].filter(([, value]) => value));
     // Safari refuses more than 100 changes in 30 seconds, and the search works without the address.

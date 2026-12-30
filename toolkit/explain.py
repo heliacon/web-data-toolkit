@@ -31,7 +31,7 @@ DEVICE = {PHONE: "phone", DESKTOP: "desktop", "TABLET": "tablet"}
 
 
 def direction(change, p, alpha, least=0.0, most=None):
-    """Which way a number went. change is weekday-adjusted, like its p-value. Without a real change it's level, unless it moved by
+    """Which way a number went. change is weekday-adjusted, like its p-value. Without a clear change it's level, unless it moved by
     more than most: then it may well have moved and nobody can tell from these days, which is unclear."""
     if abs(change) <= least:
         return "level"
@@ -142,7 +142,7 @@ def explain_devices(ctx, findings, cohorts, split, what):
     fell, other, p, average = split["fell"], split["other"], split["p"], split["average"]
     figures = {f"{DEVICE[device]}_{period}": value for device in (fell, other) for period, value in zip(("prev", "now"), average[device])}
     told = {device: f"{' -> '.join(sizes(*average[device]))} clicks a day ({S.p_text(p[device])})" for device in (fell, other)}
-    findings.add(f"Clicks fell on {DEVICE[fell]}: {told[fell]}. " + (f"They rose on {DEVICE[other]}: {told[other]}." if split["rose"] else f"The change on {DEVICE[other]} was within normal day-to-day variation: {told[other]}.")
+    findings.add(f"Clicks fell on {DEVICE[fell]}: {told[fell]}. " + (f"They rose on {DEVICE[other]}: {told[other]}." if split["rose"] else f"The change on {DEVICE[other]} can't be told apart from normal day-to-day variation: {told[other]}.")
                  + " The split between them changed by more than normal day-to-day variation.",
                  "daily_devices", "device_pattern", fell=DEVICE[fell], other=DEVICE[other], rose=split["rose"], **figures)
     if cohorts is None:
@@ -257,7 +257,7 @@ def explain_metrics(ctx):
     clicks, split = sizes(*figures["clicks"]), device_split(daily["rows"], alpha)
     skewed = [number for number in moves if moves[number] in ("up", "down") and uneven(changes[number], adjusted[number])]
     if skewed or split and split["uneven"]:                  # before anything is said about the averages, because they can go the other way
-        like_for_like = f"rose by {amount(adjusted['clicks'], 'clicks').lstrip('+')}" if moves["clicks"] == "up" else f"fell by {amount(-adjusted['clicks'], 'clicks').lstrip('+')}" if moves["clicks"] == "down" else "didn't change by more than normal day-to-day variation"
+        like_for_like = f"rose by {amount(adjusted['clicks'], 'clicks').lstrip('+')}" if moves["clicks"] == "up" else f"fell by {amount(-adjusted['clicks'], 'clicks').lstrip('+')}" if moves["clicks"] == "down" else "show a change that can't be told apart from normal day-to-day variation"
         findings.add(f"The two periods don't have the same weekdays with data, and that alone moves the averages too much to explain the rest. Clicks went from {clicks[0]} to {clicks[1]} a day, but with the same weekdays compared they {like_for_like}. "
                      + same_weekdays(ctx, {period: site[period][0] for period in site}) + ".", "daily_devices", "weekday_mix", numbers=skewed, clicks=moves["clicks"], clicks_per_day_prev=figures["clicks"][0], clicks_per_day_now=figures["clicks"][1], clicks_like_for_like=adjusted["clicks"])
         return findings
@@ -271,12 +271,12 @@ def explain_metrics(ctx):
     patterns = fitting({number: way for number, way in moves.items() if number not in lost})
     if not patterns and not split:
         findings.add("There are too few days to tell which way the numbers went." if lowest >= alpha else
-                     "Clicks stayed within normal day-to-day variation, so there's nothing for the other numbers to disagree with." if moves["clicks"] == "level" else
+                     "The change in clicks can't be told apart from normal day-to-day variation, so there's no clear change for the other numbers to disagree with." if moves["clicks"] == "level" else
                      f"Clicks {'rose' if moves['clicks'] == 'up' else 'fell'}, but the numbers to hold against that can't be compared across the known break." if lost else
                      f"Clicks fell and the average position went from {figures['position'][0]:.2f} to {figures['position'][1]:.2f}, which these days can't tell from chance. So it may have held or not." if moves["clicks"] == "down" and moves.get("position") == "unclear" else
                      f"The numbers don't disagree in any of the {len(PATTERNS) + 1} ways this looks for. Use `ask traffic_change` to see what's behind the change in clicks.",
                      "daily_devices", "no_conflict", too_few_days=lowest >= alpha, clicks=moves["clicks"], not_comparable=sorted(lost), position_unclear=moves.get("position") == "unclear")
-        findings.limit("within normal variation is not the same as no change: a small change can need a longer range to show")
+        findings.limit("no clear change is not the same as no change: a small change can need a longer range to show")
         return findings
     if lost:                                                 # the parts need all four numbers, so only what happened is told
         for name in patterns:

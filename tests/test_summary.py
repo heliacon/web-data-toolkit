@@ -25,12 +25,12 @@ class Sentences(unittest.TestCase):
         tested = lambda **more: found("clicks_test", **{**dict(clicks_per_day_prev=20.0, clicks_per_day_now=19.0, alpha=.05, smallest_p=.001, beyond_normal_variation=False), **more})
         stopped = lambda **more: found("stopped", **{**dict(too_few_days=False, hidden_by_outlier_days=False), **more})
         odd = found("outlier_days", days=[{"day": "2026-10-20"}], clicks_per_day_prev=24.9, clicks_per_day_now=28.9, beyond_normal_variation=True)
-        self.assertEqual(summary([tested(), stopped()]), ["Clicks fell from 20.0 to 19.0 a day.", "That's within normal day-to-day variation.", "So there's nothing to explain yet."])
+        self.assertEqual(summary([tested(), stopped()]), ["Clicks fell from 20.0 to 19.0 a day.", "That can't be told apart from normal day-to-day variation.", "So there's no clear change to explain yet."])
         self.assertEqual(summary([tested(), odd, stopped(hidden_by_outlier_days=True)])[1:],
-                         ["That's within normal day-to-day variation.", "Without the odd day (20 October 2026) it's 24.9 to 28.9 a day, which is more than normal variation.",
+                         ["That can't be told apart from normal day-to-day variation.", "Without the odd day (20 October 2026) it's 24.9 to 28.9 a day, which is more than normal variation.",
                           "So there's a change that only shows without the odd days. Find out what caused them first."])
         same = found("outlier_days", days=[{"day": "2026-10-20"}], clicks_per_day_prev=15.0, clicks_per_day_now=15.0, beyond_normal_variation=False)
-        self.assertEqual(summary([same]), ["Without the odd day (20 October 2026) it's 15.0 to 15.0 a day, which is within normal variation."])
+        self.assertEqual(summary([same]), ["Without the odd day (20 October 2026) it's 15.0 to 15.0 a day, which can't be told apart from normal variation."])
         self.assertEqual(summary([tested(smallest_p=.2), stopped(too_few_days=True)])[1:], ["There are too few days to tell whether that's a real change."])
         self.assertIn("more than normal", summary([tested(beyond_normal_variation=True)])[1])
 
@@ -57,7 +57,7 @@ class Sentences(unittest.TestCase):
                          ["The biggest change is in guides (-252.6 a day), while shop went the other way (+48.2 a day)."])
         self.assertEqual(summary([found("segments", rows=moved(guides=-9.0, shop=-3.0, home=1.0))]), ["The biggest change is in guides (-9.0 a day)."])
         self.assertEqual(summary([found("by_segment", rows=moved(guides=0.0))]), [])
-        self.assertEqual(summary([found("segments", rows=moved(a=-1.0)), found("no_single_segment")]), ["No single page group stands out: the change is spread."])
+        self.assertEqual(summary([found("segments", rows=moved(a=-1.0)), found("no_single_segment")]), ["No single page group stands out, so the test can't say where the change is."])
 
     def test_odd_days_routes_and_updates(self):
         self.assertEqual(summary([found("routes", clicks_change_per_day=-205.8, from_impressions=-30.58, from_click_rate=-175.21)]),
@@ -116,7 +116,7 @@ class Sentences(unittest.TestCase):
         self.assertEqual(summary([both]), ["A: could be about 9 more clicks a month. It has been losing clicks for months. It takes turns with another of your pages."])
 
     def test_an_older_findings_file_still_works(self):
-        self.assertEqual(summary([found("cross_check"), found("stopped", too_few_days=False)]), ["So there's nothing to explain yet."])
+        self.assertEqual(summary([found("cross_check"), found("stopped", too_few_days=False)]), ["So there's no clear change to explain yet."])
         self.assertEqual(summary([found("without_outlier_days", clicks_change_pct=-3.0, days=["2026-10-20"])]), ["Without the odd day (20 October 2026) the change is -3.0%."])
 
     def test_a_change_too_small_to_write_is_no_change(self):

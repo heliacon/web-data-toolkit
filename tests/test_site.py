@@ -424,10 +424,47 @@ class TheSite(unittest.TestCase):
             with self.subTest(page=slug):
                 self.assertNotIn("Triage progress:", page); self.assertNotIn("Go for a playbook if there", page)
 
+    def graph(self, slug):
+        return json.loads(re.search(r'application/ld\+json">(.*?)</script>', self.pages[slug], re.S)[1])["@graph"]
+
     def test_the_structured_data_is_valid_and_names_the_page(self):
         for slug, text in self.pages.items():
-            data = json.loads(re.search(r'application/ld\+json">(.*?)</script>', text, re.S)[1])
-            self.assertEqual(data["@graph"][0]["url"], re.search(r'canonical" href="(.*?)"', text)[1], slug)
+            page = next(node for node in self.graph(slug) if node["@type"] == ("WebSite" if slug == "." else "TechArticle"))
+            self.assertEqual(page["url"], re.search(r'canonical" href="(.*?)"', text)[1], slug)
+
+    def test_the_author_the_publisher_and_the_software_have_the_ids_of_heliacon_com(self):
+        home, profile, project = "https://heliacon.com/", "https://heliacon.com/pete-dainty/", "https://heliacon.com/work/web-data-toolkit/"
+        for slug, text in self.pages.items():
+            with self.subTest(page=slug):
+                first = self.graph(slug)[0]
+                self.assertEqual((first["author"]["@id"], first["author"]["url"], first["publisher"]["@id"]), (f"{home}#pete-dainty", profile, f"{home}#organization"))
+                self.assertNotIn("heliacon.github.io/#person", text); self.assertNotIn("web-data-toolkit/#software", text)
+                footer = text[text.index("<footer>"):]
+                self.assertIn(f'<a rel="author" href="{profile}">', footer); self.assertIn(f'<a href="{project}">', footer)
+                self.assertNotIn("zenodo", text)                              # that DOI is for the first version, under its old name
+        software, site = self.graph(".")
+        self.assertEqual((software["@id"], software["url"], software["subjectOf"]["@id"]), (f"{project}#project", project, site["@id"]))
+        self.assertEqual((site["url"], site["about"]["@id"]), ("https://heliacon.github.io/web-data-toolkit/", software["@id"]))
+
+    def test_a_browser_tool_is_an_application_and_no_other_page_is(self):
+        for slug, text in self.pages.items():
+            apps = [node for node in self.graph(slug) if node["@type"] == "WebApplication"]
+            with self.subTest(page=slug):
+                self.assertEqual(len(apps), slug.startswith("tools/"))
+                for app in apps:
+                    self.assertEqual(self.graph(slug)[0]["mainEntity"]["@id"], app["@id"])
+                    self.assertFalse({"aggregateRating", "review", "offers"} & set(app))
+
+    def test_the_counts_come_from_the_list_and_say_what_they_count(self):
+        rows = self.pages["reports"].count(" data-about=")
+        held = [int(n) for n in re.search(r"<p>The list has (\d+) playbooks, (\d+) toolkit reports, (\d+) other commands and (\d+) SQL files\.</p>", self.pages["reports"]).groups()]
+        self.assertEqual((sum(held), held[0], held[3]), (rows, sum(slug.startswith("playbooks/") for slug in self.pages), len(list((ROOT / "queries").glob("site/**/*.sql")) + list((ROOT / "queries").glob("url/**/*.sql")))))
+        self.assertRegex(self.pages["."], rf"catalogue</a> has {rows} entries and {held[3]} are plain SQL")
+
+    def test_every_chart_says_that_it_is_sample_data(self):
+        captions = [(slug, one) for slug, text in self.pages.items() for one in re.findall(r"<figcaption>(.*?)</figcaption>", text, re.S)]
+        self.assertGreater(len(captions), 50)
+        self.assertEqual([one for one in captions if "sample data" not in one[1].lower()], [])
 
     def test_no_local_path_or_raw_markdown_reaches_a_page(self):
         for slug, text in self.pages.items():

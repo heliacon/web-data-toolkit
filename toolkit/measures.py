@@ -92,7 +92,7 @@ def verdicts_of(series, days, alpha):
         too_few = stats.smallest_p(days["now"], days["prev"]) >= alpha
     except (ValueError, ZeroDivisionError):
         return {}
-    return {key: "too few days to tell" if too_few else "beyond normal variation" if test["p"] < alpha else "within normal variation"
+    return {key: "too few days to tell" if too_few else "beyond normal variation" if test["p"] < alpha else "no clear change"
             for key, test in tests.items()}
 
 

@@ -156,8 +156,12 @@ Git ignores these, along with `token.json` and any `*.db` files, so they shouldn
 
 ## Your data
 
-The pull scripts write to `GSC-setup/gsc.db` on your own machine and don't send it anywhere else. If you give an AI agent access to
-that file then what happens to the data is down to the agent and how you've set it up.
+The pull scripts write to `GSC-setup/gsc.db` on your own machine and the dashboard runs there too. On the BigQuery path the data stays in your own project.
+The toolkit calls Google to get the data, run BigQuery reports and check the dates of Google's updates.
+
+If you give an agent with a hosted model access to your data then what it reads goes to the company that runs the model. Use a
+[local model](docs/agents.md#4-local-agents) if it has to stay on your machine. A file from `pack` only leaves when you share it, and
+[alert messages](docs/search-console-alerts.md#send-a-message) are off until you add a webhook. They only have counts in them.
 
 Git ignores the database, the credential files (`client_secret.json`, `service_account.json`, `credentials.json`, `token.json`),
 `.env` files and data exports (`*.csv`, `*.tsv`, `*.xlsx`, `*.parquet`).
@@ -457,7 +461,7 @@ You don't need to use all of it, so if you only want the SQL then just take that
 
 ## Author
 
-Created and maintained by **Pete Dainty**, software developer, search engine architect and independent technical SEO researcher.
+Created and maintained by [**Pete Dainty**](https://heliacon.com/pete-dainty/), software developer, search engine architect and independent technical SEO researcher.
 
 Former Senior Director, Search Architect at eBay and Global Head of SEO at eBay and Hotels.com (Expedia Group). Named co-inventor on two US patents covering network address management and URL standardisation technology.
 
@@ -465,6 +469,7 @@ Former Senior Director, Search Architect at eBay and Global Head of SEO at eBay 
 
 ### Further reading
 
+- [Web Data Toolkit on Heliacon](https://heliacon.com/work/web-data-toolkit/): the project page, with the rest of my work.
 - [Welcome to my free all-you-can-eat SQL buffet for Google Search Console](https://medium.com/@petedainty/welcome-to-my-free-all-you-can-eat-sql-buffet-for-google-search-console-4e4ee981d1d5): the article that goes with this toolkit.
 - [Three Ways to Connect AI Agents to Google Search Console Data](https://medium.com/@petedainty/three-ways-to-give-your-ai-agent-google-search-console-data-5b25c04136e7): the trade-offs between MCP servers, BigQuery and a local database.
 - [Medium: research and articles](https://medium.com/@petedainty/about)
@@ -475,6 +480,9 @@ Former Senior Director, Search Architect at eBay and Global Head of SEO at eBay 
 
 If you use the Web Data Toolkit in research, articles, presentations or software, please cite it.
 [CITATION.cff](CITATION.cff) has the citation metadata.
+
+The first version was called Search Console Stack. Its v1.0.0 is archived at [10.5281/zenodo.25272716](https://doi.org/10.5281/zenodo.25272716), and that DOI is
+for that version only.
 
 ## Licence
 

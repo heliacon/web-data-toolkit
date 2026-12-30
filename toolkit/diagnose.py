@@ -114,8 +114,8 @@ def diagnose(ctx):
     if clicks_test["p"] >= alpha:
         _known_breaks(findings, ctx["cfg"], start, end, comparison_start, comparison_end, compare)
         findings.add("Stopped at level 0: " + ("there are too few days to tell whether clicks changed. " if lowest >= alpha else
-                     "the change in clicks is within normal day-to-day variation, but not without the outlier days. " if hidden else
-                     "the change in clicks is within normal day-to-day variation, so there is nothing to explain yet. ") +
+                     "the change in clicks can't be told apart from normal day-to-day variation, but without the outlier days it can. " if hidden else
+                     "the change in clicks can't be told apart from normal day-to-day variation, so there's no clear change to explain yet. ") +
                      (f"To look at that change, find out what caused those days and run again with `--exclude {','.join(sorted({row['day'] for row in outlier_days}))}`." if hidden
                       else "Run again with a longer range, or `--compare yoy`."), "decision", "stopped", too_few_days=lowest >= alpha, hidden_by_outlier_days=hidden)
         findings.limit("not significant is not the same as no change: a real but small change can need a longer range to show")
@@ -204,7 +204,7 @@ def diagnose(ctx):
                          + "; queries " + "; ".join(f"{row['key']} {row['clicks_change_per_day']:+g}" for row in queries) + ".", "segment_drill without outlier days",
                          "inside_segment_without_outlier_days", segment=top_segment["segment"], days=days_left_out, pages=moves(pages, "key"), queries=moves(queries, "key"))
     else:
-        findings.add("Level 3 - no single segment's change is beyond normal variation after adjustment: the change is spread.", "decision", "no_single_segment")
+        findings.add("Level 3 - no single segment's change is beyond normal variation after adjustment, so the test can't say where the change is. It may be spread over several.", "decision", "no_single_segment")
     # With yoy the two periods are a year apart, so a step is looked for inside the current period only.
     series_days, series_clicks = (days_now, clicks_now) if compare == "yoy" else (days_prev + days_now, clicks_prev + clicks_now)
     step = S.change_point(series_clicks, series_days)

@@ -126,7 +126,7 @@ class SixPatterns(Case):
         self.assertEqual(figures["same_on_devices"]["pairs"], 1)                       # the search that only phones had isn't in it
         self.assertEqual((pair["MOBILE"]["position_prev"], pair["MOBILE"]["position_now"], pair["DESKTOP"]["position_now"]), (3.0, 5.0, 3.0))
         self.assertEqual({part["part"]: part["side"] for part in figures["device_parts"]["parts"]}, {"moved": "for", "different": "against", "shown": "against", "mix": "against", "same_place": "against", "not_named": "against"})
-        self.assertIn("Clicks fell on phone, while the change on desktop was within normal variation.", said["summary"])
+        self.assertIn("Clicks fell on phone, while there was no clear change on desktop.", said["summary"])
 
     def test_two_devices_that_both_fall_are_not_a_split(self):
         said = self.ask([phone("a", (1000, 100, 3), (1000, 60, 3)), ("a", "DESKTOP", "gbr", (100, 10, 3), (100, 6, 3))])
@@ -166,7 +166,7 @@ class WhenNotToExplain(Case):
         noise = random.Random(4)
         level = self.ask([phone("a", (1000, 100, 3), (1000, 100, 3)), phone("b", None, (900, 1, 15))], daily=lambda n: noise.uniform(.8, 1.2))
         self.assertEqual((level["patterns"], level["names"][-1]), ([], "no_conflict"))
-        self.assertIn("nothing for the other numbers to disagree with", level["text"])
+        self.assertIn("no clear change for the other numbers to disagree with", level["text"])
 
     def test_too_few_days(self):
         cfg = build(self.folder / "t.db", [phone("a", (1000, 100, 3), (1000, 60, 3))])

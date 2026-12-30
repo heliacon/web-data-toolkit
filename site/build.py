@@ -40,6 +40,7 @@ from toolkit.colours import fill  # noqa: E402
 from toolkit.files import read_csv  # noqa: E402
 from toolkit.charts import chart_for  # noqa: E402
 from toolkit import demo, fetch, monthly, run  # noqa: E402
+from toolkit.mcp_server import VERSION  # noqa: E402
 from toolkit.playbooks import PLAYBOOKS  # noqa: E402
 
 MARKER = ".built-by-web-data-toolkit"                  # in the output folder: this script made it and may replace it
@@ -48,9 +49,13 @@ ORIGIN, BASE = "https://heliacon.github.io", "/web-data-toolkit/"
 REPO = "https://github.com/heliacon/web-data-toolkit"
 NAME = "Web Data Toolkit"
 VERIFY = HERE / "google-site-verification.txt"       # optional: the content value of the Search Console meta tag
-AUTHOR = {"@type": "Person", "@id": f"{ORIGIN}/#person", "name": "Pete Dainty", "url": f"{ORIGIN}/",
+HOME = "https://heliacon.com/"                       # the ids below are the ones heliacon.com uses for the same person, publisher and software
+PROFILE, PROJECT = f"{HOME}pete-dainty/", f"{HOME}work/web-data-toolkit/"
+AUTHOR = {"@type": "Person", "@id": f"{HOME}#pete-dainty", "name": "Pete Dainty", "url": PROFILE,
           "sameAs": ["https://orcid.org/0009-0009-1796-5064", "https://www.linkedin.com/in/petedainty/",
-                     "https://medium.com/@petedainty", "https://github.com/heliacon"]}
+                     "https://medium.com/@petedainty", "https://github.com/heliacon", f"{ORIGIN}/"]}
+PUBLISHER = {"@type": "Organization", "@id": f"{HOME}#organization", "name": "Heliacon", "url": HOME}
+SOFTWARE, SITE = {"@id": f"{PROJECT}#project"}, {"@id": f"{ORIGIN}{BASE}#site"}
 MEDIUM = "https://medium.com/@petedainty"
 ARTICLES = {"buffet": ("The SQL buffet for Search Console", f"{MEDIUM}/welcome-to-my-free-all-you-can-eat-sql-buffet-for-google-search-console-4e4ee981d1d5"),
             "ways": ("Three ways to connect AI agents to Search Console", f"{MEDIUM}/three-ways-to-give-your-ai-agent-google-search-console-data-5b25c04136e7")}
@@ -309,8 +314,13 @@ class Site:
         if not home and len(f"{full} | {NAME}") <= TITLE_LIMIT:
             full = f"{full} | {NAME}"
         crumbs = [("", NAME), *crumbs]
-        graph = [schema or {"@type": "TechArticle", "@id": address, "headline": title, "description": description, "url": address,
-                            "dateModified": date, "inLanguage": "en-GB", "author": AUTHOR, "isPartOf": {"@id": f"{ORIGIN}{BASE}#site"}}]
+        tool = "data-tool=" in content
+        graph = schema or [{"@type": "TechArticle", "@id": address, "headline": title, "description": description, "url": address, "dateModified": date,
+                            "inLanguage": "en-GB", "author": AUTHOR, "publisher": PUBLISHER, "isPartOf": SITE, **({"mainEntity": {"@id": f"{address}#app"}} if tool else {})}]
+        if tool:
+            graph.append({"@type": "WebApplication", "@id": f"{address}#app", "name": title, "description": description, "url": address, "applicationCategory": "BusinessApplication",
+                          "operatingSystem": "Any", "browserRequirements": "Needs JavaScript", "isAccessibleForFree": True, "author": {"@id": AUTHOR["@id"]},
+                          "publisher": {"@id": PUBLISHER["@id"]}, "isPartOf": SOFTWARE})
         if not home:
             graph.append({"@type": "BreadcrumbList", "itemListElement": [
                 {"@type": "ListItem", "position": i, "name": n, "item": ORIGIN + url_of(s)}
@@ -322,7 +332,6 @@ class Site:
         foot = f'<p class="source"><a href="{REPO}/blob/main/{source}">This page on GitHub</a></p>' if source else ""
         heading = "" if home else f"{trail}<h1>{esc(title)}</h1>\n"
         # The pages that read your files may only load this site's own files, and may fetch nothing but the search index.
-        tool = "data-tool=" in content
         policy = (f"<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; "
                   f"connect-src {ORIGIN}{BASE}search.json; form-action 'none'; base-uri 'none'\">" if tool else "")
         more = "".join(f'<script src="{BASE}{name}" defer></script>' for name in ("measure.js", "tool-data.js", "tools.js")) if tool else ""
@@ -339,7 +348,7 @@ class Site:
 <meta property="og:type" content="{'website' if home else 'article'}"><meta property="og:site_name" content="{NAME}">
 <meta property="og:title" content="{esc(search_title or title)}"><meta property="og:description" content="{esc(description)}">
 <meta property="og:url" content="{address}"><meta property="og:image" content="{ORIGIN}{BASE}img/share.png">
-<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The Web Data Toolkit dashboard: clicks, impressions, CTR and average position against the period before">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The Web Data Toolkit dashboard on sample data: clicks, impressions, CTR and average position against the period before">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="{BASE}icon.svg" type="image/svg+xml"><link rel="stylesheet" href="{BASE}style.css">
 <script type="application/ld+json">{ld}</script></head>
@@ -347,7 +356,7 @@ class Site:
 {self.header()}
 {frame}
 <footer><div><p>{NAME} is open source under the MIT licence.</p>
-<p>Made by <a rel="author" href="{ORIGIN}/">Pete Dainty</a>. Find me on <a rel="me" href="{MEDIUM}">Medium</a>, <a rel="me" href="https://www.linkedin.com/in/petedainty/">LinkedIn</a> and <a rel="me" href="https://github.com/heliacon">GitHub</a>.</p></div>
+<p>Made by <a rel="author" href="{PROFILE}">Pete Dainty</a>. See <a href="{PROJECT}">{NAME} on Heliacon</a> or find me on <a rel="me" href="{MEDIUM}">Medium</a>, <a rel="me" href="https://www.linkedin.com/in/petedainty/">LinkedIn</a> and <a rel="me" href="https://github.com/heliacon">GitHub</a>.</p></div>
 <div><p>I wrote about this on Medium:</p><ul>{"".join(f'<li><a href="{u}">{esc(t)}</a></li>' for t, u in ARTICLES.values())}</ul></div></footer>
 <script src="{BASE}copy.js" defer></script><script src="{BASE}find.js" defer></script>{more}</body></html>
 """)
@@ -422,8 +431,8 @@ class Site:
         for path, (title, description) in self.reports.items():
             self.sql_report(path, title, description, cfg)
         self.page("reports", "Find a Search Console report",
-                  f"{len(self.finder)} ready to run Search Console reports by the question they answer, for a local SQLite database or the BigQuery bulk export.",
-                  finder.table(self.finder) + finder.tools(url_of) + '<h2 id="run-a-report">Run a report</h2><p>Put <code>python3 -m toolkit.run</code> in front of a command that starts with <code>ask</code> or <code>run</code> and your dates after it:</p>'
+                  f"Search Console reports by question: {finder.counts(self.finder)}, for a local SQLite database or BigQuery.",
+                  f"<p>The list has {finder.counts(self.finder)}.</p>" + finder.table(self.finder) + finder.tools(url_of) + '<h2 id="run-a-report">Run a report</h2><p>Put <code>python3 -m toolkit.run</code> in front of a command that starts with <code>ask</code> or <code>run</code> and your dates after it:</p>'
                   "<pre><code>python3 -m toolkit.run run overview --start 2026-11-01 --end 2026-11-28</code></pre>"
                   "<p>A playbook runs several reports and explains the result. An SQL report has a page with the query to copy.</p>", ["queries", "site/finder.json"], search_title="Search Console reports in SQL, by question")
 
@@ -542,8 +551,8 @@ class Site:
             "When did each segment change": guide("daily_segments", "Clicks per day in each part of the shop.", autumn),
         }
         self.figures["skills/search-stats/SKILL.md"] = [("reading-a-result",
-            guide("daily_both", "June against May was +0.1%, which is normal. The lines keep crossing and the medians are about the same.", ("2026-06-02", "2026-06-29"))
-            + guide("daily_both", "November against October was -16.6%, which is a real change. The lines split and don't cross again."))]
+            guide("daily_both", "June against May was +0.1% and the test finds no clear change. The lines keep crossing and the medians are about the same.", ("2026-06-02", "2026-06-29"))
+            + guide("daily_both", "November against October was -16.6%, which is more than normal day-to-day variation. The lines split and don't cross again."))]
         self.pictures["skills/seo-diagnosis/SKILL.md"] = layout.line_shapes()
         self.figures["docs/ai-search.md"] = [
             ("how-much-traffic-comes-from-ai-overviews-and-ai-mode", guide("ai_share", "AI's share of impressions and clicks, from the sample data. The shaded week is the one Google under-counted.", since_ai)),
@@ -610,7 +619,7 @@ class Site:
             extra = {"content_audit": "A list of your pages", "migration": "A file of old and new addresses"}.get(name, "Just your data")
             listing += f'<tr><td><a href="{url_of(slug)}">{esc(title)}</a></td><td>{esc(description)}</td><td>{extra}</td><td><code>ask {name}</code></td></tr>'
         self.page("playbooks", "Playbooks for Search Console analysis",
-                  "Ten ready made analyses for the questions people ask most about their search traffic. Each one runs several reports for you.",
+                  f"{len(PLAYBOOK_TITLES)} ready made analyses for the questions people ask most about their search traffic. Each one runs several reports for you.",
                   '<p>A playbook puts several reports together into one explanation. Choose the question closest to yours.</p><div class="scroll"><table><thead><tr><th>Question</th>'
                   f"<th>What it does</th><th>Needs</th><th>Command</th></tr></thead><tbody>{listing}</tbody></table></div>", PLAYBOOK_CODE)
 
@@ -665,17 +674,18 @@ class Site:
     def home(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         prompt = re.search(r"paste this:\n\n```\n(.*?)```", readme, re.S)[1]
-        facts = {"install_prompt": prompt.strip(), "report_count": len(self.reports),
+        facts = {"install_prompt": prompt.strip(), "sql_count": len(self.reports), "entry_count": len(self.finder),
                  "playbooks": "\n".join(f"- [{t}]({url_of('playbooks/' + p.replace('_', '-'))}) {d}" for p, (t, d) in PLAYBOOK_TITLES.items() if p in ("traffic_change", "diagnose", "opportunities", "explain_metrics"))      # the home page stays short, and the playbooks page has them all
                  + f"\n- [All {len(PLAYBOOK_TITLES)} playbooks]({url_of('playbooks')})"}
         text = re.sub(r"\{\{(.+?)\}\}", lambda m: str(facts[m[1]]), (HERE / "home.md").read_text(encoding="utf-8"))
         description = ("Free SEO dashboard and reports for your Google organic traffic. Find out why it dropped or grew, "
                        "from your own Search Console data, with or without an AI agent.")
-        self.page("", "Web Data Toolkit: open source SEO analytics and dashboard", description, layout.shape(self.body(text, "README.md")), ["README.md", "site"], home=True, schema={
+        self.page("", "Web Data Toolkit: open source SEO analytics and dashboard", description, layout.shape(self.body(text, "README.md")), ["README.md", "site"], home=True, schema=[{
             "image": f"{ORIGIN}{BASE}img/share.png",
-            "@type": "SoftwareSourceCode", "@id": f"{ORIGIN}{BASE}#software", "name": NAME, "description": description,
-            "url": ORIGIN + BASE, "codeRepository": REPO, "programmingLanguage": ["Python", "SQL"], "license": "https://opensource.org/license/mit",
-            "author": AUTHOR, "isPartOf": {"@type": "WebSite", "@id": f"{ORIGIN}{BASE}#site", "name": NAME, "url": ORIGIN + BASE}})
+            "@type": "SoftwareSourceCode", **SOFTWARE, "name": NAME, "version": VERSION, "description": description,
+            "url": PROJECT, "codeRepository": REPO, "programmingLanguage": ["Python", "SQL"], "license": "https://opensource.org/license/mit",
+            "author": AUTHOR, "publisher": PUBLISHER, "subjectOf": SITE},
+            {"@type": "WebSite", **SITE, "name": NAME, "url": ORIGIN + BASE, "inLanguage": "en-GB", "about": SOFTWARE, "publisher": {"@id": PUBLISHER["@id"]}}])
 
     def tool_data(self):
         """Google's updates from the example config and the example files, for the tools that run in the browser."""

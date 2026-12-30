@@ -111,6 +111,8 @@ const live = el("p", { class: "tool-live", role: "status" });
 document.body.append(live);
 // Shows the result of a tool, or the reason why there's none. Without files there's nothing to show. A tool keeps the files and
 // not what it took from them, so a file of the wrong kind can't leave the rows of the last one behind.
+const VERDICT = { "no clear change": "can't be told apart from normal day-to-day variation, which isn't proof that nothing changed", "too few days to tell": "can't be tested, because there are too few days" };
+const says = (verdict) => VERDICT[verdict] || `is ${verdict}`;
 const into = (place, make, files = null) => { try { place.replaceChildren(...[files && !files.length ? [] : make()].flat().filter(Boolean)); live.textContent = place.querySelector(".tool-answer")?.textContent || (place.firstChild ? "The results are ready." : ""); } catch (error) { place.replaceChildren(el("p", { class: "note" }, error.message)); live.textContent = error.message; } };
 const place = () => el("div", { class: "tool-out" });
 const brandBox = () => box("Your brand", { placeholder: "acme|acme shop" }, "Brand searches get far more clicks, so they're left out of the comparison. Put | between spellings.");
@@ -231,7 +233,7 @@ const TOOLS = {
     const show = () => into(out, () => {
       const got = M.drop(best(files, "date"), Number(length.input.value));
       const line = (name, one) => [name, tenth(one.before), tenth(one.now), signed(one.change, tenth), one.verdict];
-      return [el("p", { class: "tool-answer" }, `The change in clicks is ${got.verdict}`), table("A day on average", ["", "before", "now", "change", "that's"], [line("clicks", got), line("impressions", got.impressionsTest)], { name: "daily averages", note: span(got) })];
+      return [el("p", { class: "tool-answer" }, `The change in clicks ${says(got.verdict)}`), table("A day on average", ["", "before", "now", "change", "that's"], [line("clicks", got), line("impressions", got.impressionsTest)], { name: "daily averages", note: span(got) })];
     }, files);
     length.input.addEventListener("change", show);
     root.append(source("Chart.csv or Dates.csv from your export", (some) => { files = some; show(); }, "dates"), length.view, out);
@@ -246,7 +248,7 @@ const TOOLS = {
       const day = (iso) => M.iso(Date.parse(`${iso}T00:00:00Z`) - got.gap * 86400000), was = new Map(before.map((row) => [row.date, row.clicks]));
       const drawn = got.paired ? [{ name: "earlier", values: shown.map((row) => was.get(day(row.date)) ?? null), kind: "dash" }, { name: "later", values: shown.map((row) => row.clicks), kind: "thick" }]
         : [{ name: "each day", values: shown.map((row) => row.clicks), kind: "thin" }, { name: "7-day average", values: week(shown.map((row) => row.clicks)), kind: "thick" }];
-      const parts = [el("p", { class: "tool-answer" }, `Clicks went from ${tenth(got.clicks[0])} to ${tenth(got.clicks[1])} a day. That's ${got.verdict}.`),
+      const parts = [el("p", { class: "tool-answer" }, `Clicks went from ${tenth(got.clicks[0])} to ${tenth(got.clicks[1])} a day. That ${says(got.verdict)}.`),
         el("p", {}, `The change in impressions accounts for ${signed(got.fromImpressions, tenth)} clicks a day and the change in click rate for ${signed(got.fromRate, tenth)}. ${late.length ? `These Google updates are in ${got.paired ? "the later dates" : "the dates"}: ${late.map((one) => `${one.name} (${one.start} to ${one.end || "ongoing"})`).join(", ")}. That's timing and doesn't show a cause.` : `No Google update on the list is in ${got.paired ? "the later dates" : "these dates"}.`} ${listed()}.`), el("p", {}, span(got)),
         lines("Clicks by day", drawn, { days: shown.map((row) => row.date), bands: UPDATES })];
       const compared = files.filter((one) => one.table.periods === 2 && !one.table.parts.includes("date"));

@@ -75,6 +75,12 @@ def table(rows):
     return f'<div class="scroll finder">{layout.labelled(made)}</div>'
 
 
+def counts(rows):
+    """What the list holds, counted by kind, so that a playbook or an SQL file isn't called a report of the toolkit."""
+    held = [sum(row["kind"] == kind for row in rows) for kind in KINDS.values()]
+    return "{} playbooks, {} toolkit reports, {} other commands and {} SQL files".format(*held)
+
+
 def tools(url_of):
     """The browser tools the finder can offer. They're hidden until a search asks for one."""
     return '<ul class="finder-tools" hidden>' + "".join(f'<li data-also="{esc("|".join(also))}"><a href="{url_of(slug)}">{esc(task)}</a></li>' for slug, task, also in TOOLS) + "</ul>"

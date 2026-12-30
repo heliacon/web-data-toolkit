@@ -18,8 +18,9 @@ month's worth of change.
 - Give the level and the p-value, such as "beyond normal day-to-day variation (p=0.003 < 0.05)". The level is up to the user and
   is 0.05 unless they say otherwise. Don't change it once you've seen the data.
 - Give the size and the interval as well, because a change of 0.4% can pass the test and still be tiny.
-- When a test finds nothing, the change is within normal variation for those dates. There could still be a small one that a
-  longer range would show.
+- When a test finds nothing, there isn't enough evidence to tell the change apart from the usual ups and downs. That isn't proof that
+  nothing changed. Give the size and the interval anyway, because a small change, a few days of data or an unsuitable comparison can all
+  leave a test undecided.
 - The user decides what counts as a big change, so don't invent a threshold for it.
 
 ## Which method for which question
@@ -42,6 +43,19 @@ The code is in `toolkit/stats.py`. It only needs the Python standard library and
 <!-- agents -->
 Run it. Do not write these tests again.
 <!-- /agents -->
+
+## What the tests assume
+
+- **One Monday can stand in for another.** The days are shuffled within weekdays, so a steady trend or a season between the two periods counts as
+  a change too. It's a real difference but not an event, so compare with last year as well.
+- **Both periods are covered in the same way.** Use the same number of days and look at the days with no data first. With a few days a test can
+  only find large changes.
+- **No single day decides it.** One extreme day can hide a change or look like one, so give the result with and without it.
+- **You asked one question.** Holm covers the groups in one result. It doesn't cover the four numbers on the dashboard, or the other dates and
+  reports you tried first.
+- **It only tests whether something changed.** Google update dates are timing. The splits by impressions, click rate, position or page group are
+  arithmetic. Neither proves a cause.
+- **Large enough to matter is a separate question.** A test can't answer it, so look at the size and what a click is worth to you.
 
 ## Methods to avoid and why
 
@@ -71,7 +85,7 @@ Run it. Do not write these tests again.
 | Output | What you can say |
 |---|---|
 | The p-value is below the level and the interval doesn't include zero | It's beyond normal day-to-day variation. Give the size and the interval |
-| The p-value is above the level | It's within normal day-to-day variation for these dates, which doesn't prove nothing changed |
+| The p-value is above the level | The test can't tell it apart from normal day-to-day variation, which doesn't prove nothing changed. Give the size and the interval. A wide interval means that the test couldn't have seen much |
 | A change point within a few days of an event | They happened at about the same time, which doesn't mean one caused the other |
 | A segment that's significant until you apply Holm | It doesn't hold up once you allow for testing several segments. Say how many you tested |
 | Fewer than 7 days in a period | It won't run the test, so use a longer range |

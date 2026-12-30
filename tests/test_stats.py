@@ -203,7 +203,7 @@ class DashboardAndPlaybookAgree(unittest.TestCase):
         dates = {name: columns(name)[0] for name in by_period}
         for alpha in (0.05, 0.9):
             words = measures.verdicts_of(measures.series_of(by_period), dates, alpha)
-            self.assertEqual(words, {key: "beyond normal variation" if test["p"] < alpha else "within normal variation" for key, test in tests.items()})
+            self.assertEqual(words, {key: "beyond normal variation" if test["p"] < alpha else "no clear change" for key, test in tests.items()})
         self.assertEqual(words["position"], "beyond normal variation")
         few = {name: period[:3] for name, period in by_period.items()}
         self.assertEqual(set(measures.verdicts_of(measures.series_of(few), {n: d[:3] for n, d in dates.items()}, 0.05).values()), {"too few days to tell"})

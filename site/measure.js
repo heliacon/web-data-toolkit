@@ -349,7 +349,7 @@ const Measure = (() => {
       if (Math.abs(gap / weight) >= Math.abs(seen) - 1e-12) hits += 1;
     }
     const p = (hits + 1) / (turns + 1);
-    return { now: side(a), before: side(b), change: seen, p, weekdays: days, verdict: smallest >= 0.05 ? "too few days to tell" : p < 0.05 ? "more than normal day-to-day variation" : "within normal day-to-day variation" };
+    return { now: side(a), before: side(b), change: seen, p, weekdays: days, verdict: smallest >= 0.05 ? "too few days to tell" : p < 0.05 ? "more than normal day-to-day variation" : "no clear change" };
   };
 
   // One row for each day with data, in order. Empty cells are zero for a search, and for a day they mean that nothing was recorded.

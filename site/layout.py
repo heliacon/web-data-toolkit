@@ -95,6 +95,9 @@ def contents(text):
 
 
 def figure(chart, caption):
+    """Every chart on the site is drawn from made-up data, and its caption says so, because a picture can be seen without its page."""
+    if "sample data" not in caption.lower():
+        caption = f"{caption} Sample data."
     return f'<figure class="chart">{chart}<figcaption>{html.escape(caption)}</figcaption></figure>'
 
 

@@ -72,7 +72,7 @@ With `--also all`, the index check has to run too or you'll get a 1 every day. W
 
 ## Send a message
 
-Nothing leaves your computer unless you turn this on. Put a webhook from Slack or something similar in your config:
+No message is sent unless you turn this on. Put a webhook from Slack or something similar in your config:
 
 ```
 "notify": {

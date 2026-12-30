@@ -2,18 +2,22 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 title: "Web Data Toolkit"
 type: software
+version: "1.4.5"
+date-released: "2026-12-30"
 authors:
   - family-names: Dainty
     given-names: Pete
     orcid: "https://orcid.org/0009-0009-1796-5064"
 repository-code: "https://github.com/heliacon/web-data-toolkit"
-url: "https://github.com/heliacon/web-data-toolkit"
+url: "https://heliacon.com/work/web-data-toolkit/"
 license: MIT
 abstract: >
-  A local first reporting toolkit for Google Search Console:
+  A local first analytics toolkit for Google Search Console:
   Python scripts to collect the data, SQLite storage,
-  BigQuery compatible schemas and reusable SQL reports
-  for SEO analytics and AI-assisted data analysis.
+  BigQuery compatible schemas and reusable SQL reports,
+  with statistical tests for changes in search traffic,
+  tools that read an export in the browser and
+  instructions for AI agents.
 keywords:
   - Google Search Console
   - Technical SEO
@@ -23,3 +27,15 @@ keywords:
   - SQL
   - SEO analytics
   - AI agents
+  - Statistical analysis
+references:
+  - type: software
+    title: "Search Console Stack"
+    version: "v1.0.0"
+    doi: "10.5281/zenodo.25272716"
+    date-released: "2026-12-16"
+    notes: "The first version of this toolkit, under its earlier name. The DOI is for that version only."
+    authors:
+      - family-names: Dainty
+        given-names: Pete
+        orcid: "https://orcid.org/0009-0009-1796-5064"

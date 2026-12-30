@@ -16,7 +16,7 @@
 
 {{playbooks}}
 
-Each finding names its report, so you can read the SQL. See all [{{report_count}} SQL reports](queries) or [find a command by question](docs/questions.md).
+Each finding names its report, so you can read the SQL. The [catalogue](queries) has {{entry_count}} entries and {{sql_count}} are plain SQL. [Look up a question](docs/questions.md).
 
 ## Install it
 
@@ -38,13 +38,12 @@ Paste this into a coding agent that runs on your own computer. I've tested it wi
 {{install_prompt}}
 ```
 
-If the agent uses a hosted model then whatever it reads from your data goes to that provider. A [local model](docs/agents.md#4-local-agents) keeps it on your computer.
-
 </details>
 
 ## Your data
 
-It stays in a file on your computer or in your own BigQuery project and the Google sign-in is read only. The toolkit doesn't send it anywhere.
+Your database is on your computer or in your own BigQuery project, with read-only access to Google. A hosted AI model gets whatever your agent reads. A
+[local model](docs/agents.md#4-local-agents) avoids that.
 
 ## Is it for you?
 

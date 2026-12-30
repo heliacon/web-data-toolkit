@@ -227,7 +227,7 @@ class Sums(unittest.TestCase):
         for text, asked, held in ((both(28, earlier=lambda n: n < 14), 28, 14), (both(28, later=lambda n: n < 25), 28, 21), (both(28, later=lambda n: n < 25), 7, 7), (both(31, earlier=lambda n: n < 30, blank="-"), 28, 28),
                                   (both(31, earlier=lambda n: n < 30, blank="-"), 7, 7), (both(28, earlier=lambda n: n not in (8, 20)), 28, 26)):
             got = self.out("M.drop(read(given[0]), given[1])", [text, asked])
-            self.assertEqual((got["clicks"], got["shown"], got["days"], got["verdict"]), ([100, 100], [1000, 1000], [held, held], "within normal day-to-day variation"))
+            self.assertEqual((got["clicks"], got["shown"], got["days"], got["verdict"]), ([100, 100], [1000, 1000], [held, held], "no clear change"))
         self.assertEqual(self.out("M.drop(read(given)).gap", both(31, earlier=lambda n: n < 30)), 30)                       # October next to September
         self.refused("None of the days in the earlier period have data", "M.drop(read(given))", both(28, earlier=lambda n: False))
         self.assertEqual(self.out("M.moved(read(given).rows).lost.length", "Query,Last 28 days Clicks,Previous 28 days Clicks,Last 28 days Impressions,Previous 28 days Impressions\ntent,,8,,80\n"), 1)
@@ -432,6 +432,12 @@ class Private(unittest.TestCase):
         for name in ("measure.js", "tools.js"):
             code = re.sub(r"(?m)//.*$", "", (SITE / name).read_text(encoding="utf-8"))
             self.assertNotRegex(code, r"\bfetch\b|XMLHttpRequest|sendBeacon|WebSocket|EventSource|RTCPeer|localStorage|sessionStorage|indexedDB|cookie|\blocation\b|window\.open|new Image|\bimport\b|innerHTML|\beval\b|serviceWorker|postMessage", name)
+
+    def test_a_test_that_finds_nothing_is_not_called_no_change(self):
+        text = (SITE / "tools.js").read_text(encoding="utf-8")
+        self.assertIn("isn't proof that nothing changed", text)
+        self.assertEqual(text.count("${says(got.verdict)}"), 2)              # the calculator and the traffic drop
+        self.assertNotIn("${got.verdict}", text)
 
     def test_the_pages_with_a_tool_and_the_tools_agree(self):
         used = [name for path in (SITE / "tools").glob("*.md") for name in re.findall(r'data-tool="(\w+)"', path.read_text(encoding="utf-8"))]

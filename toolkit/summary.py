@@ -54,7 +54,7 @@ def verdict(figures):
         return "That's more than normal day-to-day variation."
     if figures.get("smallest_p", 0) >= figures.get("alpha", .05):
         return "There are too few days to tell whether that's a real change."
-    return "That's within normal day-to-day variation."
+    return "That can't be told apart from normal day-to-day variation."
 
 
 def largest(rows, tested=None):
@@ -142,13 +142,13 @@ def summary(data):
             line = verdict(figures)
         elif name == "stopped" and not figures["too_few_days"]:
             line = ("So there's a change that only shows without the odd days. Find out what caused them first." if figures.get("hidden_by_outlier_days")
-                    else "So there's nothing to explain yet.")
+                    else "So there's no clear change to explain yet.")
         elif name == "by_segment":
             line = largest(figures["rows"])
         elif name == "segments" and "no_single_segment" not in names:
             line = largest(figures["rows"], alpha)
         elif name == "no_single_segment":
-            line = "No single page group stands out: the change is spread."
+            line = "No single page group stands out, so the test can't say where the change is."
         elif name == "routes":
             if change and change * figures["clicks_change_per_day"] < 0:
                 out.append("The page table says clicks went the other way, so the page groups don't explain this change.")
@@ -157,7 +157,7 @@ def summary(data):
             line = (without(figures["days"], figures) + "." if figures["clicks_change_pct"] is None and "clicks_per_day_prev" in figures
                     else f"Without {odd_days(figures['days'])} the change is {figures['clicks_change_pct']}%.")
         elif name == "outlier_days" and "beyond_normal_variation" in figures:
-            line = without([row["day"] for row in figures["days"]], figures) + f", which is {'more than' if figures['beyond_normal_variation'] else 'within'} normal variation."
+            line = without([row["day"] for row in figures["days"]], figures) + ", which " + ("is more than" if figures["beyond_normal_variation"] else "can't be told apart from") + " normal variation."
         elif name == "google_updates":
             count = len(figures["updates"])
             line = f"{count} Google update{'' if count == 1 else 's'} overlap{'s' if count == 1 else ''} these dates. {TIMING}"
@@ -209,15 +209,15 @@ def summary(data):
             part = next((one for one in figures["evidence"] if one["number"] == "clicks" and one["side"] == "for"), None)
             line = part and f"The largest part of the change in clicks is {cause_in_words(figures)} ({signed(part['part'])} a day, when the whole change is {signed(part['change'])})."
         elif name == "device_pattern":
-            line = f"Clicks fell on {figures['fell']}" + (f" and rose on {figures['other']}." if figures["rose"] else f", while the change on {figures['other']} was within normal variation.")
+            line = f"Clicks fell on {figures['fell']}" + (f" and rose on {figures['other']}." if figures["rose"] else f", while there was no clear change on {figures['other']}.")
         elif name == "data_break":
             line = f"There's a known break in the data ({figures['date']}), so " + ("what it affects isn't used here." if figures["affects"] else "rule that out first.")
         elif name == "clicks_not_comparable":
             line = "Clicks can't be compared across it, so use dates on one side of it."
         elif name == "weekday_mix":
-            line = "The two periods don't have the same weekdays with data, so their averages can't be compared. " + {"up": "On the same weekdays clicks rose.", "down": "On the same weekdays clicks fell."}.get(figures["clicks"], "On the same weekdays clicks stayed within normal variation.")
+            line = "The two periods don't have the same weekdays with data, so their averages can't be compared. " + {"up": "On the same weekdays clicks rose.", "down": "On the same weekdays clicks fell."}.get(figures["clicks"], "On the same weekdays there's no clear change in clicks.")
         elif name == "no_conflict" and not figures["too_few_days"]:
-            line = "So there's nothing for the other numbers to disagree with." if figures["clicks"] == "level" else "The other numbers can't be compared across it." if figures["not_comparable"] else "It can't tell whether the average position held." if figures["position_unclear"] else "The numbers don't disagree in any of the ways this looks for."
+            line = "So there's no clear change in clicks for the other numbers to disagree with." if figures["clicks"] == "level" else "The other numbers can't be compared across it." if figures["not_comparable"] else "It can't tell whether the average position held." if figures["position_unclear"] else "The numbers don't disagree in any of the ways this looks for."
         elif name == "not_measured":
             if "no Google update" in figures["why"]:
                 line = None if NO_UPDATE in out else NO_UPDATE

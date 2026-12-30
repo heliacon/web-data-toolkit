@@ -132,7 +132,7 @@ python3 -m toolkit.run run where_it_changed \
 | What it says | What to do |
 |---|---|
 | `The numbers don't disagree` | Clicks changed and none of the six patterns fits. Use `ask traffic_change` to see what's behind it |
-| `nothing for the other numbers to disagree with` | Your clicks didn't change by more than normal. Try a longer period if you think there's a slow change |
+| `no clear change for the other numbers to disagree with` | The change in your clicks can't be told apart from normal day-to-day variation. Try a longer period if you think there's a slow change |
 | `fewer than 7 days with data` | It needs at least a week in both periods, and four weeks is better |
 | `don't have the same weekdays` | A period with an extra weekend has a lower average even if nothing changed. It happens a lot with calendar months. Run it again with the dates or the `--exclude` it suggests |
 | `which these days can't tell from chance` | The position moved, but not by more than chance could. Try a longer period |

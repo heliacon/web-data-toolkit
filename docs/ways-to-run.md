@@ -122,7 +122,7 @@ SQL.
 
 If you have a desktop chat app that can't run commands but does speak MCP, this gives it the whole analysis as tools:
 `list_playbooks`, `list_reports`, `ask`, `run_report`, `get_sql`, `check`, `render`, `dashboard` and `pack`. It runs on
-your machine with nothing extra to install. The tools can't edit your config, record periods or send your data anywhere.
+your machine with nothing extra to install. The tools can't edit your config or record periods. The app gets the results, so with a hosted model they go to the company that runs it.
 
 For Claude Code:
 

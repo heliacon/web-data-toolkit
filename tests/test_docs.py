@@ -218,6 +218,30 @@ class InstallPrompt(unittest.TestCase):
         self.assertIn(prompt, (ROOT / "docs" / "prompts.md").read_text())
 
 
+class Release(unittest.TestCase):
+    def test_the_citation_file_has_the_version_of_the_code(self):
+        from toolkit.mcp_server import VERSION
+        text = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+        own, _, earlier = text.partition("references:")
+        self.assertIn(f'\nversion: "{VERSION}"\n', own); self.assertRegex(own, r'\ndate-released: "\d{4}-\d\d-\d\d"\n')
+        self.assertNotIn("doi", own.lower()); self.assertIn("Search Console Stack", earlier)      # the DOI is for the first version only
+        self.assertIn(f"| v{VERSION} |", (ROOT / "docs" / "ROADMAP.md").read_text(encoding="utf-8"))
+
+    def test_a_test_that_finds_nothing_is_never_called_normal(self):
+        # BUG-1318: "within normal variation" reads as proof that nothing changed
+        files = [path for folder in ("toolkit", "docs", "skills", "kb", "site") for path in (ROOT / folder).rglob("*") if path.suffix in (".py", ".md", ".js") and "gates" not in path.parts]
+        self.assertGreater(len(files), 80)
+        for path in [*files, ROOT / "README.md", ROOT / "AGENTS.md", ROOT / "RUNBOOK.md"]:
+            self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?i)within normal (day-to-day )?variation|nothing to explain yet", path.name)
+
+    def test_the_text_about_your_data_names_what_leaves(self):
+        # BUG-1319
+        for name in ("README.md", "site/home.md", "AGENTS.md", "docs/agents.md"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            with self.subTest(file=name):
+                self.assertRegex(text, r"hosted (AI )?(model|agent)"); self.assertNotRegex(text, r"(?i)(doesn't|don't) send (it|your data) anywhere")
+
+
 class SkillDescriptions(unittest.TestCase):
     def test_a_skill_description_is_one_line(self):
         # an agent reads the frontmatter to decide when to load the skill, and a wrapped description is lost

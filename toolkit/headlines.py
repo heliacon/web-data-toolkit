@@ -8,8 +8,8 @@ from .panels import short
 from .reports import NO_QUERIES, calendar_days
 from .summary import clicks, largest, long_day, signed, sizes
 
-REAL, NOT_REAL = "beyond normal variation", "within normal variation"
-SAYS = {REAL: "That's more than normal day-to-day variation.", NOT_REAL: "That's within normal day-to-day variation, so what's below may be nothing either.",
+REAL, NOT_REAL = "beyond normal variation", "no clear change"
+SAYS = {REAL: "That's more than normal day-to-day variation.", NOT_REAL: "That can't be told apart from normal day-to-day variation, so what's below may be nothing either.",
         "too few days to tell": "There are too few days to tell whether that's a real change."}
 
 

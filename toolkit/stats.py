@@ -333,7 +333,7 @@ def describe(p, alpha, lowest=0.0):
     if lowest >= alpha:
         return f"too few days to tell ({p_text(p)}, and with these days it can't get below {alpha})"
     return (f"beyond normal day-to-day variation ({p_text(p)}, below {alpha})" if p < alpha
-            else f"within normal day-to-day variation ({p_text(p)}, not below {alpha})")
+            else f"can't be told apart from normal day-to-day variation ({p_text(p)}, not below {alpha})")
 
 
 def box(values):

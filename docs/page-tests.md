@@ -129,6 +129,9 @@ the test says 15.5%, with a range of 5.1% to 26.5%.
   with your change.
 - Decide which metric matters before you look, because with five of them one can look interesting by luck.
 - If you change the title and the content together then you can't tell which one did it.
+- A change can reach the control too. Links from the changed pages, a shared template or two pages that compete for the same search can move both
+  groups, and then the gap isn't the effect of your change alone.
+- When `beyond_chance` is false, the test couldn't tell. Look at `interval_95` before you say that the change did nothing.
 
 If you changed the whole site then there's no control group, so use [`impact`](../RUNBOOK.md#watch-for-changes) to compare
 before and after.
@@ -157,6 +160,10 @@ make the test far too sure of itself.
 The p-value comes from mixing up which pages are in which group 1,000 times and seeing how often that gives a gap as big. The
 interval comes from picking pages at random 1,000 times, with repeats. If you test more than one group against the control
 then the p-values are adjusted with Holm's method.
+
+`test new` picks from pairs of similar pages but the sums don't use the pairs. In simulated tests with 20 pairs that gave no extra false alarms, but it
+missed real effects when the two pages of a pair rise and fall together. A gain of 10% was found in 88% of the tests when they didn't and in 51% when they did
+a little.
 
 If you use the API then clicks and impressions come from `basic_ai_pull.py` when it covers the same days, because that has Google's
 full figures for each page. The normal pull asks for queries, so it misses every click on a query Google doesn't name.
