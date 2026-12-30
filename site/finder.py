@@ -18,13 +18,13 @@ ALSO = {"near_page_one": ["page 2", "page two", "second page", "low hanging frui
         "guides/seo-quick-wins-search-console": ["low hanging fruit", "quick wins", "striking distance", "page 2", "second page"],
         "ctr_gap": ["low ctr"],
         "tools/search-console-csv-analyser": [*(NO_CLICKS := ["no clicks: queries searches keywords pages impressions"]),
-                                             "low hanging fruit", "striking distance", "page 2", *(EXPORT := ["csv: analyse analyser search console export upload file tool", "zip: analyse search console export upload file", "export: analyse search console"])],
+                                             "low hanging fruit", "striking distance", "page 2", *(EXPORT := ["csv: analyse analyser search console export upload file tool", "zip: analyse search console export upload file", "export: analyse search console", "analyse search console: data", "analyse search:", "download csv:"])],
         "movers": ["lost clicks: queries searches keywords pages", "gained clicks: queries searches keywords pages"],
         "reports/site-query-movers": ["lost clicks: queries searches keywords", "gained clicks: queries searches keywords"], "reports/url-page-movers": ["lost clicks: pages", "gained clicks: pages"],
         "analytics_compare": [*(GA4 := ["ga4: search console gsc google", "analytics: google search console gsc", "clicks sessions"])], "guides/search-console-vs-google-analytics": GA4,
         "reports/url-shared-queries": ["keyword cannibalisation"],
-        "playbooks/diagnose": ["is this change real", "is the drop real", "when did it start"], "playbooks/traffic-change": ["clicks drop:", "drop clicks:", "traffic drop: organic search google", "search traffic drop:", "drop traffic: organic search google", "clicks go up down", "what happened last month"],
-        "playbooks/update-impact": ["google update: affect hit site", "core update: google affect hit site"], "playbooks/yoy-health": ["is it seasonal", "against last year"],
+        "playbooks/diagnose": ["is this change real", "is the drop real", "when did it start"], "playbooks/traffic-change": ["clicks drop:", "drop clicks:", "traffic drop: organic search google seo", "search traffic drop:", "drop traffic: organic search google", "clicks go up down", "what happened last month"],
+        "playbooks/update-impact": ["google update: affect hit site us", "core update: google affect hit site us"], "playbooks/yoy-health": ["is it seasonal", "against last year"],
         "playbooks/visibility": ["showing for fewer pages"], "playbooks/opportunities": ["quick wins", "most to gain"],
         "playbooks/explain-metrics": ["why do my numbers disagree", "position improved clicks fell"], "playbooks/content-audit": ["no traffic: pages", "pages no clicks:", "update merge or leave alone"],
         "playbooks/migration": ["wrong redirects", "did our migration work"], "playbooks/monthly-report": ["how did we do last month", "client report"],
@@ -32,7 +32,7 @@ ALSO = {"near_page_one": ["page 2", "page two", "second page", "low hanging frui
         "reports/site-top-queries": ["queries clicks:", "top queries:"], "reports/site-new-lost-queries": ["lost queries: new", "new queries:"], "reports/url-new-lost-pages": ["lost pages: new"],
         "index_status": ["not indexed: pages google"], "index_changes": [], "sitemap_gaps": [],          # these two share the guide below and don't answer it
         "guides/index-status-url-inspection-api": ["not indexed: pages google"],
-        "tools/seo-calculators": (CALCULATORS := ["calculator: seo", "calculators: seo", "regex: builder brand"]), "tools/search-console-file-tools": (FILES := ["content decay tool:", "migration tool:", "seasonal tool:", "traffic drop tool:", "file tools:"])}
+        "tools/seo-calculators": (CALCULATORS := ["calculator: seo ctr", "calculators: seo ctr", "regex: builder brand"]), "tools/search-console-file-tools": (FILES := ["content decay tool:", "migration tool:", "seasonal tool:", "traffic drop tool:", "file tools:"])}
 # What the finder offers next to the reports, because the browser does it and no report does: address, task and what people type for it.
 TOOLS = [("tools/search-console-csv-analyser", "Queries or pages with zero clicks, in the CSV analyser", NO_CLICKS), ("tools/search-console-csv-analyser", "Analyse a Search Console export", EXPORT),
          ("tools/seo-calculators", "Calculators and a regex builder", CALCULATORS), ("tools/search-console-file-tools", "Check a traffic drop, content decay, seasons or a migration from files", FILES)]
@@ -96,7 +96,8 @@ def with_phrases(pages):
     """The search list with the phrases of ALSO on the pages they belong to. A key that fits no page is a mistake in ALSO."""
     left = set(ALSO)
     for page in pages:
-        for key in [key for key in ALSO if page.get("n") == key or "/" in key and page["u"].endswith(f"/{key}/")]:
+        # Several reports can share a guide's address, so a report that has phrases of its own doesn't get the guide's.
+        for key in [page["n"]] if page.get("n") in ALSO else [key for key in ALSO if "/" in key and page["u"].endswith(f"/{key}/")]:
             page["a"] = ALSO[key]
             left.discard(key)
     if left:

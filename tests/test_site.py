@@ -151,10 +151,10 @@ class TheSite(unittest.TestCase):
         cut = code[code.index("const FORMS"):code.index("// ---- search")] + code[code.index("  const starts"):code.index("  const show = ")]
         ask = cut + """const pages = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).map((page) => ({ ...page, w: words(page.w).join(" ") }));
             console.log(JSON.stringify(process.argv.slice(2).map((text) => pages.map((page) => [score(page, terms(text)), page.n || page.u]).filter(([points]) => points).sort((a, b) => b[0] - a[0]).slice(0, 4).map((one) => one[1]))));"""
-        out = json.loads(subprocess.run(["node", "-e", ask, str(self.out / "search.json"), "page 2", "low hanging fruit", "cannibalization", "zero clicks", "queries with no clicks", "search console vs ga4", "why did my traffic drop", "lost clicks"], capture_output=True, text=True, encoding="utf-8", check=True).stdout)
+        out = json.loads(subprocess.run(["node", "-e", ask, str(self.out / "search.json"), "page 2", "low hanging fruit", "cannibalization", "zero clicks", "queries with no clicks", "search console vs ga4", "why did my traffic drop", "lost clicks", "pages not indexed", "did the core update hit us", "analyse search console"], capture_output=True, text=True, encoding="utf-8", check=True).stdout)
         for found, want in zip(out, ("near_page_one", "near_page_one", "cannibalisation")):
             self.assertTrue(any(want in one for one in found), (want, found))
-        for found, want in zip(out[3:], ("tools/search-console-csv-analyser", "tools/search-console-csv-analyser", "search-console-vs-google-analytics analytics_compare", "playbooks/traffic-change", "movers")):
+        for found, want in zip(out[3:], ("tools/search-console-csv-analyser", "tools/search-console-csv-analyser", "search-console-vs-google-analytics analytics_compare", "playbooks/traffic-change", "movers", "index-status-url-inspection-api", "playbooks/update-impact", "tools/search-console-csv-analyser")):
             self.assertTrue(any(one in found[0] for one in want.split()), (want, found))              # it comes first
 
     @unittest.skipUnless(shutil.which("node"), "Node isn't installed")
@@ -166,9 +166,9 @@ class TheSite(unittest.TestCase):
             "lost clicks": "run movers", "which queries lost clicks": "run movers", "monthly report": "ask monthly_report", "content decay": "run fading_pages", "cannibalization": "run page_switching",
             "python3 -m toolkit.run ask traffic_change --start 2026-11-01 --end 2026-11-28": "ask traffic_change", "queries/site/site_query_movers.sql": "site_query_movers.sql", "zzzz": None,
             "zero clicks": "TOOL", "queries with no clicks": "TOOL", "keywords without clicks": "TOOL", "csv": "TOOL", "": "ALL",
-            **dict.fromkeys(("queries with impressions but no clicks", "keywords with impressions and no clicks", "queries that get no clicks", "queries getting no clicks", "queries with 0 clicks", "0 clicks", "csv analyser", "regex", "seo calculator", "content decay tool"), "TOOL"),
+            **dict.fromkeys(("queries with impressions but no clicks", "keywords with impressions and no clicks", "queries that get no clicks", "queries getting no clicks", "queries with 0 clicks", "0 clicks", "csv analyser", "regex", "seo calculator", "ctr calculator", "download csv", "analyse search console", "content decay tool"), "TOOL"),
             **dict.fromkeys(("queries clicks", "search clicks", "impressions clicks", "zero impressions", "no impressions", "clicks but no impressions", "clicks without queries", "no queries", "google search console"), "NO TOOL"),
-            "pages not indexed": "run index_status", "why are my pages not indexed": "run index_status", "pages with no clicks": "ask content_audit", "pages without clicks": "ask content_audit", "queries with clicks": "site_top_queries.sql", "lost queries": "site_new_lost_queries.sql", "drop in traffic": "ask traffic_change"}
+            "pages not indexed": "run index_status", "why are my pages not indexed": "run index_status", "pages with no clicks": "ask content_audit", "pages without clicks": "ask content_audit", "queries with clicks": "site_top_queries.sql", "lost queries": "site_new_lost_queries.sql", "drop in traffic": "ask traffic_change", "seo traffic drop": "ask traffic_change"}
         rows = [{"also": html.unescape(also), "title": html.unescape(title), "about": html.unescape(about), "text": html.unescape(re.sub(r"<[^>]+>", " ", inside)), "code": html.unescape(re.search(r"<code>(.*?)</code>", inside)[1])}
                 for about, title, also, inside in re.findall(r'<tr role="row" data-about="([^"]*)".*?data-title="([^"]*)" data-also="([^"]*)">(.*?)</tr>', page, re.S)]
         self.assertEqual(len(rows), page.count('<tr role="row" data-about='))

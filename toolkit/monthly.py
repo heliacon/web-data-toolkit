@@ -29,13 +29,14 @@ def words(row, name="Clicks"):
 
 def monthly_report(ctx, top=3):
     start, end, search_type, cfg = ctx["start"], ctx["end"], ctx["search_type"], ctx["cfg"]
-    findings, numbers, results = Findings(f"Report for {start}..{end} (search type {search_type})"), [], {}
+    findings, numbers, results, refused = Findings(f"Report for {start}..{end} (search type {search_type})"), [], {}, {}
 
     def get(report, compare):
         try:
             results[report, compare] = ctx["run"](report, start, end, compare)
             findings.sources.append(results[report, compare]["folder"])
         except (SystemExit, ValueError) as error:
+            refused[report, compare] = str(error)
             findings.limit(f"{report} against {AGAINST[compare]} couldn't be worked out: {error}")
         return results.get((report, compare), {"rows": []})["rows"]
 
@@ -56,18 +57,23 @@ def monthly_report(ctx, top=3):
     if missing:
         findings.limit(f"this is up to {end}, so the last {f'{missing} days' if missing > 1 else 'day'} of the month {'are' if missing > 1 else 'is'}n't in it")
 
-    def coverage(notes, excluded):
+    def coverage(notes, error):
         """Which days the figures are for, before the figures themselves, when it isn't every day of the month."""
         found = next((hit for note in notes if (hit := re.match(rf"{table}: current period .* has data on (\d+) of (\d+) days", note))), None)
         there, days = map(int, found.groups()) if found else (None, None)
         before = next((hit for note in notes if (hit := re.match(rf"{table}: comparison period .* has data on (\d+) of (\d+) days", note))), None)
-        left_out = sum(start <= str(day)[:10] <= end for day in excluded or [])
-        if missing or found or before:
+        left_out = sum(start <= str(day)[:10] <= end for day in ctx.get("exclude") or [])
+        only = re.search(r"\(current (\d+), comparison 0\)", error)            # there's nothing before the first month to compare with, so the report stops there
+        if only and 0 < int(only[1]) < (whole := (D(end) - D(start)).days + 1 - left_out):
+            there, days = int(only[1]), whole
+        if missing or there or before or left_out:
             text = f"This is for {long_days(start, end)}."
             if missing:
                 text += f" The last {f'{missing} days' if missing > 1 else 'day'} of the month {'are' if missing > 1 else 'is'}n't in it."
-            if found:
+            if there:
                 text += f" There's data on {there} of these {days} days" + (f", not counting the {f'{left_out} days' if left_out > 1 else 'day'} you left out." if left_out else ".")
+            elif left_out:
+                text += f" You left out {f'{left_out} days' if left_out > 1 else 'one day'}."
             if before:
                 text += f" The days before that it's compared with have data on {before[1]} of {before[2]}."
             findings.add(text, "overview", "month_dates", start=start, end=end, days_missing_at_the_end=missing, days_with_data=there, days=days)
@@ -78,7 +84,7 @@ def monthly_report(ctx, top=3):
     for compare in ("previous", "yoy"):
         site = next((row for row in get("overview", compare) if row["source_table"] == table), None)
         if compare == "previous":
-            coverage((got := results.get(("overview", compare), {"notes": []}))["notes"], got.get("excluded_days"))
+            coverage(results.get(("overview", compare), {"notes": []})["notes"], refused.get(("overview", compare), ""))
         if site and site["clicks_per_day_prev"]:
             window = results["overview", compare]["windows"][0]
             _found, barred = unsafe(cfg, window)

@@ -174,6 +174,9 @@ class Monthly(Examples):
             open_db.execute("DELETE FROM searchdata_site_impression WHERE data_date IN ('2026-10-10', '2026-09-10')")
         cfg = json.loads(pathlib.Path(path).read_text()); cfg["sqlite_db"] = str(db); pathlib.Path(path).write_text(json.dumps(cfg))
         said = self.go("ask", "monthly_report", "--month", "2026-10", "--exclude", "2026-10-12", "--config", path).split("## In short")[1].strip().splitlines()[0]
+        for month, more, text in (("2025-08", (), "- This is for 1 to 31 August 2025. There's data on 28 of these 31 days."),            # the first month has nothing before it
+                                  ("2026-08", ("--exclude", "2026-08-12,2026-08-13"), "- This is for 1 to 31 August 2026. You left out 2 days.")):
+            self.assertEqual(self.go("ask", "monthly_report", "--month", month, *more, "--config", path).split("## In short")[1].strip().splitlines()[0], text)
         self.assertIn("1 to 31 October 2026. There's data on 29 of these 30 days, not counting the day you left out. The days before that it's compared with have data on", said)
 
     def test_discover_has_a_total(self):
