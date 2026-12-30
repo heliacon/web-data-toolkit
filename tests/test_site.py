@@ -165,7 +165,10 @@ class TheSite(unittest.TestCase):
             "page 2": "run near_page_one", "page two": "run near_page_one", "low hanging fruit": "run near_page_one", "GA4": "run analytics_compare", "search console vs ga4": "run analytics_compare",
             "lost clicks": "run movers", "which queries lost clicks": "run movers", "monthly report": "ask monthly_report", "content decay": "run fading_pages", "cannibalization": "run page_switching",
             "python3 -m toolkit.run ask traffic_change --start 2026-11-01 --end 2026-11-28": "ask traffic_change", "queries/site/site_query_movers.sql": "site_query_movers.sql", "zzzz": None,
-            "zero clicks": "TOOL", "queries with no clicks": "TOOL", "keywords without clicks": "TOOL", "csv": "TOOL", "": "ALL"}
+            "zero clicks": "TOOL", "queries with no clicks": "TOOL", "keywords without clicks": "TOOL", "csv": "TOOL", "": "ALL",
+            **dict.fromkeys(("queries with impressions but no clicks", "keywords with impressions and no clicks", "queries that get no clicks", "queries getting no clicks", "queries with 0 clicks", "0 clicks", "csv analyser", "regex", "seo calculator", "content decay tool"), "TOOL"),
+            **dict.fromkeys(("queries clicks", "search clicks", "impressions clicks", "zero impressions", "no impressions", "clicks but no impressions", "clicks without queries", "no queries", "google search console"), "NO TOOL"),
+            "pages not indexed": "run index_status", "why are my pages not indexed": "run index_status", "pages with no clicks": "ask content_audit", "pages without clicks": "ask content_audit", "queries with clicks": "site_top_queries.sql", "lost queries": "site_new_lost_queries.sql", "drop in traffic": "ask traffic_change"}
         rows = [{"also": html.unescape(also), "title": html.unescape(title), "about": html.unescape(about), "text": html.unescape(re.sub(r"<[^>]+>", " ", inside)), "code": html.unescape(re.search(r"<code>(.*?)</code>", inside)[1])}
                 for about, title, also, inside in re.findall(r'<tr role="row" data-about="([^"]*)".*?data-title="([^"]*)" data-also="([^"]*)">(.*?)</tr>', page, re.S)]
         self.assertEqual(len(rows), page.count('<tr role="row" data-about='))
@@ -175,7 +178,7 @@ class TheSite(unittest.TestCase):
             const body = new El(), rows = data.rows.map((row) => Object.assign(new El(), { textContent: row.text, code: row.code, parentNode: body, dataset: { title: row.title, about: row.about, also: row.also, on: "", gives: "", needs: "" } }));
             body.kids = [...rows]; const tools = Object.assign(new El(), { children: data.tools.map((also) => Object.assign(new El(), { dataset: { also } })) });
             const made = [], table = Object.assign(new El(), { querySelectorAll: () => rows });
-            globalThis.window = {}; globalThis.Option = El; globalThis.matchMedia = () => ({ matches: true }); globalThis.addEventListener = () => {}; globalThis.location = { hash: "", pathname: "/", search: "" }; globalThis.history = { replaceState() {} };
+            globalThis.window = {}; globalThis.Option = El; globalThis.matchMedia = () => ({ matches: true, addEventListener() {} }); globalThis.addEventListener = () => {}; globalThis.location = { hash: "", pathname: "/", search: "" }; globalThis.history = { replaceState() {} };
             globalThis.document = { currentScript: { src: "/find.js" }, querySelector: (what) => ({ ".finder": table, ".finder-tools": tools })[what] || null, createElement: (tag) => { const el = new El(); el.tag = tag; made.push(el); return el; } };
             """
         ask = stub + (ROOT / "site" / "find.js").read_text(encoding="utf-8") + """
@@ -183,12 +186,14 @@ class TheSite(unittest.TestCase):
             console.log(JSON.stringify(asks.map((text) => { input.value = text; form.oninput(); const left = body.kids.filter((row) => !row.hidden);
               return { first: left.length ? left[0].code : null, left: left.length, tools: tools.hidden ? 0 : tools.children.filter((one) => !one.hidden).length, same: body.kids.every((row, n) => row === rows[n]) }; })));"""
         data = {"rows": rows, "tools": [html.unescape(also) for also in re.findall(r'<li data-also="([^"]*)">', page)]}
-        self.assertEqual(len(data["tools"]), 2)
+        self.assertEqual(len(data["tools"]), 4)
         out = json.loads(subprocess.run(["node", "-e", ask, json.dumps(data), json.dumps(list(tests))], capture_output=True, text=True, encoding="utf-8", check=True).stdout)
         for (text, want), got in zip(tests.items(), out):
             with self.subTest(asked=text):
                 if want == "TOOL":
                     self.assertEqual((got["left"], got["tools"]), (0, 1))
+                elif want == "NO TOOL":                 # the opposite question, or another number
+                    self.assertEqual(got["tools"], 0); self.assertNotIn(got["first"], ("run movers", "run analytics_compare"))
                 elif want == "ALL":
                     self.assertEqual((got["left"], got["tools"], got["same"]), (len(rows), 0, True))
                 elif want is None:

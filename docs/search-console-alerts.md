@@ -1,6 +1,6 @@
 # Get an alert when your search traffic drops
 
-You get an alert when a page group's clicks fall below the level expected for the time of year by more than the percentage you choose, and by more than normal daily variation.
+You get an alert when a page group's clicks are at least the percentage you choose below the level expected for the time of year, and the fall is more than normal daily variation.
 Search Console is two or three days behind, so it can't warn you on the day itself.
 
 ## Check your page groups

@@ -27,7 +27,7 @@ const count = (number, one, many = one + "s") => `${number.toLocaleString("en-GB
 let made = 0;
 // A spreadsheet needs 1,234 and \u221284 as numbers. The first column is a name, and a name can look like a number.
 const plain = (row) => row.map((cell, n) => (n && typeof cell === "string" && /^[+\u2212]?\d{1,3}(,\d{3})*(\.\d+)?$/.test(cell) ? Number(cell.replace(/,/g, "").replace("\u2212", "-")) : cell));
-const table = (title, heads, rows, { most = 25, file = null, note = null, full = null } = {}) => {
+const table = (title, heads, rows, { most = 25, file = null, name = title, note = null, full = null } = {}) => {
   if (!rows.length) return el("div", {}, el("h3", {}, title), el("p", {}, note || "Nothing to list."));
   const shown = rows.slice(0, most), save = () => {
     const link = el("a", { download: `${file || title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv`, href: URL.createObjectURL(new Blob([M.toCsv(heads, full || rows.map(plain))], { type: "text/csv" })) });
@@ -37,7 +37,7 @@ const table = (title, heads, rows, { most = 25, file = null, note = null, full =
   return el("div", {}, el("h3", {}, title), note ? el("p", {}, note) : null,
     el("div", { class: "scroll", tabindex: 0, role: "region", "aria-label": title }, el("table", { class: "data" }, el("thead", {}, el("tr", {}, heads.map((head) => el("th", {}, head)))),
       el("tbody", {}, shown.map((row) => el("tr", {}, row.map((cell) => el("td", {}, cell === null || cell === undefined ? "" : String(cell)))))))),
-    el("p", { class: "caption" }, rows.length > most ? `The first ${most} of ${rows.length.toLocaleString("en-GB")}. ` : "", el("button", { type: "button", class: "small", onclick: save }, `Download ${/^[A-Z][a-z]/.test(title) ? title[0].toLowerCase() + title.slice(1) : title} as CSV`)));
+    el("p", { class: "caption" }, rows.length > most ? `The first ${most} of ${rows.length.toLocaleString("en-GB")}. ` : "", el("button", { type: "button", class: "small", onclick: save }, `Download ${name[0].toLowerCase() + name.slice(1)} as CSV`)));
 };
 
 const lines = (title, series, { days, bands = [], format = whole, top = null } = {}) => {
@@ -138,7 +138,7 @@ const TOOLS = {
       const part = now.some((one) => one.table.parts.includes("query")) ? "query" : "page", main = best(now, part), test = part === "query" ? brandOf(brand.input) : null, what = part === "query" ? "search" : "page", many = part === "query" ? "searches" : "pages";
       const list = M.shortlist(main.rows, test), none = M.noClicks(main.rows, test), parts = [];
       parts.push(el("h2", {}, "Results"));
-      parts.push(table("Your shortlist", [what, "why", "clicks", "impressions", "position", "extra clicks"], list.map((row) => [nameOf(row), row.why.join(". "), whole(row.clicks), whole(row.impressions), tenth(row.position), `about ${whole(row.extra)}`]), { most: 15, file: "shortlist", full: list.map((row) => [nameOf(row), row.why.join(". "), row.clicks, row.impressions, row.position, Math.round(row.extra)]),
+      parts.push(table("Your shortlist", [what, "why", "clicks", "impressions", "position", "extra clicks"], list.map((row) => [nameOf(row), row.why.join(". "), whole(row.clicks), whole(row.impressions), tenth(row.position), `about ${whole(row.extra)}`]), { most: 15, file: "shortlist", name: "shortlist", full: list.map((row) => [nameOf(row), row.why.join(". "), row.clicks, row.impressions, row.position, Math.round(row.extra)]),
         note: list.length ? "Extra clicks is what your own click rate would bring for the impressions you have now, over the same dates as the file. It's an estimate and not a promise, and the lines can't be added up." : `No ${what} stands out in this file.` }));
       try {
         const curve = M.curve(main.rows, test), at = [...Array(20)].map((_one, n) => curve.find((row) => row.position === n + 1) || null);
@@ -149,13 +149,13 @@ const TOOLS = {
         const near = M.striking(main.rows, test);
         parts.push(table("Just off page one", [what, "clicks", "impressions", "position", "extra clicks near position 8"], near.rows.map((row) => [nameOf(row), whole(row.clicks), whole(row.impressions), tenth(row.position), `about ${whole(row.extra)}`]), { note: `At an average position from 10 to 20, with 100 impressions or more. Your ${many} at positions 7 to 9 have a click rate of ${percent(near.rate)}.` }));
       } catch (error) { parts.push(el("h3", {}, "Just off page one"), el("p", {}, error.message)); }
-      parts.push(table("No clicks", [what, "impressions", "position", "clicks to expect", ""], none.map((row) => [nameOf(row), whole(row.impressions), tenth(row.position), row.expected === null ? "" : tenth(row.expected), row.odd ? "unusual" : ""]), { note: "Unusual means your click rate would have brought 3 or more. The others may just have had too few impressions or a low position." }));
+      parts.push(table("No clicks", [what, "impressions", "position", "clicks to expect", ""], none.map((row) => [nameOf(row), whole(row.impressions), tenth(row.position), row.expected === null ? "" : tenth(row.expected), row.odd ? "unusual" : ""]), { name: `${many} with no clicks`, note: "Unusual means your click rate would have brought 3 or more. The others may just have had too few impressions or a low position." }));
       let two = null;
       if (earlier.length) try { two = M.pair(main.rows, best(earlier, part).rows, part); } catch (error) { parts.push(el("h2", {}, "The two periods"), el("p", { class: "note" }, `They can't be compared, because of the earlier file. ${error.message}`)); } else if (main.periods === 2) two = main.rows;
       if (two) {
         const moved = M.moved(two), change = (row) => [nameOf(row), whole(row.before.clicks), whole(row.clicks), signed(row.change), `${tenth(row.before.position)} to ${tenth(row.position)}`], heads = [what, "before", "now", "change", "position"];
         parts.push(el("h2", {}, "The two periods"), el("p", {}, `The ${many} in the files had ${whole(moved.before.clicks)} clicks before and ${whole(moved.now.clicks)} now. Impressions went from ${whole(moved.before.impressions)} to ${whole(moved.now.impressions)}.`),
-          table("Lost most", heads, moved.lost.map(change), { most: 10 }), table("Gained most", heads, moved.gained.map(change), { most: 10 }), table("Where the change is", ["", many, "change in clicks"], moved.states.map((one) => [one.state, whole(one.rows), signed(one.change)]), { note: "A row that's only in one of the files may have dropped off the end of the export, so it isn't always new or gone." }));
+          table("Lost most", heads, moved.lost.map(change), { most: 10, name: `lost ${many}` }), table("Gained most", heads, moved.gained.map(change), { most: 10, name: `gained ${many}` }), table("Where the change is", ["", many, "change in clicks"], moved.states.map((one) => [one.state, whole(one.rows), signed(one.change)]), { name: "change by group", note: "A row that's only in one of the files may have dropped off the end of the export, so it isn't always new or gone." }));
       }
       const tables = [...now, ...earlier].map((one) => one.table);
       parts.push(limits(cutNote(tables), part === "query" ? "Which page each search leads to, and so whether two pages compete. Search Console exports them in separate files." : "Which searches lead to each page. Search Console exports them in separate files.", two ? "Whether the change is more than normal ups and downs. That takes the days, so use the traffic drop tool with Chart.csv." : "What changed. Compare two dates in Search Console before you export, or add an earlier file.",
@@ -231,7 +231,7 @@ const TOOLS = {
     const show = () => into(out, () => {
       const got = M.drop(best(files, "date"), Number(length.input.value));
       const line = (name, one) => [name, tenth(one.before), tenth(one.now), signed(one.change, tenth), one.verdict];
-      return [el("p", { class: "tool-answer" }, `The change in clicks is ${got.verdict}`), table("A day on average", ["", "before", "now", "change", "that's"], [line("clicks", got), line("impressions", got.impressionsTest)], { note: span(got) })];
+      return [el("p", { class: "tool-answer" }, `The change in clicks is ${got.verdict}`), table("A day on average", ["", "before", "now", "change", "that's"], [line("clicks", got), line("impressions", got.impressionsTest)], { name: "daily averages", note: span(got) })];
     }, files);
     length.input.addEventListener("change", show);
     root.append(source("Chart.csv or Dates.csv from your export", (some) => { files = some; show(); }, "dates"), length.view, out);

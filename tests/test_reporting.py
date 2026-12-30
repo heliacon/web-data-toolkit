@@ -166,6 +166,16 @@ class Monthly(Examples):
             said = self.go("ask", "monthly_report", "--month", month, "--config", path).split("## In short")[1].strip().splitlines()[0]
             self.assertEqual(said, first) if first else self.assertNotIn("This is for", said)
 
+    def test_the_line_with_the_days_adds_up(self):
+        from toolkit.monthly import long_days
+        self.assertEqual([long_days("2026-11-01", end) for end in ("2026-11-01", "2026-11-29")], ["1 November 2026", "1 to 29 November 2026"])
+        path, db = self.copy(), self.out / "gap.db"; shutil.copy(load_config(path)["sqlite_db"], db)
+        with contextlib.closing(sqlite3.connect(db)) as open_db, open_db:
+            open_db.execute("DELETE FROM searchdata_site_impression WHERE data_date IN ('2026-10-10', '2026-09-10')")
+        cfg = json.loads(pathlib.Path(path).read_text()); cfg["sqlite_db"] = str(db); pathlib.Path(path).write_text(json.dumps(cfg))
+        said = self.go("ask", "monthly_report", "--month", "2026-10", "--exclude", "2026-10-12", "--config", path).split("## In short")[1].strip().splitlines()[0]
+        self.assertIn("1 to 31 October 2026. There's data on 29 of these 30 days, not counting the day you left out. The days before that it's compared with have data on", said)
+
     def test_discover_has_a_total(self):
         path, db = self.copy(), self.out / "d.db"; shutil.copy(load_config(path)["sqlite_db"], db)
         with contextlib.closing(sqlite3.connect(db)) as open_db, open_db:

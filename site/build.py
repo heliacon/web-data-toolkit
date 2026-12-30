@@ -113,7 +113,7 @@ PLAYBOOK_FILE = {                                      # these need a file that 
 MOVED = {                                              # headings that had another address: page -> old id -> the heading that has it now. Other sites link to these
     "quick-start": {"part-1-try-it-on-the-demo-data-2-minutes": "try-sample-data", "part-2-connect-your-own-data": "connect-with-the-api"},
     "credentials": {"4-the-bulk-export-to-bigquery": "4-create-the-bulk-export-to-bigquery", "5-bigquery-from-your-own-machine-with-the-toolkit": "5-read-an-existing-export-from-your-own-machine"},
-    "tools/seo-calculators": {"is-the-change-real": "compare-two-periods"},
+    "tools/seo-calculators": {"is-the-change-real": "compare-two-periods", "what-they-cant-do": "where-to-go-next"},
     "guides/ai-overviews-google-search-console": {"are-ai-overviews-taking-your-clicks": "did-clicks-change-as-ai-visibility-increased", **dict.fromkeys(("google-search-console-regex-for-conversational-queries", "do-the-signals-find-ai-searches", "check-the-patterns-on-your-own-queries"), "are-your-search-queries-getting-more-conversational")},
     "guides/google-update-recovery": {"check-that-it-was-the-update": "did-the-decline-start-before-the-update"},
     "guides/google-ranking-wrong-page": {"compare-the-page-you-want-with-the-page-they-see": "compare-the-intended-and-most-visible-urls"},

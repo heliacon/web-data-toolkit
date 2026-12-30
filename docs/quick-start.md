@@ -77,7 +77,7 @@ cross-check won't notice because both of its tables are missing the same rows.
 For BigQuery only, sign in with `gcloud init`. Then do step 4 above with `"engine": "bigquery"`, `project` and `dataset` in the config, followed by steps 5 and 6. The
 [credentials page](credentials.md#5-read-an-existing-export-from-your-own-machine) has the details.
 
-For BigQuery to local, do the steps above with a [service account](credentials.md#3-service-account-no-browser) and run `basic_big_query_pull.py` in step 3 in place of `basic_gsc_pull.py`.
+For BigQuery to local, do the steps above with a [service account](credentials.md#3-service-account-no-browser) and use `basic_big_query_pull.py` in step 3 in place of `basic_gsc_pull.py`. It has its own settings at the top: `PROJECT`, `DATASET`, `SITE_URL` and `START_DATE`.
 
 The export only has days from when you turned it on, so many people pull the history with the API first and move to the export later. BigQuery has the
 anonymised queries, which means clicks and

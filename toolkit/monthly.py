@@ -15,6 +15,8 @@ AGAINST = {"previous": "the same number of days before", "yoy": "the same weekda
 def long_days(start, end):
     """1 to 29 November 2026."""
     first, last = D(start), D(end)
+    if first == last:
+        return f"{first.day} {first:%B %Y}"
     front = "" if first.month == last.month and first.year == last.year else f" {first:%B}" + (f" {first.year}" if first.year != last.year else "")
     return f"{first.day}{front} to {last.day} {last:%B %Y}"
 
@@ -54,16 +56,20 @@ def monthly_report(ctx, top=3):
     if missing:
         findings.limit(f"this is up to {end}, so the last {f'{missing} days' if missing > 1 else 'day'} of the month {'are' if missing > 1 else 'is'}n't in it")
 
-    def coverage(notes):
+    def coverage(notes, excluded):
         """Which days the figures are for, before the figures themselves, when it isn't every day of the month."""
         found = next((hit for note in notes if (hit := re.match(rf"{table}: current period .* has data on (\d+) of (\d+) days", note))), None)
         there, days = map(int, found.groups()) if found else (None, None)
-        if missing or found:
+        before = next((hit for note in notes if (hit := re.match(rf"{table}: comparison period .* has data on (\d+) of (\d+) days", note))), None)
+        left_out = sum(start <= str(day)[:10] <= end for day in excluded or [])
+        if missing or found or before:
             text = f"This is for {long_days(start, end)}."
             if missing:
                 text += f" The last {f'{missing} days' if missing > 1 else 'day'} of the month {'are' if missing > 1 else 'is'}n't in it."
             if found:
-                text += f" There's data on {there} of these {days} days."
+                text += f" There's data on {there} of these {days} days" + (f", not counting the {f'{left_out} days' if left_out > 1 else 'day'} you left out." if left_out else ".")
+            if before:
+                text += f" The days before that it's compared with have data on {before[1]} of {before[2]}."
             findings.add(text, "overview", "month_dates", start=start, end=end, days_missing_at_the_end=missing, days_with_data=there, days=days)
 
     if search_type in NO_QUERIES:
@@ -72,7 +78,7 @@ def monthly_report(ctx, top=3):
     for compare in ("previous", "yoy"):
         site = next((row for row in get("overview", compare) if row["source_table"] == table), None)
         if compare == "previous":
-            coverage(results.get(("overview", compare), {"notes": []})["notes"])
+            coverage((got := results.get(("overview", compare), {"notes": []}))["notes"], got.get("excluded_days"))
         if site and site["clicks_per_day_prev"]:
             window = results["overview", compare]["windows"][0]
             _found, barred = unsafe(cfg, window)

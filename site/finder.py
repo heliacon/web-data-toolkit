@@ -12,24 +12,30 @@ HERE = pathlib.Path(__file__).resolve().parent
 esc = lambda text: html.escape(str(text), quote=True)
 INPUTS_ONLY = {"daily_both", "daily_segments"}          # these only feed other reports
 BOTH, LOCAL, BIGQUERY = "Local database or BigQuery", "Local database", "BigQuery"
-# What people type for a page or report that calls it something else. The key is a report's name or the end of an address.
+# What people type for a page or report that calls it something else. The key is a report's name or the end of an address. The words before a colon have to be typed
+# together and in that order, and the ones after it can be there or not. Without a colon any two of the words will do, so only use that where no two of them mean something else.
 ALSO = {"near_page_one": ["page 2", "page two", "second page", "low hanging fruit", "striking distance", "quick wins"],
         "guides/seo-quick-wins-search-console": ["low hanging fruit", "quick wins", "striking distance", "page 2", "second page"],
         "ctr_gap": ["low ctr"],
-        "tools/search-console-csv-analyser": [*(NO_CLICKS := ["queries with no clicks", "searches keywords with zero clicks", "queries searches keywords without clicks", "impressions but no zero clicks"]),
-                                             "low hanging fruit", "striking distance", "page 2", *(EXPORT := ["csv", "zip", "analyse a search console export", "upload a csv zip file"])],
-        "movers": ["lost clicks", "queries searches keywords pages that lost clicks", "queries pages that gained clicks"],
-        "reports/site-query-movers": ["lost clicks", "queries searches keywords that lost clicks", "queries that gained clicks"], "reports/url-page-movers": ["lost clicks", "pages that lost clicks", "pages that gained clicks"],
-        "analytics_compare": [*(GA4 := ["search console vs ga4", "gsc vs ga4", "google analytics vs search console", "clicks vs sessions"])], "guides/search-console-vs-google-analytics": GA4,
+        "tools/search-console-csv-analyser": [*(NO_CLICKS := ["no clicks: queries searches keywords pages impressions"]),
+                                             "low hanging fruit", "striking distance", "page 2", *(EXPORT := ["csv: analyse analyser search console export upload file tool", "zip: analyse search console export upload file", "export: analyse search console"])],
+        "movers": ["lost clicks: queries searches keywords pages", "gained clicks: queries searches keywords pages"],
+        "reports/site-query-movers": ["lost clicks: queries searches keywords", "gained clicks: queries searches keywords"], "reports/url-page-movers": ["lost clicks: pages", "gained clicks: pages"],
+        "analytics_compare": [*(GA4 := ["ga4: search console gsc google", "analytics: google search console gsc", "clicks sessions"])], "guides/search-console-vs-google-analytics": GA4,
         "reports/url-shared-queries": ["keyword cannibalisation"],
-        "playbooks/diagnose": ["is this change real", "is the drop real", "when did it start"], "playbooks/traffic-change": ["why did clicks drop", "why did my organic search traffic drop", "why did clicks go up or down", "what happened last month"],
-        "playbooks/update-impact": ["did a google update affect my site", "did the core update hit us"], "playbooks/yoy-health": ["is it seasonal", "against last year"],
+        "playbooks/diagnose": ["is this change real", "is the drop real", "when did it start"], "playbooks/traffic-change": ["clicks drop:", "drop clicks:", "traffic drop: organic search google", "search traffic drop:", "drop traffic: organic search google", "clicks go up down", "what happened last month"],
+        "playbooks/update-impact": ["google update: affect hit site", "core update: google affect hit site"], "playbooks/yoy-health": ["is it seasonal", "against last year"],
         "playbooks/visibility": ["showing for fewer pages"], "playbooks/opportunities": ["quick wins", "most to gain"],
-        "playbooks/explain-metrics": ["why do my numbers disagree", "position improved clicks fell"], "playbooks/content-audit": ["pages with no traffic", "update merge or leave alone"],
+        "playbooks/explain-metrics": ["why do my numbers disagree", "position improved clicks fell"], "playbooks/content-audit": ["no traffic: pages", "pages no clicks:", "update merge or leave alone"],
         "playbooks/migration": ["wrong redirects", "did our migration work"], "playbooks/monthly-report": ["how did we do last month", "client report"],
-        "guides/seo-migration-traffic": ["redirects", "domain change", "replatform"], "wrong_page": ["wrong page ranking"]}
+        "guides/seo-migration-traffic": ["redirects", "domain change", "replatform"], "wrong_page": ["wrong page: ranking"],
+        "reports/site-top-queries": ["queries clicks:", "top queries:"], "reports/site-new-lost-queries": ["lost queries: new", "new queries:"], "reports/url-new-lost-pages": ["lost pages: new"],
+        "index_status": ["not indexed: pages google"], "index_changes": [], "sitemap_gaps": [],          # these two share the guide below and don't answer it
+        "guides/index-status-url-inspection-api": ["not indexed: pages google"],
+        "tools/seo-calculators": (CALCULATORS := ["calculator: seo", "calculators: seo", "regex: builder brand"]), "tools/search-console-file-tools": (FILES := ["content decay tool:", "migration tool:", "seasonal tool:", "traffic drop tool:", "file tools:"])}
 # What the finder offers next to the reports, because the browser does it and no report does: address, task and what people type for it.
-TOOLS = [("tools/search-console-csv-analyser", "Queries with zero clicks, in the CSV analyser", NO_CLICKS), ("tools/search-console-csv-analyser", "Analyse a Search Console export", EXPORT)]
+TOOLS = [("tools/search-console-csv-analyser", "Queries or pages with zero clicks, in the CSV analyser", NO_CLICKS), ("tools/search-console-csv-analyser", "Analyse a Search Console export", EXPORT),
+         ("tools/seo-calculators", "Calculators and a regex builder", CALCULATORS), ("tools/search-console-file-tools", "Check a traffic drop, content decay, seasons or a migration from files", FILES)]
 KINDS = {"playbooks": "Playbook", "reports": "Report", "commands": "Command", "sql": "SQL report"}
 
 

@@ -67,7 +67,7 @@ def derive_page_list(raw, cfg, a, b, excluded, ndays):
         if not known:
             notes.append("CHECK: none of the pages in your list are in the data, so look at the addresses first")
     else:
-        notes.append('there was no list of your pages, so pages that Google never showed are missing: add --file, or "files": {"pages": "..."} in the config')
+        notes.append('there was no list of your pages, so pages with no impressions are missing: add --file, or "files": {"pages": "..."} in the config')
     return out, notes + [f"clicks and impressions are for {a[0]}..{a[1]}, and the columns with all in them go back to {start}",
                          "never means that no search Google names showed the page. A pull from the API leaves out searches it doesn't name, so a page can have had a few impressions"]
 

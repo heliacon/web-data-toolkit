@@ -1,7 +1,7 @@
 # Credentials
 
 Use OAuth to sign in as yourself or a service account if the pull has to run without you. If you already have the BigQuery export, go to
-[BigQuery from your own machine](#5-read-an-existing-export-from-your-own-machine).
+[step 5](#5-read-an-existing-export-from-your-own-machine) to run reports on it, or to [step 3](#3-service-account-no-browser) to copy it into a local database.
 
 ## Which credential for which path
 
@@ -17,8 +17,8 @@ default). Both only ask for read access, `webmasters.readonly`.
 
 ## 1. A Google Cloud project with the Search Console API
 
-You need this for the API pull and the index check. The BigQuery export doesn't use it, so go to [step 4](#4-create-the-bulk-export-to-bigquery) to create an export or to
-[step 5](#5-read-an-existing-export-from-your-own-machine) to read one you already have.
+You need this for the API pull and the index check. The BigQuery export doesn't use it, so go to [step 4](#4-create-the-bulk-export-to-bigquery) to create an export. If you already have one, go to
+[step 5](#5-read-an-existing-export-from-your-own-machine) to run reports on it or [step 3](#3-service-account-no-browser) to copy it into a local database.
 
 1. Open the [Google Cloud console](https://console.cloud.google.com/) and create a project, or pick one you have.
 2. Search for "Search Console" in **APIs & Services > Library** and enable the Search Console API. Its service name is
@@ -113,7 +113,7 @@ BigQuery charges for storage and queries once you're past the free tier.
 
 In the Google Cloud console:
 
-1. Switch to the project you want the export in.
+1. Switch to the project you want the export in, or create one.
 2. In **APIs & Services > Enabled APIs & Services**, make sure **BigQuery API** and **BigQuery Storage API** are
    enabled.
 3. In BigQuery, create a dataset called `searchconsole` and choose its location. It's hard to move later. If you export more

@@ -137,7 +137,7 @@ def content_audit(ctx, top=3):
     findings.limit("search data doesn't know what a page is for. Support pages, legal pages and pages people reach another way can be fine without a click from Google, so nothing here says to remove one")
     findings.limit("no data and no traffic aren't the same: a page with no data has no row in the search data, though Google may have shown it for searches it doesn't name, and a page with no traffic has impressions and no clicks")
     if not any(row["in_list"] for row in pages):
-        findings.limit("without a list of your pages, the ones Google never showed are missing. Add --file with a sitemap or a list from your CMS")
+        findings.limit("without a list of your pages, the ones with no impressions are missing. Add --file with a sitemap or a list from your CMS")
     for result in results.values():
         for note in result["notes"]:
             if note.startswith("CHECK"):

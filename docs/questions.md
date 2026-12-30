@@ -91,7 +91,7 @@ what the numbers mean.
 | Can it tell me when something falls? | `alerts --alert-drop N --also all` (N is how big a fall, in percent, you want to hear about) ([guide](search-console-alerts.md)) |
 | When does each topic start to rise? | `run seasonal_calendar` with two full years of data ([guide](seasonal-calendar.md)) |
 | Which pages dropped out of the index or came in? | `run index_changes` ([guide](index-status.md#see-what-changed-between-checks)) |
-| Which pages in the sitemap does Google never show? | `run sitemap_gaps` ([guide](index-status.md#compare-your-sitemap-with-what-google-shows)) |
+| Which pages in the sitemap have no impressions? | `run sitemap_gaps` ([guide](index-status.md#compare-your-sitemap-with-what-google-shows)) |
 | Which pages aren't indexed? | `run index_status` after `GSC-setup/basic_index_check.py` ([guide](index-status.md)) |
 | Are the sitemaps working? | `GSC-setup/basic_index_check.py` prints the errors and the pages it found in each one |
 | How many clicks are missing from the query reports? | `run coverage` after `GSC-setup/basic_totals.py` ([guide](anonymised-queries.md)) |

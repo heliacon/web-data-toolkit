@@ -388,6 +388,11 @@ class Parts(unittest.TestCase):
             self.assertIn("1 page has clicks (40 in all) and no row in your file", notes); self.assertNotIn("tag is on", notes)
             pages, notes = got("40", "40", "0")
             self.assertEqual(pages["c"], ("clicks but no sessions", 0, 0)); self.assertIn("tag is on", notes); self.assertNotIn("no row in your file", notes)
+            raw.append(dict(url="https://www.example.com/d", impressions=50, clicks=0))                # impressions only, and the file doesn't have it
+            pages, notes = got("40", "20", None)
+            self.assertEqual(pages["d"], ("too few to tell", None, None)); self.assertIn("1 page has clicks (40 in all)", notes)
+            self.assertEqual(outside.derive_analytics(raw, {"host": "www.example.com", "_file": str(path)}, both, both, [], {})[0][0]["sessions_per_100_clicks"], 75)     # 60 for 80, without the 40 clicks of c
+            raw.pop()
             pages, notes = got("0", "0", "80")
             self.assertEqual(pages["c"], ("nothing to compare with", 80, 200)); self.assertIn("usual is 0 sessions, because at least half of your 3 pages", notes); self.assertNotIn("20 clicks or more, so nothing", notes)
             for cell, sessions in (("1 234", 1234), ("1\u00a0234\u00a0567", 1234567), ("1'234", 1234), ("0", 0), ("40.0", 40)):
@@ -395,7 +400,7 @@ class Parts(unittest.TestCase):
             for cell in ("-20", "1.5", "12 34", "1 2345", "1234 567", "1.5 234", "(20)"):
                 with self.assertRaisesRegex(ValueError, "whole number from 0|isn't a number for sessions", msg=cell) as error:
                     got(cell, "40", "40")
-                self.assertIn(cell, str(error.exception))
+                self.assertIn(cell, str(error.exception)); self.assertIn("/a", str(error.exception))
 
     def test_what_a_file_does_not_say_stays_unknown(self):
         with tempfile.TemporaryDirectory() as folder:

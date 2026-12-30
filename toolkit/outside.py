@@ -89,7 +89,10 @@ def first_table(rows):
 
 def visits_of(row, count, path, name):
     """The visits in a row. An empty cell isn't the same as none, so it stops there."""
-    visits = number(row.get(count), path, count, whole=True)
+    try:
+        visits = number(row.get(count), path, count, whole=True)
+    except ValueError as error:
+        raise ValueError(f"{error} for {name!r}") from None
     if visits is None:
         raise ValueError(f"{path}: {count} is empty for {name!r}. Write 0 if there were none, or leave the row out")
     if visits < 0 or visits != int(visits):
@@ -204,20 +207,23 @@ def derive_analytics(raw, cfg, a, b, excluded, ndays):
         page, clicks, shown = pages.get(key) or (visits[key][0], 0, 0)
         came = visits[key][1] if key in visits else None                # no row in the file isn't the same as a row with 0
         ratio = came / clicks if clicks and came is not None else None
-        state = ("only in Google Analytics" if key not in pages else NOT_THERE if came is None else "too few to tell" if clicks < FEW else "clicks but no sessions" if not came else
+        state = ("only in Google Analytics" if key not in pages else NOT_THERE if came is None and clicks else "too few to tell" if clicks < FEW else "clicks but no sessions" if not came else
                  "nothing to compare with" if not usual else "far fewer sessions than usual" if ratio < usual / 2 else "far more sessions than usual" if ratio > usual * 2 else "as usual")
         out.append({"level": "page", "page": page, "state": state, "clicks": clicks, "sessions": None if came is None else round(came), "sessions_per_100_clicks": round(100 * ratio, 1) if ratio is not None else None})
     order = ["clicks but no sessions", "far fewer sessions than usual", "far more sessions than usual", "nothing to compare with", NOT_THERE, "only in Google Analytics", "as usual", "too few to tell"]
     out.sort(key=lambda row: (order.index(row["state"]), -max(row["clicks"], row["sessions"] or 0), row["page"]))
     clicks, sessions = sum(row["clicks"] for row in out), sum(row["sessions"] or 0 for row in out)
     absent = [row["clicks"] for row in out if row["state"] == NOT_THERE]
-    top = {"level": "all", "page": "", "state": "", "clicks": clicks, "sessions": sessions, "sessions_per_100_clicks": pct(sessions, clicks, 1)}
+    # The rate is for the pages that are in both, because the others are missing one of the two numbers.
+    top = {"level": "all", "page": "", "state": "", "clicks": clicks, "sessions": sessions, "sessions_per_100_clicks": pct(sum(visits[key][1] for key in together), sum(pages[key][1] for key in together), 1)}
+    few_have = f"at least half of your {len(ratios)} pages with {FEW} clicks or more have none" if len(ratios) > 1 else f"the only page with {FEW} clicks or more has none"
     broken = sum(row["state"] in ("clicks but no sessions", "far fewer sessions than usual") for row in out)
     return [top] + out, still_in(a, excluded) + file_dates(path, a) + [*not_sessions(count), *([f"{broken} page{'' if broken == 1 else 's'} with clicks and hardly any sessions: see first whether the Google Analytics tag is on {'it' if broken == 1 else 'them'}"] if broken else []),
         *([f"{len(absent)} page{' has' if len(absent) == 1 else 's have'} clicks ({sum(absent):,} in all) and no row in your file, so there's nothing to say about {'its' if len(absent) == 1 else 'their'} sessions. See whether the export has every row, and whether Google Analytics has the page under another address"] if absent else []),
-        "only in Google Analytics means that this address isn't in the search data for these dates. Google may not have shown it, which is normal for a page such as a login, or it shows the page under another address", f"usual is {100 * usual:.0f} sessions for 100 clicks, the middle of your pages with {FEW} clicks or more. Far is half of that or double" if usual else
-        f"usual is 0 sessions, because at least half of your {len(ratios)} pages with {FEW} clicks or more have none. See whether the file is the right one and the tag works before you look at single pages" if ratios else
+        "only in Google Analytics means that this address isn't in the search data for these dates. It may have had no impressions, which is normal for a page such as a login, or it shows the page under another address", f"usual is {100 * usual:.0f} sessions for 100 clicks, the middle of your pages with {FEW} clicks or more. Far is half of that or double" if usual else
+        f"usual is 0 sessions, because {few_have}. See whether the file is the right one and the tag works before you look at single pages" if ratios else
         f"no page that's in both has {FEW} clicks or more, so nothing says what's usual",
+        "the rate for all pages only counts the ones in both, and the clicks and sessions next to it are for every page",
         f"sessions is the column {count!r} of your file" + (f", and {unknown:,.0f} of them had no landing page, which is a session where Google Analytics recorded no page view" if unknown else ""),
         "the two never match. A click is one press on a result, and a session can start without one or have several. People who refuse cookies or block scripts are clicks and not sessions",
         "Search Console days are in Pacific Time and Google Analytics uses your own time zone. If the file has Organic Search and not only Google, other search engines are in it", "Search Console gives the clicks to the canonical page, and Google Analytics to the page that loaded",

@@ -24,7 +24,7 @@ Sample output:
 | /account/login | only in Google Analytics | 0 | 85 |  |
 | https://www.example.com/ | as usual | 1972 | 1582 | 80.2 |
 
-"Usual" is the middle of your own pages, which is 85 sessions for 100 clicks in the sample. A page is only odd when it's at less than half of that or
+The first line of the result is the whole site, and its rate only counts the pages that are in both. "Usual" is the middle of your own pages, which is 85 sessions for 100 clicks in the sample. A page is only odd when it's at less than half of that or
 more than double.
 
 If a page has clicks and no sessions, check these before you check its tag:
