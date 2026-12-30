@@ -11,7 +11,8 @@ groups by a pattern, by a list or by one of those columns, and the group becomes
 
 How a test is measured: each group's change from before to after, against the control group's change over the same days.
 The unit is the page. The p-value is how often a random split of the same pages gives a gap at least as big, and the
-interval comes from resampling pages. The same comparison one period earlier shows if the groups were already moving
+interval comes from resampling pages. A test with "pairs", as `test new` makes them, swaps the two pages of a pair instead and resamples
+whole pairs, because that's how its pages were picked. The same comparison one period earlier shows if the groups were already moving
 apart before the start."""
 import csv
 import itertools
@@ -115,7 +116,26 @@ def test_config(cfg, name, sources):
         else:
             raise ValueError(f'test {name}, group {group}: use a pattern, a list of URLs, or {{"column": "NAME.COLUMN", "equals": "value"}} '
                              f"with a column from page_data (columns: {', '.join(sorted(known)) or 'none'})")
-    return {"name": name, "start": test["start"], "end": test.get("end"), "control": control, "groups": rules}
+    return {"name": name, "start": test["start"], "end": test.get("end"), "control": control, "groups": rules, "kind": test.get("kind"), **pairs_of(test, name, groups, control, host)}
+
+
+def pairs_of(test, name, groups, control, host):
+    """{"pairs": [(changed, unchanged)] as url_keys, "unpaired": the pages that are in a group or in a pair and not in both}. Without "pairs" in the config there are none."""
+    written = test.get("pairs")
+    if not written:
+        return {"pairs": [], "unpaired": 0}
+    if len(groups) != 2 or not all(isinstance(rule, list) for rule in groups.values()):
+        raise ValueError(f"test {name}: pairs need two groups, each with a list of URLs")
+    if not isinstance(written, list) or not all(isinstance(pair, list) and len(pair) == 2 and all(isinstance(url, str) and url.strip() for url in pair) for pair in written):
+        raise ValueError(f'test {name}: pairs is a list like [["/changed-page/", "/unchanged-page/"]]')
+    pairs, other = [tuple(url_key(url, host) for url in pair) for pair in written], next(group for group in groups if group != control)
+    apart = 0
+    for place, group in enumerate((other, control)):
+        listed, paired = {url_key(url, host) for url in groups[group]}, [pair[place] for pair in pairs]
+        if len(set(paired)) < len(paired):
+            raise ValueError(f"test {name}: a page is in more than one pair")
+        apart += len(listed ^ set(paired))
+    return {"pairs": [] if apart else pairs, "unpaired": apart}
 
 
 def group_of(test, url, columns):
@@ -281,18 +301,21 @@ def gaps(test, control):
     return out
 
 
-def compare(test, control, n=1000, seed=23):
-    """[(gap, low, high, p)] for each metric. test and control are lists of page vectors."""
+def compare(test, control, n=1000, seed=23, paired=False):
+    """[(gap, low, high, p)] for each metric. test and control are lists of page vectors. With paired, the pages at the same place in both
+    are a pair and one of them was picked at random, so a page with no data has zeros and keeps its place."""
     width = len((test or control or [[0] * 2 * FIELDS])[0])
     observed, rng = gaps(total(test, width), total(control, width)), random.Random(seed)
-    if min(len(test), len(control)) < LEAST_PAGES:
+    if min(sum(map(any, side)) if paired else len(side) for side in (test, control)) < LEAST_PAGES:
         return [(gap, None, None, None) for gap in observed]
+    pairs = [pair for pair in zip(test, control) if any(map(any, pair))]
     pool, everything, small = test + control, total(test + control, width), min(len(test), len(control))
     hits, tried, resampled = [0] * len(observed), [0] * len(observed), [[] for _ in observed]
     for _ in range(n):
-        part = total(rng.sample(pool, small))
+        part = total([pair[rng.random() < .5] for pair in pairs] if paired else rng.sample(pool, small))
         split = gaps(part, [whole - one for whole, one in zip(everything, part)])       # the sign does not matter: the test is two-sided
-        again = gaps(total(rng.choices(test, k=len(test))), total(rng.choices(control, k=len(control))))
+        drawn = zip(*rng.choices(pairs, k=len(pairs))) if paired else (rng.choices(side, k=len(side)) for side in (test, control))
+        again = gaps(*(total(side) for side in drawn))
         for index, gap in enumerate(observed):
             if gap is not None and split[index] is not None:
                 tried[index] += 1
@@ -364,9 +387,11 @@ def page_test(cfg, engine, name, end, search_type, excluded):
         if not days.get(window):
             raise ValueError(f"test {name}: no data for {windows[window][0]}..{windows[window][1]}")
     notes, members, listing = [source_note(complete, engine, search_type)], {group: [] for group in test["groups"]}, []
+    at = {}                                                 # {url_key: (its group, its place in the group)}
     for url, by_window in sorted(pages.items()):
         group = group_of(test, url, joined(url, cfg, sources))
         if group and (by_window["before"][1] or by_window["after"][1]):
+            at[url_key(url, cfg.get("host", ""))] = group, len(members[group])
             members[group].append(by_window)
             listing.append({"url": url, "url_key": url_key(url, cfg.get("host", "")), "test": name, "group": group,
                             **{f"{key}_{window}": value for window in ("before", "after") for key, value in figures(by_window[window], days[window]).items()}})
@@ -404,9 +429,17 @@ def page_test(cfg, engine, name, end, search_type, excluded):
             notes.append(f"CHECK: conversions aren't compared, because the file with them doesn't go from {windows['before'][0]} to {windows['after'][1]}")
     vectors = lambda group, first, second: [page[first] + page[second] for page in members[group] if page[first][1] or page[second][1]]
     treated, results = [group for group in members if group != test["control"]], {}
+
+    def against(group, first, second):
+        if not test["pairs"]:
+            return compare(vectors(group, first, second), vectors(test["control"], first, second))
+        nothing = [0] * 2 * len(next(iter(members[group]))[first])
+        page = lambda key: members[at[key][0]][at[key][1]] if key in at else None
+        side = lambda place: [found[first] + found[second] if (found := page(pair[place])) else nothing for pair in test["pairs"]]
+        return compare(side(0), side(1), paired=True)
     for group in treated:
-        results[group] = compare(vectors(group, "before", "after"), vectors(test["control"], "before", "after"))
-        results[group, "earlier"] = compare(vectors(group, "earlier", "before"), vectors(test["control"], "earlier", "before")) if earlier_ok else [(None,) * 4] * len(metrics)
+        results[group] = against(group, "before", "after")
+        results[group, "earlier"] = against(group, "earlier", "before") if earlier_ok else [(None,) * 4] * len(metrics)
     adjusted = {}
     for index in range(len(metrics)):                      # several groups against one control: more chances to be wrong
         tested = [group for group in treated if results[group][index][3] is not None]
@@ -448,8 +481,14 @@ def page_test(cfg, engine, name, end, search_type, excluded):
         clicks = sum(page["before"][0] + page["after"][0] for page in found)
         if clicks and top / clicks > .3:
             notes.append(f"{group}: one page has {100 * top / clicks:.0f}% of the clicks, so that page decides most of the result")
+    if test["pairs"]:
+        notes.append(f"the pages are in {len(test['pairs'])} pairs, so each page is compared with the one it was paired with")
+    elif test["unpaired"]:
+        notes.insert(0, f"CHECK: {test['unpaired']} page{' is' if test['unpaired'] == 1 else 's are'} in a group or in a pair and not in both, so the pairs aren't used. A real effect can be harder to see without them")
+    elif test["kind"]:
+        notes.append("this test has no pairs in the config, because the toolkit didn't save them before v1.4.7. The pages are compared as two groups, and a real effect can be harder to see that way")
     notes += ["against_control is the group's change next to the control's change over the same days; for position a minus is better",
-              f"p is how often a random split of the same pages gives a gap this big; beyond_chance needs p below {alpha} and an interval that does not include zero; it is about these pages and not proof of what caused the gap, most of all when the groups are different kinds of page"]
+              f"p is how often {'swapping the pages of a pair at random' if test['pairs'] else 'a random split of the same pages'} gives a gap this big; beyond_chance needs p below {alpha} and an interval that does not include zero; it is about these pages and not proof of what caused the gap, most of all when the groups are different kinds of page"]
     if len(treated) > 1:
         notes.append(f"p is adjusted for {len(treated)} groups against one control (Holm)")
     label = f"test {name}; search type {search_type}; after {windows['after'][0]}..{windows['after'][1]}, before {windows['before'][0]}..{windows['before'][1]}; control {test['control']}"

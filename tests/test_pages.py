@@ -204,6 +204,60 @@ class PageReports(unittest.TestCase):
         found = sum(P.compare([page() for _ in range(25)], [page() for _ in range(25)], n=200, seed=n)[0][3] < .05 for n in range(60))
         self.assertLessEqual(found, 8)
 
+    def pair_up(self, **more):
+        """The same pages, with every new page in a pair with an old one."""
+        new, old = ([url for url in self.urls if part in url] for part in ("/new/", "/old/"))
+        self.cfg["tests"] = [{"name": "t", "start": "2026-06-08", "control": "old", "groups": {"new": new, "old": old}, "pairs": [list(pair) for pair in zip(new, old)], **more}]
+        return self.cfg["tests"][0]
+
+    def clicks(self, result):
+        return next(row for row in result["rows"] if (row["group"], row["metric"]) == ("new", "clicks"))
+
+    def test_the_result_uses_the_pairs_and_says_so(self):
+        self.pair_up()
+        with mock.patch.object(P, "compare", wraps=P.compare) as compare:
+            result = self.run_it("test", "t")
+        self.assertTrue(all(call.kwargs.get("paired") for call in compare.call_args_list)); self.assertTrue(compare.call_args_list)
+        told = " ".join(result["notes"])
+        self.assertIn("in 10 pairs", told); self.assertIn("swapping the pages of a pair", told)
+        self.assertEqual(self.clicks(result)["against_control"], 100.0); self.assertTrue(self.clicks(result)["beyond_chance"])
+
+    def test_a_page_that_left_the_data_keeps_its_partner(self):
+        self.pair_up(); self.sql("DELETE FROM searchdata_url_impression WHERE url LIKE '%/old/10'")
+        with mock.patch.object(P, "compare", wraps=P.compare) as compare:
+            result = self.run_it("test", "t")
+        test, control = compare.call_args_list[0].args
+        self.assertEqual((len(test), len(control)), (10, 10)); self.assertFalse(any(control[0])); self.assertTrue(any(test[0]))
+        self.assertIsNone(self.clicks(result)["p"])                                         # nine pages with data on one side are too few
+
+    def test_pairs_that_do_not_match_the_groups_are_not_used(self):
+        self.pair_up()["pairs"].pop()
+        self.assertIn("CHECK: 2 pages are in a group or in a pair and not in both", self.run_it("test", "t")["notes"][0])
+        self.pair_up(kind="titles").pop("pairs")
+        self.assertIn("this test has no pairs", " ".join(self.run_it("test", "t")["notes"]))
+        for wrong, why in (({"pairs": [["/new/0"]]}, "pairs is a list like"), ({"groups": {"new": "/new/", "old": "/old/"}}, "a list of URLs")):
+            self.pair_up(**wrong)
+            with self.assertRaisesRegex(SystemExit, why):
+                self.run_it("test", "t")
+        twice = self.pair_up(); twice["pairs"][1][0] = twice["pairs"][0][0]
+        with self.assertRaisesRegex(SystemExit, "more than one pair"):
+            self.run_it("test", "t")
+
+    def test_what_a_pair_shares_does_not_hide_an_effect(self):
+        """40 made-up tests of 20 pairs, with 10% noise that a pair shares: more are found with the pairs, and few when there's no effect."""
+        def found(lift, paired):
+            hits = 0
+            for seed in range(40):
+                rng, sides = random.Random(seed), ([], [])
+                for n in range(20):
+                    size, shared = 2000 / (n + 1) ** .8, rng.gauss(0, .1)
+                    for side, more in zip(sides, (lift, 1)):
+                        after = size * 2.718281828 ** (shared + rng.gauss(0, .05)) * more
+                        side.append([size, size * 20, 0, 0, 0, 0, after, size * 20, 0, 0, 0, 0])
+                hits += P.compare(*sides, n=200, seed=seed, paired=paired)[0][3] < .05
+            return hits
+        self.assertGreater(found(1.1, True), found(1.1, False) + 8); self.assertLessEqual(found(1, True), 6)
+
 
 class Guide(unittest.TestCase):
     def test_the_quoted_figures_are_real(self):

@@ -4,9 +4,8 @@ import re
 
 from .events import breaks_in
 from .findings import Findings, as_number
-from .explain import uneven
-from .headlines import REAL, SAYS, unsafe
-from .measures import series_of, tests_of
+from .headlines import REAL, SAYS, matched_weekdays, unsafe
+from .measures import series_of, tests_of, uneven
 from .opportunities import opportunities
 from .reports import NO_QUERIES, events_between, D
 
@@ -60,7 +59,7 @@ def monthly_report(ctx, top=3):
             return " That can't be told apart from normal day-to-day variation."
         matched = tests["clicks"]["diff"]
         if uneven(site["clicks_per_day_now"] - site["clicks_per_day_prev"], matched):
-            return f" The two periods have different weekdays. With the same weekdays compared, clicks {'rose' if matched > 0 else 'fell'} by {abs(matched):,.1f} a day, which is more than normal day-to-day variation."
+            return " " + matched_weekdays(matched)
         return " " + SAYS[REAL]
 
     # Discover and Google News are only in the page table.

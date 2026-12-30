@@ -92,14 +92,23 @@ def tests_of(series, days):
         return {}, 1
 
 
-def verdicts_of(series, days, alpha):
+def uneven(raw, adjusted):
+    """Whether the different weekdays in the two periods make up more than a tenth of a change, so that the plain figure can't stand for it."""
+    return abs(raw - adjusted) > .1 * abs(adjusted)
+
+
+def verdicts_of(series, days, alpha, tested=None):
     """In words, whether each metric's change is beyond normal day-to-day variation, at the significance level in the config.
-    The averages are plain and the test matches the weekdays, so with uneven weekdays the two can point in opposite directions."""
-    tests, lowest = tests_of(series, days)
-    def turned(key):
+    The averages are plain and the test matches the weekdays, so with uneven weekdays the two can differ in size or point in opposite directions.
+    tested is what tests_of gave, for a caller that has it already."""
+    tests, lowest = tested or tests_of(series, days)
+    def real(key, matched):
         now, prev = headline(series, "now", key), headline(series, "prev", key)
-        return now is not None and prev is not None and (now - prev) * tests[key]["diff"] < 0
-    return {key: "too few days to tell" if lowest >= alpha else "no clear change" if test["p"] >= alpha else "the weekdays differ" if turned(key) else "beyond normal variation"
+        if now is None or prev is None:
+            return "beyond normal variation"
+        raw = (now - prev) / (100 if key == "ctr" else 1)           # the tile has CTR in percent
+        return "the weekdays differ" if raw * matched < 0 else "partly the weekdays" if uneven(raw, matched) else "beyond normal variation"
+    return {key: "too few days to tell" if lowest >= alpha else "no clear change" if test["p"] >= alpha else real(key, test["diff"])
             for key, test in tests.items()}
 
 

@@ -211,6 +211,13 @@ class DashboardAndPlaybookAgree(unittest.TestCase):
         spans = {"now": dates_of(0, 30), "prev": dates_of(-30, 30)}
         made = {name: [{"day": day, "clicks": level(day, 1.02 if name == "now" else 1), "impressions": 10000, "position_sum": 1} for day in span] for name, span in spans.items()}
         self.assertEqual(measures.verdicts_of(measures.series_of(made), spans, 0.05)["clicks"], "the weekdays differ")
+        # five Saturdays and Sundays before and four after: a small gain on every weekday looks larger than it is
+        spans = {"now": dates_of(30, 30), "prev": dates_of(0, 30)}
+        made = {name: [{"day": day, "clicks": level(day, 1.02 if name == "now" else 1), "impressions": 10000, "position_sum": 1} for day in span] for name, span in spans.items()}
+        series = measures.series_of(made)
+        plain, tests = measures.headline(series, "now", "clicks") - measures.headline(series, "prev", "clicks"), measures.tests_of(series, spans)[0]
+        self.assertGreater(plain, 2 * tests["clicks"]["diff"]); self.assertGreater(tests["clicks"]["diff"], 0)
+        self.assertEqual(measures.verdicts_of(series, spans, 0.05)["clicks"], "partly the weekdays")
         few = {name: period[:3] for name, period in by_period.items()}
         self.assertEqual(set(measures.verdicts_of(measures.series_of(few), {n: d[:3] for n, d in dates.items()}, 0.05).values()), {"too few days to tell"})
 

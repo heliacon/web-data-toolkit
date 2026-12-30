@@ -336,6 +336,7 @@ class NewTest(Examples):
         rows, notes, entry, _sql, _windows = self.pick()
         changed, unchanged = (set(entry["groups"][name]) for name in ("changed", "unchanged"))
         self.assertEqual(len(changed), len(unchanged)); self.assertGreaterEqual(len(changed), newtest.LEAST); self.assertFalse(changed & unchanged)
+        self.assertEqual([{one for one, _other in entry["pairs"]}, {other for _one, other in entry["pairs"]}], [changed, unchanged]); self.assertEqual(len(entry["pairs"]), len(changed))
         self.assertNotIn("https://www.example.com/", changed | unchanged)
         clicks = {name: [row["clicks_per_day"] for row in rows if row["group"] == name] for name in ("changed", "unchanged")}
         for one, other in zip(sorted(clicks["changed"]), sorted(clicks["unchanged"])):       # the pairs are next to each other in size

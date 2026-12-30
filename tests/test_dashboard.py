@@ -277,6 +277,13 @@ class Headlines(unittest.TestCase):
         self.assertIn("may be nothing", headlines.changes(self.series(), {"clicks": headlines.NOT_REAL}, {}, {}, self.WINDOW)[0])
         self.assertEqual(len(headlines.changes(self.series((100, 900)), {"clicks": headlines.NOT_REAL, "impressions": headlines.NOT_REAL}, {}, {}, self.WINDOW)), 1)
 
+    def test_weekdays_that_change_the_figure_are_named_with_the_matched_change(self):
+        rows = {"contribution": [{"segment": "shop", "clicks_change_per_day": "-80"}, {"segment": "blog", "clicks_change_per_day": "-20"}], "movers": self.movers("page", -50, 9)}
+        partly = headlines.changes(self.series(), {"clicks": headlines.PARTLY}, rows, {}, self.WINDOW, matched=-21.5)
+        self.assertIn("With the same weekdays compared, clicks fell by 21.5 a day", partly[0]); self.assertIn("the weekdays are still in them", partly[-1]); self.assertEqual(len(partly), 5)
+        turned = headlines.changes(self.series(), {"clicks": headlines.TURNED}, rows, {}, self.WINDOW, matched=12)
+        self.assertEqual(len(turned), 1); self.assertIn("clicks rose by 12.0 a day", turned[0])          # no pages that lost most under a rise
+
     def test_a_number_that_google_got_wrong_is_not_compared(self):
         cfg = {"known_breaks": [{"date": "2026-11-05", "end": "2026-11-07", "what": "Logging error.", "affects": ["impressions", "ctr"]}]}
         verdicts = dict.fromkeys(("clicks", "impressions", "ctr"), headlines.REAL)

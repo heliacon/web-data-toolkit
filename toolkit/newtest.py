@@ -56,7 +56,8 @@ def pick(cfg, engine, kind, start, group, most, name, search_type, excluded):
         rng.shuffle(pair)
         change.append(pair[0])
         control.append(pair[1])
-    entry = {"name": name, "kind": kind, "start": start, "control": "unchanged", "main_metric": metric, "weeks": weeks, "groups": {"unchanged": sorted(control), "changed": sorted(change)}}
+    entry = {"name": name, "kind": kind, "start": start, "control": "unchanged", "main_metric": metric, "weeks": weeks, "groups": {"unchanged": sorted(control), "changed": sorted(change)},
+             "pairs": [[one, other] for one, other in zip(change, control)]}            # the result needs them: two pages of a pair move alike
     rows = [{"group": role, "url": url, **{key: value for key, value in pages.figures(found[url]["after"], days["after"]).items() if key != "ai_impression_share_pct"}}
             for role, chosen in (("changed", change), ("unchanged", control)) for url in chosen]
     ready = first_day + dt.timedelta(days=7 * weeks)
@@ -64,7 +65,7 @@ def pick(cfg, engine, kind, start, group, most, name, search_type, excluded):
              f"change only the pages in the group changed, all on {start}. Look at {metric} first and not before {ready}, which is {weeks} full weeks", advice, pages.source_note(complete, engine, search_type)]
     if days.get("before", 0) >= days["after"]:
         vectors = lambda chosen: [found[url]["before"] + found[url]["after"] for url in chosen]
-        _gap, low, high, _p = pages.compare(vectors(change), vectors(control))[METRICS.index(metric)]
+        _gap, low, high, _p = pages.compare(vectors(change), vectors(control), paired=True)[METRICS.index(metric)]
         if low is not None:
             half = (high - low) / 2
             size = f"{half:.1f} places" if metric == "position" else f"{100 * (math.exp(half) - 1):.0f}%"

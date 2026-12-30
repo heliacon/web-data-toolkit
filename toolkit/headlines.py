@@ -8,10 +8,14 @@ from .panels import short
 from .reports import NO_QUERIES, calendar_days
 from .summary import clicks, largest, long_day, signed, sizes
 
-REAL, NOT_REAL, TURNED = "beyond normal variation", "no clear change", "the weekdays differ"
+REAL, NOT_REAL, TURNED, PARTLY = "beyond normal variation", "no clear change", "the weekdays differ", "partly the weekdays"
 SAYS = {REAL: "That's more than normal day-to-day variation.", NOT_REAL: "That can't be told apart from normal day-to-day variation, so what's below may be nothing either.",
-        TURNED: "That's because the two periods have different weekdays. With the same weekdays compared, it went the other way.",
         "too few days to tell": "There are too few days to tell whether that's a real change."}
+
+
+def matched_weekdays(change):
+    """What clicks did with the same weekdays compared, for two periods that don't have the same ones."""
+    return f"The two periods have different weekdays. With the same weekdays compared, clicks {'rose' if change > 0 else 'fell'} by {abs(change):,.1f} a day, which is more than normal day-to-day variation."
 
 
 def unsafe(cfg, window):
@@ -24,8 +28,8 @@ def unsafe(cfg, window):
     return found, {number for one in found for number in one.get("affects") or ()}
 
 
-def changes(series, verdicts, rows, cfg, window, about="site"):
-    """rows is {report: its rows}."""
+def changes(series, verdicts, rows, cfg, window, about="site", matched=None):
+    """rows is {report: its rows}. matched is the change in clicks a day with the same weekdays compared."""
     out = []
     now, prev = headline(series, "now", "clicks"), headline(series, "prev", "clicks")
     if now is None:
@@ -34,7 +38,10 @@ def changes(series, verdicts, rows, cfg, window, about="site"):
         return ["There's no data for the period before, so there's nothing to compare."]
     _found, barred = unsafe(cfg, window)
     if "clicks" not in barred:
-        out.append(f"{clicks(prev, now, round((now - prev) / prev * 100, 1) if prev else None)} {SAYS.get(verdicts.get('clicks'), '')}".strip())
+        differ = verdicts.get("clicks") in (TURNED, PARTLY) and matched is not None
+        out.append(f"{clicks(prev, now, round((now - prev) / prev * 100, 1) if prev else None)} {matched_weekdays(matched) if differ else SAYS.get(verdicts.get('clicks'), '')}".strip())
+        if verdicts.get("clicks") == TURNED:                # the parts and the pages are plain averages too, so they'd point the wrong way
+            rows = {}
     parts = [dict(row, clicks_change_per_day=num(row["clicks_change_per_day"])) for row in rows.get("contribution", [])]
     if len(parts) > 1 and "clicks" not in barred:
         out.append(largest(sorted(parts, key=lambda row: -abs(row["clicks_change_per_day"] or 0))))
@@ -48,6 +55,8 @@ def changes(series, verdicts, rows, cfg, window, about="site"):
                 word = {"page": "page", "query": "search"}[kind] + ("" if len(some) == 1 else "s" if kind == "page" else "es")
                 names = [f"{short(row['key']) if kind == 'page' else row['key']} ({signed(num(row['clicks_change_per_day']))} a day)" for row in some]
                 out.append(f"The {word} that {'gained' if side > 0 else 'lost'} most: {', '.join(names)}.")
+    if verdicts.get("clicks") == PARTLY and len(out) > 1:
+        out.append("The figures for each group, page or search are plain averages, so the weekdays are still in them.")
     for key, name in (("impressions", "Impressions"), ("ctr", "CTR"), ("position", "Average position")):
         first, last = headline(series, "prev", key), headline(series, "now", key)
         if key in barred or verdicts.get(key) != REAL or first is None or last is None:

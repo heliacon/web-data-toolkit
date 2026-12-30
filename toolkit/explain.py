@@ -11,7 +11,7 @@ from .cohorts import DESKTOP, NO_QUERIES, PHONE, SAME_PLACE
 from .diagnose import _outlier_days
 from .events import affects, breaks_in
 from .findings import Findings, against_dates, as_number, known_p
-from .measures import KEPT, splits
+from .measures import KEPT, splits, uneven
 from .reports import periods
 from .summary import signed, sizes
 
@@ -94,11 +94,6 @@ def weigh(parts, changes, numbers):
 def said(evidence, fits):
     lines = [f"{amount(part, number)} {UNIT[number]} (the whole change is {amount(change, number)})" for number, part, change in evidence]
     return (" For: " if fits else " Against: ") + "; ".join(lines) + "." if lines else ""
-
-
-def uneven(raw, adjusted):
-    """Whether the different weekdays in the two periods make up too much of a raw change to split it into parts."""
-    return abs(raw - adjusted) > LITTLE / 100 * abs(adjusted)
 
 
 def by_day(rows, device=None):

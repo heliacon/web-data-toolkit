@@ -18,7 +18,7 @@ from .charts import esc, history, time_chart
 from .colours import fill, web
 from .files import read_csv, read_json, write_text
 from .headlines import changes, unsafe, warnings
-from .measures import aligned, headline, num, series_of, verdicts_of
+from .measures import aligned, headline, num, series_of, tests_of, verdicts_of
 from .panels import amount, diverging_table, grid, movers_table, opens, panel, places, short, tile, top_table
 from .reports import all_events
 from .saved import excluded_days
@@ -211,13 +211,14 @@ def dashboard(folder, cfg=None, live=None):
     timeline = [(str(start), str(end) if end else None, label) for start, end, label in all_events(cfg)] if cfg.get("events") or cfg.get("site_events") else []
     bands = [event for event in timeline if event[2].startswith("google")]
     notes = [(start, label) for start, _end, label in timeline if not label.startswith("google")]
-    verdicts = verdicts_of(series, days, cfg.get("stats", {}).get("alpha", .05))
+    tested = tests_of(series, days)
+    verdicts = verdicts_of(series, days, cfg.get("stats", {}).get("alpha", .05), tested)
     about = "page" if wanted.get("page") else "query" if wanted.get("query") else "site"
 
     movers_runs = runs.get("movers") or runs.get("segment_drill") or []
     movers = movers_runs[0][1] if movers_runs else []
     chosen = next(((m, r) for m, r in movers_runs if excluded_days(m)), movers_runs[0] if movers_runs else ({}, []))
-    lines = findings["summary"] if findings and findings.get("summary") else changes(series, verdicts, {"contribution": first(runs, "contribution"), "movers": chosen[1]}, cfg, window, about)
+    lines = findings["summary"] if findings and findings.get("summary") else changes(series, verdicts, {"contribution": first(runs, "contribution"), "movers": chosen[1]}, cfg, window, about, tested[0].get("clicks", {}).get("diff"))
     told = warnings(series, {"query_classes": first(runs, "query_classes")}, cfg, window, wanted, excluded, search_type, dt.date.today() if live and not live["view"].get("end") else None)
     _found, barred = unsafe(cfg, window)
     bullets = lambda items: "<ul>" + "".join(f"<li>{esc(line)}</li>" for line in items) + "</ul>"
