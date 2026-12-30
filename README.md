@@ -159,7 +159,7 @@ Git ignores these, along with `token.json` and any `*.db` files, so they shouldn
 The pull scripts write to `GSC-setup/gsc.db` on your own machine and the dashboard runs there too. The bulk export stays in your own
 BigQuery project, and the results of your reports are saved on your computer in `runs/`.
 
-To do that the scripts here call Google for your data, for BigQuery reports and for the dates of its updates. The index check also reads the sitemaps on your own
+For everything in this README the toolkit calls Google for your data, for BigQuery reports and for the dates of its updates. The index check also reads the sitemaps on your own
 site, and `agent_check` sends made-up sample data to the model you name.
 
 If you give an agent with a hosted model access to your data then what it reads goes to the company that runs the model. Use a

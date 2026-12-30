@@ -4,8 +4,9 @@ import re
 
 from .events import breaks_in
 from .findings import Findings, as_number
-from .headlines import NOT_REAL, SAYS, unsafe
-from .measures import series_of, verdicts_of
+from .explain import uneven
+from .headlines import REAL, SAYS, unsafe
+from .measures import series_of, tests_of
 from .opportunities import opportunities
 from .reports import NO_QUERIES, events_between, D
 
@@ -40,15 +41,27 @@ def monthly_report(ctx, top=3):
             findings.limit(f"{report} against {AGAINST[compare]} couldn't be worked out: {error}")
         return results.get((report, compare), {"rows": []})["rows"]
 
-    def usual():
-        """Whether the change in clicks against the days before is more than normal, in a sentence."""
+    def usual(site, barred):
+        """Whether the change in clicks against the days before is more than normal, in a sentence. Months have different weekdays
+        and the test matches them, so when they make a difference it gives the matched change too."""
+        if "clicks" in barred:
+            return " Clicks can't be compared, because of a known fault in Google's data in these dates."
         daily = get("daily_both", "previous")
         by_period = {period: sorted((row for row in daily if row["period"] == period), key=lambda row: row["day"]) for period in ("now", "prev")}
         if not all(by_period.values()):
             return ""
         days = {period: [str(row["day"])[:10] for row in rows] for period, rows in by_period.items()}
-        verdict = verdicts_of(series_of(by_period), days, cfg.get("stats", {}).get("alpha", .05)).get("clicks")
-        return " That can't be told apart from normal day-to-day variation." if verdict == NOT_REAL else " " + SAYS[verdict] if verdict in SAYS else ""
+        (tests, lowest), alpha = tests_of(series_of(by_period), days), cfg.get("stats", {}).get("alpha", .05)
+        if not tests:
+            return " It can't be tested on these dates, because the two periods don't have the same weekdays with data."
+        if lowest >= alpha:
+            return " " + SAYS["too few days to tell"]
+        if tests["clicks"]["p"] >= alpha:
+            return " That can't be told apart from normal day-to-day variation."
+        matched = tests["clicks"]["diff"]
+        if uneven(site["clicks_per_day_now"] - site["clicks_per_day_prev"], matched):
+            return f" The two periods have different weekdays. With the same weekdays compared, clicks {'rose' if matched > 0 else 'fell'} by {abs(matched):,.1f} a day, which is more than normal day-to-day variation."
+        return " " + SAYS[REAL]
 
     # Discover and Google News are only in the page table.
     table = "searchdata_url_impression" if search_type in NO_QUERIES else "searchdata_site_impression"
@@ -91,7 +104,7 @@ def monthly_report(ctx, top=3):
             faults[AGAINST[compare]] = barred
             shown = ("Impressions can't be compared, because of a known fault in Google's data in these dates." if "impressions" in barred else
                      f"Impressions went from {site['impressions_per_day_prev']:,} to {site['impressions_per_day_now']:,} a day.")
-            tested = usual() if compare == "previous" and table.endswith("site_impression") else ""
+            tested = usual(site, barred) if compare == "previous" and table.endswith("site_impression") else ""
             findings.add(f"{words(site)} against {AGAINST[compare]}, {window['comparison'][0]} to {window['comparison'][1]}.{tested} {shown}", "overview", "month_total", against=compare, tested=tested.strip(),
                          before=site["clicks_per_day_prev"], now=site["clicks_per_day_now"], pct=site["clicks_change_pct"])
         elif site:

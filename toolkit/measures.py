@@ -83,16 +83,23 @@ def headline(series, period, key):
     return positions / impressions + 1 if impressions and positions is not None else None
 
 
-def verdicts_of(series, days, alpha):
-    """In words, whether each metric's change is beyond normal day-to-day variation. It's the test the diagnose playbook
-    uses, at the significance level in the config."""
+def tests_of(series, days):
+    """({metric: its test}, the smallest p-value these days can give), or ({}, 1) when they can't be tested. It's the test the diagnose playbook uses."""
     period = lambda name: (days[name], *(series[name][key] for key in ("clicks", "impressions", "position_sum")))
     try:
-        tests = stats.headline_tests(period("now"), period("prev"))
-        too_few = stats.smallest_p(days["now"], days["prev"]) >= alpha
+        return stats.headline_tests(period("now"), period("prev")), stats.smallest_p(days["now"], days["prev"])
     except (ValueError, ZeroDivisionError):
-        return {}
-    return {key: "too few days to tell" if too_few else "beyond normal variation" if test["p"] < alpha else "no clear change"
+        return {}, 1
+
+
+def verdicts_of(series, days, alpha):
+    """In words, whether each metric's change is beyond normal day-to-day variation, at the significance level in the config.
+    The averages are plain and the test matches the weekdays, so with uneven weekdays the two can point in opposite directions."""
+    tests, lowest = tests_of(series, days)
+    def turned(key):
+        now, prev = headline(series, "now", key), headline(series, "prev", key)
+        return now is not None and prev is not None and (now - prev) * tests[key]["diff"] < 0
+    return {key: "too few days to tell" if lowest >= alpha else "no clear change" if test["p"] >= alpha else "the weekdays differ" if turned(key) else "beyond normal variation"
             for key, test in tests.items()}
 
 

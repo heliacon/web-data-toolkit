@@ -8,8 +8,9 @@ from .panels import short
 from .reports import NO_QUERIES, calendar_days
 from .summary import clicks, largest, long_day, signed, sizes
 
-REAL, NOT_REAL = "beyond normal variation", "no clear change"
+REAL, NOT_REAL, TURNED = "beyond normal variation", "no clear change", "the weekdays differ"
 SAYS = {REAL: "That's more than normal day-to-day variation.", NOT_REAL: "That can't be told apart from normal day-to-day variation, so what's below may be nothing either.",
+        TURNED: "That's because the two periods have different weekdays. With the same weekdays compared, it went the other way.",
         "too few days to tell": "There are too few days to tell whether that's a real change."}
 
 

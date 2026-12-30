@@ -205,6 +205,12 @@ class DashboardAndPlaybookAgree(unittest.TestCase):
             words = measures.verdicts_of(measures.series_of(by_period), dates, alpha)
             self.assertEqual(words, {key: "beyond normal variation" if test["p"] < alpha else "no clear change" for key, test in tests.items()})
         self.assertEqual(words["position"], "beyond normal variation")
+        # every weekday is up and the period has more weekend days: the plain average fell, so the tile can't back it with the test
+        dates_of = lambda first, count: [(dt.date(2026, 8, 1) + dt.timedelta(first + n)).isoformat() for n in range(count)]
+        level = lambda day, lift: (200 if dt.date.fromisoformat(day).weekday() > 4 else 1000) * lift + int(day[-2:]) % 3
+        spans = {"now": dates_of(0, 30), "prev": dates_of(-30, 30)}
+        made = {name: [{"day": day, "clicks": level(day, 1.02 if name == "now" else 1), "impressions": 10000, "position_sum": 1} for day in span] for name, span in spans.items()}
+        self.assertEqual(measures.verdicts_of(measures.series_of(made), spans, 0.05)["clicks"], "the weekdays differ")
         few = {name: period[:3] for name, period in by_period.items()}
         self.assertEqual(set(measures.verdicts_of(measures.series_of(few), {n: d[:3] for n, d in dates.items()}, 0.05).values()), {"too few days to tell"})
 

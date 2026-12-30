@@ -122,6 +122,40 @@ class Monthly(Examples):
         self.assertRegex(total["figures"]["tested"], "normal day-to-day variation|too few days")
         self.assertIn(total["figures"]["tested"], total["text"]); self.assertTrue(any(line.endswith(f"against the days before. {total['figures']['tested']}") for line in said["summary"]), said["summary"])
 
+    def month_of(self, start, end, daily, breaks=()):
+        """The monthly report on a made-up site where each day has daily(day) clicks."""
+        from toolkit import demo
+        with tempfile.TemporaryDirectory() as t:
+            t = pathlib.Path(t); demo.make_history(t / "d.db")
+            cfg = demo.demo_config(t / "d.db"); cfg["known_breaks"] = list(breaks)
+            with contextlib.closing(sqlite3.connect(t / "d.db")) as db:
+                columns = {table: [row[1] for row in db.execute(f"PRAGMA table_info({table})")] for table in ("searchdata_site_impression", "searchdata_url_impression")}
+                for table, names in columns.items():
+                    sample = dict(zip(names, db.execute(f"SELECT * FROM {table} WHERE search_type = 'WEB' AND is_anonymized_query = 0 LIMIT 1").fetchone()))
+                    db.execute(f"DELETE FROM {table}")
+                    for n in range(120):
+                        day = dt.date(2026, 6, 1) + dt.timedelta(n)
+                        row = {**sample, "data_date": str(day), "clicks": daily(day), "impressions": 10000}
+                        db.execute(f"INSERT INTO {table} VALUES ({','.join('?' * len(names))})", [row[name] for name in names])
+                db.commit()
+            (t / "c.json").write_text(json.dumps(cfg))
+            with contextlib.redirect_stdout(io.StringIO()):
+                run.main(["ask", "monthly_report", "--start", start, "--end", end, "--config", str(t / "c.json"), "--out", str(t / "runs")])
+            return json.loads(next((t / "runs").rglob("findings.json")).read_text())
+
+    def test_a_month_with_other_weekdays_is_not_called_a_fall(self):
+        # BUG-1321: every weekday is 2% up in August, which has more weekend days than July
+        daily = lambda day: round((200 if day.weekday() > 4 else 1000) * (1.02 if day.month == 8 else 1)) + day.day % 3
+        said = self.month_of("2026-08-01", "2026-08-31", daily)
+        line = said["summary"][0]
+        self.assertIn("Clicks fell from", line); self.assertRegex(line, r"With the same weekdays compared, clicks rose by \d+\.\d a day, which is more than normal")
+        self.assertNotIn("That's more than normal", line)
+        four_weeks = self.month_of("2026-08-03", "2026-08-30", daily)["summary"][0]
+        self.assertNotIn("different weekdays", four_weeks)
+        broken = self.month_of("2026-08-01", "2026-08-31", daily, [{"date": "2026-08-10", "end": "2026-08-12", "what": "A test", "affects": ["clicks"]}])["summary"][0]
+        self.assertIn("Clicks can't be compared", broken); self.assertNotIn("normal day-to-day", broken)
+        self.assertIn("can't be tested on these dates", " ".join(self.month_of("2026-08-01", "2026-08-03", daily)["summary"]))
+
     def test_a_month_is_the_whole_month_and_nothing_else(self):
         config = str(self.made / "growth.json")
         self.assertIn("2026-09-01..2026-09-30", self.go("ask", "visibility", "--month", "2026-09", "--config", config))
