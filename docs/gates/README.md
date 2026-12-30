@@ -1,6 +1,6 @@
 # Release gates
 
-One report for each run of the milestone gate. v1.4.1 and v1.4.2 have none. The reports stay as they were written.
+One report for each run of the milestone gate. v1.4.1, v1.4.2 and v1.4.3 have none. The reports stay as they were written.
 
 | Release | Outcome | Report |
 |---|---|---|
