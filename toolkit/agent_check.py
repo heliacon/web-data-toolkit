@@ -117,7 +117,8 @@ def reporting(a, cfg, out):
                      "these rules:\n" + rules},
                     {"role": "user", "content": REPORT_Q + "\n\nThe toolkit ran `ask traffic_change`. FINDINGS.md:\n" + findings}], 500)
     normalise = lambda number: number.lstrip("-").rstrip("0").rstrip(".") if "." in number else number.lstrip("-")
-    allowed = {normalise(number) for number in re.findall(NUM, findings + REPORT_Q)}
+    # The list of runs at the end has folder names in it, and any number can be in one of those.
+    allowed = {normalise(number) for number in re.findall(NUM, findings.split("\n## Runs\n")[0] + REPORT_Q)}
     invented = sorted({number for number in re.findall(NUM, said) if normalise(number) not in allowed})
     checks = {"headline 25.71 -> 10.5 clicks per day": "25.71" in said and "10.5" in said,
               "the change without the outlier day (-30.0%)": bool(re.search(r"30(\.0)?\s?%", said)),

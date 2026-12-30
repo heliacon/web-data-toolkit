@@ -3,6 +3,7 @@ and a model that answers wrong must fail them. Otherwise the check proves nothin
 The trap answers in evals/traps.json are checked too: the right answer from the toolkit's own reports, each trap
 answer from the wrong method in plain SQL."""
 import json
+import os
 import pathlib
 import sqlite3
 import subprocess
@@ -61,11 +62,13 @@ def serve(good):
 class AgentCheck(unittest.TestCase):
     def check(self, good):
         s = serve(good)
+        # BUG-1316: 61 is the number the wrong model makes up, and it passed when the name of the temporary folder had it.
+        folder = tempfile.TemporaryDirectory(prefix="x61x")
         try:
             r = subprocess.run([sys.executable, "-m", "toolkit.agent_check", "--base-url", f"http://127.0.0.1:{s.server_port}/v1",
-                                "--model", "fake"], cwd=ROOT, capture_output=True, text=True, timeout=600)
+                                "--model", "fake"], cwd=ROOT, env={**os.environ, **dict.fromkeys(("TMPDIR", "TEMP", "TMP"), folder.name)}, capture_output=True, text=True, timeout=600)
         finally:
-            s.shutdown(); s.server_close()
+            s.shutdown(); s.server_close(); folder.cleanup()
         self.assertEqual(r.returncode, 0, r.stderr[-1500:])
         return r.stdout
 
