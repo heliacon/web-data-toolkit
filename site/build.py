@@ -50,7 +50,8 @@ NAME = "Web Data Toolkit"
 VERIFY = HERE / "google-site-verification.txt"       # optional: the content value of the Search Console meta tag
 AUTHOR = {"@type": "Person", "@id": f"{ORIGIN}/#person", "name": "Pete Dainty", "url": f"{ORIGIN}/",
           "sameAs": ["https://orcid.org/0009-0009-1796-5064", "https://www.linkedin.com/in/petedainty/",
-                     "https://medium.com/@petedainty", "https://github.com/heliacon"]}
+                     "https://medium.com/@petedainty", "https://github.com/heliacon",
+                     "https://heliacon.com/pete-dainty/"]}
 MEDIUM = "https://medium.com/@petedainty"
 ARTICLES = {"buffet": ("The SQL buffet for Search Console", f"{MEDIUM}/welcome-to-my-free-all-you-can-eat-sql-buffet-for-google-search-console-4e4ee981d1d5"),
             "ways": ("Three ways to connect AI agents to Search Console", f"{MEDIUM}/three-ways-to-give-your-ai-agent-google-search-console-data-5b25c04136e7")}
@@ -347,7 +348,8 @@ class Site:
 {self.header()}
 {frame}
 <footer><div><p>{NAME} is open source under the MIT licence.</p>
-<p>Made by <a rel="author" href="{ORIGIN}/">Pete Dainty</a>. Find me on <a rel="me" href="{MEDIUM}">Medium</a>, <a rel="me" href="https://www.linkedin.com/in/petedainty/">LinkedIn</a> and <a rel="me" href="https://github.com/heliacon">GitHub</a>.</p></div>
+<p>Made by <a rel="author" href="{ORIGIN}/">Pete Dainty</a>. Find me on <a rel="me" href="{MEDIUM}">Medium</a>, <a rel="me" href="https://www.linkedin.com/in/petedainty/">LinkedIn</a> and <a rel="me" href="https://github.com/heliacon">GitHub</a>.</p>
+<p>It's one of my projects at <a href="https://heliacon.com/work/web-data-toolkit/">Heliacon</a>.</p></div>
 <div><p>I wrote about this on Medium:</p><ul>{"".join(f'<li><a href="{u}">{esc(t)}</a></li>' for t, u in ARTICLES.values())}</ul></div></footer>
 <script src="{BASE}copy.js" defer></script><script src="{BASE}find.js" defer></script>{more}</body></html>
 """)

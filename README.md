@@ -467,6 +467,7 @@ Former Senior Director, Search Architect at eBay and Global Head of SEO at eBay 
 
 - [Welcome to my free all-you-can-eat SQL buffet for Google Search Console](https://medium.com/@petedainty/welcome-to-my-free-all-you-can-eat-sql-buffet-for-google-search-console-4e4ee981d1d5): the article that goes with this toolkit.
 - [Three Ways to Connect AI Agents to Google Search Console Data](https://medium.com/@petedainty/three-ways-to-give-your-ai-agent-google-search-console-data-5b25c04136e7): the trade-offs between MCP servers, BigQuery and a local database.
+- [Heliacon: the project page](https://heliacon.com/work/web-data-toolkit/) and [more about Pete Dainty](https://heliacon.com/pete-dainty/)
 - [Medium: research and articles](https://medium.com/@petedainty/about)
 - [LinkedIn: professional background](https://www.linkedin.com/in/petedainty/)
 - [GitHub: software and research projects](https://github.com/heliacon)
