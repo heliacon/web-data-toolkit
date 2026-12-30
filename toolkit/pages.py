@@ -120,22 +120,26 @@ def test_config(cfg, name, sources):
 
 
 def pairs_of(test, name, groups, control, host):
-    """{"pairs": [(changed, unchanged)] as url_keys, "unpaired": the pages that are in a group or in a pair and not in both}. Without "pairs" in the config there are none."""
-    written = test.get("pairs")
+    """{"pairs": [(changed, unchanged)] as url_keys, "unused": why the pairs in the config can't be used}. A test that somebody edited still
+    works without its pairs, and one that can't use them mustn't stop the reports that read every test."""
+    written, unused = test.get("pairs"), lambda why: {"pairs": [], "unused": why}
     if not written:
-        return {"pairs": [], "unpaired": 0}
+        return unused("")
     if len(groups) != 2 or not all(isinstance(rule, list) for rule in groups.values()):
-        raise ValueError(f"test {name}: pairs need two groups, each with a list of URLs")
+        return unused("they need two groups that are both a list of URLs")
     if not isinstance(written, list) or not all(isinstance(pair, list) and len(pair) == 2 and all(isinstance(url, str) and url.strip() for url in pair) for pair in written):
-        raise ValueError(f'test {name}: pairs is a list like [["/changed-page/", "/unchanged-page/"]]')
-    pairs, other = [tuple(url_key(url, host) for url in pair) for pair in written], next(group for group in groups if group != control)
-    apart = 0
-    for place, group in enumerate((other, control)):
-        listed, paired = {url_key(url, host) for url in groups[group]}, [pair[place] for pair in pairs]
-        if len(set(paired)) < len(paired):
-            raise ValueError(f"test {name}: a page is in more than one pair")
-        apart += len(listed ^ set(paired))
-    return {"pairs": [] if apart else pairs, "unpaired": apart}
+        return unused('they have to look like [["/changed-page/", "/unchanged-page/"]]')
+    left, changed = ({url_key(url, host) for url in groups[group]} for group in (control, next(group for group in groups if group != control)))
+    pairs = [tuple(url_key(url, host) for url in pair) for pair in written]
+    pairs = [(two, one) if one in left and two in changed else (one, two) for one, two in pairs]          # either order is clear from the groups
+    paired = [url for pair in pairs for url in pair]
+    if len(set(paired)) < len(paired):
+        return unused("a page is in them twice")
+    apart = len((left | changed) ^ set(paired))
+    if apart:
+        return unused(f"{apart} page{' is' if apart == 1 else 's are'} in a group or in a pair and not in both")
+    mixed = sum(one not in changed or two not in left for one, two in pairs)
+    return unused(f"{mixed} of them {'has' if mixed == 1 else 'have'} both pages in one group") if mixed else {"pairs": pairs, "unused": ""}
 
 
 def group_of(test, url, columns):
@@ -482,9 +486,10 @@ def page_test(cfg, engine, name, end, search_type, excluded):
         if clicks and top / clicks > .3:
             notes.append(f"{group}: one page has {100 * top / clicks:.0f}% of the clicks, so that page decides most of the result")
     if test["pairs"]:
-        notes.append(f"the pages are in {len(test['pairs'])} pairs, so each page is compared with the one it was paired with")
-    elif test["unpaired"]:
-        notes.insert(0, f"CHECK: {test['unpaired']} page{' is' if test['unpaired'] == 1 else 's are'} in a group or in a pair and not in both, so the pairs aren't used. A real effect can be harder to see without them")
+        halves = sum((one in at) != (two in at) for one, two in test["pairs"])
+        notes.append(f"the pages are in {len(test['pairs'])} pairs, so each page is compared with the one it was paired with" + (f". In {halves} of them only one page has impressions" if halves else ""))
+    elif test["unused"]:
+        notes.insert(0, f"CHECK: the pairs in the config aren't used, because {test['unused']}. A real effect can be harder to see without them")
     elif test["kind"]:
         notes.append("this test has no pairs in the config, because the toolkit didn't save them before v1.4.7. The pages are compared as two groups, and a real effect can be harder to see that way")
     notes += ["against_control is the group's change next to the control's change over the same days; for position a minus is better",

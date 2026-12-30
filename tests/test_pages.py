@@ -228,20 +228,23 @@ class PageReports(unittest.TestCase):
             result = self.run_it("test", "t")
         test, control = compare.call_args_list[0].args
         self.assertEqual((len(test), len(control)), (10, 10)); self.assertFalse(any(control[0])); self.assertTrue(any(test[0]))
+        self.assertIn("In 1 of them only one page", " ".join(result["notes"]))
         self.assertIsNone(self.clicks(result)["p"])                                         # nine pages with data on one side are too few
 
     def test_pairs_that_do_not_match_the_groups_are_not_used(self):
         self.pair_up()["pairs"].pop()
-        self.assertIn("CHECK: 2 pages are in a group or in a pair and not in both", self.run_it("test", "t")["notes"][0])
+        self.assertIn("2 pages are in a group or in a pair and not in both", self.run_it("test", "t")["notes"][0])
         self.pair_up(kind="titles").pop("pairs")
         self.assertIn("this test has no pairs", " ".join(self.run_it("test", "t")["notes"]))
-        for wrong, why in (({"pairs": [["/new/0"]]}, "pairs is a list like"), ({"groups": {"new": "/new/", "old": "/old/"}}, "a list of URLs")):
+        for wrong, why in (({"pairs": [["/new/0"]]}, "have to look like"), ({"groups": {"new": "/new/", "old": "/old/"}}, "both a list of URLs")):
             self.pair_up(**wrong)
-            with self.assertRaisesRegex(SystemExit, why):
-                self.run_it("test", "t")
+            self.assertIn(why, self.run_it("test", "t")["notes"][0]); self.assertTrue(self.table()["rows"])      # and the page table still works
         twice = self.pair_up(); twice["pairs"][1][0] = twice["pairs"][0][0]
-        with self.assertRaisesRegex(SystemExit, "more than one pair"):
-            self.run_it("test", "t")
+        self.assertIn("a page is in them twice", self.run_it("test", "t")["notes"][0])
+        turned = self.pair_up(); turned["pairs"] = [pair[::-1] for pair in turned["pairs"]]                 # the groups say which one was changed
+        self.assertIn("in 10 pairs", " ".join(self.run_it("test", "t")["notes"]))
+        mixed = self.pair_up()["pairs"]; mixed[0][1], mixed[1][0] = mixed[1][0], mixed[0][1]
+        self.assertIn("2 of them have both pages in one group", self.run_it("test", "t")["notes"][0])
 
     def test_what_a_pair_shares_does_not_hide_an_effect(self):
         """40 made-up tests of 20 pairs, with 10% noise that a pair shares: more are found with the pairs, and few when there's no effect."""

@@ -162,8 +162,9 @@ interval comes from picking pages at random 1,000 times, with repeats. If you te
 then the p-values are adjusted with Holm's method.
 
 `test new` saves its pairs in the config and the test uses them. The p-value then comes from swapping the two pages of a pair at random and the interval from picking
-whole pairs. That finds more when the two pages of a pair rise and fall together. In simulated tests with 20 pairs and a correlation of about 0.5 between them, it found
-a gain of 10% in 88% of the tests, and in 50% without the pairs. With no gain at all it was wrong in about 5%. If you change the groups by hand then change
+whole pairs. That finds more when the two pages of a pair rise and fall together. In simulated tests with 20 pairs, a correlation of about
+0.5 between them, 5% noise on each page and 10% that the pair shares, it found a gain of 10% in 88% of the tests, and in 50% without the pairs. With no gain at all
+it was wrong in about 5%. If you change the groups by hand then change
 `pairs` too, or the pairs aren't used. A test you made with v1.4.6 or earlier has no pairs saved, so it's compared as two groups.
 
 The interval is a little too narrow in a small test. In the same simulations it held the real effect in 91% of the tests with 20 pairs, 88% with 10 and 94% with 60.

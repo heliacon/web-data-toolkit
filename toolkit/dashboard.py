@@ -213,12 +213,13 @@ def dashboard(folder, cfg=None, live=None):
     notes = [(start, label) for start, _end, label in timeline if not label.startswith("google")]
     tested = tests_of(series, days)
     verdicts = verdicts_of(series, days, cfg.get("stats", {}).get("alpha", .05), tested)
+    matched = {key: test["diff"] for key, test in tested[0].items()}
     about = "page" if wanted.get("page") else "query" if wanted.get("query") else "site"
 
     movers_runs = runs.get("movers") or runs.get("segment_drill") or []
     movers = movers_runs[0][1] if movers_runs else []
     chosen = next(((m, r) for m, r in movers_runs if excluded_days(m)), movers_runs[0] if movers_runs else ({}, []))
-    lines = findings["summary"] if findings and findings.get("summary") else changes(series, verdicts, {"contribution": first(runs, "contribution"), "movers": chosen[1]}, cfg, window, about, tested[0].get("clicks", {}).get("diff"))
+    lines = findings["summary"] if findings and findings.get("summary") else changes(series, verdicts, {"contribution": first(runs, "contribution"), "movers": chosen[1]}, cfg, window, about, matched)
     told = warnings(series, {"query_classes": first(runs, "query_classes")}, cfg, window, wanted, excluded, search_type, dt.date.today() if live and not live["view"].get("end") else None)
     _found, barred = unsafe(cfg, window)
     bullets = lambda items: "<ul>" + "".join(f"<li>{esc(line)}</li>" for line in items) + "</ul>"
@@ -226,7 +227,7 @@ def dashboard(folder, cfg=None, live=None):
     if told:
         panels.append(f"<section class='panel w4 warn'><h2>About the data</h2>{bullets(told)}</section>")
     if headline(series, "now", "clicks") is not None:
-        panels += [tile(key, label, value_format, change_format, lower, series, "not compared" if key in barred else verdicts.get(key, "no test"), key == "clicks", chart)
+        panels += [tile(key, label, value_format, change_format, lower, series, "not compared" if key in barred else verdicts.get(key, "no test"), key == "clicks", chart, matched.get(key))
                    for key, label, value_format, change_format, lower in METRICS]
         heroes = []
         inside = [note for note in notes if calendar["now"] and calendar["now"][0] <= note[0] <= calendar["now"][-1]]

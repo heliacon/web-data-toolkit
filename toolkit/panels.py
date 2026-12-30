@@ -1,13 +1,13 @@
 """The parts the dashboard's pages are made of: tiles, tables and the buttons that open a page or a search."""
 from .charts import esc, sparkline
-from .measures import headline, num
+from .measures import headline, num, same_weekdays
 
 NOTHING = "<p class=sub>Nothing to list for these dates.</p>"
 VERDICTS = {
     "beyond normal variation": "The change is larger than the usual differences from day to day in these two periods, after comparing the same weekdays. It's evidence that something changed and doesn't say why.",
     "no clear change": "Days differ by about this much anyway, so the test can't tell. That isn't proof that nothing changed: a longer period can show a small change.",
-    "the weekdays differ": "The two periods have different weekdays and that turns this figure round. With the same weekdays compared, the change goes the other way. A multiple of 7 days avoids it.",
-    "partly the weekdays": "The two periods have different weekdays and that changes the size of this figure. With the same weekdays compared, the change goes the same way and is more than normal, but it's a different size. A multiple of 7 days avoids it.",
+    "the weekdays differ": "The days with data in the two periods aren't the same weekdays, and that turns this figure round. Full weeks with no missing days avoid it.",
+    "partly the weekdays": "The days with data in the two periods aren't the same weekdays, and that changes the size of this figure. Full weeks with no missing days avoid it.",
     "too few days to tell": "There are too few days in the two periods for a test.",
     "not compared": "Google's own data has a known fault in these dates, so a change could come from that. See About the data.",
     "no test": "This change can't be tested on these dates."}
@@ -71,7 +71,8 @@ def grid(heads, rows, groups=None):
 BAR = "<span class=vh>bar</span>"
 
 
-def tile(key, label, value_format, change_format, lower_better, series, verdict, selected, chart):
+def tile(key, label, value_format, change_format, lower_better, series, verdict, selected, chart, matched=None):
+    """matched is the change with the same weekdays compared, for a verdict that says the weekdays differ."""
     now, prev = headline(series, "now", key), headline(series, "prev", key)
     if now is None:
         return ""
@@ -92,7 +93,10 @@ def tile(key, label, value_format, change_format, lower_better, series, verdict,
         else:
             percent = f" ({minus(f'{change / prev * 100:+.1f}')}%)" if prev else ""
             text = ("▲ " if change > 0 else "▼ ") + minus(change_format.format(change)) + percent
-    against = (f"against {value_format.format(prev)}<details class=why><summary>{esc(verdict)}</summary><p>{esc(VERDICTS.get(verdict, ''))}</p></details>"
+    why = VERDICTS.get(verdict, "")
+    if verdict in ("the weekdays differ", "partly the weekdays") and matched is not None:
+        why += f" {same_weekdays(key, matched)}, which is more than normal day-to-day variation."
+    against = (f"against {value_format.format(prev)}<details class=why><summary>{esc(verdict)}</summary><p>{esc(why)}</p></details>"
                if prev is not None and verdict != "not compared" else f"<details class=why><summary>why not</summary><p>{esc(VERDICTS[verdict])}</p></details>" if verdict == "not compared" else "no comparison data")
     kind = {"clicks": "average for a day", "impressions": "average for a day", "ctr": "clicks out of impressions", "position": "1 is the top"}[key]
     return (f"<div class='panel w3 tile{' on' if selected else ''}' data-metric={key}>"

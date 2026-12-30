@@ -97,6 +97,15 @@ def uneven(raw, adjusted):
     return abs(raw - adjusted) > .1 * abs(adjusted)
 
 
+def same_weekdays(key, change):
+    """What a metric did with the same weekdays compared, in words. change is a test's diff, so CTR is a ratio and not in percent."""
+    size, start = abs(change) * (100 if key == "ctr" else 1), 2 if key == "ctr" else 1
+    text = next((text for decimals in range(start, 5) if float(text := f"{size:.{decimals}f}")), None)
+    name, unit = {"clicks": ("clicks", "a day"), "impressions": ("impressions", "a day"), "ctr": ("CTR", "points"), "position": ("average position", "places")}[key]
+    way = ("improved" if change < 0 else "worsened") if key == "position" else "rose" if change > 0 else "fell"
+    return f"With the same weekdays compared, {name} {way} by " + (f"{size:,.{len(text.split('.')[1])}f} {unit}" if text else f"less than 0.0001 {unit}")
+
+
 def verdicts_of(series, days, alpha, tested=None):
     """In words, whether each metric's change is beyond normal day-to-day variation, at the significance level in the config.
     The averages are plain and the test matches the weekdays, so with uneven weekdays the two can differ in size or point in opposite directions.

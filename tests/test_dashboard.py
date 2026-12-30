@@ -279,10 +279,23 @@ class Headlines(unittest.TestCase):
 
     def test_weekdays_that_change_the_figure_are_named_with_the_matched_change(self):
         rows = {"contribution": [{"segment": "shop", "clicks_change_per_day": "-80"}, {"segment": "blog", "clicks_change_per_day": "-20"}], "movers": self.movers("page", -50, 9)}
-        partly = headlines.changes(self.series(), {"clicks": headlines.PARTLY}, rows, {}, self.WINDOW, matched=-21.5)
+        partly = headlines.changes(self.series(), {"clicks": headlines.PARTLY}, rows, {}, self.WINDOW, matched={"clicks": -21.5})
         self.assertIn("With the same weekdays compared, clicks fell by 21.5 a day", partly[0]); self.assertIn("the weekdays are still in them", partly[-1]); self.assertEqual(len(partly), 5)
-        turned = headlines.changes(self.series(), {"clicks": headlines.TURNED}, rows, {}, self.WINDOW, matched=12)
+        turned = headlines.changes(self.series(), {"clicks": headlines.TURNED}, rows, {}, self.WINDOW, matched={"clicks": 12})
         self.assertEqual(len(turned), 1); self.assertIn("clicks rose by 12.0 a day", turned[0])          # no pages that lost most under a rise
+
+    def test_the_other_numbers_give_their_matched_change_too(self):
+        say = lambda key, verdict, change, **more: headlines.changes(self.series(**more), {key: verdict}, {}, {}, self.WINDOW, matched={key: change})[-1]
+        self.assertEqual(say("impressions", headlines.PARTLY, -1080.85, now=(100, 28706), prev=(100, 28815)), "Impressions fell from 28,815 to 28,706 a day. With the same weekdays compared, impressions fell by 1,080.8 a day.")
+        self.assertIn("CTR fell from 20.0% to 10.0%. With the same weekdays compared, CTR rose by 0.30 points.", say("ctr", headlines.TURNED, .003))
+        self.assertIn("Average position didn't change. With the same weekdays compared, average position improved by 0.04 places.", say("position", headlines.PARTLY, -.04))
+
+    def test_a_tile_gives_the_change_with_the_same_weekdays(self):
+        from toolkit import measures, panels
+        series = self.series()
+        chart = measures.aligned(series, {"now": [f"2026-11-{n:02d}" for n in range(2, 16)], "prev": [f"2026-10-{n}" for n in range(19, 32)] + ["2026-11-01"]}, self.WINDOW)[0]
+        draw = lambda verdict: panels.tile("clicks", "x", "{:.1f}", "{:+.1f}", False, series, verdict, True, chart, -21.5)
+        self.assertIn("With the same weekdays compared, clicks fell by 21.5 a day", draw(headlines.PARTLY)); self.assertNotIn("same weekdays compared", draw(headlines.NOT_REAL))
 
     def test_a_number_that_google_got_wrong_is_not_compared(self):
         cfg = {"known_breaks": [{"date": "2026-11-05", "end": "2026-11-07", "what": "Logging error.", "affects": ["impressions", "ctr"]}]}
