@@ -183,7 +183,7 @@ def summary(data):
         elif name == "month_dates":
             line = entry["text"]
         elif name == "month_total":
-            line = clicks(figures["before"], figures["now"], figures["pct"])[:-1] + (" against last year." if figures["against"] == "yoy" else " against the days before.")
+            line = clicks(figures["before"], figures["now"], figures["pct"])[:-1] + (" against last year." if figures["against"] == "yoy" else " against the days before.") + (f" {figures['tested']}" if figures.get("tested") else "")
         elif name == "month_coverage":
             line = f"Search Console itself shows {figures['clicks']:,} clicks a day. The figures here are for the searches Google names, which is {figures['pct']}% of them."
         elif name == "month_non_brand" and figures["against"] == "previous":

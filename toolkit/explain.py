@@ -264,7 +264,7 @@ def explain_metrics(ctx):
     findings.add(f"Clicks {clicks[0]} -> {clicks[1]} a day: {S.describe(tests['clicks']['p'], alpha, lowest)}.", "daily_devices", "clicks_test", clicks_per_day_prev=figures["clicks"][0], clicks_per_day_now=figures["clicks"][1],
                  p=known_p(tests["clicks"]["p"]), alpha=alpha, smallest_p=lowest, beyond_normal_variation=moves["clicks"] != "level")
     others = {"impressions": "impressions {} -> {} a day", "ctr": "CTR {:.2f}% -> {:.2f}%", "position": "average position {:.2f} -> {:.2f} (lower is higher on the page)"}
-    findings.add("The other numbers: " + "; ".join(words.format(*(sizes(*figures[number]) if number == "impressions" else figures[number])) + f", {S.describe(tests[number]['p'], alpha, lowest)}"
+    findings.add("The other numbers: " + "; ".join(words.format(*(sizes(*figures[number]) if number == "impressions" else figures[number])) + f": {S.describe(tests[number]['p'], alpha, lowest)}"
                                                     for number, words in others.items() if number in figures) + ".", "daily_devices", "other_numbers",
                  **{f"{number}_{period}": figures[number][index] for number in others if number in figures for index, period in enumerate(("prev", "now"))}, moves=moves)
     odd_days(ctx, findings, [{"period": period, "day": day, "clicks": count, "impressions": shown} for period in ("prev", "now") for day, count, shown in zip(*site[period][:3])])

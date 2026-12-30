@@ -48,6 +48,7 @@ Run it. Do not write these tests again.
 
 - **One Monday can stand in for another.** The days are shuffled within weekdays, so a steady trend or a season between the two periods counts as
   a change too. It's a real difference but not an event, so compare with last year as well.
+- **Each day stands alone.** Real days often follow each other, which gives more false alarms. The [figures are below](#methods-to-avoid-and-why).
 - **Both periods are covered in the same way.** Use the same number of days and look at the days with no data first. With a few days a test can
   only find large changes.
 - **No single day decides it.** One extreme day can hide a change or look like one, so give the result with and without it.

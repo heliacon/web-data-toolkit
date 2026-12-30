@@ -156,8 +156,11 @@ Git ignores these, along with `token.json` and any `*.db` files, so they shouldn
 
 ## Your data
 
-The pull scripts write to `GSC-setup/gsc.db` on your own machine and the dashboard runs there too. On the BigQuery path the data stays in your own project.
-The toolkit calls Google to get the data, run BigQuery reports and check the dates of Google's updates.
+The pull scripts write to `GSC-setup/gsc.db` on your own machine and the dashboard runs there too. The bulk export stays in your own
+BigQuery project, and the results of your reports are saved on your computer in `runs/`.
+
+To do that the scripts here call Google for your data, for BigQuery reports and for the dates of its updates. The index check also reads the sitemaps on your own
+site, and `agent_check` sends made-up sample data to the model you name.
 
 If you give an agent with a hosted model access to your data then what it reads goes to the company that runs the model. Use a
 [local model](docs/agents.md#4-local-agents) if it has to stay on your machine. A file from `pack` only leaves when you share it, and

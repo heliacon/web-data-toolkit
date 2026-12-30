@@ -117,6 +117,10 @@ class Monthly(Examples):
         self.assertIn(f"Clicks without your brand went from {other['clicks_per_day_prev']:,} to {other['clicks_per_day_now']:,} a day ({other['clicks_change_pct']:+}%)", (folder / "FINDINGS.md").read_text())
         names = [one["name"] for one in (said["findings"] if isinstance(said, dict) else said)]
         self.assertEqual((names.count("month_total"), names.count("month_non_brand"), names.count("month_winners"), names.count("month_losers"), names.count("page_to_work_on")), (2, 2, 1, 1, 3))
+        # the summary has the result of the test beside the change, and not only the finding further down
+        total = next(one for one in said["findings"] if one["name"] == "month_total" and one["figures"]["against"] == "previous")
+        self.assertRegex(total["figures"]["tested"], "normal day-to-day variation|too few days")
+        self.assertIn(total["figures"]["tested"], total["text"]); self.assertTrue(any(line.endswith(f"against the days before. {total['figures']['tested']}") for line in said["summary"]), said["summary"])
 
     def test_a_month_is_the_whole_month_and_nothing_else(self):
         config = str(self.made / "growth.json")

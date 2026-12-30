@@ -161,9 +161,9 @@ The p-value comes from mixing up which pages are in which group 1,000 times and 
 interval comes from picking pages at random 1,000 times, with repeats. If you test more than one group against the control
 then the p-values are adjusted with Holm's method.
 
-`test new` picks from pairs of similar pages but the sums don't use the pairs. In simulated tests with 20 pairs that gave no extra false alarms, but it
-missed real effects when the two pages of a pair rise and fall together. A gain of 10% was found in 88% of the tests when they didn't and in 51% when they did
-a little.
+`test new` picks from pairs of similar pages but the sums don't use the pairs. In simulated tests with 20 pairs that gave no extra false alarms, but it can
+miss a real effect when the two pages of a pair rise and fall together. With a correlation of about 0.5 between them, it found a gain of 10% in 52% of the tests and a
+test that uses the pairs found it in 88%.
 
 If you use the API then clicks and impressions come from `basic_ai_pull.py` when it covers the same days, because that has Google's
 full figures for each page. The normal pull asks for queries, so it misses every click on a query Google doesn't name.

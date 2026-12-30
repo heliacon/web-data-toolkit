@@ -91,7 +91,8 @@ def monthly_report(ctx, top=3):
             faults[AGAINST[compare]] = barred
             shown = ("Impressions can't be compared, because of a known fault in Google's data in these dates." if "impressions" in barred else
                      f"Impressions went from {site['impressions_per_day_prev']:,} to {site['impressions_per_day_now']:,} a day.")
-            findings.add(f"{words(site)} against {AGAINST[compare]}, {window['comparison'][0]} to {window['comparison'][1]}.{usual() if compare == 'previous' and table.endswith('site_impression') else ''} {shown}", "overview", "month_total", against=compare,
+            tested = usual() if compare == "previous" and table.endswith("site_impression") else ""
+            findings.add(f"{words(site)} against {AGAINST[compare]}, {window['comparison'][0]} to {window['comparison'][1]}.{tested} {shown}", "overview", "month_total", against=compare, tested=tested.strip(),
                          before=site["clicks_per_day_prev"], now=site["clicks_per_day_now"], pct=site["clicks_change_pct"])
         elif site:
             findings.limit(f"there are no clicks in {AGAINST[compare]} to compare with")

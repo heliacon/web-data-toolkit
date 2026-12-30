@@ -12,7 +12,8 @@ These are the steps to set up the Web Data Toolkit for a user. Follow them in or
 - **The user supplies credentials.** Do not create Google credentials, projects or service accounts for the
   user unless they ask you to. Tell them where the file goes and wait for them to put it there.
 - **Say where the data goes.** If you run on a hosted model, what you read goes to your provider. Tell the user before you read their
-  data for the first time, and offer a local model (`docs/agents.md`) or `pack --redact-queries` if that is a problem.
+  data for the first time, and offer a local model (`docs/agents.md`) if that is a problem. Or the user can run `ask` and then `pack --redact-queries` without you and
+  give you that file. It has no search queries in it, but it does have the page addresses.
 - **Keep the data local.** Do not upload `gsc.db`, query results or exports to any service. `pack` writes a file
   for the user to share with an agent that has no data access: the user decides where it goes, never you. Offer
   `--redact-queries`.
