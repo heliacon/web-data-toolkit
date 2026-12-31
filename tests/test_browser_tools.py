@@ -225,9 +225,72 @@ class Sums(unittest.TestCase):
         heads = "Query,Current clicks,Previous clicks,Current impressions,Previous impressions\n"
         got = self.out("read(given)", heads + "boots,10,invalid,100,100\nshoes,10,250,100,100\nhats,5,-,50,-\ntent,,8,,80\nrope,5,-,50,100\nsock,1,1,10,10\n")
         self.assertEqual({row["query"]: (row["clicks"], row["before"]["clicks"]) for row in got["rows"]}, {"hats": (5, 0), "tent": (0, 8), "sock": (1, 1)})
-        self.assertEqual((got["skipped"], got["left"]), (3, [{"why": "a number that can't be read", "rows": 2, "first": "boots"}, {"why": "more clicks than impressions", "rows": 1, "first": "shoes"}]))
+        self.assertEqual((got["skipped"], got["left"]), (3, [{"why": "a number that can't be read", "rows": 2, "first": "boots, row 2: Previous clicks is invalid"}, {"why": "more clicks than impressions", "rows": 1, "first": "shoes, row 3: 250 clicks and 100 impressions"}]))
         for heads in ("Query,Current clicks,Previous clicks,Impressions\n", "Query,Clicks,Current impressions,Previous impressions\n"):
             self.refused("Export both for the two periods", "read(given)", heads + "boots,1,2,3\n")
+
+    def test_the_heading_says_which_period_a_column_is(self):
+        """BUG-1353: the first column of clicks was always the later period, so a file the other way round turned a gain into a loss."""
+        names, values = ("clicks", "impressions", "ctr", "position"), {("now", "clicks"): 20, ("now", "impressions"): 200, ("now", "ctr"): "10%", ("now", "position"): 3, ("before", "clicks"): 10, ("before", "impressions"): 100, ("before", "ctr"): "10%", ("before", "position"): 5}
+        rng, columns = random.Random(5), list(values)
+        for now, before in (("Current", "Previous"), ("Last 28 days", "Previous 28 days"), ("Last 3 months", "Same period last year"), ("2026-10-29 - 2026-11-25", "2026-10-01 - 2026-10-28"), ("10/29/26 - 11/25/26", "10/1/26 - 10/28/26"),
+                            ("29/10/2026 - 25/11/2026", "01/10/2026 - 28/10/2026"), ("Oct 29, 2026 - Nov 25, 2026", "Oct 1, 2026 - Oct 28, 2026"), ("29 Oct 2026", "1 Oct 2026"), ("2026", "2025"), ("This month", "Last month"), ("After", "Before"), ("", "Previous")):
+            for turn in range(6):
+                order = columns if not turn else rng.sample(columns, len(columns))
+                heads = ['"' + f"{now if when == 'now' else before} {name}".strip() + '"' for when, name in order]
+                row = self.out("read(given).rows[0]", f"Top queries,{','.join(heads)}\nboots,{','.join(str(values[one]) for one in order)}\n")
+                self.assertEqual((row["clicks"], row["impressions"], row["position"], row["before"]), (20, 200, 3, {"clicks": 10, "impressions": 100, "position": 5}), heads)
+        self.assertEqual(len(names), 4)
+
+    def test_dates_that_can_be_read_two_ways_keep_the_order_of_search_console(self):
+        got = self.out("read(given)", "Top queries,3/4/26 Clicks,4/3/26 Clicks,3/4/26 Impressions,4/3/26 Impressions\nboots,20,10,200,100\n")
+        self.assertEqual((got["rows"][0]["clicks"], got["rows"][0]["before"]["clicks"], got["names"], got["unsure"]), (20, 10, ["3/4/26", "4/3/26"], True))
+        self.assertFalse(self.out("read(given)", "Top queries,Current clicks,Previous clicks,Current impressions,Previous impressions\nboots,20,10,200,100\n")["unsure"])
+
+    def test_periods_that_cannot_be_told_apart_are_refused(self):
+        for heads in ("Period A clicks,Period B clicks,Period A impressions,Period B impressions", "Clicks,Clicks,Impressions,Impressions", "Current clicks,Previous clicks,2026 impressions,2025 impressions",
+                      "Current clicks,Previous clicks,Current impressions,Previous impressions,Position", "Current clicks,Previous clicks,Current impressions,Previous impressions,May position,June position"):
+            self.refused("Current clicks, Previous clicks, Current impressions, Previous impressions", "read(given)", f"Top queries,{heads}\nboots,10,20,100,200,3,4\n")
+
+    def test_a_number_of_clicks_is_a_whole_number(self):
+        """BUG-1354: 10% was 0.1 clicks, 1.5 was 1.5 and 12 34 was 1,234."""
+        for good, value in (("1,234", 1234), ("1.234", 1234), ("1 234", 1234), ("1\u202f234\u202f567", 1234567), ("1'234", 1234), ("1234", 1234), ("5.0", 5), ("1,234.00", 1234), ("0", 0), (" 7 ", 7), ("1.2e3", 1200)):
+            self.assertEqual(self.out("read(given).rows[0].clicks", f'query,clicks,impressions\nboots,"{good}",5000000\n'), value, good)
+        for bad in ("10%", "1.5", "1,5", "12 34", "1 2345", "1234 567", "1e309", "-5", "9007199254740993", "£4", "abc", "1.2e0"):
+            got = self.out("read(given)", f'Top queries,Clicks,Impressions,Position\nboots,"{bad}",5000,4\nsocks,3,100,6\n')
+            self.assertEqual(([row["query"] for row in got["rows"]], got["left"]), (["socks"], [{"why": "a number that can't be read", "rows": 1, "first": f"boots, row 2: Clicks is {bad}"}]), bad)
+        self.refused("boots, row 2: Clicks is 10%", "read(given)", "Top queries,Clicks,Impressions,Position\nboots,10%,100,4\nsocks,1.5,100,6\nhats,12 34,2000,8\n")
+        self.assertEqual(self.out("['12 34', '1 234.5', '12 %', '1 2'].map(M.number)"), [None, 1234.5, .12, None])
+
+    def test_a_week_is_a_date(self):
+        for head in ("week_start", "Week start", "Week", "data_date", "date"):
+            self.assertEqual(self.out("read(given).parts", f"{head},Page,Clicks,Impressions\n2026-11-01,https://example.com/,10,100\n"), ["page", "date"], head)
+
+    def test_a_file_with_two_periods_uses_its_own(self):
+        one, two = "query,clicks,impressions\nboots,60,200\n", "query,current clicks,previous clicks,current impressions,previous impressions\nboots,20,10,200,100\n"
+        code = "(({ from, why, rows }) => [from, why || '', rows && rows[0].before.clicks])(M.comparison(read(given[0]), given[1] ? [{ name: 'e.csv', table: read(given[1]) }] : [], 'query'))"
+        self.assertEqual(self.out(code, [two, one])[::2], ["own", 10]); self.assertEqual(self.out(code, [one, one])[::2], ["earlier", 60])
+        self.assertEqual(self.out(code, [one, None]), ["none", "", None]); self.assertEqual(self.out(code, [two, None])[::2], ["own", 10])
+        wrong = self.out(code, [one, "page,clicks,impressions\nhttps://e.com/,1,2\n"])
+        self.assertEqual(wrong[0], "none"); self.assertIn("None of these files has a column for the query", wrong[1])
+
+    def test_what_is_typed_in_has_to_be_a_number(self):
+        """BUG-1356: an empty box counted as 0 and 1.5 clicks was fine."""
+        self.assertEqual(self.out("[M.amount('0', 'Clicks now'), M.amount('2.5', 'Low CTR', { whole: false })]"), [0, 2.5])
+        self.refused("Fill in Clicks now", "M.amount(' ', 'Clicks now')"); self.refused("Clicks now has to be a whole number", "M.amount('1.5', 'Clicks now')")
+        for text in ("0", "0.9", "21"):
+            self.refused("Position has to be from 1 to 20", f"M.amount('{text}', 'Position', {{ whole: false, least: 1, most: 20 }})")
+
+    def test_the_lines_of_a_map_say_what_is_wrong(self):
+        self.refused("Row 1 needs two full URLs starting with https:// or http://", "M.movesOf(given)", "/a,/b\n")
+        self.refused("Row 1 needs", "M.movesOf(given)", "https://e.com/a\n")
+        got = self.out("M.movesOf(given)", "old,new\nhttps://e.com/a,https://e.com/b\n/c,https://e.com/d\nHTTPS://e.com/e , https://e.com/f\n")
+        self.assertEqual((got["list"], got["left"]), ([["https://e.com/a", "https://e.com/b"], ["HTTPS://e.com/e", "https://e.com/f"]], [3]))
+
+    def test_the_days_used_are_explained(self):
+        for asked, held, words in ((30, 483, "Using 28 days in each period and not 30, because only whole weeks are compared"), (364, 483, "Using 238 days in each period and not 364. This file has 483 days"), (28, 483, "Using 28 days in each period. This file has 483 days")):
+            got = self.out("M.daysNote(M.drop(read(given[0]), given[1]), given[1])", [days(held, lambda n: 5 + n % 3), asked])
+            self.assertIn(words, got)
 
     def test_a_day_without_data_is_not_a_day_without_clicks(self):
         heads = "Date,Last 28 days Clicks,Previous 28 days Clicks,Last 28 days Impressions,Previous 28 days Impressions\n"
@@ -427,12 +490,18 @@ class Sums(unittest.TestCase):
         before, after = ("page,clicks,impressions\n" + rows for rows in ("https://e.com/a,280,900\nhttps://e.com/b,140,900\nhttps://e.com/lost,28,90\n", "https://e.com/new,105,900\nhttps://e.com/a,14,90\n"))
         got = self.out("M.migration(read(given[0]), read(given[1]), given[2], [28, 14])", [before, after, [["https://e.com/a", "https://e.com/new"], ["https://e.com/b", "https://e.com/new"]]])
         row = got["rows"][0]
-        self.assertEqual((row["was"], row["now"], row["left"], row["kept"]), (15, 7.5, 1, .5))
+        self.assertEqual((row["was"], row["now"], row["left"], row["kept"]), (15, 7.5, 1, 8.5 / 15))
+        self.assertEqual((row["moved"], got["moved"], got["kept"]), (.5, .5, 8.5 / 15))
         self.assertEqual([one["page"] for one in got["missing"]], ["https://e.com/lost"])
         kept = self.out("M.migration(read(given[0]), read(given[1]), [['https://e.com/a','https://e.com/b'],['https://e.com/b','https://e.com/b']], [28, 14])", [before, "page,clicks,impressions\nhttps://e.com/b,140,900\n"])["rows"][0]
         self.assertEqual((kept["was"], kept["now"], kept["left"]), (15, 10, 0))      # merged into a page that stays, so nothing is left behind
         written = self.out("M.migration(read(given[0]), read(given[1]), [['https://e.com/é','https://e.com/b']], [28, 28])", ["page,clicks,impressions\nhttps://e.com/%C3%A9,280,900\n", "page,clicks,impressions\nhttps://e.com/b,140,900\n"])["rows"][0]
         self.assertEqual((written["was"], written["now"]), (10, 5))
+        # BUG-1347: 70 stay on the old address and 20 are at the new one. The page that's a target of the map isn't missing from it
+        both = self.out("M.migration(read(given[0]), read(given[1]), given[2], [1, 1])", ["page,clicks,impressions\nhttps://e.com/a,100,900\n", "page,clicks,impressions\nhttps://e.com/a,70,900\nhttps://e.com/b,20,900\n", [["https://e.com/a", "https://e.com/b"]]])
+        self.assertEqual([both["rows"][0][name] for name in ("moved", "kept")], [.2, .9]); self.assertEqual((both["moved"], both["kept"]), (.2, .9))
+        gone = self.out("M.migration(read(given[0]), read(given[1]), given[2], [1, 1])", ["page,clicks,impressions\nhttps://e.com/a,10,900\nhttps://e.com/b,20,900\nhttps://e.com/lost,5,90\n", "page,clicks,impressions\nhttps://e.com/other,1,900\n", [["https://e.com/a", "https://e.com/b"]]])
+        self.assertEqual([one["page"] for one in gone["missing"]], ["https://e.com/lost"])
         self.refused("the same apart from http", "M.migration(read(given[0]), read(given[1]), [['http://e.com/a','https://e.com/a/']], [28, 28])", [before, after])
         self.refused("goes to two addresses", "M.migration(read(given[0]), read(given[1]), [['a','b'],['a','c']], [28, 28])", [before, after])
 

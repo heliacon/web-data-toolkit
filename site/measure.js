@@ -38,7 +38,9 @@ const Measure = (() => {
 
   // 1,234 and 1 234 and 12.5% and 12,5% as numbers, or null. A dash or an empty cell isn't zero.
   const number = (text) => {
-    let value = String(text ?? "").replace(/[\s\u00a0\u202f']/g, "").replace(/\u2212/g, "-");
+    const written = String(text ?? "").trim().replace(/\s*%$/, "%");
+    if (/[\s'\u2019]/.test(written) && !/^[-\u2212]?\d{1,3}([\s'\u2019]\d{3})+([.,]\d+)?%?$/.test(written)) return null;      // a space only groups thousands, so 12 34 isn't a number
+    let value = written.replace(/[\s'\u2019]/g, "").replace(/\u2212/g, "-");
     const percent = value.endsWith("%");
     if (percent) value = value.slice(0, -1);
     const comma = value.lastIndexOf(","), dot = value.lastIndexOf(".");
@@ -48,22 +50,55 @@ const Measure = (() => {
     return percent ? Number(value) / 100 : Number(value);
   };
 
-  // Clicks and impressions are whole, so in 1.000 the dot can only be for thousands.
-  const wholeNumber = (text) => { const value = String(text ?? "").trim(); return number(/^\d{1,3}(\.\d{3})+$/.test(value) ? value.replace(/\./g, "") : value); };
+  // Clicks and impressions are whole, so in 1.000 the dot can only be for thousands. 5.0 is 5, as a spreadsheet can write it. 1.5 and 10% aren't counts.
+  const wholeNumber = (text) => {
+    const written = String(text ?? "").trim(), value = /%/.test(written) ? null : number(/^\d{1,3}(\.\d{3})+$/.test(written) ? written.replace(/\./g, "") : written);
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  };
+  // A number from a box on the page. An empty box isn't 0.
+  const amount = (text, name, { whole = true, least = 0, most = Infinity } = {}) => {
+    const written = String(text ?? "").trim(), value = Number(written);
+    if (!written || !Number.isFinite(value)) refuse(`Fill in ${name} with a number.`);
+    if (value < least || value > most) refuse(`${name} has to be ${most === Infinity ? `${least} or more` : `from ${least} to ${most}`}.`);
+    if (whole && !Number.isInteger(value)) refuse(`${name} has to be a whole number.`);
+    return value;
+  };
 
   const blank = (text) => /^[-\u2013\u2014~]?$/.test(String(text ?? "").trim());
 
   const NAMES = {
-    query: /^(top )?(quer(y|ies)|searche?s?|keywords?)$/, page: /^((top )?pages?|(landing )?page url|urls?|address)$/, date: /^(date|day|data_date|week|week_start)$/, device: /^devices?$/, country: /^(country|countries)$/,
+    query: /^(top )?(quer(y|ies)|searche?s?|keywords?)$/, page: /^((top )?pages?|(landing )?page url|urls?|address)$/, date: /^(date|day|week|week start)$/, device: /^devices?$/, country: /^(country|countries)$/,
     clicks: /(^|\s)clicks$/, impressions: /(^|\s)impressions$/, ctr: /(^|\s)(ctr|site ctr|url ctr)$/, position: /(^|\s)((average |avg\.? )?position)$/,
   };
   const NUMBERS = ["clicks", "impressions", "ctr", "position"], PARTS = ["query", "page", "date", "device", "country"];
+
+  // The dates in a heading, as [first, last], or null. 3/4/26 is read with the month first or with the day first.
+  const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], MONTH = `(${MONTHS.join("|")})[a-z]*\\.?`;
+  const DATES = new RegExp(`(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})|(\\d{1,2})[-/.](\\d{1,2})[-/.](\\d{4}|\\d{2})|\\b${MONTH} (\\d{1,2}),? (\\d{4})|(\\d{1,2}) ${MONTH},? (\\d{4})|\\b${MONTH} (\\d{4})|\\b(20\\d\\d)\\b`, "g");
+  const datesIn = (label, monthFirst) => {
+    const found = [...label.matchAll(DATES)].map((one) => {
+      const parts = one[1] ? [one[1], one[2], one[3]] : one[4] ? [one[6].length === 2 ? `20${one[6]}` : one[6], ...(monthFirst ? [one[4], one[5]] : [one[5], one[4]])] : one[7] ? [one[9], MONTHS.indexOf(one[7]) + 1, one[8]] : one[10] ? [one[12], MONTHS.indexOf(one[11]) + 1, one[10]] : one[13] ? [one[14], MONTHS.indexOf(one[13]) + 1, 1] : [one[15], 1, 1];
+      const text = parts.map((part) => String(part).padStart(2, "0")).join("-");
+      return isDay(text) ? at(text) : null;
+    });
+    return found.length && !found.includes(null) && found.every((one, n) => !n || one >= found[n - 1]) ? [found[0], found.at(-1)] : null;
+  };
+  // Which of two period names is the later one: {later: 0 or 1, unsure}, or null when they don't say.
+  const EARLIER = /\b(previous|prev|prior|preceding|before|earlier|old|comparison|compared?|baseline|last year|years? ago|same period)\b/, LATER = /\b(current|this|now|latest|later|recent|new|after)\b/;
+  const laterOf = (labels) => {
+    if (labels[0] === labels[1]) return null;
+    for (const [words, is] of [[EARLIER, 1], [LATER, 0]]) { const has = labels.map((one) => words.test(one)); if (has[0] !== has[1]) return { later: has[0] ? is : 1 - is, unsure: false }; }
+    const read = [true, false].map((monthFirst) => labels.map((one) => datesIn(one, monthFirst))).filter((pair) => pair[0] && pair[1]).map(([a, b]) => a[1] - b[1] || a[0] - b[0]).filter(Boolean);
+    if (!read.length) return null;
+    // Dates that can be read both ways: Search Console writes the later period first.
+    return read.every((one) => one > 0) ? { later: 0, unsure: false } : read.every((one) => one < 0) ? { later: 1, unsure: false } : { later: 0, unsure: true };
+  };
 
   // What a table holds: {parts, periods, rows}. A row has clicks, impressions, position and, when the export compares two periods, before.
   const readTable = (cells) => {
     if (cells.length < 2) refuse("This file has no rows. Export it again from Search Console with some dates that have data.");
     const heads = cells[0].map((head) => head.trim().toLowerCase().replace(/_/g, " ").replace("data date", "date")), at = {};
-    let guess = false;
+    let guess = false, names = null, unsure = false;
     for (const [name, shape] of Object.entries(NAMES)) heads.forEach((head, place) => { if (shape.test(head)) (at[name] ??= []).push(place); });
     if (!at.clicks || !at.impressions) {
       // An export in another language has the same five columns in the same order, and only the CTR has a percent sign.
@@ -77,10 +112,25 @@ const Measure = (() => {
       const part = /^\d{4}-\d\d-\d\d/.test(value) ? "date" : /^https?:/.test(value) ? "page" : named ? "other" : "query";
       Object.assign(at, two ? { clicks: [1, 2], impressions: [3, 4], ctr: [5, 6], position: [7, 8] } : { clicks: [1], impressions: [2], ctr: [3], position: [4] }, { [part]: [0] });
       guess = part === "query";
+      if (two) names = ["", ""];                          // these headings can't be read, so the order of Search Console is all there is
     }
     const periods = at.clicks.length > 1 ? 2 : 1;
     if (at.clicks.length > 2) refuse("This file has more than two columns of clicks, so I can't tell which periods they are.");
     if (at.clicks.length !== at.impressions.length) refuse("This file has two periods for clicks or for impressions and only one for the other. Export both for the two periods.");
+    if (periods === 2 && !names) {
+      // The heading says which period a column is for, and its place doesn't. Every number has to name the same two periods.
+      const label = (name, place) => heads[place].replace(NAMES[name], "").replace(/[\s:(-]+$/, "").trim(), two = at.clicks.map((place) => label("clicks", place)), found = laterOf(two);
+      const say = (name) => refuse(`I can't tell which column of ${name} is for the later period. The headings have to name the same two periods for every number, such as Current clicks, Previous clicks, Current impressions, Previous impressions.`);
+      if (!found) say("clicks");
+      names = found.later ? [two[1], two[0]] : two;
+      unsure = found.unsure;
+      for (const name of ["clicks", "impressions", "position"]) {
+        if (!at[name]) continue;
+        const places = names.map((one) => at[name].filter((place) => label(name, place) === one));
+        if (at[name].length !== 2 || places.some((one) => one.length !== 1)) say(name);
+        at[name] = places.map((one) => one[0]);
+      }
+    }
     const parts = PARTS.filter((name) => at[name]);
     const take = (row, turn) => {
       const got = Object.fromEntries(NUMBERS.map((name) => [name, at[name] && at[name][turn] !== undefined ? (name === "clicks" || name === "impressions" ? wholeNumber : number)(row[at[name][turn]]) : null]));
@@ -88,19 +138,24 @@ const Measure = (() => {
       if (periods === 2 && ["clicks", "impressions"].every((name) => blank(row[at[name][turn]]))) return { clicks: 0, impressions: 0, position: null, empty: true };
       return { clicks: got.clicks, impressions: got.impressions, position: got.impressions ? got.position : null };
     };
-    // Why a row can't be used, or nothing. Both periods get the same check.
-    const wrong = (one) => (one.clicks === null || one.impressions === null || one.clicks < 0 ? "a number that can't be read" : one.impressions < one.clicks ? "more clicks than impressions" : null);
+    // Why a row can't be used and the cell it's about, or nothing. Both periods get the same check.
+    const wrong = (one, turn, row) => {
+      const bad = ["clicks", "impressions"].find((name) => one[name] === null);
+      if (bad) return ["a number that can't be read", `${cells[0][at[bad][turn]].trim()} is ${(row[at[bad][turn]] || "").trim() || "empty"}`];
+      return one.impressions < one.clicks ? ["more clicks than impressions", `${one.clicks} clicks and ${one.impressions} impressions`] : null;
+    };
     const rows = [], left = new Map();
-    for (const row of cells.slice(1)) {
+    for (const [n, row] of cells.slice(1).entries()) {
       const sides = Array.from({ length: periods }, (_one, turn) => take(row, turn));
-      const names = Object.fromEntries(parts.map((name) => [name, (row[at[name][0]] || "").trim()]));
-      if (names.date) names.date = names.date.slice(0, 10);
-      const why = names.date !== undefined && !isDay(names.date) ? "a date that can't be read" : sides.map(wrong).find(Boolean);
-      if (why) { const old = left.get(why) || { why, rows: 0, first: row[at[parts[0]]?.[0]] || "" }; old.rows += 1; left.set(why, old); continue; }
-      rows.push({ ...names, ...sides[0], ...(periods === 2 ? { before: sides[1] } : {}) });
+      const called = Object.fromEntries(parts.map((part) => [part, (row[at[part][0]] || "").trim()]));
+      if (called.date) called.date = called.date.slice(0, 10);
+      const name = (row[at[parts[0]]?.[0]] || "").trim(), bad = called.date !== undefined && !isDay(called.date) ? ["a date that can't be read"] : sides.map((one, turn) => wrong(one, turn, row)).find(Boolean);
+      // The headings are row 1, as in a spreadsheet.
+      if (bad) { const [why, cell] = bad, old = left.get(why) || { why, rows: 0, first: cell ? `${name ? `${name}, ` : ""}row ${n + 2}: ${cell}` : name }; old.rows += 1; left.set(why, old); continue; }
+      rows.push({ ...called, ...sides[0], ...(periods === 2 ? { before: sides[1] } : {}) });
     }
-    if (!rows.length) refuse("None of the rows could be read. Check that the file is a CSV export and that dates look like 2026-11-30.");
-    return { parts, periods, rows, skipped: total([...left.values()], (one) => one.rows), left: [...left.values()], guess, cut: rows.length >= 1000 && rows.length % 1000 === 0 };
+    if (!rows.length) refuse(`None of the ${cells.length - 1} rows could be used. ${[...left.values()].map((one) => `${one.rows} with ${one.why}${one.first ? `, such as ${one.first}` : ""}`).join("; ")}. Dates have to look like 2026-11-30, and clicks and impressions are whole numbers.`);
+    return { parts, periods, names, unsure, rows, skipped: total([...left.values()], (one) => one.rows), left: [...left.values()], guess, cut: rows.length >= 1000 && rows.length % 1000 === 0 };
   };
 
   // One row for each search or page. A file with dates or devices in it has several.
@@ -271,6 +326,12 @@ const Measure = (() => {
     for (const row of old.values()) out.push({ [name]: row[name], clicks: 0, impressions: 0, position: null, before: row });
     return out;
   };
+  // The two periods to compare. A file that has two itself uses those, also when there's an earlier file next to it.
+  const comparison = (main, earlier, part) => {
+    if (main.periods === 2) return { from: "own", rows: main.rows, names: main.names, unsure: main.unsure };
+    if (!earlier.length) return { from: "none" };
+    try { return { from: "earlier", rows: pair(main.rows, pick(earlier, part).rows, part) }; } catch (error) { return { from: "none", why: error.message }; }
+  };
   const moved = (rows) => {
     const each = rows.map((row) => ({ ...row, change: row.clicks - row.before.clicks, state: !row.before.impressions ? "only in the later one" : !row.impressions ? "only in the earlier one" : "in both" })).sort((a, b) => a.change - b.change);
     const sums = (pick) => ({ clicks: total(rows, (row) => pick(row).clicks), impressions: total(rows, (row) => pick(row).impressions) });
@@ -350,6 +411,12 @@ const Measure = (() => {
     }
     const p = (hits + 1) / (turns + 1);
     return { now: side(a), before: side(b), change: seen, p, weekdays: days, verdict: smallest >= 0.05 ? "too few days to tell" : p < 0.05 ? "more than normal day-to-day variation" : "no clear change" };
+  };
+
+  // Which days were compared, for next to the box somebody typed a number of days in.
+  const daysNote = (got, asked) => {
+    const fits = 7 * Math.floor(asked / 7), file = got.paired ? ` This file has ${got.held} days in each period.` : ` This file has ${got.held} days.`;
+    return `Using ${got.length} days in each period${got.length === asked ? "" : ` and not ${asked}`}${got.length !== asked && got.length === fits ? ", because only whole weeks are compared" : ""}.${got.length < fits || got.length === asked ? file : ""}`;
   };
 
   // One row for each day with data, in order. Empty cells are zero for a search, and for a day they mean that nothing was recorded.
@@ -445,6 +512,14 @@ const Measure = (() => {
     return { years: runs.map((year) => `${year[0][0]} to ${year[11][0]}`), rows, agree, size, seasonal: agree >= 0.6 && size >= 0.2 };
   };
 
+  // The lines of a map that can be used, and the numbers of the ones that can't.
+  const movesOf = (text) => {
+    const all = parseCsv(text).map((row) => row.map((one) => one.trim())), full = (one) => /^https?:\/\/[^/]/i.test(one || ""), list = [], left = [];
+    all.forEach((row, n) => { if (full(row[0]) && full(row[1])) list.push([row[0], row[1]]); else if (n || row.some((one) => /[/.]/.test(one)) || row.length < 2) left.push(n + 1); });        // a first row such as old,new is a heading
+    if (!list.length) refuse(left.length ? `Row ${left[0]} needs two full URLs starting with https:// or http://, the old address and the new one.` : "The list of moves has no addresses in it.");
+    return { list, left };
+  };
+
   // Old addresses to new ones. Several old pages can go to one new page. Clicks are per day, because the periods can differ in length.
   const migration = (before, after, moves, days) => {
     for (const [table, word] of [[before, "before"], [after, "after"]]) if (!table.parts.includes("page")) refuse(`The file from ${word} the move has no pages in it. Use Pages.csv from the download.`);
@@ -461,10 +536,11 @@ const Measure = (() => {
     const get = (map, name) => map.get(name) || { clicks: 0, impressions: 0 }, rows = [];
     for (const [to, froms] of targets) {
       const earlier = [...new Set([...froms, to])], was = total(earlier, (one) => get(old, one).clicks) / days[0], now = get(fresh, to).clicks / days[1], left = total(froms.filter((one) => one !== to), (one) => get(fresh, one).clicks) / days[1];
-      rows.push({ to: shown.get(to), from: froms.map((one) => shown.get(one)), known: earlier.some((one) => old.has(one)), was, now, left, kept: was ? now / was : null, seen: get(fresh, to).impressions > 0 });
+      rows.push({ to: shown.get(to), from: froms.map((one) => shown.get(one)), known: earlier.some((one) => old.has(one)), was, now, left, moved: was ? now / was : null, kept: was ? (now + left) / was : null, seen: get(fresh, to).impressions > 0 });
     }
-    const missing = [...old].filter(([page, one]) => one.clicks && !given.has(page) && !fresh.has(page)).map(([page, one]) => ({ page: shown.get(page), was: one.clicks / days[0] })).sort((a, b) => b.was - a.was);
-    return { rows: rows.sort((a, b) => (a.now - a.was) - (b.now - b.was)), was: total(rows, (row) => row.was), now: total(rows, (row) => row.now), left: total(rows, (row) => row.left), missing, same };
+    const missing = [...old].filter(([page, one]) => one.clicks && !given.has(page) && !targets.has(page) && !fresh.has(page)).map(([page, one]) => ({ page: shown.get(page), was: one.clicks / days[0] })).sort((a, b) => b.was - a.was);
+    const [was, now, left] = ["was", "now", "left"].map((name) => total(rows, (row) => row[name]));
+    return { rows: rows.sort((a, b) => (a.now - a.was) - (b.now - b.was)), was, now, left, moved: was ? now / was : null, kept: was ? (now + left) / was : null, missing, same };
   };
 
   // A cell that starts with one of these would run as a formula in a spreadsheet.
@@ -473,6 +549,6 @@ const Measure = (() => {
     return '"' + (typeof value !== "number" && /^[=+\-@\t\r]/.test(text) ? "'" + text : text).replace(/"/g, '""') + '"';
   }).join(",")).join("\r\n");
 
-  return { parseCsv, number, readTable, unzip, sumBy, pick, brandOf, curve, neverRising, expectedRate, against, lowRate, noClicks, striking, shortlist, pair, moved, toRegex, writeRegex, brandShare, group, scenario, significance, daily, drop, competing, decay, seasons, migration, toCsv, normalAt, iso };
+  return { parseCsv, number, amount, readTable, unzip, sumBy, pick, brandOf, curve, neverRising, expectedRate, against, lowRate, noClicks, striking, shortlist, pair, comparison, moved, toRegex, writeRegex, brandShare, group, scenario, significance, daily, drop, daysNote, competing, decay, seasons, movesOf, migration, toCsv, normalAt, iso };
 })();
 if (typeof module !== "undefined") module.exports = Measure;
