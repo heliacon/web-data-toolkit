@@ -138,7 +138,7 @@ def derive_checked(raw, cfg, a, b, excluded, ndays):
     """What the last check said about each old address. Only the state "Page with redirect" says that Google was sent on."""
     if not raw:
         raise ValueError("no pages checked for this property: run GSC-setup/basic_index_check.py")
-    moved, checks, circles, out = Moves(cfg), {}, {}, []
+    moved, checks, circles, out, measured = Moves(cfg), {}, {}, [], R.has_page_data(ndays)
     for row in raw:
         key = lists.url_key(row["url"], moved.host)
         if key in moved.moves:
@@ -159,7 +159,7 @@ def derive_checked(raw, cfg, a, b, excluded, ndays):
         what = ("not checked" if not row else "no redirect" if row["coverage_state"] != "Page with redirect" else "redirect, Google named no page" if there in ("", key)
                 else "Google chose the page you meant" if there == target else "Google chose another page")
         out.append({"what": what, "old_page": old, "planned": new, "google_chose": chosen if there != key else "", "state": (row or {}).get("coverage_state") or "", "checked": ((row or {}).get("checked_at") or "")[:10],
-                    "clicks": (row or {}).get("clicks"), "impressions": (row or {}).get("impressions")})
+                    "clicks": row["clicks"] if row and measured else None, "impressions": row["impressions"] if row and measured else None})
     order = ("Google chose another page", "no redirect", "redirect, Google named no page", "not checked", "Google chose the page you meant")
     out.sort(key=lambda row: (order.index(row["what"]), -(row["clicks"] or 0), row["old_page"]))
     waiting = sum(row["what"] == "not checked" for row in out)

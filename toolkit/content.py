@@ -50,10 +50,13 @@ def derive_page_list(raw, cfg, a, b, excluded, ndays):
     out = [dict(page, in_list="" if not path else "yes" if key in listed else "no", published=listed.get(key, {}).get("published", "")) for key, page in pages.items()]
     out += [dict(blank, page=one["url"], in_list="yes", published=one["published"]) for key, one in listed.items() if key not in pages]
     start = min((str(row["data_start"])[:10] for row in raw if row["data_start"]), default="")
+    measured = R.has_page_data(ndays)
     for row in out:
+        if not measured:                         # 0 would say that nobody clicked
+            row["clicks"] = row["impressions"] = None
         row["seen"] = "in these dates" if row["impressions"] else "before these dates" if row["impressions_all"] else "never"
         row["data_start"] = start
-    out.sort(key=lambda row: (-row["clicks"], -row["impressions"], row["page"]))
+    out.sort(key=lambda row: (*((-row["clicks"], -row["impressions"]) if measured else (-row["clicks_all"], -row["impressions_all"])), row["page"]))
     if not out:
         raise ValueError("there are no pages in the data or in a list")
     if path:

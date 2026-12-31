@@ -621,6 +621,11 @@ class SameAnswer(unittest.TestCase):
         self.assertEqual([row["to"] for row in one["rows"]], [row["to"] for row in many["rows"]]); self.assertEqual(one["rows"][-1]["clicks"], many["rows"][-1]["clicks"])
         self.assertIn("; 7 days ahead", many["label"]); self.assertEqual(json.loads((pathlib.Path(many["saved"]) / "manifest.json").read_text())["options"]["days"], 7)
 
+    def test_a_dropped_page_without_page_data_has_no_clicks_figure(self):
+        row = {"what": "dropped out", "page": "/a", "state_now": "Not found (404)", "checked_before": "2026-11-01", "checked_now": "2026-11-29"}
+        said = lambda clicks: next(watching.dropped(lambda *_: {"rows": [dict(row, clicks=clicks)]}, "2026-11-30"))[2]
+        self.assertIn("its clicks aren't known", said(None)); self.assertNotIn("None", said(None)); self.assertIn("It had 0 clicks", said(0))
+
     def test_the_json_of_alerts_has_the_other_checks_and_what_wasnt_checked(self):
         found = [{"check": "falls", "subject": "https://example.com/a", "detail": "from 9 to 1"}]
         with mock.patch.object(run.watching, "look", return_value=(found, ["CHECK: index wasn't checked: no data", "falls: 1 found"])):

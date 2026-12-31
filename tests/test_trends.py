@@ -210,6 +210,7 @@ class Small(unittest.TestCase):
                 day, ai = dt.date(2026, 10, 4) + dt.timedelta(days=period), n if period >= 28 else 1
                 self.db.execute("INSERT INTO ai_search_daily VALUES (?,?,'WEB','page',?,0,?,?,500)", (str(day), SITE, f"{HOME}/p{n}/", ai, 100 - n if period >= 28 else 50))
                 self.db.execute("INSERT INTO searchdata_url_impression VALUES (?,?,?,'q',0,0,'gbr','WEB','MOBILE',500,1,1000)", (str(day), SITE, f"{HOME}/p{n}/"))
+        self.db.execute("INSERT INTO ai_search_daily SELECT data_date, site_url, search_type, 'total', '', SUM(ai_clicks), SUM(ai_impressions), SUM(all_clicks), SUM(all_impressions) FROM ai_search_daily GROUP BY 1, 2, 3")
         self.db.commit()
         got = self.fetch("ai_and_clicks", "2026-11-01", "2026-11-28")
         self.assertTrue(all(row["ctr_now"] > row["ctr_prev"] for row in got["rows"])); self.assertIn("CTR improved less on pages where AI share", got["notes"][0])

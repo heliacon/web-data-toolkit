@@ -50,7 +50,7 @@ def dropped(run, end):
     for row in run("index_changes", since, end)["rows"]:
         if row["what"] == "dropped out":
             how = "it redirects now" if row["state_now"] == "Page with redirect" else "Google shows another page in its place" if re.match("Duplicate|Alternate", row["state_now"]) else "out of Google's index"
-            yield "index", row["page"], f"{how}, between {row['checked_before']} and {row['checked_now']}: {row['state_now']}. It had {row['clicks']} clicks in the last {RECENT} days"
+            yield "index", row["page"], f"{how}, between {row['checked_before']} and {row['checked_now']}: {row['state_now']}. " + ("There's no page data for the days it's in, so its clicks aren't known" if row["clicks"] is None else f"It had {row['clicks']} clicks in the last {RECENT} days")
 
 
 def lasting(run, end):

@@ -87,6 +87,18 @@ class PageReports(unittest.TestCase):
         self.assertEqual((len(result["rows"]), row["url"], row["clicks"], row["impressions"]), (30, f"https://{HOST}/new/0", 145, 750))
         self.assertIn("1 other addresses", "\n".join(result["notes"]))
 
+    def test_a_comparison_without_data_is_not_a_comparison_with_zero(self):
+        self.sql(f"UPDATE searchdata_url_impression SET clicks = 0 WHERE url LIKE '%/old/%'")
+        usual = self.table()
+        self.assertEqual({(row["days_with_data"], row["days_with_data_prev"]) for row in usual["rows"]}, {(7, 7)})
+        self.assertEqual({(row["clicks"], row["clicks_prev"]) for row in usual["rows"] if "/old/" in row["url"]}, {(0, 0)})
+        self.sql("DELETE FROM searchdata_url_impression WHERE data_date = '2026-06-03'")
+        self.assertEqual({(row["days_with_data"], row["days_with_data_prev"]) for row in self.table()["rows"]}, {(7, 6)})
+        self.sql("DELETE FROM searchdata_url_impression WHERE data_date < '2026-06-08'")
+        for got in (self.table(), self.table("--by", "test.t")):
+            self.assertEqual({(row["days_with_data_prev"], *(row[f"{name}_prev"] for name in ("clicks", "impressions", "clicks_per_day", "ctr", "position"))) for row in got["rows"]}, {(0, None, None, None, None, None)})
+            self.assertIn("has data on 0 of 7 days; its columns are empty", got["notes"][0])
+
     def test_group_by_a_column(self):
         rows = {row["test.t"]: row for row in self.table("--by", "test.t")["rows"]}
         self.assertEqual({key: (row["pages"], row["clicks"], row["clicks_prev"]) for key, row in rows.items()}, {"new": (10, 1400, 700), "old": (10, 700, 700), "(no value)": (10, 700, 700)})

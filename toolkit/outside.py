@@ -173,8 +173,9 @@ def by_key(raw, host, short):
     return out
 
 
-def missing(ndays, a, excluded, table=URL):
-    have, want = ndays.get(table, {}).get("now", 0), R.calendar_days(a, excluded)
+def missing(ndays, a, excluded):
+    """For the site table. fetch.page_gaps says it for the page table."""
+    have, want = ndays.get(SITE, {}).get("now", 0), R.calendar_days(a, excluded)
     return [f"CHECK: there's search data on {have} of the {want} days, so the clicks are too low next to the file"] if have < want else []
 
 
@@ -242,7 +243,7 @@ def derive_analytics(raw, cfg, a, b, excluded, ndays):
         f"sessions is the column {count!r} of your file" + (f", and {unknown:,.0f} of them had no landing page, which is a session where Google Analytics recorded no page view" if unknown else ""),
         "the two never match. A click is one press on a result, and a session can start without one or have several. People who refuse cookies or block scripts are clicks and not sessions",
         "Search Console days are in Pacific Time and Google Analytics uses your own time zone. If the file has Organic Search and not only Google, other search engines are in it", "Search Console gives the clicks to the canonical page, and Google Analytics to the page that loaded",
-        *(["the part of an address after ? is left out on both sides, because your file doesn't have it"] if short else []), *([] if cfg.get("engine") == "bigquery" else ["the clicks leave out searches Google doesn't name, so the real number of sessions for 100 clicks is lower"]), *missing(ndays, a, excluded)]
+        *(["the part of an address after ? is left out on both sides, because your file doesn't have it"] if short else []), *([] if cfg.get("engine") == "bigquery" else ["the clicks leave out searches Google doesn't name, so the real number of sessions for 100 clicks is lower"])]
 
 
 # ---------- the page you want for a search ----------
@@ -278,6 +279,8 @@ def targets_sql(cfg, d, a, b, excluded, st):
 
 def derive_targets(raw, cfg, a, b, excluded, ndays):
     host, wanted, found, out = cfg.get("host", ""), targets(cfg), {}, []
+    if not raw and not R.has_page_data(ndays):
+        raise ValueError("there's no search data in these dates")
     for row in raw:
         cell = found.setdefault(row["query"], {}).setdefault(lists.url_key(row["url"], host), [I.page_of(row["url"]), 0, 0, 0.0])
         for index, name in enumerate(("clicks", "impressions", "position_sum"), 1):
@@ -296,7 +299,7 @@ def derive_targets(raw, cfg, a, b, excluded, ndays):
     out.sort(key=lambda row: (order.index(row["state"]), -row["impressions"], row["query"]))
     return out, [f"{sum(row['state'].startswith('another') for row in out)} of your {len(out)} searches show another page more often than the one you want",
                  "page_shown is the page with most impressions for the search in these dates, or all of them when they're level. Google can be right: look at what people want from that search before you change anything",
-                 "not seen means that Google didn't name the search in these dates or never showed you for it", "only the search exactly as written counts, so add the ones close to it", *missing(ndays, a, excluded)]
+                 "not seen means that Google didn't name the search in these dates or never showed you for it", "only the search exactly as written counts, so add the ones close to it"]
 
 
 # ---------- what a page cost and earned ----------
@@ -383,7 +386,7 @@ def derive_worth(raw, cfg, a, b, excluded, ndays):
         "return is revenue" + (" times margin" if columns["margin"] else "") + " minus cost, and ROI is that as a share of the cost" + ("" if columns["margin"] else ". There's no margin in the file, so what the goods cost you isn't taken off"),
         f"{len(known.keys() - pages.keys())} pages in the file weren't shown in these dates" if known.keys() - pages.keys() else "all pages in the file were shown in these dates",
         "the money is what your file says. If it isn't only from Google's free results, ads, email and everything else are in it. Many tools give a sale to the last visit, so a page that starts it gets nothing",
-        f"few_conversions is yes under {WORTH}, where one sale more or less changes everything", "the clicks are for your dates, and the file has to be for the same ones. A page often pays back over years, so a cost from this month isn't a loss yet", *missing(ndays, a, excluded)]
+        f"few_conversions is yes under {WORTH}, where one sale more or less changes everything", "the clicks are for your dates, and the file has to be for the same ones. A page often pays back over years, so a cost from this month isn't a loss yet"]
 
 
 # ---------- visits from AI assistants ----------
@@ -512,7 +515,7 @@ def derive_visits(raw, cfg, a, b, excluded, ndays):
     more = ["opened for a person means that the assistant read the page while it answered somebody, and the person may never have come. Anyone can write another name in a log, so those lines aren't proof"] if kind == "log" else []
     return out, [*([] if kind == "log" else not_sessions(kind)), *([] if any(row["what"] == "visits" for row in out) else ["no visits from an AI assistant were found in the file"]), here, *([f"{bad:,} lines weren't in the usual log format and are left out" if kind == "log" else f"{bad:,} row{' has' if bad == 1 else 's have'} no date and {'is' if bad == 1 else 'are'} left out"] if bad else []),
                  "these are the visits that say where they came from. Some may be missing, because the app or the browser didn't say, and those look like direct visits. Nobody can tell how many", "visits from AI Overviews and AI Mode come from google.com, so they're in the clicks of Search Console and not in here", *more,
-                 *([] if days else still_in(a, excluded) + file_dates(path, a)), *missing(ndays, a, excluded, SITE),
+                 *([] if days else still_in(a, excluded) + file_dates(path, a)), *missing(ndays, a, excluded),
                  *([] if total else ["the log doesn't say where visitors came from, so there's no share of all visits and only links with a utm_source are found"] if kind == "log" else ["the file only has AI assistants in it, so there's no share of all visits"]),
                  *(["a visit in a log is a page that somebody opened from outside your site"] if kind == "log" and total else []),
                  *([] if cfg.get("engine") == "bigquery" else ["the clicks leave out searches Google doesn't name, so the real number of visits for 100 clicks is lower"]), "Google clicks are for your dates, and a visit and a click aren't the same thing"]
