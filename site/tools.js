@@ -68,29 +68,39 @@ const week = (values) => values.map((_value, n) => { const some = values.slice(M
 const limits = (...items) => el("div", {}, el("h3", {}, "What this file can't tell you"), el("ul", {}, items.flat().filter(Boolean).map((item) => el("li", {}, item))));
 const box = (label, set = {}, hint = null) => { const input = el(set.rows ? "textarea" : "input", { autocomplete: "off", spellcheck: "false", ...set }); return { input, view: el("label", {}, label, hint ? el("small", {}, hint) : null, input) }; };
 
-// Reads files or pasted rows and hands over {name, table} for each one that has something in it.
+// Reads files or pasted rows and hands over {name, table} for each one that has something in it, and whether it's the example.
 // example is the name of an example file and named is the brand box, which the example fills in with its own brand.
 const source = (label, use, example = null, named = null) => {
   const say = el("p", { role: "status", class: "tool-say" }), picker = el("input", { type: "file", multiple: true, accept: ".csv,.tsv,.txt,.zip" }), paste = el("textarea", { rows: 4, "aria-label": `${label}: paste rows with their headings`, spellcheck: "false" });
-  // An empty list goes to the tool when nothing could be read, so the answer from the file before doesn't stay under the reason.
-  const reject = (why) => { say.textContent = why; use([]); };
+  const draft = el("small", { class: "tool-draft" }), back = el("button", { type: "button", class: "small", onclick: () => restore() }, "Go back to your own file");
+  back.hidden = true;
   let turn = 0;                                          // a large file that's still being read must not replace a newer one
+  let sample = false, said = "", own = null, inUse = null, kept = "";                      // own is the last file of somebody's own, which stays out of the example
+  const tell = (text) => { said = text; say.textContent = text; };
+  const hand = (good) => { back.hidden = !(example && sample && own); use(good, sample); };
+  // An empty list goes to the tool when nothing could be read, so the answer from the file before doesn't stay under the reason.
+  const reject = (why) => { tell(why); hand([]); };
+  const mark = () => { draft.textContent = paste.value.trim() && paste.value !== inUse ? "These rows aren't in use. Choose Use these rows to read them." : ""; };
   const run = (texts) => {
     const good = [], bad = [];
     for (const [name, text] of Object.entries(texts)) { try { good.push({ name, table: M.readTable(M.parseCsv(text)) }); } catch (error) { if (!/^filters?\.csv$/i.test(name)) bad.push(`${name}: ${error.message}`); } }
     const left = ({ table: one }) => (one.left.length ? `, ${count(one.skipped, "row")} left out: ${one.left.map((some) => `${some.rows.toLocaleString("en-GB")} with ${some.why}${some.first ? `, such as ${some.first}` : ""}`).join("; ")}` : "");
-    const guessed = good.filter((one) => one.table.guess).map((one) => one.name).join(" and ");
+    const guessed = good.filter((one) => one.table.guess).map((one) => one.name).join(" and "), unsure = good.filter((one) => one.table.unsure);
     if (!good.length) { reject(bad.join(" ") || "There's nothing in there to read."); return; }
-    say.textContent = [`Read ${good.map((one) => `${one.name} (${count(one.table.rows.length, "row")}${left(one)})`).join(", ")}.`, guessed && `The headings aren't in English, so I took ${guessed} for searches.`, bad.length && `Not read: ${bad.join(" ")}`].filter(Boolean).join(" ");
-    use(good);
+    tell([`Read ${good.map((one) => `${one.name} (${count(one.table.rows.length, "row")}${left(one)})`).join(", ")}.`, guessed && `The headings aren't in English, so I took ${guessed} for searches.`,
+      ...unsure.map((one) => `The dates in the headings of ${one.name} can be read in two ways. I took ${one.table.names[0]} as the later period, because Search Console writes that one first.`), bad.length && `Not read: ${bad.join(" ")}`].filter(Boolean).join(" "));
+    if (!sample) own = { good, said };
+    hand(good);
   };
-  let sample = false;
   // The brand of the example goes in with it and out again when a file of your own comes, unless you've changed it.
-  const brand = (now) => { if (named && now) named.value = BRAND; else if (named && sample && named.value === BRAND) named.value = ""; sample = now; };
-  const again = (texts, made = false) => { turn += 1; picker.value = ""; brand(made); run(texts); };
+  const brand = (now) => { if (named && now) { if (!sample) kept = named.value || ""; named.value = BRAND; } else if (named && sample && named.value === BRAND) named.value = kept; sample = now; };
+  const again = (texts, made = false, pasted = false) => { turn += 1; picker.value = ""; inUse = pasted ? paste.value : null; brand(made); if (!made) own = null; run(texts); mark(); };
+  const restore = () => { turn += 1; brand(false); tell(own.said); hand(own.good); };
+  paste.addEventListener("input", mark);
   picker.addEventListener("change", async () => {
     const texts = {}, mine = turn += 1;
-    if (picker.files.length) { say.textContent = "Reading the file."; use([]); } else say.textContent = "";      // a large one takes a while, and the last answer isn't about it
+    inUse = null; mark();
+    if (picker.files.length) { brand(false); own = null; tell("Reading the file."); hand([]); } else tell(said === "Reading the file." ? "" : said);      // a large one takes a while, and the last answer isn't about it
     try {
       for (const file of picker.files) {
         if (file.size > 100e6) throw new Error(`${file.name} is over 100MB, which is too much for a browser.`);
@@ -98,12 +108,16 @@ const source = (label, use, example = null, named = null) => {
         for (const [name, text] of Object.entries(inside)) texts[name in texts ? `${file.name}: ${name}` : name] = text;
       }
       if (mine !== turn) return;
-      if (Object.keys(texts).length) { brand(false); run(texts); } else if (picker.files.length) reject("There's no CSV file in there.");
+      if (Object.keys(texts).length) run(texts); else if (picker.files.length) reject("There's no CSV file in there.");
     } catch (error) { if (mine === turn) reject(error.message); }
   });
-  const view = el("div", { class: "tool-source" }, el("label", {}, label, picker), el("details", {}, el("summary", {}, "Or paste the rows"), paste, el("button", { type: "button", onclick: () => again({ "the pasted rows": paste.value }) }, "Use these rows")),
-    example && EXAMPLES[example] ? el("button", { type: "button", class: "small", onclick: () => again({ "the example file": EXAMPLES[example] }, true) }, "Try it with an example") : null, say);
+  const view = el("div", { class: "tool-source" }, el("label", {}, label, picker), el("details", {}, el("summary", {}, "Or paste the rows"), paste, draft, el("button", { type: "button", onclick: () => again({ "the pasted rows": paste.value }, false, true) }, "Use these rows")),
+    example && EXAMPLES[example] ? el("button", { type: "button", class: "small", onclick: () => again({ "the example file": EXAMPLES[example] }, true) }, "Try it with an example") : null, back, say);
   view.read = again;
+  // Takes the file out again. Rows that were pasted go with it.
+  view.clear = () => { turn += 1; picker.value = ""; if (inUse !== null) paste.value = ""; inUse = null; brand(false); own = null; tell(""); hand([]); mark(); picker.focus?.(); };
+  // What the line under the file says while something else is used in its place. Without a text it's about the file again.
+  view.instead = (text) => { say.textContent = text || said; };
   return view;
 };
 const best = M.pick;
@@ -114,11 +128,25 @@ document.body.append(live);
 // not what it took from them, so a file of the wrong kind can't leave the rows of the last one behind.
 const VERDICT = { "no clear change": "can't be told apart from normal day-to-day variation, which isn't proof that nothing changed", "too few days to tell": "can't be tested, because there are too few days" };
 const says = (verdict) => VERDICT[verdict] || `is ${verdict}`;
-const into = (place, make, files = null) => { try { place.replaceChildren(...[files && !files.length ? [] : make()].flat().filter(Boolean)); live.textContent = place.querySelector(".tool-answer")?.textContent || (place.firstChild ? "The results are ready." : ""); } catch (error) { place.replaceChildren(el("p", { class: "note" }, error.message)); live.textContent = error.message; } };
+const into = (place, make, files = null) => { try { place.replaceChildren(...[files && !files.length ? [] : make()].flat().filter(Boolean)); live.textContent = place.querySelector(".tool-answer")?.textContent || (place.firstChild ? "The results are ready." : ""); } catch (error) { place.replaceChildren(el("p", { class: "note" }, error.message)); live.textContent = error.message; } place.setAttribute("aria-busy", "false"); };
+// Works the answer out again shortly after the last key, or at once when somebody leaves the box. The answer from before is dimmed until then.
+const waits = (input, out, show) => {
+  let timer = null, last = input.value;
+  const go = () => { clearTimeout(timer); last = input.value; show(); };
+  input.addEventListener("input", () => { if (out.firstChild) out.setAttribute("aria-busy", "true"); clearTimeout(timer); timer = setTimeout(go, 400); });
+  input.addEventListener("change", () => { if (input.value !== last) go(); });
+};
 const place = () => el("div", { class: "tool-out" });
 const brandBox = () => box("Your brand", { placeholder: "acme|acme shop" }, "Brand searches get far more clicks, so they're left out of the comparison. Put | between spellings.");
 const brandOf = (input) => M.brandOf(input.value);
 const cutNote = (tables) => (tables.some((one) => one.cut) ? "The file stops at a round number of rows, so it's probably cut off. Search Console only exports the 1,000 rows with the most clicks." : null);
+// How many searches the brand takes out, with a way to undo it, and whether that's all of them.
+const branded = (rows, test, clear) => {
+  const left = test ? M.brandShare(rows, test).brand.searches : 0;
+  return { all: left > 0 && left === rows.length, note: left ? el("p", { class: "note" }, `Your brand leaves out ${left.toLocaleString("en-GB")} of ${count(rows.length, "search", "searches")}. `, el("button", { type: "button", class: "small", onclick: clear }, "Clear the brand")) : null };
+};
+const spot = (value) => (value === null || value === undefined ? "unavailable" : tenth(value));
+const compared = (got) => el("p", {}, `${got.start} to ${got.to} against ${got.paired ? "the earlier period in the file" : `${got.from} to ${got.rows[0].at(-1).date}`}`);
 const nameOf = (row) => row.query ?? row.page;
 
 // Which days were compared, because the file or the number asked for doesn't always give what somebody expects.
@@ -135,14 +163,38 @@ const listed = () => (UPDATES.length ? `The list has updates from ${UPDATES.map(
 
 const TOOLS = {
   analyser(root) {
-    const out = place(), brand = brandBox();
-    let now = [], earlier = [];
-    const show = () => into(out, () => {
+    const out = place(), brand = brandBox(), using = el("div", { class: "tool-files" });
+    let now = [], earlier = [], sample = false, pairing = null;
+    const clear = () => { brand.input.value = ""; show(); };
+    const show = () => { pairing = null; into(out, make, now); list(); };
+    // Both files by name, also when the earlier one's panel is closed. The example only has its own.
+    const list = () => {
+      const line = (name, files, view, button, more = "") => (files.length ? el("p", {}, `${name}: ${files.map((one) => one.name).join(", ")}${more}. `, el("button", { type: "button", class: "small", onclick: () => view.clear() }, button)) : null);
+      using.replaceChildren(...(sample ? [] : [line("Your file", now, mine, "Remove your file"), line("Earlier file", earlier, old, "Remove the earlier file", pairing?.from === "own" ? ", which isn't used because your file has two periods of its own" : "")]).filter(Boolean));
+      panel.hidden = sample;
+    };
+    const make = () => {
       const part = now.some((one) => one.table.parts.includes("query")) ? "query" : "page", main = best(now, part), test = part === "query" ? brandOf(brand.input) : null, what = part === "query" ? "search" : "page", many = part === "query" ? "searches" : "pages";
+      const parts = [el("h2", {}, "Results")], mark = branded(main.rows, test, clear);
+      parts.push(mark.note);
+      if (!mark.all) parts.push(...lists(main, test, what, many));
+      pairing = M.comparison(main, sample ? [] : earlier, part);
+      const two = pairing.rows;
+      if (pairing.why) parts.push(el("h2", {}, "The two periods"), el("p", { class: "note" }, `They can't be compared, because of the earlier file. ${pairing.why}`));
+      if (two) {
+        const moved = M.moved(two), change = (row) => [nameOf(row), whole(row.before.clicks), whole(row.clicks), signed(row.change), ...(placed ? [`${spot(row.before.position)} \u2192 ${spot(row.position)}`] : [])], placed = two.some((row) => row.position !== null || row.before.position !== null), heads = [what, "before", "now", "change", ...(placed ? ["position"] : [])];
+        parts.push(el("h2", {}, "The two periods"), pairing.names?.every(Boolean) ? el("p", {}, `The later period is ${pairing.names[0]} and the earlier one is ${pairing.names[1]}, from the headings in your file.`) : null, el("p", {}, `The ${many} in the files had ${whole(moved.before.clicks)} clicks before and ${whole(moved.now.clicks)} now. Impressions went from ${whole(moved.before.impressions)} to ${whole(moved.now.impressions)}.`),
+          table("Lost most", heads, moved.lost.map(change), { most: 10, name: `lost ${many}` }), table("Gained most", heads, moved.gained.map(change), { most: 10, name: `gained ${many}` }), table("Where the change is", ["", many, "change in clicks"], moved.states.map((one) => [one.state, whole(one.rows), signed(one.change)]), { name: "change by group", note: "A row that's only in one of the files may have dropped off the end of the export, so it isn't always new or gone." }));
+      }
+      const tables = [...now, ...(pairing.from === "earlier" ? earlier : [])].map((one) => one.table);
+      parts.push(limits(cutNote(tables), part === "query" ? "Which page each search leads to, and so whether two pages compete. Search Console exports them in separate files." : "Which searches lead to each page. Search Console exports them in separate files.", two ? "Whether the change is more than normal ups and downs. That takes the days, so use the traffic drop tool with Chart.csv." : "What changed. Compare two dates in Search Console before you export, or add an earlier file.",
+        "Searches that Google doesn't name. They're in the totals in Search Console but never in a list.", "What's above you on the page, such as adverts or an AI Overview. They lower the click rate too.", !test && part === "query" ? "How your ordinary searches do by themselves. You haven't filled in a brand, so brand searches are in the comparison and make the others look worse." : null));
+      return parts;
+    };
+    const lists = (main, test, what, many) => {
       const list = M.shortlist(main.rows, test), none = M.noClicks(main.rows, test), parts = [];
-      const branded = test ? main.rows.filter((row) => !row.clicks && row.impressions > 0 && test.test(row.query || "")).length : 0, amount = (n) => `${whole(n)} ${n === 1 ? what : many}`;
-      const left = branded ? ` ${amount(branded)} with no clicks ${branded === 1 ? "matches" : "match"} your brand and ${branded === 1 ? "isn't" : "aren't"} in this list.` : "";
-      parts.push(el("h2", {}, "Results"));
+      const hidden = test ? main.rows.filter((row) => !row.clicks && row.impressions > 0 && test.test(row.query || "")).length : 0, amount = (n) => `${whole(n)} ${n === 1 ? what : many}`;
+      const left = hidden ? ` ${amount(hidden)} with no clicks ${hidden === 1 ? "matches" : "match"} your brand and ${hidden === 1 ? "isn't" : "aren't"} in this list.` : "";
       parts.push(table("Your shortlist", [what, "why", "clicks", "impressions", "position", "extra clicks"], list.map((row) => [nameOf(row), row.why.join(". "), whole(row.clicks), whole(row.impressions), tenth(row.position), `about ${whole(row.extra)}`]), { most: 15, file: "shortlist", name: "shortlist", full: list.map((row) => [nameOf(row), row.why.join(". "), row.clicks, row.impressions, row.position, Math.round(row.extra)]),
         note: list.length ? "Extra clicks is what your own click rate would bring for the impressions you have now, over the same dates as the file. It's an estimate and not a promise, and the lines can't be added up." : none.length ? el("span", {}, `No ${what} met the shortlist criteria. `, el("a", { href: "#no-clicks" }, `View ${amount(none.length)} with impressions and no clicks`), ".") : `No ${what} met the shortlist criteria.` }));
       try {
@@ -155,29 +207,28 @@ const TOOLS = {
         parts.push(table("Just off page one", [what, "clicks", "impressions", "position", "extra clicks near position 8"], near.rows.map((row) => [nameOf(row), whole(row.clicks), whole(row.impressions), tenth(row.position), `about ${whole(row.extra)}`]), { note: `At an average position from 10 to 20, with 100 impressions or more. Your ${many} at positions 7 to 9 have a click rate of ${percent(near.rate)}.` }));
       } catch (error) { parts.push(el("h3", {}, "Just off page one"), el("p", {}, error.message)); }
       parts.push(table("No clicks", [what, "impressions", "position", "clicks to expect", "flag"], none.map((row) => [nameOf(row), whole(row.impressions), tenth(row.position), row.expected === null ? "insufficient data" : tenth(row.expected), row.odd ? "unusual" : ""]), { id: "no-clicks", name: `${many} with no clicks`, note: none.length ? `Unusual means your click rate would have brought 3 or more. The others may just have had too few impressions or a low position. Insufficient data means your file has too little near that position to say, or the position is past 20.${left}` : `There are none in this file.${left}` }));
-      let two = null;
-      if (earlier.length) try { two = M.pair(main.rows, best(earlier, part).rows, part); } catch (error) { parts.push(el("h2", {}, "The two periods"), el("p", { class: "note" }, `They can't be compared, because of the earlier file. ${error.message}`)); } else if (main.periods === 2) two = main.rows;
-      if (two) {
-        const moved = M.moved(two), change = (row) => [nameOf(row), whole(row.before.clicks), whole(row.clicks), signed(row.change), `${tenth(row.before.position)} to ${tenth(row.position)}`], heads = [what, "before", "now", "change", "position"];
-        parts.push(el("h2", {}, "The two periods"), el("p", {}, `The ${many} in the files had ${whole(moved.before.clicks)} clicks before and ${whole(moved.now.clicks)} now. Impressions went from ${whole(moved.before.impressions)} to ${whole(moved.now.impressions)}.`),
-          table("Lost most", heads, moved.lost.map(change), { most: 10, name: `lost ${many}` }), table("Gained most", heads, moved.gained.map(change), { most: 10, name: `gained ${many}` }), table("Where the change is", ["", many, "change in clicks"], moved.states.map((one) => [one.state, whole(one.rows), signed(one.change)]), { name: "change by group", note: "A row that's only in one of the files may have dropped off the end of the export, so it isn't always new or gone." }));
-      }
-      const tables = [...now, ...earlier].map((one) => one.table);
-      parts.push(limits(cutNote(tables), part === "query" ? "Which page each search leads to, and so whether two pages compete. Search Console exports them in separate files." : "Which searches lead to each page. Search Console exports them in separate files.", two ? "Whether the change is more than normal ups and downs. That takes the days, so use the traffic drop tool with Chart.csv." : "What changed. Compare two dates in Search Console before you export, or add an earlier file.",
-        "Searches that Google doesn't name. They're in the totals in Search Console but never in a list.", "What's above you on the page, such as adverts or an AI Overview. They lower the click rate too.", !test && part === "query" ? "How your ordinary searches do by themselves. You haven't filled in a brand, so brand searches are in the comparison and make the others look worse." : null));
       return parts;
-    }, now);
-    brand.input.addEventListener("change", show);
-    root.append(source("Your export from Search Console, as a ZIP or CSV", (files) => { now = files; show(); }, "queries", brand.input), brand.view, el("details", {}, el("summary", {}, "Add an earlier period from another file"), source("The earlier export", (files) => { earlier = files; show(); })), out);
+    };
+    waits(brand.input, out, show);
+    const mine = source("Your export from Search Console, as a ZIP or CSV", (files, made) => { now = files; sample = made; show(); }, "queries", brand.input), old = source("The earlier export", (files) => { earlier = files; show(); });
+    const panel = el("details", {}, el("summary", {}, "Add an earlier period from another file"), old);
+    root.append(mine, brand.view, panel, using, out);
   },
 
   curve(root) {
     const out = place(), brand = brandBox(), at = box("Position", { type: "number", min: 1, max: 20, step: 0.1, value: 5 }), shown = box("Impressions", { type: "number", min: 1, value: 1000 });
     let files = [];
+    const clear = () => { brand.input.value = ""; show(); };
     const show = () => into(out, () => {
-      const curve = M.curve(best(files, "query").rows, brandOf(brand.input)), cells = new Map(curve.map((row) => [row.position, [row.clicks, row.impressions, (row.position - 1) * row.impressions]])), line = new Map(curve.map((row) => [row.position, row.curve])), asked = Number(at.input.value);
-      const near = curve.some((row) => Math.abs(row.position - asked) <= 1);
-      return [el("p", { class: "tool-answer" }, near ? `${whole(M.expectedRate(cells, line, asked) * Number(shown.input.value))} clicks at your own click rate of ${percent(M.expectedRate(cells, line, asked))}` : "You have no searches near that position, so it can't be told."),
+      const rows = best(files, "query").rows, mark = branded(rows, brandOf(brand.input), clear);
+      if (mark.all) return [mark.note];
+      const curve = M.curve(rows, brandOf(brand.input)), cells = new Map(curve.map((row) => [row.position, [row.clicks, row.impressions, (row.position - 1) * row.impressions]])), line = new Map(curve.map((row) => [row.position, row.curve]));
+      let answer = null;
+      try {
+        const asked = M.amount(at.input.value, "Position", { whole: false, least: 1, most: 20 }), times = M.amount(shown.input.value, "Impressions", { least: 1 }), near = curve.some((row) => Math.abs(row.position - asked) <= 1);
+        answer = near ? `${whole(M.expectedRate(cells, line, asked) * times)} clicks at your own click rate of ${percent(M.expectedRate(cells, line, asked))}` : "You have no searches near that position, so it can't be told.";
+      } catch (error) { answer = error.message; }
+      return [mark.note, el("p", { class: "tool-answer" }, answer),
         table("Your click rate by position", ["position", "searches", "impressions", "CTR", "smoothed"], curve.map((row) => [row.position, row.searches, whole(row.impressions), percent(row.ctr), percent(row.curve)]), { most: 20 })];
     }, files);
     [brand, at, shown].forEach((one) => one.input.addEventListener("input", show));
@@ -187,7 +238,7 @@ const TOOLS = {
   scenario(root) {
     const out = place(), boxes = [box("Impressions", { type: "number", min: 1, value: 10000 }), box("Clicks now", { type: "number", min: 0, value: 150 }), box("Low CTR, %", { type: "number", min: 0, max: 100, step: 0.1, value: 2 }), box("High CTR, %", { type: "number", min: 0, max: 100, step: 0.1, value: 4 })];
     const show = () => into(out, () => {
-      const [impressions, clicks, low, high] = boxes.map((one) => Number(one.input.value)), got = M.scenario({ impressions, clicks, low: low / 100, high: high / 100 });
+      const [impressions, clicks, low, high] = [["Impressions", { least: 1 }], ["Clicks now"], ["Low CTR", { whole: false, most: 100 }], ["High CTR", { whole: false, most: 100 }]].map(([name, rules], n) => M.amount(boxes[n].input.value, name, rules)), got = M.scenario({ impressions, clicks, low: low / 100, high: high / 100 });
       return [el("p", { class: "tool-answer" }, `${signed(got.low)} to ${signed(got.high)} clicks`), el("p", {}, `Your click rate is ${percent(got.now, 2)} now. This keeps your impressions where they are, and a better position can change those too.`)];
     });
     boxes.forEach((one) => one.input.addEventListener("input", show));
@@ -225,42 +276,52 @@ const TOOLS = {
     let files = [];
     // Typed searches come first. A file empties the box, so what's shown is always the last thing somebody gave it.
     const typed = () => paste.input.value.split("\n").map((one) => one.trim()).filter(Boolean).map((query) => ({ query, clicks: 0, impressions: 0 }));
-    const show = () => into(out, () => { const mine = typed(), rows = mine.length ? mine : files.length ? best(files, "query").rows : []; if (!rows.length) return []; const got = M.group(rows), clicks = rows.some((row) => row.clicks); return [table("Groups", ["group", "searches", "clicks", "impressions", "for example"], got.map((one) => [one.group, whole(one.searches), clicks ? whole(one.clicks) : "", clicks ? whole(one.impressions) : "", one.examples.join(", ")]), { note: "Each search is in one group, the word it shares with the most others, and a group needs 3 searches. It goes by words and doesn't know that tent and shelter mean the same." })]; });
+    const show = () => into(out, () => {
+      const mine = typed(), rows = mine.length ? mine : files.length ? best(files, "query").rows : [], figures = !mine.length;
+      from.instead(mine.length ? `These are the ${count(mine.length, "typed search", "typed searches")}.${files.length ? " The file isn't used while there's something in the box." : ""}` : null);
+      if (!rows.length) return [];
+      return [table("Groups", ["group", "searches", ...(figures ? ["clicks", "impressions"] : []), "for example"], M.group(rows).map((one) => [one.group, whole(one.searches), ...(figures ? [whole(one.clicks), whole(one.impressions)] : []), one.examples.join(", ")]), { note: "Each search is in one group, the word it shares with the most others, and a group needs 3 searches. It goes by words and doesn't know that tent and shelter mean the same." })];
+    });
     paste.input.addEventListener("input", show);
-    root.append(source("Queries.csv from your export", (some) => { files = some; paste.input.value = ""; show(); }, "queries"), paste.view, out);
+    const from = source("Queries.csv from your export", (some) => { files = some; paste.input.value = ""; show(); }, "queries");
+    root.append(from, paste.view, out);
   },
 
   significance(root) {
-    const out = place(), length = box("Days in each period", { type: "number", min: 7, max: 364, value: 28 }, "Use a multiple of 7.");
+    const out = place(), length = box("Days in each period", { type: "number", min: 7, max: 364, value: 28 }, "Use a multiple of 7."), used = el("p", { class: "tool-used" });
     let files = [];
-    const show = () => into(out, () => {
+    const show = () => { used.textContent = ""; into(out, make, files); };
+    const make = () => {
       const got = M.drop(best(files, "date"), Number(length.input.value));
+      used.textContent = M.daysNote(got, Number(length.input.value));
       const line = (name, one) => [name, tenth(one.before), tenth(one.now), signed(one.change, tenth), one.verdict];
-      return [el("p", { class: "tool-answer" }, `The change in clicks ${says(got.verdict)}`), table("A day on average", ["", "before", "now", "change", "that's"], [line("clicks", got), line("impressions", got.impressionsTest)], { name: "daily averages", note: span(got) })];
-    }, files);
-    length.input.addEventListener("change", show);
-    root.append(source("Chart.csv or Dates.csv from your export", (some) => { files = some; show(); }, "dates"), length.view, out);
+      return [compared(got), el("p", { class: "tool-answer" }, `The change in clicks ${says(got.verdict)}`), table("A day on average", ["", "before", "now", "change", "that's"], [line("clicks", got), line("impressions", got.impressionsTest)], { name: "daily averages", note: span(got) })];
+    };
+    waits(length.input, out, show);
+    root.append(source("Chart.csv or Dates.csv from your export", (some) => { files = some; show(); }, "dates"), length.view, used, out);
   },
 
   drop(root) {
-    const out = place(), length = box("Days in each period", { type: "number", min: 7, max: 364, value: 28 }, "Use a multiple of 7.");
+    const out = place(), length = box("Days in each period", { type: "number", min: 7, max: 364, value: 28 }, "Use a multiple of 7."), used = el("p", { class: "tool-used" });
     let files = [];
-    const show = () => into(out, () => {
+    const show = () => { used.textContent = ""; into(out, make, files); };
+    const make = () => {
       const got = M.drop(best(files, "date"), Number(length.input.value)), [before, now] = got.rows, shown = got.paired ? now : [...before, ...now], since = shown[0].date, late = UPDATES.filter((one) => one.start <= got.to && (one.end || "9999") >= since);
+      used.textContent = M.daysNote(got, Number(length.input.value));
       // With two periods in one file the earlier dates aren't known, so its days are drawn under the later ones they're next to in the file.
       const day = (iso) => M.iso(Date.parse(`${iso}T00:00:00Z`) - got.gap * 86400000), was = new Map(before.map((row) => [row.date, row.clicks]));
       const drawn = got.paired ? [{ name: "earlier", values: shown.map((row) => was.get(day(row.date)) ?? null), kind: "dash" }, { name: "later", values: shown.map((row) => row.clicks), kind: "thick" }]
         : [{ name: "each day", values: shown.map((row) => row.clicks), kind: "thin" }, { name: "7-day average", values: week(shown.map((row) => row.clicks)), kind: "thick" }];
-      const parts = [el("p", { class: "tool-answer" }, `Clicks went from ${tenth(got.clicks[0])} to ${tenth(got.clicks[1])} a day. That ${says(got.verdict)}.`),
+      const parts = [compared(got), el("p", { class: "tool-answer" }, `Clicks went from ${tenth(got.clicks[0])} to ${tenth(got.clicks[1])} a day. That ${says(got.verdict)}.`),
         el("p", {}, `The change in impressions accounts for ${signed(got.fromImpressions, tenth)} clicks a day and the change in click rate for ${signed(got.fromRate, tenth)}. ${late.length ? `These Google updates are in ${got.paired ? "the later dates" : "the dates"}: ${late.map((one) => `${one.name} (${one.start} to ${one.end || "ongoing"})`).join(", ")}. That's timing and doesn't show a cause.` : `No Google update on the list is in ${got.paired ? "the later dates" : "these dates"}.`} ${listed()}.`), el("p", {}, span(got)),
         lines("Clicks by day", drawn, { days: shown.map((row) => row.date), bands: UPDATES })];
-      const compared = files.filter((one) => one.table.periods === 2 && !one.table.parts.includes("date"));
-      for (const { table: some } of compared.filter((one) => ["query", "page", "device", "country"].some((part) => one.table.parts.includes(part)))) { const part = some.parts[0], moved = M.moved(some.rows); parts.push(table(`Lost most by ${part}`, [part, "before", "now", "change"], moved.lost.map((row) => [row[part], whole(row.before.clicks), whole(row.clicks), signed(row.change)]), { most: 10, note: got.paired ? null : "This compares the two periods you chose in Search Console, and they can be other dates than the ones above." })); }
-      parts.push(limits(compared.length ? null : "Which pages or searches it comes from. Compare the two periods in Search Console, export that and choose the ZIP.", "The cause. It could also be the season, a change on your site or tracking of robots by Google.", got.held < 380 ? "Whether it happens every year. That takes the same weeks of last year." : null));
+      const both = files.filter((one) => one.table.periods === 2 && !one.table.parts.includes("date"));
+      for (const { table: some } of both.filter((one) => ["query", "page", "device", "country"].some((part) => one.table.parts.includes(part)))) { const part = some.parts[0], moved = M.moved(some.rows); parts.push(table(`Lost most by ${part}`, [part, "before", "now", "change"], moved.lost.map((row) => [row[part], whole(row.before.clicks), whole(row.clicks), signed(row.change)]), { most: 10, note: got.paired ? null : "This compares the two periods you chose in Search Console, and they can be other dates than the ones above." })); }
+      parts.push(limits(both.length ? null : "Which pages or searches it comes from. Compare the two periods in Search Console, export that and choose the ZIP.", "The cause. It could also be the season, a change on your site or tracking of robots by Google.", got.held < 380 ? "Whether it happens every year. That takes the same weeks of last year." : null));
       return parts;
-    }, files);
-    length.input.addEventListener("change", show);
-    root.append(source("Your export, with Chart.csv or Dates.csv in it", (some) => { files = some; show(); }, "dates"), length.view, out);
+    };
+    waits(length.input, out, show);
+    root.append(source("Your export, with Chart.csv or Dates.csv in it", (some) => { files = some; show(); }, "dates"), length.view, used, out);
   },
 
   updates(root) {
@@ -280,7 +341,7 @@ const TOOLS = {
     const out = place();
     root.append(source("A file with the query and the page on each row", (files) => into(out, () => {
       const file = files.find((one) => one.table.parts.includes("query") && one.table.parts.includes("page")) || files[0], got = M.competing(file.table);
-      return [table("Searches that show two or more of your pages", ["search", "impressions", "clicks", "pages, with their share of the impressions and average position"], got.map((one) => [one.query, whole(one.impressions), whole(one.clicks), one.pages.map((page) => `${page.page} (${percent(page.share, 0)}, ${tenth(page.position)})`).join("  ")]), { note: got.length ? "Each page has 10% or more of the impressions of a search with 100 or more." : "No search with 100 impressions shows two pages that each have 10% or more of them." }),
+      return [table("Searches that show two or more of your pages", ["search", "impressions", "clicks", "pages, with their share of the impressions and average position"], got.map((one) => [one.query, whole(one.impressions), whole(one.clicks), one.pages.map((page) => `${page.page} (${percent(page.share, 0)}${page.position === null ? "" : `, ${tenth(page.position)}`})`).join("  ")]), { note: got.length ? "Each page has 10% or more of the impressions of a search with 100 or more." : "No search with 100 impressions shows two pages that each have 10% or more of them." }),
         limits("Whether Google keeps swapping them. That takes dates too, and two pages for one search can be a good thing.", cutNote([file.table]))];
     }, files), "competing"), out);
   },
@@ -306,17 +367,25 @@ const TOOLS = {
 
   migration(root) {
     const out = place(), days = [box("Days in the earlier file", { type: "number", min: 1, value: 28 }), box("Days in the later file", { type: "number", min: 1, value: 28 })], moves = box("Old and new addresses, with a comma between them", { rows: 4, placeholder: "https://www.example.com/old/,https://www.example.com/new/" }), files = [[], []];
+    let sample = false;
     const show = () => into(out, () => {
       if (!files[0].length || !files[1].length || !moves.input.value.trim()) return [];
-      const all = M.parseCsv(moves.input.value).map((row) => row.map((one) => one.trim())), list = all.filter((row) => /^https?:/.test(row[0]) && /^https?:/.test(row[1] || "")), got = M.migration(best(files[0], "page"), best(files[1], "page"), list, days.map((one) => Number(one.input.value)));
-      return [el("p", { class: "tool-answer" }, `The pages you moved had ${tenth(got.was)} clicks a day and the new ones have ${tenth(got.now)}${got.was ? ` (${percent(got.now / got.was, 0)})` : ""}`),
-        table("Each new page", ["new page", "old pages", "before", "now", "still on the old ones", ""], got.rows.map((row) => [row.to, row.from.join("  "), tenth(row.was), tenth(row.now), tenth(row.left), [row.known ? "" : "no old address of it is in the earlier file, so check how it's written", row.seen ? "" : "not seen in search yet"].filter(Boolean).join("; ")]), { note: `Clicks a day.${list.length < all.length ? ` ${count(all.length - list.length, "line")} of your list left out, because both addresses have to start with http.` : ""}` }),
+      const { list, left } = M.movesOf(moves.input.value), got = M.migration(best(files[0], "page"), best(files[1], "page"), list, days.map((one, n) => M.amount(one.input.value, `Days in the ${n ? "later" : "earlier"} file`, { least: 1 })));
+      const share = (value) => (value === null ? "" : percent(value, 0)), note = got.was ? ` That's ${share(got.moved)} moved to the new address and ${share(got.kept)} kept at both addresses.` : "";
+      return [left.length ? el("p", { class: "note" }, `${count(list.length, "line")} of your list ${list.length === 1 ? "is" : "are"} used and ${left.length} ${left.length === 1 ? "is" : "are"} left out, because both addresses have to start with https:// or http:// (row ${left.slice(0, 5).join(", ")}${left.length > 5 ? " and more" : ""}).`) : null,
+        el("p", { class: "tool-answer" }, `The pages you moved had ${tenth(got.was)} clicks a day. The new addresses have ${tenth(got.now)} and the old ones still have ${tenth(got.left)}.${note}`),
+        table("Each new page", ["new page", "old pages", "before", "at the new address", "still at the old ones", "moved to the new address", "kept at both addresses", "to check"], got.rows.map((row) => [row.to, row.from.join("  "), tenth(row.was), tenth(row.now), tenth(row.left), share(row.moved), share(row.kept), [row.known ? "" : "no old address of it is in the earlier file, so check how it's written", row.seen ? "" : "not seen in search yet"].filter(Boolean).join("; ")]), { note: "Clicks a day. Moved to the new address is what the new page has now, as a share of what it and the old pages had before. Kept at both addresses also counts what the old pages still get." }),
         table("Pages with clicks that are gone and aren't in your list", ["page", "clicks a day before"], got.missing.map((row) => [row.page, tenth(row.was)])), limits("Whether the redirects work. That takes a crawl.", "Whether the site as a whole fell in the same weeks. Look at that first.", cutNote(files.map((one) => one)))];
     });
-    const take = (n) => (some) => { files[n] = some; show(); };
-    [...days, moves].forEach((one) => one.input.addEventListener("change", show));
+    // Your own file doesn't go with the other half of the example.
+    const take = (n) => (some, made) => {
+      if (sample && !made) { sample = false; if (moves.input.value === EXAMPLES.moves) moves.input.value = ""; both[1 - n].clear(); }
+      files[n] = some;
+      show();
+    };
+    [...days, moves].forEach((one) => waits(one.input, out, show));
     const both = [source("Pages.csv from before the move", take(0)), source("Pages.csv from after the move", take(1))];
-    const example = () => { moves.input.value = EXAMPLES.moves; days.forEach((one) => { one.input.value = 28; }); ["before", "after"].forEach((name, n) => both[n].read({ [`the example from ${name} the move`]: EXAMPLES[name] }, true)); };
+    const example = () => { sample = true; moves.input.value = EXAMPLES.moves; days.forEach((one) => { one.input.value = 28; }); ["before", "after"].forEach((name, n) => both[n].read({ [`the example from ${name} the move`]: EXAMPLES[name] }, true)); };
     root.append(EXAMPLES.moves ? el("button", { type: "button", class: "small", onclick: example }, "Try it with an example") : null, ...both, el("div", { class: "filters" }, days.map((one) => one.view)), moves.view, out);
   },
 };

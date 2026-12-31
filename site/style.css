@@ -917,6 +917,15 @@ main summary {
   font-weight: 400;
   font-size: 14px;
 }
+.tool-out[aria-busy=true] { opacity: .45; }
+[data-tool] [hidden] { display: none; }
+.tool-used,.tool-files,.tool-draft {
+  font-weight: 400;
+  font-size: 14px;
+}
+.tool-files p { margin: 4px 0; }
+.tool-files button { margin: 0 0 0 6px; }
+.tool-draft { display: block; }
 .tool-answer {
   font: 700 22px/1.3 Archivo,"Arial Narrow",Arial,sans-serif;
 }

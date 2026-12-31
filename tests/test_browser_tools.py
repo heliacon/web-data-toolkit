@@ -69,9 +69,14 @@ new Function("Measure", fs.readFileSync(tools, "utf8"))(require(measure));
     if (step.paste) { const from = sources[step.from || 0]; from.all((one) => one.tag === "textarea")[0].value = step.paste; await from.all((one) => one.tag === "button" && one.textContent === "Use these rows")[0].fire("click"); }
     if (step.example) for (const button of root.all((one) => one.tag === "button" && one.textContent === "Try it with an example")) await button.fire("click");
     if (step.files) { const picker = sources[step.from || 0].all((one) => one.set.type === "file")[0]; picker.files = Object.entries(step.files).map(([name, text]) => ({ name, size: text.length, text: async () => text })); await picker.fire("change"); }
-    out.push({ boxes: boxes.map((one) => one.value), says: sources.map((one) => one.all((two) => two.set.role === "status")[0].textContent), shows: root.querySelector(".tool-out").textContent });
+    if (step.click) { const found = root.all((one) => one.tag === "button" && one.textContent === step.click); if (!found.length) throw new Error("no button " + step.click); await found[step.nth || 0].fire("click"); }
+    if (step.draft) { const text = sources[step.from || 0].all((one) => one.tag === "textarea")[0]; text.value = step.draft; await text.fire("input"); }
+    if (step.half) { boxes[step.half[0]].value = step.half[1]; await boxes[step.half[0]].fire("input"); }
+    const seen = (one) => (one.hidden ? "" : one.kids.map((kid) => (kid instanceof Node_ ? seen(kid) : String(kid))).join(" "));
+    out.push({ all: seen(root), busy: root.querySelector(".tool-out").set["aria-busy"] === "true", drafts: sources.map((one) => one.all((two) => two.tag === "textarea")[0].value), boxes: boxes.map((one) => one.value), says: sources.map((one) => one.all((two) => two.set.role === "status")[0].textContent), shows: root.querySelector(".tool-out").textContent });
   }
   console.log(JSON.stringify(out));
+  process.exit(0);                                       // a box that waits before it works would keep Node open
 })();"""
 
 
@@ -124,6 +129,96 @@ class Page(unittest.TestCase):
     def test_an_earlier_file_of_the_wrong_kind_keeps_the_main_answer(self):
         got = self.use("analyser", {"paste": self.QUERIES}, {"paste": self.PAGES, "from": 1})[1]["shows"]
         self.assertIn("Your shortlist", got); self.assertIn("because of the earlier file", got)
+
+    ONE = "Top queries,Clicks,Impressions,Position\nfernway,50,100,2\nother,10,100,5\n"
+    OLD = "Top queries,Clicks,Impressions,Position\nboots,80,200,1\n"
+    TWO = "Top queries,Current clicks,Previous clicks,Current impressions,Previous impressions\nboots,20,10,200,100\n"
+
+    def test_a_file_with_two_periods_does_not_use_the_earlier_file(self):
+        """BUG-1352: the earlier file was used whenever there was one, also behind a closed panel."""
+        steps = [{"files": {"current.csv": self.ONE}}, {"files": {"earlier.csv": self.OLD}, "from": 1}, {"files": {"two.csv": self.TWO}}, {"click": "Remove the earlier file"}]
+        _one, both, two, alone = self.use("analyser", *steps)
+        self.assertIn("80 clicks before and 60 now", both["shows"]); self.assertRegex(both["all"], r"Your file: current\.csv.*Earlier file: earlier\.csv")
+        self.assertIn("10 clicks before and 20 now", two["shows"]); self.assertIn("Earlier file: earlier.csv, which isn't used because your file has two periods of its own", two["all"])
+        self.assertNotIn("Earlier file:", alone["all"]); self.assertEqual(alone["shows"], two["shows"]); self.assertEqual(alone["says"][1], "")
+        self.assertEqual(self.use("analyser", {"files": {"two.csv": self.TWO}})[0]["shows"], two["shows"])
+        gone = self.use("analyser", *steps[:2], {"click": "Remove your file"})[-1]
+        self.assertEqual(gone["shows"], ""); self.assertNotIn("Your file:", gone["all"]); self.assertIn("Earlier file: earlier.csv", gone["all"])
+
+    def test_the_example_is_the_same_as_in_a_new_tab(self):
+        given = {"WDT_EXAMPLES": {"queries": self.QUERIES.replace("tent 1,", "fernway,")}, "WDT_BRAND": "fernway"}
+        clean = self.use("analyser", {"example": 1}, window=given)[0]
+        first = [{"files": {"current.csv": self.ONE}}, {"files": {"earlier.csv": self.OLD}, "from": 1}, {"type": [0, "mine"]}]
+        before, shown, back, new = self.use("analyser", *first, {"example": 1}, {"click": "Go back to your own file"}, {"files": {"two.csv": self.TWO}}, window=given)[2:]
+        for name in ("shows", "boxes"):
+            self.assertEqual(shown[name], clean[name])
+        for mine in ("boots", "earlier.csv", "current.csv"):
+            self.assertNotIn(mine, shown["all"])
+        self.assertEqual((back["shows"], back["boxes"], back["says"]), (before["shows"], ["mine"], before["says"])); self.assertNotIn("Go back", back["all"])
+        self.assertNotIn("Go back", new["all"]); self.assertIn("Earlier file: earlier.csv", new["all"])
+        self.assertNotIn("Go back", clean["all"])
+
+    def test_the_example_of_a_move_does_not_mix_with_your_own_files(self):
+        given = {"WDT_EXAMPLES": {"before": self.PAGES, "after": self.PAGES, "moves": "https://www.example.com/a/,https://www.example.com/b/"}}
+        shown, own = self.use("migration", {"example": 1}, {"paste": self.PAGES}, window=given)
+        self.assertIn("moved to the new address", shown["shows"])
+        self.assertEqual((own["shows"], own["says"][1], own["boxes"][2]), ("", "", ""))
+
+    def test_a_position_that_is_not_in_the_file(self):
+        none = self.use("analyser", {"paste": self.TWO})[0]["shows"]
+        self.assertNotIn(" to  ", none); self.assertRegex(none, r"Gained most\s+search\s+before\s+now\s+change\s+boots")
+        some = self.use("analyser", {"paste": self.ONE + "boots,20,200,3\n"}, {"paste": self.OLD, "from": 1})[1]["shows"]
+        self.assertIn("1.0 \u2192 3.0", some); self.assertIn("unavailable \u2192 2.0", some)
+
+    def test_rows_with_a_broken_count_are_named(self):
+        rows = "Top queries,Clicks,Impressions,Position\nboots,10%,100,4\nsocks,1.5,100,6\nhats,12 34,2000,8\n"
+        bad, good = self.use("analyser", {"paste": rows}, {"paste": self.ONE})
+        self.assertEqual(bad["shows"], ""); self.assertIn("None of the 3 rows could be used", bad["says"][0]); self.assertIn("boots, row 2: Clicks is 10%", bad["says"][0])
+        self.assertIn("50.0%", good["shows"]); self.assertNotIn("10%", good["says"][0])
+
+    def test_a_draft_that_is_not_used_says_so(self):
+        given, note = {"WDT_EXAMPLES": {"queries": self.QUERIES}}, "These rows aren't in use"
+        typed, used, other, example = self.use("analyser", {"draft": "Product,Revenue\nboots,100\n"}, {"paste": self.ONE}, {"files": {"two.csv": self.TWO}}, {"example": 1}, window=given)
+        self.assertIn(note, typed["all"]); self.assertNotIn(note, used["all"]); self.assertIn(note, other["all"]); self.assertIn(note, example["all"])
+
+    def test_a_brand_that_matches_everything_is_named(self):
+        """BUG-1356: it said that no search has enough impressions."""
+        rows = "query,clicks,impressions,position\nred boots,5,100,3\nblue boots,4,100,3\nboots,30,200,1\n"
+        for tool, box in (("analyser", 0), ("curve", 2)):
+            some, all_of, cleared = self.use(tool, {"paste": rows}, {"type": [box, "red"]}, {"type": [box, "boots"]}, {"click": "Clear the brand"})[1:]
+            self.assertIn("Your brand leaves out 1 of 3 searches", some["shows"]); self.assertIn("Your brand leaves out 3 of 3 searches", all_of["shows"])
+            self.assertNotIn("No search in this file", all_of["shows"]); self.assertNotIn("Your brand leaves out", cleared["shows"]); self.assertEqual(cleared["boxes"][box], "")
+
+    def test_a_scenario_needs_every_box(self):
+        start, empty, half, zero = self.use("scenario", {}, {"type": [1, ""]}, {"type": [1, "1.5"]}, {"type": [1, "0"]})
+        self.assertIn("+50 to +250 clicks", start["shows"]); self.assertIn("Fill in Clicks now", empty["shows"]); self.assertIn("whole number", half["shows"]); self.assertIn("+200 to +400 clicks", zero["shows"])
+
+    def test_a_position_has_a_range(self):
+        zero, fine = self.use("curve", {"paste": self.QUERIES}, {"type": [0, "0"]}, {"type": [0, "5"]})[1:]
+        self.assertIn("Position has to be from 1 to 20", zero["shows"]); self.assertNotIn("no searches near", zero["shows"]); self.assertIn("Your click rate by position", zero["shows"]); self.assertIn("clicks at your own", fine["shows"])
+
+    def test_the_dates_come_before_the_answer(self):
+        for tool in ("significance", "drop"):
+            got, few = self.use(tool, {"paste": days(483, lambda n: 5 + n % 3)}, {"type": [0, "30"]}, {"type": [0, "5"]})[1:]
+            self.assertIn("Using 28 days in each period and not 30, because only whole weeks are compared", got["all"])
+            self.assertLess(got["shows"].index("2025-03-31 to 2025-04-27 against 2025-03-03 to 2025-03-30"), got["shows"].index("normal day-to-day"))
+            self.assertNotIn("Using 28", few["all"]); self.assertIn("7 days or more", few["shows"])
+
+    def test_typed_searches_show_no_figures_of_a_file(self):
+        given = {"WDT_EXAMPLES": {"queries": self.QUERIES}}
+        typed, back = self.use("group", {"example": 1}, {"type": [0, "red boots\nblue boots\ngreen boots\nred jacket"]}, {"type": [0, ""]}, window=given)[1:]
+        self.assertIn("4 typed searches", typed["says"][0]); self.assertNotIn("30 rows", typed["says"][0]); self.assertNotIn("impressions", typed["shows"]); self.assertIn("30 rows", back["says"][0]); self.assertIn("impressions", back["shows"])
+
+    def test_a_map_says_which_line_is_wrong_above_the_answer(self):
+        first = [{"paste": self.PAGES}, {"paste": self.PAGES, "from": 1}]
+        bad, mixed = self.use("migration", *first, {"type": [2, "/a,/b"]}, {"type": [2, "https://www.example.com/a/,https://www.example.com/b/\n/c,/d"]})[2:]
+        self.assertIn("Row 1 needs two full URLs starting with https:// or http://", bad["shows"])
+        self.assertIn("1 line of your list is used and 1 is left out, because both addresses have to start with https:// or http:// (row 2)", mixed["shows"])
+        self.assertLess(mixed["shows"].index("is left out"), mixed["shows"].index("The pages you moved")); self.assertIn("kept at both addresses", mixed["shows"])
+
+    def test_an_answer_waits_while_somebody_types(self):
+        half, done = self.use("analyser", {"paste": self.QUERIES}, {"half": [0, "ten"]}, {"type": [0, "tent 1"]})[1:]
+        self.assertTrue(half["busy"]); self.assertFalse(done["busy"])
 
     def test_typed_searches_and_a_file_take_turns(self):
         typed, file, again, erased, refused = self.use("group", {"type": [0, "red kite\nblue kite\nbig kite"]}, {"paste": self.QUERIES}, {"type": [0, "red kite\nblue kite\nbig kite"]}, {"type": [0, ""]}, {"paste": "a,b\n1,2\n"})
