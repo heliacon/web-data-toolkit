@@ -72,8 +72,9 @@ new Function("Measure", fs.readFileSync(tools, "utf8"))(require(measure));
     if (step.click) { const found = root.all((one) => one.tag === "button" && one.textContent === step.click); if (!found.length) throw new Error("no button " + step.click); await found[step.nth || 0].fire("click"); }
     if (step.draft) { const text = sources[step.from || 0].all((one) => one.tag === "textarea")[0]; text.value = step.draft; await text.fire("input"); }
     if (step.half) { boxes[step.half[0]].value = step.half[1]; await boxes[step.half[0]].fire("input"); }
+    if (step.hear) await new Promise((done) => setTimeout(done, 400));
     const seen = (one) => (one.hidden ? "" : one.kids.map((kid) => (kid instanceof Node_ ? seen(kid) : String(kid))).join(" "));
-    out.push({ all: seen(root), busy: root.querySelector(".tool-out").set["aria-busy"] === "true", drafts: sources.map((one) => one.all((two) => two.tag === "textarea")[0].value), boxes: boxes.map((one) => one.value), says: sources.map((one) => one.all((two) => two.set.role === "status")[0].textContent), shows: root.querySelector(".tool-out").textContent });
+    out.push({ all: seen(root), busy: root.querySelector(".tool-out").set["aria-busy"] === "true", drafts: sources.map((one) => one.all((two) => two.tag === "textarea")[0].value), boxes: boxes.map((one) => one.value), says: sources.map((one) => one.all((two) => two.set.class === "tool-say")[0].textContent), live: document.body.kids[0].textContent, shows: root.querySelector(".tool-out").textContent });
   }
   console.log(JSON.stringify(out));
   process.exit(0);                                       // a box that waits before it works would keep Node open
@@ -117,7 +118,7 @@ class Page(unittest.TestCase):
         rows = "Top queries,Clicks,Impressions,Position\nalpha,0,30,6\nbeta,0,140,10\ngamma,2,60,2\n"
         plain, brand, none = self.use("analyser", {"paste": rows}, {"type": [0, "beta"]}, {"paste": "Top queries,Clicks,Impressions,Position\ngamma,2,60,2\n"})
         self.assertRegex(plain["shows"], r"No search met the shortlist criteria\.\s+View 2 searches with impressions and no clicks")
-        self.assertRegex(plain["shows"], r"clicks to expect\s+flag\s+beta\s+140\s+10\.0\s+insufficient data\s+alpha\s+30\s+6\.0\s+0\.0")
+        self.assertRegex(plain["shows"], r"clicks to expect\s+flag\s+beta\s+140\s+10\.0\s+insufficient data\s+can't tell\s+alpha\s+30\s+6\.0\s+0\.0\s+not unusual")
         self.assertNotIn("match your brand", plain["shows"])
         self.assertRegex(brand["shows"], r"View 1 search with impressions"); self.assertIn("1 search with no clicks matches your brand and isn't in this list", brand["shows"])
         self.assertNotIn("View", none["shows"]); self.assertIn("There are none in this file", none["shows"])
@@ -175,7 +176,7 @@ class Page(unittest.TestCase):
 
     def test_a_position_that_is_not_in_the_file(self):
         none = self.use("analyser", {"paste": self.TWO})[0]["shows"]
-        self.assertNotIn(" to  ", none); self.assertRegex(none, r"Gained most\s+search\s+before\s+now\s+change\s+boots")
+        self.assertNotIn(" to  ", none); self.assertRegex(none, r"Gained most\s+Show all 4 columns\s+search\s+before\s+now\s+change\s+boots")
         some = self.use("analyser", {"paste": self.ONE + "boots,20,200,3\n"}, {"paste": self.OLD, "from": 1})[1]["shows"]
         self.assertIn("1.0 \u2192 3.0", some); self.assertIn("unavailable \u2192 2.0", some)
 
@@ -215,8 +216,8 @@ class Page(unittest.TestCase):
 
     def test_typed_searches_show_no_figures_of_a_file(self):
         given = {"WDT_EXAMPLES": {"queries": self.QUERIES}}
-        typed, back = self.use("group", {"example": 1}, {"type": [0, "red boots\nblue boots\ngreen boots\nred jacket"]}, {"type": [0, ""]}, window=given)[1:]
-        self.assertIn("4 typed searches", typed["says"][0]); self.assertNotIn("30 rows", typed["says"][0]); self.assertNotIn("impressions", typed["shows"]); self.assertIn("30 rows", back["says"][0]); self.assertIn("impressions", back["shows"])
+        typed, back = self.use("group", {"example": 1}, {"click": "Type them in"}, {"type": [0, "red boots\nblue boots\ngreen boots\nred jacket"]}, {"click": "From a file"}, window=given)[2:]
+        self.assertIn("From 4 typed searches", typed["shows"]); self.assertNotIn("30 rows", typed["all"]); self.assertEqual(typed["boxes"][0], back["boxes"][0]); self.assertNotIn("impressions", typed["shows"]); self.assertIn("30 rows", back["says"][0]); self.assertIn("impressions", back["shows"])
 
     def test_a_map_says_which_line_is_wrong_above_the_answer(self):
         first = [{"paste": self.PAGES}, {"paste": self.PAGES, "from": 1}]
@@ -225,12 +226,124 @@ class Page(unittest.TestCase):
         self.assertIn("1 line of your list is used and 1 is left out, because both addresses have to start with https:// or http:// (row 2)", mixed["shows"])
         self.assertLess(mixed["shows"].index("is left out"), mixed["shows"].index("The pages you moved")); self.assertIn("kept at both addresses", mixed["shows"])
 
+    def test_a_zip_gives_queries_and_pages(self):
+        """ENH-464: a ZIP has both, and only the searches could be seen."""
+        given = {"files": {"Queries.csv": self.QUERIES, "Pages.csv": self.PAGES + "https://www.example.com/c/,0,900,4\n", "Dates.csv": days(56, lambda n: 5)}}
+        both, pages, queries, alone = self.use("analyser", given, {"click": "Pages"}, {"click": "Queries"}, {"paste": self.QUERIES})
+        self.assertIn("tent 29", both["shows"]); self.assertNotIn("/c/", both["shows"]); self.assertIn("Queries", both["all"])
+        self.assertIn("https://www.example.com/c/", pages["shows"]); self.assertNotIn("tent 29", pages["shows"]); self.assertNotIn("Your brand", pages["all"])
+        self.assertEqual(queries["shows"], both["shows"]); self.assertNotRegex(alone["all"], r"Queries\s+Pages")
+        self.assertRegex(both["shows"], r"Dates\.csv has 56 days\. The\s+traffic drop tool\s+compares"); self.assertIn("Choose the file again there, because nothing is passed on", both["shows"])
+        self.assertIn("What each search lost or gained isn't in the daily figures. That takes a second export", both["shows"]); self.assertNotIn("The daily trend", alone["shows"])
+
+    BOOTS = "Top queries,Clicks,Impressions,Position\nred boots,0,100,5\ngreen boots,0,100,5\ntent,10,100,5\n"
+
+    def test_the_shortlist_gives_one_reason_and_says_what_it_compares(self):
+        """ENH-464, ENH-470: two reasons for one symptom, and five clicks next to a table that says 3.3%."""
+        got = self.use("analyser", {"paste": self.BOOTS})[0]["shows"]
+        self.assertIn("0 clicks \u00b7 about 5 expected at position 5", got); self.assertNotIn("No clicks at all", got)
+        self.assertIn("Estimates use other searches at similar positions. They overlap, so don't add them.", got)
+        self.assertIn("For red boots that leaves 10 clicks in 200 impressions at position 5", got); self.assertIn("3.3%", got)
+        self.assertIn("use other pages at", self.use("analyser", {"paste": self.BOOTS.replace("Top queries", "Top pages")})[0]["shows"])
+
+    def test_an_example_is_called_one(self):
+        given = {"WDT_EXAMPLES": {"queries": self.BOOTS}}
+        for tool in ("analyser", "curve"):
+            shown, own = self.use(tool, {"example": 1}, {"paste": self.BOOTS}, window=given)
+            self.assertIn("Example click rate by position", shown["shows"]); self.assertNotRegex(shown["shows"], r"Your (shortlist|click rate by)"); self.assertNotIn("Example", own["shows"])
+        self.assertIn("Example shortlist", self.use("analyser", {"example": 1}, window=given)[0]["shows"])
+
+    def test_the_estimate_says_how_many_searches_it_comes_from(self):
+        got = self.use("curve", {"paste": self.QUERIES})[0]["shows"]
+        self.assertRegex(got, r"The rate comes from \d+ searches at positions? \d( to \d)?, out of 30 with")
+
+    def test_a_scenario_has_the_total_too(self):
+        self.assertIn("+50 to +250 clicks, so 200 to 400 in total", self.use("scenario", {})[0]["shows"])
+        self.assertIn("\u2212150 to 0 clicks, so 0 to 150 in total", self.use("scenario", {"type": [2, "0"]}, {"type": [3, "1.5"]})[-1]["shows"])
+
+    def test_every_column_has_a_name(self):
+        """ENH-465: the columns with the state of a row had no heading."""
+        code = "const heads = root.all((one) => one.tag === 'th').map((one) => one.textContent); if (heads.some((one) => !one.trim())) throw new Error('a heading is empty in ' + heads.join('|'));"
+        window = {"WDT_UPDATES": [{"name": "Spring update", "start": "2024-01-20", "end": "2024-01-25"}]}
+        page = PAGE.replace("const seen = (one)", code + "\n    const seen = (one)")
+        for tool, (good, first) in self.TOOLS.items():
+            done = subprocess.run([NODE, "-e", page, str(SITE / "measure.js"), str(SITE / "tools.js"), tool, json.dumps([*first, {"paste": good}]), json.dumps(window)], capture_output=True, text=True, encoding="utf-8", timeout=60)
+            self.assertEqual((done.returncode, done.stderr), (0, ""), tool)
+        self.assertIn('["search", "result"]', (SITE / "tools.js").read_text(encoding="utf-8"))
+
+    def test_one_short_line_is_read_out(self):
+        good, bad, wrong, brand = self.use("analyser", {"paste": self.QUERIES + "x,9,1,1\n", "hear": 1}, {"paste": "a,b\n1,2\n", "hear": 1}, {"paste": "country,clicks,impressions\nFrance,7,88\n", "hear": 1}, {"paste": self.QUERIES, "hear": 1})
+        self.assertRegex(good["live"], r"^Read 30 rows and left out 1\. (\d+ search(es)? on the shortlist|No search met the shortlist criteria)\.$")
+        self.assertIn("needs columns for clicks and impressions", bad["live"]); self.assertRegex(wrong["live"], r"^Read 1 row\. None of these files has"); self.assertLess(len(brand["live"]), 80)
+        self.assertEqual(self.use("competing", {"paste": self.TOOLS["competing"][0], "hear": 1})[0]["live"], "Read 2 rows. 1 search to review.")
+
+    def test_a_result_folds_and_the_file_stays(self):
+        shown, folded, back, typed = self.use("analyser", {"files": {"one.csv": self.ONE}}, {"click": "Hide the result"}, {"click": "Show the result"}, {"type": [0, "x"]})
+        self.assertNotIn("Your shortlist", folded["all"]); self.assertIn("Your file: one.csv", folded["all"]); self.assertIn("Read one.csv", folded["says"][0]); self.assertEqual(folded["shows"], shown["shows"])
+        self.assertEqual(back["all"], shown["all"]); self.assertIn("Your shortlist", typed["all"])
+        self.assertIn("Your shortlist", self.use("analyser", {"paste": self.ONE}, {"click": "Hide the result"}, {"paste": self.ONE})[-1]["all"])
+
+    def test_a_drop_starts_with_the_change_and_its_two_parts(self):
+        got = self.use("drop", {"paste": days(56, lambda n: 10 if n < 28 else 4)}, window={"WDT_UPDATES": [{"name": "Spring update", "start": "2024-01-20", "end": "2024-01-25"}]})[0]["shows"]
+        self.assertRegex(got, r"\u22126\.0 clicks a day, from 10\.0 to 4\.0\s+0\.0 comes from impressions and \u22126\.0 from click rate\.")
+        self.assertRegex(got, r"Spring update: 2024-01-20 to 2024-01-25\s+That's timing and doesn't show a cause"); self.assertLess(got.index("from click rate"), got.index("Spring update"))
+
+    def test_an_update_can_be_marked_on_the_chart(self):
+        window = {"WDT_UPDATES": [{"name": "Spring update", "start": "2024-02-01", "end": "2024-02-05"}, {"name": "Too late", "start": "2025-02-01", "end": "2025-02-05"}]}
+        shown, marked = self.use("updates", {"paste": days(60, lambda n: 5)}, {"click": "Spring update 2024-02-01"}, window=window)
+        self.assertNotIn("Marked:", shown["shows"]); self.assertIn("Marked: Spring update, 2024-02-01 to 2024-02-05.", marked["shows"])
+        self.assertNotIn("Too late", shown["shows"]); self.assertIn("doesn't show that the update caused it", shown["shows"]); self.assertIn("no other update close", shown["shows"])
+
+    def test_competing_pages_are_something_to_review(self):
+        got = self.use("competing", {"paste": self.TOOLS["competing"][0]})[0]["shows"]
+        self.assertIn("Searches to review", got); self.assertIn("Two pages in the results don't prove any harm", got); self.assertRegex(got, r"60%\s+/a/\s+https://www\.example\.com/a/.*40%\s+/b/")
+
+    def test_a_fading_page_has_its_periods_and_a_status(self):
+        rows = "page,date,clicks,impressions\n" + "".join(f"https://www.example.com/a/,{dt.date(2024, 1, 1) + dt.timedelta(n)},{20 if n < 200 else 5},100\n" for n in range(420))
+        got = self.use("decay", {"paste": rows})[0]["shows"]
+        self.assertIn("status", got); self.assertIn("clicks a day from 2024-12-02 to 2025-02-23", got); self.assertRegex(got, r"/a/\s+https://www\.example\.com/a/\s+2024-\d\d-\d\d to 2024-\d\d-\d\d\s+20\.0\s+5\.0\s+\u221275%")
+        peak = ask("(({ rows, latest }) => [rows[0].peak, latest])(M.decay(read(given)))", rows)["out"]
+        for first, last in peak:
+            self.assertEqual((dt.date.fromisoformat(last) - dt.date.fromisoformat(first)).days, 83)
+
+    def test_the_text_about_seasons_claims_no_certainty(self):
+        wave = lambda n: 50 + 40 * ((dt.date(2024, 1, 1) + dt.timedelta(n)).month in (5, 6, 7))
+        same, other = self.use("seasons", {"paste": days(731, wave)}, {"paste": days(731, lambda n: wave(n) if n < 366 else 140 - wave(n))})
+        self.assertRegex(same["shows"], r"Similar monthly patterns in both years\s+Repeated campaigns can produce this too\."); self.assertIn("Monthly patterns differed across the two years", other["shows"])
+        for one in (same, other):
+            self.assertNotIn("to be sure", one["shows"])
+
+    def test_an_address_is_short_unless_the_host_matters(self):
+        moves = "https://www.example.com/a/,https://www.example.com/b/"
+        got = self.use("migration", {"paste": self.PAGES}, {"paste": self.PAGES, "from": 1}, {"type": [2, moves]}, {"type": [2, moves + "\nhttps://www.example.com/x/,https://shop.example.com/b/"]})[2:]
+        self.assertRegex(got[0]["shows"], r"to check\s+/b/\s+https://www\.example\.com/b/"); self.assertIn("nothing", got[0]["shows"])
+        self.assertNotRegex(got[1]["shows"], r"\s/b/\s"); self.assertRegex(got[1]["shows"], r"\d+% moved to the new address and \d+% kept at both addresses\s+The pages you moved had")
+
+    def test_the_regex_can_be_copied(self):
+        page = PAGE.replace("const [measure, tools", "let copied = ''; Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async (text) => { copied = text; } } } });\nconst [measure, tools").replace("shows: root.query", "copied, shows: root.query")
+        done = subprocess.run([NODE, "-e", page, str(SITE / "measure.js"), str(SITE / "tools.js"), "regex", json.dumps([{"type": [0, "c++"]}, {"click": "Copy regex", "hear": 1}])], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        got = json.loads(done.stdout)[1]
+        self.assertEqual((got["copied"], got["live"]), (r"(^|\W)(c\+\+)(\W|$)", "Copied."))
+
+    def test_the_lists_of_tools_have_every_tool(self):
+        """ENH-465, ENH-470: links to all tools at the top, and what each one needs next to it."""
+        for name in ("calculators", "file-tools"):
+            text = (SITE / "tools" / f"{name}.md").read_text(encoding="utf-8")
+            top, tools = text[:text.index("\n## ")], re.split(r"\n## ", text)[1:-1]
+            self.assertEqual(re.findall(r"\]\(#([\w-]+)\)", top), [re.sub(r"\W+", "-", tool.split("\n")[0].lower()) for tool in tools])
+            for tool in tools:
+                self.assertEqual(tool.count("data-tool="), 1)
+                if name == "file-tools":
+                    self.assertRegex(tool, r"It needs .*[Ff]irst row (of the files )?(looks )?like|with a first row like".replace(".*", "[\\s\\S]*"))
+
     def test_an_answer_waits_while_somebody_types(self):
         half, done = self.use("analyser", {"paste": self.QUERIES}, {"half": [0, "ten"]}, {"type": [0, "tent 1"]})[1:]
         self.assertTrue(half["busy"]); self.assertFalse(done["busy"])
 
     def test_typed_searches_and_a_file_take_turns(self):
-        typed, file, again, erased, refused = self.use("group", {"type": [0, "red kite\nblue kite\nbig kite"]}, {"paste": self.QUERIES}, {"type": [0, "red kite\nblue kite\nbig kite"]}, {"type": [0, ""]}, {"paste": "a,b\n1,2\n"})
+        words = {"type": [0, "red kite\nblue kite\nbig kite"]}
+        typed, empty, file, again, erased, refused = self.use("group", {"click": "Type them in"}, words, {"click": "From a file"}, {"paste": self.QUERIES}, {"click": "Type them in"}, {"click": "From a file"}, {"paste": "a,b\n1,2\n"})[1:]
+        self.assertEqual(empty["shows"], "")
         self.assertIn("kite", typed["shows"]); self.assertIn("kite", again["shows"])
         for one in (file, erased):
             self.assertIn("tent", one["shows"]); self.assertNotIn("kite", one["shows"])

@@ -2,6 +2,8 @@
 
 They run in your browser and send nothing.
 
+<div class="tool-list" markdown="1">
+
 - [CTR by position](#ctr-by-position)
 - [Traffic scenario](#traffic-scenario)
 - [Brand share](#brand-share)
@@ -9,19 +11,23 @@ They run in your browser and send nothing.
 - [Group your searches](#group-your-searches)
 - [Compare two periods](#compare-two-periods)
 
+</div>
+
 ## CTR by position
 
-What your own searches get at each position, and what that would bring for a number of impressions.
+What your own searches get at each position, and what that would bring for a number of impressions. It needs `Queries.csv` or the whole ZIP.
 
 <div data-tool="curve"></div>
 
 ## Traffic scenario
 
-A low and a high figure for a better click rate, with the impressions you have now. It says nothing about how to get there. Take the two rates from your own curve above and not from somebody else's.
+Enter a low and high CTR from your own data. Impressions stay fixed.
 
 <div data-tool="scenario"></div>
 
 ## Brand share
+
+How many of your clicks and impressions come from searches with your brand in them. It needs `Queries.csv` or the whole ZIP.
 
 <div data-tool="brand"></div>
 
@@ -33,12 +39,14 @@ Turns a list of words into a pattern for the query filter.
 
 ## Group your searches
 
+Puts searches that share a word together. Choose `Queries.csv` or the whole ZIP, or type the searches in.
+
 <div data-tool="group"></div>
 
 ## Compare two periods
 
 Check whether the change is larger than the usual differences between days. It compares the latest days with the ones before and swaps whole days between the periods
-thousands of times, which is [the same test the toolkit uses](../../skills/search-stats/SKILL.md).
+thousands of times, which is [the same test the toolkit uses](../../skills/search-stats/SKILL.md). It needs `Chart.csv`, `Dates.csv` or the whole ZIP.
 
 <div data-tool="significance"></div>
 

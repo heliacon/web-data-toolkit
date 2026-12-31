@@ -16,7 +16,7 @@ In Search Console open **Performance**, then **Search results**. Choose **Export
 comparison is with your own site and not with an average of other people's.
 
 **Your click rate by position** is worked out from the same file. **No clicks** lists every search without one and flags the ones where that's
-unusual. If you fill in your brand, searches for it are left out.
+unusual. A ZIP has your pages too, so you can switch between queries and pages. If you fill in your brand, searches for it are left out.
 
 If you compare two dates in Search Console before you export then you also get what was lost and gained. You can add a second file instead.
 The page names the files it uses. A file that has two periods of its own doesn't use the second one.
