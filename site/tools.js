@@ -97,12 +97,13 @@ const box = (label, set = {}, hint = null) => { const input = el(set.rows ? "tex
 
 // Reads files or pasted rows and hands over {name, table} for each one that has something in it, and whether it's the example.
 // example is the name of an example file and named is the brand box, which the example fills in with its own brand.
-const source = (label, use, example = null, named = null) => {
+// boxes are the other ones of the tool: what was in them before the example comes back with your own file.
+const source = (label, use, example = null, named = null, boxes = []) => {
   const say = el("p", { class: "tool-say" }), picker = el("input", { type: "file", multiple: true, accept: ".csv,.tsv,.txt,.zip" }), paste = el("textarea", { rows: 4, "aria-label": `${label}: paste rows with their headings`, spellcheck: "false" });
   const draft = el("small", { class: "tool-draft" }), back = el("button", { type: "button", class: "small", onclick: () => restore() }, "Go back to your own file");
   back.hidden = true;
   let turn = 0;                                          // a large file that's still being read must not replace a newer one
-  let sample = false, said = "", own = null, inUse = null, kept = "";                      // own is the last file of somebody's own, which stays out of the example
+  let sample = false, said = "", own = null, inUse = null, kept = "", before = [];                      // own is the last file of somebody's own, which stays out of the example
   const tell = (text) => { said = text; say.textContent = text; };
   const hand = (good) => { back.hidden = !(example && sample && own); use(good, sample); };
   // An empty list goes to the tool when nothing could be read, so the answer from the file before doesn't stay under the reason.
@@ -123,7 +124,7 @@ const source = (label, use, example = null, named = null) => {
   };
   // The brand of the example goes in with it and out again when a file of your own comes, unless you've changed it.
   // Going back to your own file always brings back the brand you had with it.
-  const brand = (now, whole = false) => { if (named && now) { if (!sample) kept = named.value || ""; named.value = BRAND; } else if (named && sample && (whole || named.value === BRAND)) named.value = kept; sample = now; };
+  const brand = (now, whole = false) => { if (now && !sample) before = boxes.map((one) => one.input.value); else if (!now && sample && whole) boxes.forEach((one, n) => { one.input.value = before[n]; }); if (named && now) { if (!sample) kept = named.value || ""; named.value = BRAND; } else if (named && sample && (whole || named.value === BRAND)) named.value = kept; sample = now; };
   const again = (texts, made = false, pasted = false) => { turn += 1; picker.value = ""; inUse = pasted ? paste.value : null; brand(made); if (!made) own = null; run(texts); mark(); };
   const restore = (move = true) => { turn += 1; brand(false, true); tell(own.said); inUse = own.inUse; mark(); heard = "Your own file is back."; hand(own.good); if (move) picker.focus?.(); };
   paste.addEventListener("input", mark);
@@ -211,7 +212,9 @@ const span = (got) => {
   const gone = NAMES.filter((_name, n) => !got.weekdays.includes(n)), without = gone.length ? ` ${gone.join(" and ")} are left out, because one of the periods has none.` : "";
   if (!got.paired) return `This is ${got.length} days up to ${got.to} against the ${got.length} days before, from ${got.from}. Mondays are only compared with Mondays.${got.days.some((one) => one !== got.length) ? ` There's data on ${got.days[1]} of the later days and ${got.days[0]} of the earlier ones, and each weekday counts the same in both averages.` : ""}${without}`;
   return `This compares ${got.days[1]} days of the later period, from ${got.start} to ${got.to}, with the days next to them in the file.${got.left ? ` ${count(got.left, "later day")} from ${got.start} on ${got.left === 1 ? "is" : "are"} left out, because one of the periods has no data there.` : ""}`
-    + ` The file doesn't have the dates of the earlier period, so I've taken it to be the one just before${got.taken !== got.span ? `, and its ${got.span} days to be ${got.taken} with one missing` : ""}. If you compared with last year or more days are missing at either end, a Monday may be set against another weekday.${without}`;
+    + (got.by === "headings" ? ` The headings put the two periods ${got.taken} days apart.${without}`
+      : got.by === "pattern" ? ` The file doesn't have the dates of the earlier period. The quiet days of the week are the same in both when the periods are ${got.taken} days apart, so that's what I've used.${without}`
+      : ` The file doesn't have the dates of the earlier period, so I've taken it to be the one just before${got.taken !== got.span ? `, and its ${got.span} days to be ${got.taken} with one missing` : ""}. If you compared with last year or more days are missing at either end, a Monday may be set against another weekday.${without}`);
 };
 const listed = () => (UPDATES.length ? `The list has updates from ${UPDATES.map((one) => one.start).sort()[0]} to ${UPDATES.map((one) => one.end || one.start).sort().at(-1)}` : "The list is empty");
 
@@ -297,7 +300,7 @@ const TOOLS = {
         table(`${sample ? "Example" : "Your"} click rate by position`, ["position", "searches", "impressions", "CTR", "smoothed"], curve.map((row) => [row.position, row.searches, whole(row.impressions), percent(row.ctr), percent(row.curve)]), { most: 20, key: [0, 1, 3] })];
     }, files, sample);
     [brand, at, shown].forEach((one) => one.input.addEventListener("input", show));
-    root.append(source("Queries.csv from your export", (some, made) => { files = some; sample = made; show(); }, "queries", brand.input), el("div", { class: "filters" }, at.view, shown.view), brand.view, out.fold, out);
+    root.append(source("Queries.csv from your export", (some, made) => { files = some; sample = made; show(); }, "queries", brand.input, [at, shown]), el("div", { class: "filters" }, at.view, shown.view), brand.view, out.fold, out);
   },
 
   scenario(root) {
@@ -366,7 +369,7 @@ const TOOLS = {
       return [compared(got), el("p", { class: "tool-answer" }, `The change in clicks ${says(got.verdict)}`), table("A day on average", ["what", "before", "now", "change", "result"], [line("clicks", got), line("impressions", got.impressionsTest)], { name: "daily averages", note: span(got), key: [0, 3, 4] })];
     };
     waits(length.input, out, show);
-    root.append(source("Chart.csv or Dates.csv from your export", (some, made) => { files = some; sample = made; show(); }, "dates"), length.view, used, out.fold, out);
+    root.append(source("Chart.csv or Dates.csv from your export", (some, made) => { files = some; sample = made; show(); }, "dates", null, [length]), length.view, used, out.fold, out);
   },
 
   drop(root) {
@@ -392,7 +395,7 @@ const TOOLS = {
       return parts;
     };
     waits(length.input, out, show);
-    root.append(source("Your export, with Chart.csv or Dates.csv in it", (some, made) => { files = some; sample = made; show(); }, "dates"), length.view, used, out.fold, out);
+    root.append(source("Your export, with Chart.csv or Dates.csv in it", (some, made) => { files = some; sample = made; show(); }, "dates", null, [length]), length.view, used, out.fold, out);
   },
 
   updates(root) {

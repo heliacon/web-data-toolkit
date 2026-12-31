@@ -373,7 +373,7 @@ class Examples(unittest.TestCase):
 
     def test_the_migration(self):
         found = migration.migration(self.ctx("moved", str(showcase.MOVED_ON), str(showcase.MOVED_LAST)))
-        self.assertEqual(found.figures("move_wrong_destination")["first"], [{"old": f"{HOME}/guides/hammock/", "goes_to": f"{HOME}/", "planned": f"{HOME}/learn/hammock/"}])
+        self.assertEqual(found.figures("move_wrong_destination")["first"], [{"old": f"{HOME}/guides/hammock/", "google_chose": f"{HOME}/", "planned": f"{HOME}/learn/hammock/"}])
         self.assertEqual((found.figures("move_no_redirect")["pages"], found.figures("move_many_to_one")["pages"], found.figures("move_recovery")["week"]), (1, 1, None))
         self.assertAlmostEqual(found.figures("move_clicks")["rest_pct"], 100, delta=1)
         self.assertNotIn("delete", " ".join(text for text, _source in found.items))

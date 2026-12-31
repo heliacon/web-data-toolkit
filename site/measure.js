@@ -453,19 +453,45 @@ const Measure = (() => {
   };
   // The latest days against as many before them. The two parts of the change add up to it. The days are chosen once, here, and
   // rows has them as [before, now], so everything that's said about the two periods has to come from the same days.
+  // How far apart the two periods of one file are, as {apart, by}. The file has no dates for the earlier one. The dates or the number of days in the
+  // headings settle it. Otherwise the weekly pattern does when it's clear: at the right distance the quiet days of both periods fall on the same
+  // weekdays. Without either it's the length of the period. span is the days from the first row to the last one with data in the earlier period.
+  const distance = (table, days, was, span) => {
+    const names = table.names || [], [first, last] = [at(table.rows.reduce((least, row) => (row.date < least ? row.date : least), table.rows[0].date)), at(days.at(-1).date)];
+    const dated = ["month", "day", "year"].map((order) => names.map((one) => datesIn(one, order))).filter(([a, b]) => a && b && !a.vague && !b.vague && a.last > a.first && a.first <= first && a.last >= last && a.last - a.first === b.last - b.first && a.first > b.first).map(([a, b]) => (a.first - b.first) / DAY);
+    if (dated.length && dated.every((one) => one === dated[0])) return { apart: dated[0], by: "headings" };
+    const said = names.map((one) => Number((/(\d+) days\b/.exec(one) || [])[1]));
+    if (said.length === 2 && said[0] === said[1] && said[0] >= span && said[0] < span + 7) return { apart: said[0], by: "headings" };
+    // 27 days is nearly always 28 with the first or last one missing. Taken as 27, each Monday would be set against a Tuesday.
+    const usual = [6, 13, 27].includes(span) ? span + 1 : span;
+    if (days.length < 14 || was.length < 14) return { apart: usual, by: "length" };
+    // What's left of the ups and downs when each weekday and each period has its own level.
+    const later = days.map((row) => [weekday(row.date), Math.log1p(row.clicks)]), before = was.map((row) => [at(row.date) / DAY, Math.log1p(row.clicks)]), mean = (some) => total(some, (one) => one) / some.length;
+    const rest = (apart) => {
+      const rows = [...later.map(([day, value]) => [day, 1, value]), ...before.map(([day, value]) => [weekday(iso((day - apart) * DAY)), 0, value])], level = [0, 0], usualDay = new Array(7).fill(0);
+      for (let turn = 0; turn < 20; turn += 1) {
+        for (const side of [0, 1]) level[side] = mean(rows.filter((row) => row[1] === side).map((row) => row[2] - usualDay[row[0]]));
+        for (let day = 0; day < 7; day += 1) { const some = rows.filter((row) => row[0] === day); if (some.length) usualDay[day] = mean(some.map((row) => row[2] - level[row[1]])); }
+      }
+      return total(rows, (row) => (row[2] - level[row[1]] - usualDay[row[0]]) ** 2) + 1e-6;
+    };
+    const now = rest(usual), best = [1, 2, 3, -1, -2, -3].map((move) => [rest(usual + move), usual + move]).sort((a, b) => a[0] - b[0])[0];
+    return (later.length + before.length) / 2 * Math.log(now / best[0]) > 6 ? { apart: best[1], by: "pattern" } : { apart: usual, by: "length" };
+  };
+
   const drop = (table, asked = 28) => {
     if (!(asked >= 7)) refuse("Each period needs 7 days or more. Choose a larger number of days.");
     const paired = table.periods === 2, reach = (rows) => (rows.length ? (at(rows.at(-1).date) - at(rows[0].date)) / DAY + 1 : 0);
     // 27 days is nearly always 28 with the first or last one missing. Taken as 27, each Monday would be set against a Tuesday.
     const whole = (days) => ([6, 13, 27].includes(days) ? days + 1 : days);
-    let days = daily(table), earlier = days, apart = 0, span = 0;
+    let days = daily(table), earlier = days, apart = 0, span = 0, by = null;
     if (paired) {
       // Both periods are on one row and only the later date is known. When the earlier period comes just before then the two dates
       // on a row are as far apart as that period is long. A day only counts when both periods have data for it.
       const was = daily({ parts: ["date"], rows: table.rows.map((row) => ({ date: row.date, ...row.before })) }, "the earlier period"), both = new Set(was.map((row) => row.date)), have = new Set(days.map((row) => row.date));
       const first = table.rows.reduce((least, row) => (row.date < least ? row.date : least), table.rows[0].date);
       span = (at(was.at(-1).date) - at(first)) / DAY + 1;
-      apart = whole(span);
+      ({ apart, by } = distance(table, days, was, span));
       days = days.filter((row) => both.has(row.date));
       earlier = was.filter((row) => have.has(row.date)).map((row) => ({ ...row, date: iso(at(row.date) - apart * DAY) }));
     }
@@ -479,7 +505,7 @@ const Measure = (() => {
     const rate = shown[0] ? clicks[0] / shown[0] : shown[1] ? clicks[1] / shown[1] : 0, fromImpressions = (shown[1] - shown[0]) * rate;
     // Days since the start of the comparison that the file names and that aren't in it, because a period has no data for them.
     const used = new Set(now.map((row) => row.date)), left = paired ? new Set(table.rows.map((row) => row.date).filter((date) => date >= now[0].date && !used.has(date))).size : 0;
-    return { ...test, impressionsTest: seen, clicks, shown, days: [before.length, now.length], from: before[0].date, to: now.at(-1).date, start: now[0].date, fromImpressions, fromRate: clicks[1] - clicks[0] - fromImpressions, length, paired, held, gap, left, span, taken: apart, rows: [before, now] };
+    return { ...test, impressionsTest: seen, clicks, shown, days: [before.length, now.length], from: before[0].date, to: now.at(-1).date, start: now[0].date, fromImpressions, fromRate: clicks[1] - clicks[0] - fromImpressions, length, paired, held, gap, left, span, taken: apart, by, rows: [before, now] };
   };
 
   const competing = (table) => {

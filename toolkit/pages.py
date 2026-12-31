@@ -11,8 +11,8 @@ groups by a pattern, by a list or by one of those columns, and the group becomes
 
 How a test is measured: each group's change from before to after, against the control group's change over the same days.
 The unit is the page. A day without data in one period is left out of both, so both keep the same weekdays. The p-value is how often a random split of the same pages gives a gap at least as big, and the
-interval comes from resampling pages. A test with "pairs", as `test new` makes them, swaps the two pages of a pair instead and resamples
-whole pairs, because that's how its pages were picked. The same comparison one period earlier shows if the groups were already moving
+interval is every effect that the same splits don't rule out at 5%. A test with "pairs", as `test new` makes them, swaps the two pages of a pair
+instead, because that's how its pages were picked. The same comparison one period earlier shows if the groups were already moving
 apart before the start."""
 import csv
 import itertools
@@ -324,50 +324,101 @@ def gaps(test, control):
     return out
 
 
+CARRIERS = (0, 1, 0, 3, 5, 6, 7)          # for each metric, the field that an effect on it goes through
+
+
+def ruled_out(splits, gap, effect, add, few):
+    """True when a change of this size doesn't fit: with it taken off the group's pages, few or fewer of the splits give a gap as big as
+    the one that's left. A split is (its gap, the part of each side's figures after the start that comes from the group's pages)."""
+    left, kept, hits = abs(gap - effect) - 1e-12, 0 if add else 1 - math.exp(-effect), 0
+    for split, one, other in splits:
+        if add:
+            split -= effect * (one - other)
+        else:
+            top, bottom = 1 - one * kept, 1 - other * kept
+            split = split + math.log(top / bottom) if top > 0 and bottom > 0 else math.inf          # after refunds there may be no percentage, so it can't rule anything out
+        hits += abs(split) >= left
+        if hits > few:
+            return False
+    return True
+
+
+def edge(splits, gap, way, add, few, near=None):
+    """The last effect on one side (way is -1 or 1) that isn't ruled out, or None when the pages can't rule out any."""
+    out = lambda effect: ruled_out(splits, gap, effect, add, few)
+    inside, step = gap if near is None else near, .01
+    while near is not None and out(inside):                            # near is from fewer splits, so it can be on either side of the edge
+        inside, step = inside - way * step, 2 * step
+        if way * (inside - gap) <= 0:
+            inside, near = gap, None
+    step = .01
+    while not out(inside + way * step):
+        inside, step = inside + way * step, 2 * step
+        if step > 300:
+            return None
+    beyond = inside + way * step
+    while abs(beyond - inside) > 1e-6:
+        middle = (inside + beyond) / 2
+        inside, beyond = (inside, middle) if out(middle) else (middle, beyond)
+    return inside
+
+
 def compare(test, control, n=DRAWS, seed=SEED, paired=False, alpha=.05, groups=1):
     """[(gap, low, high, p)] for each metric. test and control are lists of page vectors. With paired, the pages at the same place in both
     are a pair and one of them was picked at random, so a page with no data has zeros and keeps its place. With few pairs p comes from
     every way to swap them. Otherwise it comes from n random draws, and from more of them when one is close to alpha.
-    With several groups p is multiplied by up to that number afterwards, so close starts lower."""
+    With several groups p is multiplied by up to that number afterwards, so close starts lower.
+    low and high are the smallest and the biggest effect that the same splits don't rule out at 5%, so the range has no zero when p is
+    under 0.05. They're None when too few pages have the metric to rule anything out."""
     width = len((test or control or [[0] * 2 * FIELDS])[0])
-    observed, rng = gaps(total(test, width), total(control, width)), random.Random(seed)
+    half, observed, rng = width // 2, gaps(total(test, width), total(control, width)), random.Random(seed)
     if min(sum(map(any, side)) if paired else len(side) for side in (test, control)) < LEAST_PAGES:
         return [(gap, None, None, None) for gap in observed]
+    # Each page also carries what the group has after the start, so a split says how much of each side is the group's.
+    test, control = [[*page, *page[half:]] for page in test], [[*page, *[0] * half] for page in control]
     pairs = [pair for pair in zip(test, control) if any(map(any, pair))]
-    pool, everything, small = test + control, total(test + control, width), min(len(test), len(control))
-    hits, tried = [0] * len(observed), [0] * len(observed)
+    pool, everything, small = test + control, total(test + control, width + half), min(len(test), len(control))
+    splits = [[] for _ in observed]
 
     def count(part):
-        split = gaps(part, [whole - one for whole, one in zip(everything, part)])       # the sign does not matter: the test is two-sided
-        for index, gap in enumerate(observed):
-            if gap is not None and split[index] is not None:
-                tried[index] += 1
-                hits[index] += abs(split[index]) >= abs(gap) - 1e-12
+        rest = [whole - one for whole, one in zip(everything, part)]
+        for index, split in enumerate(gaps(part[:width], rest[:width])):       # the sign does not matter: the test is two-sided
+            if observed[index] is not None and split is not None:
+                field = CARRIERS[index]
+                splits[index].append((split, *(side[width + field] / side[half + field] for side in (part, rest))))
 
     exact = paired and len(pairs) <= EXACT_PAIRS
+    reached = lambda index: sum(abs(split) >= abs(observed[index]) - 1e-12 for split, _one, _other in splits[index])
     if exact:                                              # the first pair stays as it is, because swapping all of them only turns the sign
         draws = 2 ** (len(pairs) - 1)
         for swaps in itertools.product((0, 1), repeat=len(pairs) - 1):
             count(total([pair[swap] for pair, swap in zip(pairs, (0, *swaps))]))
-        chance = lambda index: hits[index] / tried[index]
+        chance = lambda index: reached(index) / len(splits[index])
     else:
-        draws, chance = 0, lambda index: (hits[index] + 1) / (tried[index] + 1)
+        draws, chance = 0, lambda index: (reached(index) + 1) / (len(splits[index]) + 1)
         for more in (n, max(n, MORE_DRAWS) - n):
             for _ in range(more):
                 count(total([pair[rng.random() < .5] for pair in pairs] if paired else rng.sample(pool, small)))
             draws += more
-            if not any(tried[index] and alpha / 4 / groups < chance(index) < 2 * alpha for index in range(len(observed))):
+            if not any(splits[index] and alpha / 4 / groups < chance(index) < 2 * alpha for index in range(len(observed))):
                 break
-    resampled, rng = [[] for _ in observed], random.Random(seed + 1)
-    for _ in range(n):
-        drawn = zip(*rng.choices(pairs, k=len(pairs))) if paired else (rng.choices(side, k=len(side)) for side in (test, control))
-        for index, gap in enumerate(gaps(*(total(side) for side in drawn))):
-            if gap is not None:
-                resampled[index].append(gap)
     out = []
     for index, gap in enumerate(observed):
-        enough, ordered = tried[index] >= .9 * draws and len(resampled[index]) >= .9 * n, sorted(resampled[index])
-        out.append((gap, ordered[int(.025 * len(ordered))], ordered[int(.975 * len(ordered))], chance(index)) if gap is not None and enough else (gap, None, None, None))
+        some = splits[index]
+        if gap is None or len(some) < .9 * draws:
+            out.append((gap, None, None, None))
+            continue
+        add, ends = (METRICS + OUTCOMES)[index] in ("position", "ai_impression_share"), []
+        most = lambda size: math.ceil(.05 * size) - 1 if exact else math.ceil(.05 * (size + 1)) - 2          # the most splits that still give p under 0.05
+        for way in (-1, 1):
+            end = edge(some[:n], gap, way, add, most(len(some[:n]))) if len(some) > n and not exact else None
+            ends.append(edge(some, gap, way, add, most(len(some)), end))
+        p = chance(index)
+        if None in ends:
+            ends = [None, None]
+        elif p >= .05:                                      # with a handful of orders p can jump, and no change isn't ruled out here
+            ends = [min(ends[0], 0), max(ends[1], 0)]
+        out.append((gap, *ends, p))
     return out
 
 
@@ -632,11 +683,13 @@ def page_test(cfg, engine, name, end, search_type, excluded, asked=False):
                 moving.append(f"{group} {metric}")
             if metric in OUTCOMES and group in results and p is None and len(sellers[group]) >= LEAST_PAGES <= len(sellers[test["control"]]):
                 notes.append(f"{metric} isn't compared for {group}, because a total is zero or below" if gap is None else f"{metric} has no p-value for {group}, because refunds or a few large orders can take its total to zero or below")
+            if p is not None and low is None:
+                notes.append(f"{metric} has no range for {group}, because too few pages have any to say how big or small the effect could be")
             rows.append({"group": group, "role": "control" if group == test["control"] else "test", "pages": len((sellers if metric in OUTCOMES else members)[group]), "metric": metric,
                          "before": before[column], "after": after[column], "against_control": size(metric, gap),
                          "unit": "" if group == test["control"] else {"position": "places", "ai_impression_share": "points"}.get(metric, "%"),
                          "interval_95": "" if low is None else f"{size(metric, low)}..{size(metric, high)}", "p": shown_p(p, alpha),
-                         "beyond_chance": "" if p is None or not decided else p < alpha and low * high > 0,
+                         "beyond_chance": "" if p is None or not decided else p < alpha and low is not None and low * high > 0,
                          "earlier_gap": size(metric, earlier_gap), "earlier_p": shown_p(earlier_p, alpha),
                          "status": status, "days": used, "read_as": "" if not main else "main metric" if metric == main else "exploratory"})
     if moving:

@@ -76,7 +76,7 @@ def inspected(ctx, findings):
     if wrong:
         findings.add(f"{len(wrong)} old address{' redirects and Google chose' if len(wrong) == 1 else 'es redirect and Google chose'} another page than the one in your file: "
                      + "; ".join(f"{row['old_page']} has {row['google_chose']} and not {row['planned']}" for row in wrong[:3]) + more(wrong) + " Open them to see where the redirect goes, because Google can choose another page than the one it was sent to.", "moved_index", "move_wrong_destination",
-                     pages=len(wrong), first=[{"old": row["old_page"], "goes_to": row["google_chose"], "planned": row["planned"]} for row in wrong[:3]])
+                     pages=len(wrong), first=[{"old": row["old_page"], "google_chose": row["google_chose"], "planned": row["planned"]} for row in wrong[:3]])
     if still:
         findings.add(f"{len(still)} old address{' has' if len(still) == 1 else 'es have'} no redirect that Google saw: "
                      + "; ".join(f"{row['old_page']} ({row['state']}" + (f", and Google chose {row['google_chose']}" if row["google_chose"] else "") + ")" for row in still[:3]) + more(still),

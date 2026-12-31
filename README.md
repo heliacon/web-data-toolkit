@@ -160,7 +160,8 @@ The pull scripts write to `GSC-setup/gsc.db` on your own machine and the dashboa
 BigQuery project, and the results of your reports are saved on your computer in `runs/`.
 
 For everything in this README the toolkit calls Google for your data, for BigQuery reports and for the dates of its updates. The index check also reads the sitemaps on your own
-site, and `agent_check` sends made-up sample data to the model you name.
+site and sends the addresses of the pages it checks to Google, and `agent_check` sends made-up sample data to the model you name. Each script in `GSC-setup/`
+says at the top which service it calls.
 
 If you give an agent with a hosted model access to your data then what it reads goes to the company that runs the model. Use a
 [local model](docs/agents.md#4-local-agents) if it has to stay on your machine. A file from `pack` only leaves when you share it, and

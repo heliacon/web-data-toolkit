@@ -98,6 +98,8 @@ This is for chat apps and anything else without a command line. Google has two o
 | BigQuery remote MCP server | Add `https://bigquery.googleapis.com/mcp` as a remote MCP server in your client and sign in with your Google account | Use the `execute_sql_readonly` tool. `execute_sql` is the only one that can write | [Use the BigQuery MCP server](https://cloud.google.com/bigquery/docs/use-bigquery-mcp) |
 | MCP Toolbox for Databases | Runs on your machine with its prebuilt BigQuery tools and needs `BIGQUERY_PROJECT` | Set `BIGQUERY_READONLY=true` | [googleapis/mcp-toolbox](https://github.com/googleapis/mcp-toolbox) |
 
+The rows that a query gives go to the chat app and to the company that runs its model, so check that your client is fine with that.
+
 The remote server needs the `roles/mcp.toolUser`, BigQuery Job User and BigQuery Data Viewer roles.
 
 A connector only runs SQL, so you lose the playbooks, the statistical tests and the per-day maths because they're in the toolkit's

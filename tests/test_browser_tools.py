@@ -209,6 +209,15 @@ class Page(unittest.TestCase):
         late = self.use("analyser", {"files": {"current.csv": self.ONE}}, {"example": 1}, {"files": {"earlier.csv": self.OLD}, "from": 1}, window=given)[-1]
         self.assertIn("This is example data", late["shows"])                                 # an earlier file that comes in later isn't in it
 
+    def test_numbers_typed_in_the_example_go_with_it(self):
+        shop, daily = {"WDT_EXAMPLES": {"queries": self.QUERIES}}, {"WDT_EXAMPLES": {"dates": days(90, lambda n: 9)}}
+        for tool, name, text, given, mine, other in (("curve", "own.csv", self.QUERIES, shop, "4", "7"), ("significance", "own.csv", days(60, lambda n: 5 + n % 3), daily, "14", "21"), ("drop", "own.csv", days(60, lambda n: 5 + n % 3), daily, "14", "21")):
+            with self.subTest(tool):
+                before, _made, _typed, _again, back = self.use(tool, {"type": [0, mine], "files": {name: text}}, {"example": 1}, {"type": [0, other]}, {"example": 1}, {"click": "Go back to your own file"}, window=given)
+                self.assertEqual((back["boxes"], back["shows"]), (before["boxes"], before["shows"]))
+                new = self.use(tool, {"example": 1}, {"type": [0, other]}, {"files": {name: text}}, window=given)[-1]
+                self.assertEqual(new["boxes"][0], other)                                     # what you type stays with a file you choose after it
+
     def test_a_download_of_an_example_says_so_once(self):
         given = {"WDT_EXAMPLES": {"queries": self.QUERIES}}
         for tool, name in (("curve", "example-click-rate-by-position.csv"), ("group", "example-groups.csv")):
@@ -617,6 +626,30 @@ class Sums(unittest.TestCase):
         rows = [f"{dt.date(2026, 10, 1) + dt.timedelta(n)},{(8 if n % 7 in (2, 3) else 80) + n % 3},{(10 if n % 7 in (2, 3) else 100) + n % 2},1000,1000\n" for n in range(28)]
         for some in (rows, rows[1:], rows[:-1]):
             self.assertEqual(self.out("(({verdict, gap, length}) => [verdict, gap, length])(M.drop(read(given)))", heads + "".join(some)), ["more than normal day-to-day variation", 28, 28])
+
+    def test_the_distance_between_two_periods_when_days_are_missing(self):
+        """BUG-1306: the ends of a period can be missing at any length, and a real period can be 34 days long."""
+        def file(length, start=dt.date(2026, 3, 2), names=("Current", "Previous"), gone=(), quiet=.3, apart=None):
+            def value(day, more, n):
+                return round(1000 * more * (quiet if day.weekday() > 4 else 1)) + 7 * n % 11
+            heads = "Date," + ",".join(f"{name} {what}" for what in ("clicks", "impressions") for name in names) + "\n"
+            days = [start + dt.timedelta(n) for n in range(length)]
+            return heads + "".join(f"{day},{value(day, .88, n)},{value(day - dt.timedelta(apart or length), 1, 3 * n)},9999,9999\n" for n, day in enumerate(days) if n not in gone)
+        read = lambda text: self.out("(({gap, by, verdict}) => [gap, by, verdict])(M.drop(read(given), 28))", text)
+        found = "more than normal day-to-day variation"
+        for length in (28, 35, 42, 91):
+            for gone in ((), (0,), (length - 1,), (0, 1)):
+                with self.subTest(length=length, gone=gone):
+                    gap, _by, verdict = read(file(length, gone=gone))
+                    self.assertEqual((gap, verdict), (length, found))
+        self.assertEqual(read(file(34)), [34, "length", found])                              # really 34 days, and not 35 with one missing
+        self.assertEqual(read(file(27)), [27, "pattern", found])
+        self.assertEqual(read(file(35, gone=(0,), quiet=1))[:2], [34, "length"])               # no weekly pattern to go by, and nothing to get wrong
+        dated = ("3/2/26 - 4/5/26", "1/26/26 - 3/1/26")
+        self.assertEqual(read(file(35, names=dated, gone=(0, 1), quiet=1))[:2], [35, "headings"])
+        year = ("2026-03-02 to 2026-04-05", "2025-03-02 to 2025-04-05")
+        self.assertEqual(read(file(35, names=year, apart=365))[:2], [365, "headings"])
+        self.assertEqual(read(file(28, names=("Last 28 days", "Previous 28 days"), gone=(0, 1, 2), quiet=1))[:2], [28, "headings"])
 
     def test_a_file_that_stops_at_a_round_number_is_cut_off(self):
         for count, cut in ((1000, True), (999, False), (1500, False), (3, False)):

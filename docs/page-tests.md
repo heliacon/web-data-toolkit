@@ -66,8 +66,8 @@ This is a test on 13 pairs of shop pages in the sample data, where nobody change
 
 | Metric | `against_control` | `interval_95` | `p` | `beyond_chance` |
 |---|---|---|---|---|
-| CTR (main metric) | +2.3% | -4.2..6.1 | 0.3656 | False |
-| Clicks (exploratory) | +1.0% | -9.4..6.3 | 0.7742 | False |
+| CTR (main metric) | +2.3% | -4.6..6.5 | 0.3656 | False |
+| Clicks (exploratory) | +1.0% | -14.6..7.5 | 0.7742 | False |
 
 The changed pages did 2.3% better and that's well inside what chance gives with 13 pairs. For the other columns see [Read the result](#read-the-result).
 
@@ -90,9 +90,9 @@ impressions:
 
 | Metric | Old titles | New titles | `against_control` | `interval_95` | `p` | `earlier_gap` |
 |---|---|---|---|---|---|---|
-| Clicks a day | 639.07 to 583.3 | 605.77 to 679.89 | +23.0% | 20.1..25.9 | 0.001 | +2.1% |
-| Impressions a day | 19239.3 to 17433.3 | 18349.3 to 16648.7 | +0.1% | -0.6..0.8 | 0.7692 | +0.4% |
-| CTR | 0.0332 to 0.0335 | 0.033 to 0.0408 | +22.8% | 20.1..25.5 | 0.001 | +1.7% |
+| Clicks a day | 639.07 to 583.3 | 605.77 to 679.89 | +23.0% | 19.6..26.4 | 0.001 | +2.1% |
+| Impressions a day | 19239.3 to 17433.3 | 18349.3 to 16648.7 | +0.1% | -0.7..0.9 | 0.7692 | +0.4% |
+| CTR | 0.0332 to 0.0335 | 0.033 to 0.0408 | +22.8% | 19.8..25.9 | 0.001 | +1.7% |
 | Position | 5.5 to 5.5 | 5.5 to 5.5 | +0.0 places | 0.0..0.0 | 1.0 | +0.0 places |
 
 Read it like this:
@@ -186,7 +186,7 @@ It needs the columns `date` and `url`, and `conversions`, `revenue` or both. Lea
 test's first period and go on to the end of the last one.
 
 Orders are much rarer than clicks, so they take far more pages or weeks to say anything exact. In the sample, 25% more clicks should bring 25% more orders and
-the test says 15.5%, with a range of 4.6% to 26.6%.
+the test says 15.5%, with a range of 4.6% to 27.4%.
 
 - All the amounts have to be in one currency. It stops at the first row in another one, because the amounts are added up.
 - If refunds take a total to zero or below then there's no percentage for it. You still get the other metrics.
@@ -237,11 +237,10 @@ make the test far too sure of itself.
 A day without data in one period is left out of the other one too, so both have the same weekdays. Without that, one missing Monday can look like a rise.
 
 The p-value comes from mixing up which pages are in which group 1,000 times and seeing how often that gives a gap as big. When it comes close to 0.05 it does that
-10,000 times. The interval comes from picking pages at random 1,000 times, with repeats. If you test more than one group against the control
+10,000 times. The interval comes from the same mixes: it's every effect that they don't rule out at 5%. So when the p-value is under 0.05 the interval leaves out zero. If you test more than one group against the control
 then the p-values are adjusted with Holm's method.
 
-`test new` saves its pairs in the config and the test uses them. The p-value then comes from swapping the two pages of a pair and the interval from picking
-whole pairs. With 12 pairs or fewer it counts every way to swap them, so there's no chance in the p-value. If you change the groups by hand then change
+`test new` saves its pairs in the config and the test uses them. The p-value and the interval then come from swapping the two pages of a pair. With 12 pairs or fewer it counts every way to swap them, so there's no chance in the p-value. If you change the groups by hand then change
 `pairs` too, or the pairs aren't used. Without saved pairs the two groups are compared as they are.
 
 The pairs find more when the two pages of a pair rise and fall together. This is 2,000 simulated tests for each size, where the changed pages really got 10% more
@@ -249,11 +248,11 @@ clicks and then again where nothing changed:
 
 | Pairs in the test | Found the 10%, with pairs | Found it, as two groups | False alarms with pairs | The 95% range had the real effect in it |
 |---|---|---|---|---|
-| 10 | 92.7% | 33.0% | 5.1% | 88.1% |
-| 20 | 98.9% | 62.3% | 5.2% | 90.8% |
-| 60 | 100.0% | 94.2% | 5.1% | 92.3% |
+| 10 | 92.7% | 33.1% | 5.1% | 95.0% |
+| 20 | 99.0% | 62.3% | 5.2% | 95.0% |
+| 60 | 100.0% | 94.2% | 5.1% | 94.8% |
 
-The range is for the test with pairs and it's a little too narrow, most of all in a small test. As two groups there was a false alarm in 0.2% of the tests or fewer.
+The range is for the test with pairs. When pairs are compared as two groups it's wider than it needs to be and held the effect in over 99% of the tests. As two groups there was a false alarm in 0.2% of the tests or fewer.
 
 In these simulations each page moves by about 5% on its own and each pair by 10% together. That's a correlation of 0.80 between the two pages of a pair, measured on the log
 of their change in clicks. Your pages can be less alike than that and then the pairs help less. `python3 tests/simulate_page_tests.py` makes the same table in a few minutes, with the same

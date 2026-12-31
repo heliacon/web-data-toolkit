@@ -3,6 +3,7 @@ import contextlib
 import csv
 import io
 import json
+import math
 import pathlib
 import random
 import re
@@ -356,6 +357,46 @@ class PageTestRules(Site):
 
     def test_a_p_never_contradicts_the_verdict_next_to_it(self):
         self.assertEqual([P.shown_p(p, .05) for p in (.04995005, .05, .0500001, .0509, .2, None)], [.04995, .05, .0500001, .0509, .2, None])
+
+    def test_the_range_ends_where_the_p_value_does(self):
+        """BUG-1328: take an effect just inside the range off the group's pages and p is 0.05 or more. Just outside, it's under."""
+        rng, fields = random.Random(5), len(P.METRICS + P.OUTCOMES)
+        def page(size, more):
+            after = size * more * rng.gauss(1, .1)
+            return [size, 20 * size, 80 * size, 20 * size, size, 20 * size, size / 9, size, after, 20 * size * rng.gauss(1, .05), 80 * size * rng.gauss(1, .05), 20 * size, size * rng.gauss(1.1, .1), 20 * size, after / 9, after * rng.gauss(1, .05)]
+        def without(side, index, effect):
+            out = [list(one) for one in side]
+            for one in out:
+                if index in (3, 4):                            # position and AI share are parts of their impressions
+                    one[8 + (2 if index == 3 else 4)] -= effect * one[8 + 3] / (1 if index == 3 else 100)
+                else:
+                    one[8 + (0, 1, 0, None, None, 6, 7)[index]] *= math.exp(-effect)
+            return out
+        for paired, count in ((True, 11), (False, 14)):
+            test, control = ([page(3000 / (n + 1) ** .8, more) for n in range(count)] for more in (1.1, 1))
+            found = P.compare(test, control, paired=paired, n=400)
+            for index in range(fields):
+                gap, low, high, p = found[index]
+                self.assertTrue(low < gap < high); self.assertEqual(p < .05, not low <= 0 <= high)
+                for end, way in ((low, -1), (high, 1)):
+                    with self.subTest(paired=paired, metric=index, way=way), mock.patch.object(P, "MORE_DRAWS", 400 if paired else 3000):
+                        inside, outside = (P.compare(without(test, index, end + move * way * (high - low)), control, paired=paired, n=400)[index][3] for move in (-.02, .02))
+                        self.assertTrue(outside < .05 <= inside if paired else outside < .062 and inside > .038, (inside, outside))
+
+    def test_the_range_holds_the_effect_as_often_as_it_says(self):
+        import simulate_page_tests as made
+        held = sum(made.trial((seed, 10, 1.1, True))[1] for seed in range(300))
+        self.assertTrue(276 <= held <= 295, held)              # 92% to 98.3%. Resampling the pairs, as v1.4.7 did, holds it 262 times
+
+    def test_a_handful_of_orders_gives_no_range(self):
+        page = lambda n, more: [100, 1000, 0, 0, 0, 0, 3 * (n < 5), 0, 100 + n % 3, 1000, 0, 0, 0, 0, (3 + more) * (n < 5), 0]
+        gap, low, high, p = P.compare([page(n, 2) for n in range(15)], [page(n, 0) for n in range(15)], paired=True)[5]            # all five pairs go one way in 2 of 32 swaps
+        self.assertEqual((low, high), (None, None)); self.assertGreater(p, .05); self.assertIsNotNone(gap)
+        self.pair_up(); self.orders(lambda day, n: "" if n % 10 > 4 else "9" if day > 7 and n < 10 else "3")
+        result = self.run_it("test", "t"); row = self.row(result, "conversions")
+        self.assertEqual((row["interval_95"], row["beyond_chance"]), ("", False)); self.assertIn("conversions has no range for new, because too few pages have any", " ".join(result["notes"]))
+        with mock.patch.object(P, "compare", return_value=[(.5, None, None, .01)] * 7):
+            self.assertFalse(self.clicks(self.run_it("test", "t"))["beyond_chance"])
 
     def test_a_close_p_gets_more_draws(self):
         rng = random.Random(3)

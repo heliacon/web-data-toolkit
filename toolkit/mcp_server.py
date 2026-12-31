@@ -10,8 +10,9 @@ Desktop apps:
 
 Every tool runs the toolkit's own command line, python3 -m toolkit.run ... --json. So the checks, the refusals and
 the error hints are the same as for an agent that runs commands. The tools read your data and write only run output:
-the run folders, report.html and PACK.md. Nothing here records periods, edits the config or sends data anywhere. The
-data stays where the config points: the local database, or BigQuery through your own `bq` sign-in."""
+the run folders, report.html and PACK.md. Nothing here records periods or edits the config. The
+data is read where the config points: the local database, or BigQuery through your own `bq` sign-in. What a tool answers goes to the app
+that asked, and to the provider of its model when that isn't a local one."""
 import argparse
 import json
 import os
