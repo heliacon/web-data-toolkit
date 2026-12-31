@@ -42,7 +42,10 @@ The files are read in your browser and never sent anywhere. Each tool tells you 
 
 ## Migration
 
-Several old pages can go to one new page. Put each on its own line.
+Several old pages can go to one new page. Put each on its own line, with both full addresses.
+
+You get two shares of the clicks a day from before. **Moved to the new address** is what the new page has now. **Kept at both addresses** adds what the old pages still get. The
+[migration report](../../docs/site-migration.md) counts the second one.
 
 <div data-tool="migration"></div>
 

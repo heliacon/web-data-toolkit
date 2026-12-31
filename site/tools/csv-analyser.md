@@ -19,6 +19,9 @@ comparison is with your own site and not with an average of other people's.
 unusual. If you fill in your brand, searches for it are left out.
 
 If you compare two dates in Search Console before you export then you also get what was lost and gained. You can add a second file instead.
+The page names the files it uses. A file that has two periods of its own doesn't use the second one.
+
+If you change the headings of a comparison, name the same two periods for every number, such as `Current clicks`, `Previous clicks`, `Current impressions` and `Previous impressions`. The order of the columns makes no difference.
 
 ## What an export can't do
 
