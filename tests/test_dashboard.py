@@ -297,6 +297,20 @@ class Headlines(unittest.TestCase):
         draw = lambda verdict: panels.tile("clicks", "x", "{:.1f}", "{:+.1f}", False, series, verdict, True, chart, -21.5)
         self.assertIn("With the same weekdays compared, clicks fell by 21.5 a day", draw(headlines.PARTLY)); self.assertNotIn("same weekdays compared", draw(headlines.NOT_REAL))
 
+    def test_a_tile_shows_both_figures_when_they_point_different_ways(self):
+        from toolkit import measures, panels
+        series = self.series((100, 1000), (110, 1000)); series["now"]["_totals"] = (1400, 14000, 14000 * 4.5, 14)
+        chart = measures.aligned(series, {"now": [f"2026-11-{n:02d}" for n in range(2, 16)], "prev": [f"2026-10-{n}" for n in range(19, 32)] + ["2026-11-01"]}, self.WINDOW)[0]
+        for key, lower, matched, plain, other in (("clicks", False, 12.7, "▼ −10 (−9.1%)", "▲ +13 with the same weekdays"), ("ctr", False, .003, "▼ −1.00 (−9.1%)", "▲ +0.30 with the same weekdays"),
+                                                  ("position", True, -.3, "▼ worsened by 0.5 places", "▲ improved by 0.3 places with the same weekdays")):
+            for verdict in (headlines.TURNED, headlines.NOT_REAL):
+                drawn = panels.tile(key, "x", "{:.1f}", "{:+.2f}" if key == "ctr" else "{:+.1f}", lower, series, verdict, True, chart, matched)
+                shown = drawn.split("<details")[0]
+                self.assertIn(plain, shown); self.assertIn(other, shown); self.assertNotIn("d bad", drawn); self.assertNotIn("d good", drawn); self.assertIn("<summary>Why the figures differ</summary>", drawn)
+                self.assertEqual("which is more than normal" in drawn, verdict == headlines.TURNED)
+        same = panels.tile("clicks", "x", "{:.1f}", "{:+.1f}", False, series, headlines.PARTLY, True, chart, -21.5)
+        self.assertIn("d bad", same); self.assertNotIn("Why the figures differ", same); self.assertNotIn("with the same weekdays", same.split("<details")[0])
+
     def test_a_number_that_google_got_wrong_is_not_compared(self):
         cfg = {"known_breaks": [{"date": "2026-11-05", "end": "2026-11-07", "what": "Logging error.", "affects": ["impressions", "ctr"]}]}
         verdicts = dict.fromkeys(("clicks", "impressions", "ctr"), headlines.REAL)

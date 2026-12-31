@@ -121,8 +121,9 @@ def several_sites(job):
         raise SystemExit("no site could be measured:\n" + "\n".join(f"{row['site']}: {row['problem']}" for row, *_rest in found))
     columns = ["config", *(name for name in next(list(row) for row, *_rest in found if not row["problem"]) if name != "config")]
     res = {"report": "sites", "label": f"sites; the latest {args.days} days of each", "rows": [{name: row.get(name) for name in columns} for row, *_rest in found], "sql": "-- daily_both and outlier_days for each site", "bytes_processed": None,
-           "notes": ["each site is compared with the same number of days before its own dates", f"late is yes when the last day with data is more than {sites.LATE} days ago",
-                     "sites that couldn't be measured come first, then late ones, then the ones that fell most. look_at says what to look at, and it's empty when nothing stands out"]}
+           "notes": ["each site is compared with the same number of days before its own dates", "clicks_change_pct is from the plain averages. clicks_change_matched_pct compares each weekday with itself, so a period with an extra weekend doesn't look like a fall, and look_at goes by that one",
+                     f"late is yes when the last day with data is more than {sites.LATE} days ago",
+                     "sites that couldn't be measured come first, then late ones, then the ones that fell most with the same weekdays compared (clicks_change_matched_pct). look_at says what to look at, and it's empty when nothing stands out"]}
     show(res, save(res, folder, "sites", {"days": args.days}), args.json)
     if not args.json:
         print(f"open this in a browser: {sites.page(found, folder)}")

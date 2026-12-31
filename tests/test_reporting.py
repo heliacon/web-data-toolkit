@@ -600,6 +600,21 @@ class SameAnswer(unittest.TestCase):
             run.more_checks(job, "2026-11-30", None)
         self.assertEqual({tuple(call.args[7]) for call in made.call_args_list}, {("2026-11-29", "2026-11-30")})
 
+    def weekends(self, factor, since):
+        """Quiet weekends, and every day the same factor higher or lower from a date."""
+        self.sql(f"""UPDATE searchdata_site_impression SET impressions = 10000, clicks = CASE WHEN strftime('%w', data_date) IN ('0','6') THEN 200 ELSE 1000 END WHERE query = 'red shoes';
+                     UPDATE searchdata_site_impression SET clicks = ROUND(clicks * {factor}) WHERE data_date >= '{since}' AND query = 'red shoes'""")
+
+    def test_a_site_fell_when_the_same_weekdays_fell(self):
+        look = lambda end: sites.one_site(self.cfg, "sqlite", 30, "WEB", end, dt.date(2026, 12, 1))[0]
+        self.weekends(1.02, "2026-08-01"); up = look("2026-08-30")                  # two more weekend days than the 30 days before
+        self.assertLess(up["clicks_change_pct"], 0); self.assertAlmostEqual(up["clicks_change_matched_pct"], 2, delta=.3); self.assertEqual(up["look_at"], "")
+        self.weekends(.98, "2026-08-31"); down = look("2026-09-29")
+        self.assertGreater(down["clicks_change_pct"], 0); self.assertAlmostEqual(down["clicks_change_matched_pct"], -2, delta=.3); self.assertEqual(down["look_at"], "clicks fell more than normal with the same weekdays compared")
+        self.assertEqual([row["site"] for row, *_rest in sorted([(dict(up, site="up"),), (dict(down, site="down"),)], key=sites.worst_first)], ["down", "up"])
+        page = pathlib.Path(sites.page([(down, [("2026-09-29", 5)], [], None)], str(self.folder))).read_text()
+        self.assertIn(f"▲ +{down['clicks_change_pct']}%", page); self.assertIn(f"▼ {down['clicks_change_matched_pct']}% with the same weekdays", page)
+
     def test_a_portfolio_forecast_is_as_long_as_the_one_of_a_site(self):
         words = ("forecast", "--days", "7", "--start", "2025-01-01", "--end", "2026-11-30")
         one, many = self.go("run", *words)[1], self.go("portfolio", *words, "--configs", str(self.folder / "c.json"))[1]
