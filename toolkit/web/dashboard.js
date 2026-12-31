@@ -1,15 +1,18 @@
-// The dashboard's own controls: tiles that change the chart, the switches, the theme button and a CSV file for each table.
+// The dashboard's own controls: the metrics above the chart and the tiles, which both change it, the switches, the theme button and a CSV file for each table.
 const choose = (metric) => {
   document.querySelectorAll(".tile").forEach((tile) => {
     tile.classList.toggle("on", tile.dataset.metric === metric);
     tile.querySelector(".pick").setAttribute("aria-pressed", tile.dataset.metric === metric);
   });
+  document.querySelectorAll(".metrics button").forEach((button) => button.setAttribute("aria-pressed", button.dataset.metric === metric));
   document.querySelectorAll(".hero").forEach((chart) => chart.classList.toggle("on", chart.dataset.metric === metric));
 };
 
 document.querySelectorAll(".tile .pick").forEach((button) => {
   button.addEventListener("click", () => choose(button.closest(".tile").dataset.metric));
 });
+
+document.querySelectorAll(".metrics button").forEach((button) => button.addEventListener("click", () => choose(button.dataset.metric)));
 
 document.querySelectorAll("[data-toggle]").forEach((box) => {
   box.addEventListener("change", () => document.body.classList.toggle("no-" + box.dataset.toggle, !box.checked));

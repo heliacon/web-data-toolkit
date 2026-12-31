@@ -5,7 +5,9 @@ import http.client
 import json
 import pathlib
 import re
+import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -487,6 +489,32 @@ class Pages(Case):
         page = self.build()
         self.assertLess(page.index("What changed"), page.index("Clicks per day")); self.assertIn("1: 2026-11-12, release: new template", page)
         self.assertIn("href='#chart'", page); self.assertNotIn("<form", page)
+
+    def test_the_metrics_are_right_above_the_chart_and_the_chart_is_the_first_thing_to_use(self):
+        """ENH-466: the only way to change the chart was a tile, and on a phone the CTR tile was 1,000 pixels down."""
+        for page in (self.build(), self.build("--page", PAGES[0]), self.build("--query", "best tent")):
+            chart = page[page.index("id=chart"):]
+            pick = re.search(r"<div class=metrics role=group aria-label='[^']+'>(.*?)</div>", chart)
+            self.assertEqual(re.findall(r"<button type=button data-metric=(\w+) aria-pressed=(true|false)>([^<]+)</button>", pick[1]), [("clicks", "true", "Clicks"), ("impressions", "false", "Impressions"), ("ctr", "false", "CTR"), ("position", "false", "Position")])
+            self.assertNotRegex(chart[pick.end():chart.index("<svg")], "legend|class=sub")          # only the name of the chart is between them
+            self.assertLess(page.index("id=chart"), page.index("class=pick")); self.assertLess(page.index("What changed"), page.index("id=chart"))
+            self.assertEqual(page.count("class=pick"), 4); self.assertNotIn("Choose a tile", page)
+        nothing = self.build("--query", "nobody searched this")
+        self.assertEqual(re.findall(r"<button type=button data-metric=(\w+)", nothing), re.findall(r"class='hero[^']*' data-metric=(\w+)", nothing))      # no button for a chart that isn't there
+
+    @unittest.skipUnless(shutil.which("node"), "Node isn't installed")
+    def test_a_tile_and_the_metrics_above_the_chart_stay_the_same(self):
+        stub = """class El { constructor(metric) { this.dataset = { metric }; this.on = {}; this.attr = {}; this.classes = new Set(); this.classList = { toggle: (name, yes) => (yes ? this.classes.add(name) : this.classes.delete(name)) }; }
+              addEventListener(name, act) { this.on[name] = act; } setAttribute(name, value) { this.attr[name] = String(value); } closest() { return this.tile || this; } querySelector() { return this.pick; } }
+            const names = ["clicks", "impressions", "ctr", "position"], tiles = names.map((one) => new El(one)), heroes = names.map((one) => new El(one)), buttons = names.map((one) => new El(one));
+            for (const tile of tiles) { tile.pick = new El(); tile.pick.tile = tile; }
+            globalThis.document = { querySelector: () => null, querySelectorAll: (what) => ({ ".tile": tiles, ".tile .pick": tiles.map((one) => one.pick), ".hero": heroes, ".metrics button": buttons })[what] || [] };
+            """
+        after = """const now = () => [tiles.filter((one) => one.classes.has("on")), tiles.filter((one) => one.pick.attr["aria-pressed"] === "true"), heroes.filter((one) => one.classes.has("on")), buttons.filter((one) => one.attr["aria-pressed"] === "true")].map((all) => all.map((one) => one.dataset.metric).join());
+            buttons[2].on.click(); const first = now(); tiles[3].pick.on.click(); console.log(JSON.stringify([first, now()]));"""
+        code = (pathlib.Path(__file__).resolve().parent.parent / "toolkit" / "web" / "dashboard.js").read_text(encoding="utf-8")
+        out = json.loads(subprocess.run(["node", "-e", stub + code + after], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(out, [["ctr"] * 4, ["position"] * 4])
 
     def test_no_database_is_an_error_and_not_an_empty_page(self):
         (self.folder / "none.json").write_text(json.dumps(dict(self.cfg, sqlite_db=str(self.folder / "none.db"))))

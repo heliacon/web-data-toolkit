@@ -104,17 +104,17 @@ button.theme {
   color: var(--ink2);
   font-weight: 500;
 }
-.w3 { grid-column: span 3; }
 .w4 { grid-column: span 4; }
 .w6 { grid-column: span 6; }
 .w8 { grid-column: span 8; }
 .w12 { grid-column: span 12; }
 @media (max-width:1000px) {
-  .w3 { grid-column: span 6; }
   .w4,.w6,.w8 { grid-column: span 12; }
 }
-@media (max-width:520px) {
-  .w3 { grid-column: span 12; }
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 10px;
 }
 .add { margin: 0 0 10px; }
 .add summary { cursor: pointer; font-size: 13px; }
@@ -157,7 +157,34 @@ button.open {
 }
 button.csv { margin: -2px 0; }
 button.csv:only-child { margin-left: auto; }
-a.full,a.close { float: right; }
+.choose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0 0 10px;
+}
+.choose a { margin-left: auto; }
+.metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.metrics button {
+  min-height: 34px;
+  padding: 4px 11px;
+  background: var(--panel);
+  border: 1px solid var(--ink2);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.metrics button[aria-pressed=true] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--panel);
+  font-weight: 600;
+}
 button.csv,a.full,a.close {
   background: none;
   border: 0;
@@ -212,7 +239,7 @@ h3 {
 }
 .tile.on { box-shadow: inset 0 0 0 2px var(--ink),inset 0 8px 0 0 var(--ink); }
 .tile .v {
-  font-size: 44px;
+  font-size: 34px;
   font-weight: 650;
   line-height: 1.05;
   letter-spacing: -.5px;
@@ -227,7 +254,14 @@ h3 {
   color: var(--ink2);
 }
 @media (max-width:640px) {
-  .tile { grid-column: span 6; }
+  .choose { position: relative; }
+  .choose a {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+  }
+  .metrics { gap: 4px; }
+  .metrics button { padding: 4px 6px; }
   .tile .v { font-size: 28px; }
   .hero { overflow-x: auto; }
   .hero svg,.long svg { min-width: 620px; }
@@ -254,7 +288,7 @@ svg text {
   fill: var(--ink2);
   font-size: 15px;
 }
-.w3 svg text { font-size: 18px; }
+.tile svg text { font-size: 18px; }
 .w12 svg text { font-size: 12px; }
 #chart:target svg text { font-size: 11px; }
 .refresh { margin-left: auto; }
@@ -264,7 +298,7 @@ svg text {
   gap: 4px 14px;
   color: var(--ink2);
   font-size: 12px;
-  margin: 0 0 6px;
+  margin: 8px 0 0;
 }
 .key {
   display: inline-block;
