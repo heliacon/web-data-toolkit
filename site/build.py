@@ -409,7 +409,7 @@ class Site:
             raise SystemExit(f"site/checked.json has pages that aren't in pages.json: {sorted(unknown)}")
         for _group, items in self.nav:
             for src, slug, _label, title, description, *related in items:
-                lead = note = ""                                         # the description is for search results, and the text has its own opening
+                note = ""                                                # the description is for search results, and the text has its own opening
                 if src.startswith("skills/"):
                     note = (f'<p class="note">Your agent can load this page as a skill: '
                             f'<a href="{REPO}/tree/main/skills/{src.split("/")[1]}"><code>{src.split("/")[1]}</code></a>.</p>')
@@ -420,10 +420,9 @@ class Site:
                 content = layout.shape(figures.draw_sequences(self.body(text, src)), self.pictures.get(src, {}))
                 for anchor, extra in self.figures.get(src, []):
                     content = layout.at_end_of(content, anchor, extra)
-                if src in checked:
+                if src in checked:                                       # at the end, with the sources, so that the page opens with its answer
                     day = dt.date.fromisoformat(checked[src])
-                    lead += f'<p class="caption">Checked against Google&#x27;s own pages on <time datetime="{day}">{day.day} {day:%B %Y}</time>.</p>'
-                content = lead + content
+                    content += f'<p class="caption">Checked against Google&#x27;s own pages on <time datetime="{day}">{day.day} {day:%B %Y}</time>.</p>'
                 if related:
                     content += self.related(related[0], "Related pages", "related-pages")
                 self.page(slug, title, description, content + note, [src], source=src)

@@ -256,6 +256,20 @@ class TheSite(unittest.TestCase):
         for wrong in ("about=Page", "abot=Pages", "about=Pages&gives=A+test", "find-your-question"):
             self.assertFalse(finder.opens(rows, wrong), wrong)
 
+    def test_a_guide_opens_with_its_answer_and_ends_with_the_day_it_was_checked(self):
+        """ENH-471: the date was the first line of seven guides."""
+        checked = json.loads((ROOT / "site" / "checked.json").read_text())
+        slugs = {src: slug for _g, items in json.loads((ROOT / "site" / "pages.json").read_text()) for src, slug, *_ in items}
+        self.assertGreater(len(checked), 5)
+        for src, day in checked.items():
+            page = self.pages[slugs[src]]
+            main = page[page.index("</h1>"):page.index("</main>")]
+            self.assertEqual(main.count(f'<time datetime="{day}">'), 1, src)
+            rest = re.split(r'<time datetime="[^"]*">[^<]*</time>\.</p>', main)
+            self.assertNotRegex(rest[1].split('<h2 id="related-pages">')[0].split('<nav class="pager"')[0], r"<(h2|p>|li|table)", src)       # nothing of the guide comes after it
+            if 'id="sources"' in main:
+                self.assertLess(main.index('id="sources"'), main.index("<time "), src)
+
     def test_an_old_address_of_a_heading_still_works(self):
         for slug, old, now in (("quick-start", "part-2-connect-your-own-data", "connect-with-the-api"), ("tools/seo-calculators", "is-the-change-real", "compare-two-periods"),
                                ("guides/seo-ab-testing-search-console", "matching-addresses", "join-any-data-by-url"), ("reports/site-overview", "related-guides", "related"), ("playbooks/diagnose", "findings", "example"),
