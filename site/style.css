@@ -88,6 +88,27 @@ header nav {
   font-size: 15px;
   font-weight: 500;
 }
+.tools { position: relative; }
+.tools summary { cursor: pointer; }
+.tools summary:hover { text-decoration: underline; }
+.tools ul {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 6px);
+  left: -12px;
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+  background: var(--page);
+  border: 1px solid var(--ink);
+}
+.tools ul a {
+  display: block;
+  padding: 9px 16px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.tools ul a:hover { background: var(--sunk); }
 .brand {
   font-weight: 800;
   font-size: 20px;
@@ -342,7 +363,27 @@ pre.output {
   gap: 10px;
   margin: 20px 0 4px;
 }
-.filters details,.filters > label { grid-column: 1/-1; }
+.filters details,.filters > label,.found { grid-column: 1/-1; }
+.found {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+main .found p { margin: 0; }
+.found span {
+  display: contents;
+}
+.jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 14px 0;
+  font-size: 15px;
+}
+.jump a[hidden] { display: none; }
+.jump span { color: var(--ink2); }
+.finder tr { scroll-margin-top: 8px; }
 .filters > label { max-width: 480px; }
 .filters summary {
   font-size: 14px;

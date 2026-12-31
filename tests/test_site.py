@@ -134,10 +134,11 @@ class TheSite(unittest.TestCase):
     def test_search_knows_every_page_and_heading(self):
         index = json.loads((self.out / "search.json").read_text())
         found = {page["u"] for page in index}
+        found = {one.partition("#")[0] for one in found}
         made = {"/web-data-toolkit/" + str(path.parent.relative_to(self.out)) + "/" for path in self.out.rglob("index.html") if path.parent != self.out}
         self.assertEqual(found, made)
         for page in index:
-            text = (self.out / page["u"].replace("/web-data-toolkit/", "") / "index.html").read_text()
+            text = (self.out / page["u"].partition("#")[0].replace("/web-data-toolkit/", "") / "index.html").read_text()
             for anchor, _head in page["h"]:
                 self.assertIn(f'id="{anchor}"', text)
         self.assertIn("ctr_gap", {page.get("n") for page in index})
@@ -151,11 +152,16 @@ class TheSite(unittest.TestCase):
         cut = code[code.index("const FORMS"):code.index("// ---- search")] + code[code.index("  const starts"):code.index("  const show = ")]
         ask = cut + """const pages = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).map((page) => ({ ...page, w: words(page.w).join(" ") }));
             console.log(JSON.stringify(process.argv.slice(2).map((text) => pages.map((page) => [score(page, terms(text)), page.n || page.u]).filter(([points]) => points).sort((a, b) => b[0] - a[0]).slice(0, 4).map((one) => one[1]))));"""
-        out = json.loads(subprocess.run(["node", "-e", ask, str(self.out / "search.json"), "page 2", "low hanging fruit", "cannibalization", "zero clicks", "queries with no clicks", "search console vs ga4", "why did my traffic drop", "lost clicks", "pages not indexed", "did the core update hit us", "analyse search console"], capture_output=True, text=True, encoding="utf-8", check=True).stdout)
+        out = json.loads(subprocess.run(["node", "-e", ask, str(self.out / "search.json"), "page 2", "low hanging fruit", "cannibalization", "zero clicks", "queries with no clicks", "search console vs ga4", "why did my traffic drop", "lost clicks", "pages not indexed", "did the core update hit us", "analyse search console", "paired tests", "seo ab testing", "split testing", "did my title changes work", "ctr calculator", "regex tool"], capture_output=True, text=True, encoding="utf-8", check=True).stdout)
         for found, want in zip(out, ("near_page_one", "near_page_one", "cannibalisation")):
             self.assertTrue(any(want in one for one in found), (want, found))
-        for found, want in zip(out[3:], ("tools/search-console-csv-analyser", "tools/search-console-csv-analyser", "search-console-vs-google-analytics analytics_compare", "playbooks/traffic-change", "movers", "index-status-url-inspection-api", "playbooks/update-impact", "tools/search-console-csv-analyser")):
+        for found, want in zip(out[3:], ("tools/search-console-csv-analyser", "tools/search-console-csv-analyser", "search-console-vs-google-analytics analytics_compare", "playbooks/traffic-change", "movers", "index-status-url-inspection-api", "playbooks/update-impact", "tools/search-console-csv-analyser", "seo-ab-testing", "seo-ab-testing", "seo-ab-testing", "seo-ab-testing", "tools/seo-calculators", "tools/seo-calculators")):
             self.assertTrue(any(one in found[0] for one in want.split()), (want, found))              # it comes first
+        places = json.loads(subprocess.run(["node", "-e", ask.split("console.log")[0] + """console.log(JSON.stringify(process.argv.slice(2).map((text) => { const asked = terms(text), page = pages.map((one) => [score(one, asked), one]).sort((a, b) => b[0] - a[0])[0][1], head = place(page, asked); return page.u + (head ? "#" + head[0] : ""); })));""",
+                                            str(self.out / "search.json"), "ctr calculator", "regex tool", "did my title changes work", "how do i compare two periods"], capture_output=True, text=True, encoding="utf-8", check=True).stdout)
+        self.assertEqual([one.replace("/web-data-toolkit/", "") for one in places], ["tools/seo-calculators/#ctr-by-position", "tools/seo-calculators/#regex-for-search-console", "guides/seo-ab-testing-search-console/", "tools/seo-calculators/#compare-two-periods"])
+        self.assertTrue(any("search-traffic-statistics" in one for one in out[11]), out[11])
+        self.assertEqual(out[14][1:3], ["test", "impact"])          # with pages left alone, and without
 
     @unittest.skipUnless(shutil.which("node"), "Node isn't installed")
     def test_the_finder_answers_a_keyword_and_a_sentence_the_same(self):
@@ -166,32 +172,42 @@ class TheSite(unittest.TestCase):
             "lost clicks": "run movers", "which queries lost clicks": "run movers", "monthly report": "ask monthly_report", "content decay": "run fading_pages", "cannibalization": "run page_switching",
             "python3 -m toolkit.run ask traffic_change --start 2026-11-01 --end 2026-11-28": "ask traffic_change", "queries/site/site_query_movers.sql": "site_query_movers.sql", "zzzz": None,
             "zero clicks": "TOOL", "queries with no clicks": "TOOL", "keywords without clicks": "TOOL", "csv": "TOOL", "": "ALL",
-            **dict.fromkeys(("queries with impressions but no clicks", "keywords with impressions and no clicks", "queries that get no clicks", "queries getting no clicks", "queries with 0 clicks", "0 clicks", "csv analyser", "regex", "seo calculator", "ctr calculator", "download csv", "analyse search console", "content decay tool"), "TOOL"),
+            **dict.fromkeys(("paired tests", "paired test"), "run-first test new"), **dict.fromkeys(("seo ab testing", "seo a/b testing", "ab tests", "a/b testing", "split testing", "split test"), "test <name>"),
+            **dict.fromkeys(("did my title changes work", "did changing my titles work", "title changes", "did my title tag changes work"), "test <name>"),
+            "test new": "run-only test new",
+            **dict.fromkeys(("ctr calculator", "expected ctr calculator"), "/tools/seo-calculators/#ctr-by-position"), **dict.fromkeys(("regex tool", "regex", "regex builder", "brand regex"), "/tools/seo-calculators/#regex-for-search-console"),
+            **dict.fromkeys(("queries with impressions but no clicks", "keywords with impressions and no clicks", "queries that get no clicks", "queries getting no clicks", "queries with 0 clicks", "0 clicks", "csv analyser", "seo calculator", "download csv", "analyse search console", "content decay tool"), "TOOL"),
             **dict.fromkeys(("queries clicks", "search clicks", "impressions clicks", "zero impressions", "no impressions", "clicks but no impressions", "clicks without queries", "no queries", "google search console"), "NO TOOL"),
             **dict.fromkeys(("how to find low ctr pages", "low ctr pages", "low ctr"), "run ctr_gap"), **dict.fromkeys(("how do i check if a page is indexed", "is my page indexed", "url inspection"), "run "),
             "pages not indexed": "run index_status", "why are my pages not indexed": "run index_status", "pages with no clicks": "ask content_audit", "pages without clicks": "ask content_audit", "queries with clicks": "site_top_queries.sql", "lost queries": "site_new_lost_queries.sql", "drop in traffic": "ask traffic_change", "seo traffic drop": "ask traffic_change"}
-        rows = [{"also": html.unescape(also), "title": html.unescape(title), "about": html.unescape(about), "text": html.unescape(re.sub(r"<[^>]+>", " ", inside)), "code": html.unescape(re.search(r"<code>(.*?)</code>", inside)[1])}
+        rows = [{"also": html.unescape(also), "title": html.unescape(title), "about": html.unescape(about), "kind": re.search(r"<td[^>]*>([^<]*)<br>", inside)[1], "text": html.unescape(re.sub(r"<[^>]+>", " ", inside)), "code": html.unescape(re.search(r"<code>(.*?)</code>", inside)[1])}
                 for about, title, also, inside in re.findall(r'<tr role="row" data-about="([^"]*)".*?data-title="([^"]*)" data-also="([^"]*)">(.*?)</tr>', page, re.S)]
         self.assertEqual(len(rows), page.count('<tr role="row" data-about='))
         stub = """const data = JSON.parse(process.argv[1]), asks = JSON.parse(process.argv[2]);
-            class El { constructor() { this.kids = []; this.dataset = {}; this.value = ""; this.options = []; } append(...k) { for (const one of k) { this.kids = this.kids.filter((x) => x !== one); this.kids.push(one); } } before() {} setAttribute() {} focus() {}
+            class El { constructor() { this.kids = []; this.dataset = {}; this.value = ""; this.options = []; } replaceChildren(...k) { this.kids = k; } append(...k) { for (const one of k) { this.kids = this.kids.filter((x) => x !== one); this.kids.push(one); } } before() {} setAttribute() {} focus() {}
               get selectedIndex() { return 0; } }
-            const body = new El(), rows = data.rows.map((row) => Object.assign(new El(), { textContent: row.text, code: row.code, parentNode: body, dataset: { title: row.title, about: row.about, also: row.also, on: "", gives: "", needs: "" } }));
-            body.kids = [...rows]; const tools = Object.assign(new El(), { children: data.tools.map((also) => Object.assign(new El(), { dataset: { also } })) });
+            const body = new El(), rows = data.rows.map((row) => Object.assign(new El(), { textContent: row.text, code: row.code, parentNode: body, dataset: { title: row.title, about: row.about, also: row.also, kind: row.kind, on: "", gives: "", needs: "" } }));
+            body.kids = [...rows]; const tools = Object.assign(new El(), { children: data.tools.map((also) => Object.assign(new El(), { dataset: { also: also[1] }, href: also[0] })) });
             const made = [], table = Object.assign(new El(), { querySelectorAll: () => rows });
             globalThis.window = {}; globalThis.Option = El; globalThis.matchMedia = () => ({ matches: true, addEventListener() {} }); globalThis.addEventListener = () => {}; globalThis.location = { hash: "", pathname: "/", search: "" }; globalThis.history = { replaceState() {} };
-            globalThis.document = { currentScript: { src: "/find.js" }, querySelector: (what) => ({ ".finder": table, ".finder-tools": tools })[what] || null, createElement: (tag) => { const el = new El(); el.tag = tag; made.push(el); return el; } };
+            globalThis.document = { querySelectorAll: () => [], currentScript: { src: "/find.js" }, querySelector: (what) => ({ ".finder": table, ".finder-tools": tools })[what] || null, createElement: (tag) => { const el = new El(); el.tag = tag; made.push(el); return el; } };
             """
         ask = stub + (ROOT / "site" / "find.js").read_text(encoding="utf-8") + """
             const input = made.find((el) => el.tag === "input"), form = made.find((el) => el.tag === "form");
             console.log(JSON.stringify(asks.map((text) => { input.value = text; form.oninput(); const left = body.kids.filter((row) => !row.hidden);
-              return { first: left.length ? left[0].code : null, left: left.length, tools: tools.hidden ? 0 : tools.children.filter((one) => !one.hidden).length, same: body.kids.every((row, n) => row === rows[n]) }; })));"""
-        data = {"rows": rows, "tools": [html.unescape(also) for also in re.findall(r'<li data-also="([^"]*)">', page)]}
-        self.assertEqual(len(data["tools"]), 4)
+              return { first: left.length ? left[0].code : null, left: left.length, shown: left.map((row) => row.code), offers: tools.children.filter((one) => !one.hidden).map((one) => one.href), tools: tools.hidden ? 0 : tools.children.filter((one) => !one.hidden).length, same: body.kids.every((row, n) => row === rows[n]) }; })));"""
+        data = {"rows": rows, "tools": [(href, html.unescape(also)) for also, href in re.findall(r'<li data-also="([^"]*)"><a href="([^"]*)"', page)]}
+        self.assertEqual(len(data["tools"]), 6)
         out = json.loads(subprocess.run(["node", "-e", ask, json.dumps(data), json.dumps(list(tests))], capture_output=True, text=True, encoding="utf-8", check=True).stdout)
         for (text, want), got in zip(tests.items(), out):
             with self.subTest(asked=text):
-                if want == "TOOL":
+                if want and want.startswith("/tools/"):           # the calculator itself, and not the top of a page with six of them
+                    self.assertEqual((got["left"], got["offers"]), (0, ["/web-data-toolkit" + want]))
+                elif want == "run-first test new":
+                    self.assertEqual([code.split(" --")[0] for code in got["shown"]], ["test <name>", "test new"])
+                elif want == "run-only test new":                 # the words added for titles don't widen it
+                    self.assertEqual([code.split(" --")[0] for code in got["shown"]], ["test new"])
+                elif want == "TOOL":
                     self.assertEqual((got["left"], got["tools"]), (0, 1))
                 elif want == "NO TOOL":                 # the opposite question, or another number
                     self.assertEqual(got["tools"], 0); self.assertNotIn(got["first"], ("run movers", "run analytics_compare"))
@@ -201,6 +217,44 @@ class TheSite(unittest.TestCase):
                     self.assertEqual((got["left"], got["tools"]), (0, 0))
                 else:
                     self.assertTrue(got["first"] and got["first"].startswith(want), got)
+
+    def test_a_title_question_tells_a_control_group_from_a_change_to_every_page(self):
+        """ENH-467: only a test can compare with pages that were left alone. Without them there's a before and after, and it says what that can't show."""
+        rows = {code: html.unescape(question) for question, code in re.findall(r'<tr[^>]*data-also="[^"]*title changes[^"]*"><td[^>]*><a[^>]*>(.*?)</a></td><td[^>]*>[^<]*<br><code>(.*?)</code>', self.pages["reports"])}
+        self.assertEqual(set(rows), {"test &lt;name&gt;", "impact"})
+        self.assertIn("left alone", rows["test &lt;name&gt;"]); self.assertRegex(rows["impact"], "every page.*can't show the cause")
+        self.assertIn('<a href="/web-data-toolkit/runbook/#watch-for-changes">', self.pages["reports"])
+
+    def test_the_kinds_of_entry_have_a_short_list_to_jump_to(self):
+        page = self.pages["reports"]
+        jump = re.search(r'<nav class="jump".*?</nav>', page, re.S)[0]
+        self.assertEqual(re.findall(r">([^<]+) <span>", jump), ["Playbooks", "Reports", "Commands", "SQL"])
+        for anchor in re.findall(r'href="#([^"]+)"', jump):
+            self.assertRegex(page, rf'<tr role="row" data-about="[^"]*" id="{anchor}"')
+        self.assertLess(page.index(jump), page.index("<tbody"))
+
+    def test_the_tools_are_in_the_menu_of_every_page(self):
+        """ENH-467: a details element, so it opens on a phone and without JavaScript."""
+        for slug, page in [*self.pages.items(), ("404", (self.out / "404.html").read_text(encoding="utf-8"))]:
+            menu = re.search(r'<header>.*?<details class="tools">\s*<summary>Tools</summary>(.*?)</details>.*?</header>', page, re.S)
+            self.assertTrue(menu, slug)
+            self.assertEqual(re.findall(r'<a href="/web-data-toolkit/tools/([^"]+)/">([^<]+)</a>', menu[1]), [("search-console-csv-analyser", "Analyser"), ("seo-calculators", "Calculators"), ("search-console-file-tools", "File tools")], slug)
+
+    def test_the_questions_page_starts_with_tasks_and_opens_the_right_reports(self):
+        page = self.pages["questions"]
+        main = page[page.index("<main"):page.index("</main>")]
+        self.assertLess(main.index("<table"), main.index("python3 -m toolkit.run"))         # what do you want to do, and then how a command works
+        about = {html.unescape(one) for one in re.findall(r' data-about="([^"]*)"', self.pages["reports"])}
+        linked = re.findall(r'href="/web-data-toolkit/reports/#about=([^"]+)"', main)
+        import urllib.parse
+        self.assertEqual({urllib.parse.unquote_plus(one) for one in linked}, about - {"Set up"})
+
+    def test_a_link_to_a_filter_that_finds_nothing_stops_the_build(self):
+        rows = [{"about": "Pages", "gives": "Totals", "needs": "", "on": "BigQuery"}]
+        import finder
+        self.assertTrue(finder.opens(rows, "about=Pages&on=BigQuery"))
+        for wrong in ("about=Page", "abot=Pages", "about=Pages&gives=A+test", "find-your-question"):
+            self.assertFalse(finder.opens(rows, wrong), wrong)
 
     def test_an_old_address_of_a_heading_still_works(self):
         for slug, old, now in (("quick-start", "part-2-connect-your-own-data", "connect-with-the-api"), ("tools/seo-calculators", "is-the-change-real", "compare-two-periods"),
@@ -231,6 +285,9 @@ class TheSite(unittest.TestCase):
         main = page[page.index("<main"):page.index("</main>")]
         links = re.findall(r'<a [^>]*href="([^"]+)"', main)
         self.assertEqual(links[:3], ["/web-data-toolkit/tools/search-console-csv-analyser/", "/web-data-toolkit/quick-start/#get-the-toolkit", "/web-data-toolkit/example-dashboard/"])
+        lead = re.search(r'<p class="lead">(.*?)</p>', main, re.S)[1]
+        self.assertLess(len(lead.split()), 20); self.assertIn("daily data", lead); self.assertNotRegex(lead, "BigQuery|open source|free")
+        self.assertRegex(main, r'class="caption"[^>]*>[^<]*free and open source')
         self.assertNotIn("camping", main)                                     # the made-up shop is on the example page
         self.assertRegex(main, r"(?s)<details[^>]*>\s*<summary>Set it up with an AI agent</summary>.*?<pre.*?</details>")
         seen = re.sub(r"<details.*?</details>", "", main, flags=re.S)
@@ -322,6 +379,9 @@ class TheSite(unittest.TestCase):
         page = (self.out / "example-dashboard" / "shop.html").read_text()
         self.assertIn("content=noindex", page); self.assertIn("are made up", page); self.assertNotRegex(page, r"/Users/|/private/|/var/folders")
         self.assertNotIn("shop.html", (self.out / "sitemap.xml").read_text())
+        self.assertNotIn("canonical", page)                                   # a page that asks to be left out shouldn't also name another one
+        self.assertIn("if(self!==top)document.querySelector('.back').hidden=true", page); self.assertRegex(page, r"<a class=back target=_top[^>]*>Back to")
+        self.assertIn("Open full screen", self.pages["example-dashboard"])
 
     def test_every_sql_report_has_a_page_with_the_sql_it_ships(self):
         for path in [*(ROOT / "queries" / "site").glob("*.sql"), *(ROOT / "queries" / "url").glob("*.sql")]:
@@ -458,9 +518,9 @@ class TheSite(unittest.TestCase):
 
     def test_the_counts_come_from_the_list_and_say_what_they_count(self):
         rows = self.pages["reports"].count(" data-about=")
-        held = [int(n) for n in re.search(r"<p>The list has (\d+) playbooks, (\d+) toolkit reports, (\d+) other commands and (\d+) SQL files\.</p>", self.pages["reports"]).groups()]
+        held = [int(n) for n in re.findall(r"<span>(\d+)</span></a>", re.search(r'<nav class="jump".*?</nav>', self.pages["reports"], re.S)[0])]
         self.assertEqual((sum(held), held[0], held[3]), (rows, sum(slug.startswith("playbooks/") for slug in self.pages), len(list((ROOT / "queries").glob("site/**/*.sql")) + list((ROOT / "queries").glob("url/**/*.sql")))))
-        self.assertRegex(self.pages["."], rf"catalogue</a> has {rows} entries and {held[3]} are plain SQL")
+        self.assertNotRegex(self.pages["."], rf"\b({rows}|{held[3]}) (entries|are plain SQL)")          # the counts are with the list
 
     def test_every_chart_says_that_it_is_sample_data(self):
         captions = [(slug, one) for slug, text in self.pages.items() for one in re.findall(r"<figcaption>(.*?)</figcaption>", text, re.S)]

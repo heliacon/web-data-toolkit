@@ -5,6 +5,7 @@ import html
 import json
 import pathlib
 import re
+import urllib.parse
 
 import layout
 
@@ -14,7 +15,11 @@ INPUTS_ONLY = {"daily_both", "daily_segments"}          # these only feed other 
 BOTH, LOCAL, BIGQUERY = "Local database or BigQuery", "Local database", "BigQuery"
 # What people type for a page or report that calls it something else. The key is a report's name or the end of an address. The words before a colon have to be typed
 # together and in that order, and the ones after it can be there or not. Without a colon any two of the words will do, so only use that where no two of them mean something else.
-ALSO = {"near_page_one": ["page 2", "page two", "second page", "low hanging fruit", "striking distance", "quick wins"],
+# A test needs pages that were left alone. Without them "impact" compares before and after, so a question about titles gets both and each says which it is.
+TESTS = ["paired tests:", "paired testing:", *(f"{kind} {word}: seo google search console page pages title titles" for kind in ("ab", "split") for word in ("testing", "tests"))]
+TITLES = [f"{words}: work worked seo google page pages ctr clicks" for words in ("title changes", "title tag changes", "changing titles", "changed titles")]
+ALSO = {"test <name>": [*TESTS, *TITLES], "test new --kind <kind>": TESTS, "impact": TITLES, "guides/seo-ab-testing-search-console": [*TESTS, *TITLES], "guides/search-traffic-statistics": ["paired tests:", "paired testing:"],
+        "near_page_one": ["page 2", "page two", "second page", "low hanging fruit", "striking distance", "quick wins"],
         "guides/seo-quick-wins-search-console": ["low hanging fruit", "quick wins", "striking distance", "page 2", "second page"],
         "ctr_gap": ["low ctr: find pages page improve fix"],
         "tools/search-console-csv-analyser": [*(NO_CLICKS := ["no clicks: queries searches keywords pages impressions"]),
@@ -32,10 +37,12 @@ ALSO = {"near_page_one": ["page 2", "page two", "second page", "low hanging frui
         "reports/site-top-queries": ["queries clicks:", "top queries:"], "reports/site-new-lost-queries": ["lost queries: new", "new queries:"], "reports/url-new-lost-pages": ["lost pages: new"],
         "index_status": ["not indexed: pages google", *(INDEXED := ["indexed: check if page pages url google see", "url inspection: api check google"])], "page_index": INDEXED, "index_changes": [], "sitemap_gaps": [],          # these two share the guide below and don't answer it
         "guides/index-status-url-inspection-api": ["not indexed: pages google", *INDEXED],
-        "tools/seo-calculators": (CALCULATORS := ["calculator: seo ctr", "calculators: seo ctr", "regex: builder brand"]), "tools/search-console-file-tools": (FILES := ["content decay tool:", "migration tool:", "seasonal tool:", "traffic drop tool:", "file tools:"])}
+        "tools/seo-calculators": [*(CALCULATORS := ["calculator: seo", "calculators: seo"]), *(CTR := ["ctr calculator: seo google expected position", "ctr calculators: seo", "calculator ctr: position"]), *(REGEX := ["regex: builder brand tool generator search console google"])], "tools/search-console-file-tools": (FILES := ["content decay tool:", "migration tool:", "seasonal tool:", "traffic drop tool:", "file tools:"])}
 # What the finder offers next to the reports, because the browser does it and no report does: address, task and what people type for it.
 TOOLS = [("tools/search-console-csv-analyser", "Queries or pages with zero clicks, in the CSV analyser", NO_CLICKS), ("tools/search-console-csv-analyser", "Analyse a Search Console export", EXPORT),
-         ("tools/seo-calculators", "Calculators and a regex builder", CALCULATORS), ("tools/search-console-file-tools", "Check a traffic drop, content decay, seasons or a migration from files", FILES)]
+         ("tools/seo-calculators", "Calculators for Search Console data", CALCULATORS),
+         ("tools/seo-calculators#ctr-by-position", "Compare your CTR with what the position usually gets", CTR), ("tools/seo-calculators#regex-for-search-console", "Build a regex for Search Console", REGEX), ("tools/search-console-file-tools", "Check a traffic drop, content decay, seasons or a migration from files", FILES)]
+LISTED = {"Playbook": ("list-playbooks", "Playbooks"), "Report": ("list-reports", "Reports"), "Command": ("list-commands", "Commands"), "SQL report": ("list-sql", "SQL")}
 KINDS = {"playbooks": "Playbook", "reports": "Report", "commands": "Command", "sql": "SQL report"}
 
 
@@ -46,6 +53,11 @@ def runs_on(name, needs=""):
     return LOCAL if "extra pull" in needs else BOTH
 
 
+def slugify(text):
+    """The heading ids GitHub makes, so #links written for GitHub work here too."""
+    return re.sub(r"[^\w\- ]", "", text.strip().lower()).replace(" ", "-")
+
+
 def entries(url_of, report_slug, sql_files, names):
     """One dict for each thing you can run: question, about, gives, needs, on, kind, command, url and the title of its page or guide."""
     data, out = json.loads((HERE / "finder.json").read_text(encoding="utf-8")), []
@@ -53,6 +65,7 @@ def entries(url_of, report_slug, sql_files, names):
     for group, items in data.items():
         for name, (question, about, gives, *rest) in items.items():
             needs, page = (*rest, "", "")[:2]
+            page = "questions#" + slugify(about) if page == "questions" else page          # that page has a section for each subject
             command, address = {"playbooks": (f"ask {name}", url_of("playbooks/" + name.replace("_", "-"))),
                                 "reports": (f"run {name}" + {"segment_drill": " --segment <name>", "outlier_drivers": " --day <date>",
                                             **dict.fromkeys(("internal_links", "page_expected", "page_competing", "page_index"), " --page <url>"), "query_related": " --query <query>"}.get(name, ""), url_of(page)), "commands": (name, url_of(page)),
@@ -66,13 +79,30 @@ def entries(url_of, report_slug, sql_files, names):
 
 def table(rows):
     """Every report as a plain table. find.js adds the filters, so it works the same without JavaScript."""
+    starts = {kind: next(row for row in rows if row["kind"] == kind) for kind in LISTED}
+    anchor = lambda row: f' id="{LISTED[row["kind"]][0]}"' if row is starts[row["kind"]] else ""
     body = "".join(
-        f'<tr data-about="{esc(r["about"])}" data-gives="{esc(r["gives"])}" data-on="{esc(r["on"])}" data-needs="{esc(r["needs"])}" data-title="{esc(r["title"])}" data-also="{esc("|".join(r["also"]))}">'
+        f'<tr data-about="{esc(r["about"])}"{anchor(r)} data-kind="{r["kind"]}" data-gives="{esc(r["gives"])}" data-on="{esc(r["on"])}" data-needs="{esc(r["needs"])}" data-title="{esc(r["title"])}" data-also="{esc("|".join(r["also"]))}">'
         f'<td><a href="{r["url"]}">{esc(r["question"])}</a></td><td>{r["kind"]}<br><code>{esc(r["command"].rpartition("/")[2])}</code></td><td>{esc(r["gives"])}</td>'
         f'<td>{"Local or BigQuery" if r["on"] == BOTH else esc(r["on"])}</td><td>{esc(r["needs"])}</td></tr>' for r in rows)
     made = ("<table><thead><tr><th>Question</th><th>Run</th><th>Gives you</th><th>Runs on</th><th>Needs</th></tr></thead>"
             f"<tbody>{body}</tbody></table>")
     return f'<div class="scroll finder">{layout.labelled(made)}</div>'
+
+
+def jump(rows):
+    """Links to the first of each kind, with how many there are. find.js keeps the numbers right when there's a search or a filter."""
+    return '<nav class="jump" aria-label="Jump to"><b>Jump to</b> ' + " ".join(
+        f'<a href="#{anchor}" data-kind="{kind}">{label} <span>{sum(row["kind"] == kind for row in rows)}</span></a>' for kind, (anchor, label) in LISTED.items()) + "</nav>"
+
+
+def opens(rows, state):
+    """Whether what comes after # in a link to the finder is a filter that finds something."""
+    try:
+        asked = urllib.parse.parse_qsl(state, strict_parsing=True)
+    except ValueError:
+        return False
+    return all(key in ("about", "gives", "on", "needs") for key, _value in asked) and any(all(value in row[key] if key == "on" else row[key] == value for key, value in asked) for row in rows)
 
 
 def counts(rows):
@@ -103,7 +133,8 @@ def with_phrases(pages):
     left = set(ALSO)
     for page in pages:
         # Several reports can share a guide's address, so a report that has phrases of its own doesn't get the guide's.
-        for key in [page["n"]] if page.get("n") in ALSO else [key for key in ALSO if "/" in key and page["u"].endswith(f"/{key}/")]:
+        command = page["d"].partition("toolkit.run ")[2]          # "test <name>" and "test new" share a first word
+        for key in [command] if command in ALSO else [page["n"]] if page.get("n") in ALSO else [key for key in ALSO if "/" in key and page["u"].endswith(f"/{key}/")]:
             page["a"] = ALSO[key]
             left.discard(key)
     if left:

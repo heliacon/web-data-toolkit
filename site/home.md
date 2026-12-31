@@ -1,8 +1,8 @@
 <div class="hero">
 <h1>Analyse Google Search Console data</h1>
-<p class="lead">See which pages and searches gained or lost clicks and whether it's more than the usual ups and downs. It's free, open source and runs on your own computer or in BigQuery.</p>
+<p class="lead">Compare clicks by page or query. Use daily data to check whether a change is unusual.</p>
 <p class="actions"><a class="button" href="/web-data-toolkit/tools/search-console-csv-analyser/">Analyse an export</a> <a class="button quiet" href="/web-data-toolkit/quick-start/#get-the-toolkit">Connect your property</a></p>
-<p class="caption" id="why-did-the-shops-traffic-drop">Your export stays in your browser and there's nothing to install. You can also <a href="/web-data-toolkit/example-dashboard/">view a sample dashboard</a>.</p>
+<p class="caption" id="why-did-the-shops-traffic-drop">It's free and open source. Your export stays in your browser and there's nothing to install. You can also <a href="/web-data-toolkit/example-dashboard/">view a sample dashboard</a>.</p>
 </div>
 
 ## Use a Search Console export
@@ -16,7 +16,7 @@
 
 {{playbooks}}
 
-Each finding names its report, so you can read the SQL. The [catalogue](queries) has {{entry_count}} entries and {{sql_count}} are plain SQL. [Look up a question](docs/questions.md).
+Each finding names its report, so you can read the SQL. [Look up a question](docs/questions.md) or [search every report](queries).
 
 ## Install it
 
