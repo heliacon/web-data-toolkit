@@ -13,7 +13,7 @@ numbers wrong, such as missing days, a period that starts on another weekday or 
 affects isn't compared in the tiles or in What changed. The charts and lists still show both periods.
 
 Each tile is an average for a day. Under it you'll see whether the change is larger than the usual differences between days, and you can
-open that to read what it means. Yellow is always something that got worse. Choose a tile to change the chart.
+open that to read what it means. If the average went one way and the same weekdays went the other then the tile shows both, without a colour, and "Why the figures differ" explains it. Yellow is always something that got worse. Choose a tile to change the chart.
 
 ## Look at one part of the site
 

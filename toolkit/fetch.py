@@ -275,11 +275,12 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
         error_text, gaps = None, page_gaps(report, sql, ndays, current, comparison, exclude)
         nothing = bool(gaps) and not ndays.get(URL, {}).get("now")
         if not raw and filters.chosen(opts) and not spec.local and not nothing:
-            notes.append("nothing in the data matches these filters. Check that a page or a search is written exactly as in Search Console")
+            gaps.append("nothing in the data matches these filters. Check that a page or a search is written exactly as in Search Console")
         try:
             rows, window_notes = spec.derive(raw, cfg, current, comparison, exclude, ndays)
-            if not any(note.startswith(f"{URL}: ") for note in window_notes):            # said already, for figures per day
-                window_notes = gaps + window_notes
+            said = [note for note in window_notes if note.startswith(f"{URL}: ")]            # by the report itself, for its figures per day
+            gaps = said + [note for note in gaps if not said or not note.startswith("CHECK: page data")]
+            window_notes = gaps + [note for note in window_notes if note not in said] if spec.table == URL or not said else window_notes          # overview is about both tables and starts with how they compare
         except ValueError as error:
             if not label:
                 raise SystemExit(f"{error}{'. ' + gaps[0][len('CHECK: '):].split(', so clicks')[0].capitalize() if nothing and 'no days with' not in str(error) else ''}")

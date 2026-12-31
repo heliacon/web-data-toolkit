@@ -275,6 +275,8 @@ class KnownAnswers(unittest.TestCase):
             self.assertTrue(notes[0].startswith("CHECK: page data is missing for 1 of the 28 days in 2026-11-02..2026-11-29"), (name, notes[0]))
             left_out = F.run_report(name, cfg, "sqlite", "2026-11-02", "2026-11-29", "previous", "WEB", ["2026-11-10"], {"file": self.file_for(name)})
             self.assertNotIn("page data is missing", " ".join(left_out["notes"]), name)            # nobody needs telling about a day they left out
+        for name in ("where_it_changed", "reach", "movers", "traffic_scenarios"):           # these have figures per day and say it their own way
+            self.assertIn("2026-11-02..2026-11-29 has data on 27 of 28 days", self.report(name, "2026-11-02", cfg=cfg)["notes"][0], name)
         zero = next(row for row in self.report("page_list", "2026-11-02", cfg=cfg)["rows"] if row["page"] == page)
         self.assertEqual(zero["clicks"], 0); self.assertGreater(zero["impressions"], 0)
         self.assertIn(page, [row["page"] for row in self.report("index_changes", "2026-11-02", cfg=cfg)["rows"] if row["what"] == "indexed, no clicks"])
