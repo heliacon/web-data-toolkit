@@ -650,6 +650,16 @@ class Sums(unittest.TestCase):
         year = ("2026-03-02 to 2026-04-05", "2025-03-02 to 2025-04-05")
         self.assertEqual(read(file(35, names=year, apart=365))[:2], [365, "headings"])
         self.assertEqual(read(file(28, names=("Last 28 days", "Previous 28 days"), gone=(0, 1, 2), quiet=1))[:2], [28, "headings"])
+        self.assertEqual(read(file(31, start=dt.date(2026, 3, 1), names=("2026-03-01 to 2026-03-31", "2026-02-01 to 2026-02-28"), apart=28))[:2], [28, "headings"])
+        for names in (("March 2026", "March 2025"), ("March 1 2026", "March 1 2025")):
+            self.assertEqual(read(file(31, start=dt.date(2026, 3, 1), names=names, apart=365))[:2], [365, "headings"])
+        for apart in (364, 365, 366):
+            self.assertEqual(read(file(28, names=("Last 28 days", "Same 28 days last year"), apart=apart)), [apart, "year", found])
+        self.assertEqual(read(file(28, names=("Last 28 days", "Same 28 days last year"), apart=365, quiet=1))[:2], [365, "year"])
+        # a whole number of weeks is complete, so a change in the weekly pattern can't move it
+        heads, days = "Date,Current clicks,Previous clicks,Current impressions,Previous impressions\n", [dt.date(2026, 3, 2) + dt.timedelta(n) for n in range(28)]
+        monday = heads + "".join(f"{day},{(30 if day.weekday() == 0 else 100) + n % 3},{100 + n % 4},999,999\n" for n, day in enumerate(days))
+        self.assertEqual(read(monday)[:2], [28, "length"])
 
     def test_a_file_that_stops_at_a_round_number_is_cut_off(self):
         for count, cut in ((1000, True), (999, False), (1500, False), (3, False)):

@@ -453,18 +453,20 @@ const Measure = (() => {
   };
   // The latest days against as many before them. The two parts of the change add up to it. The days are chosen once, here, and
   // rows has them as [before, now], so everything that's said about the two periods has to come from the same days.
-  // How far apart the two periods of one file are, as {apart, by}. The file has no dates for the earlier one. The dates or the number of days in the
-  // headings settle it. Otherwise the weekly pattern does when it's clear: at the right distance the quiet days of both periods fall on the same
-  // weekdays. Without either it's the length of the period. span is the days from the first row to the last one with data in the earlier period.
+  // How far apart the two periods of one file are, as {apart, by}. The file has no dates for the earlier one, and headings can have them.
+  // Otherwise it's the length of the period, unless that isn't whole weeks: then the first or last days can be missing, and the distance is
+  // the one that sets the quiet days of both periods on the same weekdays, when that's clear. span is the days from the first row to the
+  // last one with data in the earlier period.
   const distance = (table, days, was, span) => {
     const names = table.names || [], [first, last] = [at(table.rows.reduce((least, row) => (row.date < least ? row.date : least), table.rows[0].date)), at(days.at(-1).date)];
-    const dated = ["month", "day", "year"].map((order) => names.map((one) => datesIn(one, order))).filter(([a, b]) => a && b && !a.vague && !b.vague && a.last > a.first && a.first <= first && a.last >= last && a.last - a.first === b.last - b.first && a.first > b.first).map(([a, b]) => (a.first - b.first) / DAY);
+    const dated = ["month", "day", "year"].map((order) => names.map((one) => datesIn(one, order))).filter(([a, b]) => a && b && !a.vague && !b.vague && a.first > b.first && a.first <= first && (a.last > a.first ? a.last >= last && b.last > b.first : b.last === b.first && last - a.first < 31 * DAY)).map(([a, b]) => (a.first - b.first) / DAY);
     if (dated.length && dated.every((one) => one === dated[0])) return { apart: dated[0], by: "headings" };
+    const year = names.some((one) => /\byears?\b/.test(one)) || (names.length === 2 && ((years) => years[0] && years[1] && years[0] - years[1] === 1)(names.map((one) => Number((/\b20\d\d\b/.exec(one) || [])[0]))));
     const said = names.map((one) => Number((/(\d+) days\b/.exec(one) || [])[1]));
-    if (said.length === 2 && said[0] === said[1] && said[0] >= span && said[0] < span + 7) return { apart: said[0], by: "headings" };
+    if (!year && said.length === 2 && said[0] === said[1] && said[0] >= span && said[0] < span + 7) return { apart: said[0], by: "headings" };
     // 27 days is nearly always 28 with the first or last one missing. Taken as 27, each Monday would be set against a Tuesday.
-    const usual = [6, 13, 27].includes(span) ? span + 1 : span;
-    if (days.length < 14 || was.length < 14) return { apart: usual, by: "length" };
+    const usual = year ? 365 : [6, 13, 27].includes(span) ? span + 1 : span, others = year ? [364, 366] : span % 7 ? [span, span + 1, span + 2, span + 3].filter((one) => one !== usual) : [];
+    if (!others.length || days.length < 14 || was.length < 14) return { apart: usual, by: year ? "year" : "length" };
     // What's left of the ups and downs when each weekday and each period has its own level.
     const later = days.map((row) => [weekday(row.date), Math.log1p(row.clicks)]), before = was.map((row) => [at(row.date) / DAY, Math.log1p(row.clicks)]), mean = (some) => total(some, (one) => one) / some.length;
     const rest = (apart) => {
@@ -475,8 +477,8 @@ const Measure = (() => {
       }
       return total(rows, (row) => (row[2] - level[row[1]] - usualDay[row[0]]) ** 2) + 1e-6;
     };
-    const now = rest(usual), best = [1, 2, 3, -1, -2, -3].map((move) => [rest(usual + move), usual + move]).sort((a, b) => a[0] - b[0])[0];
-    return (later.length + before.length) / 2 * Math.log(now / best[0]) > 6 ? { apart: best[1], by: "pattern" } : { apart: usual, by: "length" };
+    const now = rest(usual), best = others.map((one) => [rest(one), one]).sort((a, b) => a[0] - b[0])[0];
+    return (later.length + before.length) / 2 * Math.log(now / best[0]) > 6 ? { apart: best[1], by: year ? "year" : "pattern" } : { apart: usual, by: year ? "year" : "length" };
   };
 
   const drop = (table, asked = 28) => {

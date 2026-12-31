@@ -324,18 +324,19 @@ def gaps(test, control):
     return out
 
 
+SAME = 1e-9                               # two gaps closer than this are the same, and the rest is rounding
 CARRIERS = (0, 1, 0, 3, 5, 6, 7)          # for each metric, the field that an effect on it goes through
 
 
 def ruled_out(splits, gap, effect, add, few):
     """True when a change of this size doesn't fit: with it taken off the group's pages, few or fewer of the splits give a gap as big as
     the one that's left. A split is (its gap, the part of each side's figures after the start that comes from the group's pages)."""
-    left, kept, hits = abs(gap - effect) - 1e-12, 0 if add else 1 - math.exp(-effect), 0
+    left, times, hits = abs(gap - effect) - SAME, 1 if add else math.exp(-effect), 0
     for split, one, other in splits:
         if add:
             split -= effect * (one - other)
         else:
-            top, bottom = 1 - one * kept, 1 - other * kept
+            top, bottom = 1 - one + one * times, 1 - other + other * times
             split = split + math.log(top / bottom) if top > 0 and bottom > 0 else math.inf          # after refunds there may be no percentage, so it can't rule anything out
         hits += abs(split) >= left
         if hits > few:
@@ -344,7 +345,8 @@ def ruled_out(splits, gap, effect, add, few):
 
 
 def edge(splits, gap, way, add, few, near=None):
-    """The last effect on one side (way is -1 or 1) that isn't ruled out, or None when the pages can't rule out any."""
+    """The last effect on one side (way is -1 or 1) that isn't ruled out. It's infinite when the pages can't rule out any on that side, such
+    as a bigger fall when most of the pages have no clicks left."""
     out = lambda effect: ruled_out(splits, gap, effect, add, few)
     inside, step = gap if near is None else near, .01
     while near is not None and out(inside):                            # near is from fewer splits, so it can be on either side of the edge
@@ -352,11 +354,15 @@ def edge(splits, gap, way, add, few, near=None):
         if way * (inside - gap) <= 0:
             inside, near = gap, None
     step = .01
-    while not out(inside + way * step):
-        inside, step = inside + way * step, 2 * step
-        if step > 300:
-            return None
-    beyond = inside + way * step
+    while True:
+        beyond = inside + way * step
+        if inside * beyond < 0:
+            beyond = 0                                                 # always look at no change at all, because that's what p is about
+        if out(beyond):
+            break
+        inside, step = beyond, 2 * step
+        if abs(inside) > (1000 if add else 15):
+            return way * math.inf
     while abs(beyond - inside) > 1e-6:
         middle = (inside + beyond) / 2
         inside, beyond = (inside, middle) if out(middle) else (middle, beyond)
@@ -369,7 +375,7 @@ def compare(test, control, n=DRAWS, seed=SEED, paired=False, alpha=.05, groups=1
     every way to swap them. Otherwise it comes from n random draws, and from more of them when one is close to alpha.
     With several groups p is multiplied by up to that number afterwards, so close starts lower.
     low and high are the smallest and the biggest effect that the same splits don't rule out at 5%, so the range has no zero when p is
-    under 0.05. They're None when too few pages have the metric to rule anything out."""
+    under 0.05. One is infinite when nothing on its side can be ruled out, and both are None when that goes for both."""
     width = len((test or control or [[0] * 2 * FIELDS])[0])
     half, observed, rng = width // 2, gaps(total(test, width), total(control, width)), random.Random(seed)
     if min(sum(map(any, side)) if paired else len(side) for side in (test, control)) < LEAST_PAGES:
@@ -385,10 +391,10 @@ def compare(test, control, n=DRAWS, seed=SEED, paired=False, alpha=.05, groups=1
         for index, split in enumerate(gaps(part[:width], rest[:width])):       # the sign does not matter: the test is two-sided
             if observed[index] is not None and split is not None:
                 field = CARRIERS[index]
-                splits[index].append((split, *(side[width + field] / side[half + field] for side in (part, rest))))
+                splits[index].append((split, *(round(side[width + field] / side[half + field], 12) for side in (part, rest))))
 
     exact = paired and len(pairs) <= EXACT_PAIRS
-    reached = lambda index: sum(abs(split) >= abs(observed[index]) - 1e-12 for split, _one, _other in splits[index])
+    reached = lambda index: sum(abs(split) >= abs(observed[index]) - SAME for split, _one, _other in splits[index])
     if exact:                                              # the first pair stays as it is, because swapping all of them only turns the sign
         draws = 2 ** (len(pairs) - 1)
         for swaps in itertools.product((0, 1), repeat=len(pairs) - 1):
@@ -412,9 +418,9 @@ def compare(test, control, n=DRAWS, seed=SEED, paired=False, alpha=.05, groups=1
         most = lambda size: math.ceil(.05 * size) - 1 if exact else math.ceil(.05 * (size + 1)) - 2          # the most splits that still give p under 0.05
         for way in (-1, 1):
             end = edge(some[:n], gap, way, add, most(len(some[:n]))) if len(some) > n and not exact else None
-            ends.append(edge(some, gap, way, add, most(len(some)), end))
+            ends.append(edge(some, gap, way, add, most(len(some)), end if end is not None and math.isfinite(end) else None))
         p = chance(index)
-        if None in ends:
+        if all(map(math.isinf, ends)):
             ends = [None, None]
         elif p >= .05:                                      # with a handful of orders p can jump, and no change isn't ruled out here
             ends = [min(ends[0], 0), max(ends[1], 0)]
@@ -662,7 +668,7 @@ def page_test(cfg, engine, name, end, search_type, excluded, asked=False):
     for index in range(len(metrics)):                      # several groups against one control: more chances to be wrong
         tested = [group for group in treated if results[group][index][3] is not None]
         adjusted.update({(group, index): p for group, p in zip(tested, stats.holm([results[group][index][3] for group in tested]))})
-    size = lambda metric, gap: None if gap is None else round(gap, 2) + 0.0 if metric in ("position", "ai_impression_share") else round(100 * (math.exp(gap) - 1), 1) + 0.0
+    size = lambda metric, gap: None if gap is None else "no limit" if math.isinf(gap) and (gap > 0 or metric in ("position", "ai_impression_share")) else round(gap, 2) + 0.0 if metric in ("position", "ai_impression_share") else round(100 * (math.exp(gap) - 1), 1) + 0.0
     rows, moving = [], []
     for group in [test["control"], *treated]:
         sums = {window: total((in_search(key, window) for key in members[group]), FIELDS) for window in ("before", "after")}
@@ -684,7 +690,7 @@ def page_test(cfg, engine, name, end, search_type, excluded, asked=False):
             if metric in OUTCOMES and group in results and p is None and len(sellers[group]) >= LEAST_PAGES <= len(sellers[test["control"]]):
                 notes.append(f"{metric} isn't compared for {group}, because a total is zero or below" if gap is None else f"{metric} has no p-value for {group}, because refunds or a few large orders can take its total to zero or below")
             if p is not None and low is None:
-                notes.append(f"{metric} has no range for {group}, because too few pages have any to say how big or small the effect could be")
+                notes.append(f"{metric} has no range for {group}, because too few pages have enough data to say how big or small the effect could be")
             rows.append({"group": group, "role": "control" if group == test["control"] else "test", "pages": len((sellers if metric in OUTCOMES else members)[group]), "metric": metric,
                          "before": before[column], "after": after[column], "against_control": size(metric, gap),
                          "unit": "" if group == test["control"] else {"position": "places", "ai_impression_share": "points"}.get(metric, "%"),

@@ -101,7 +101,7 @@ Read it like this:
 |---|---|
 | `before` and `after` | The group's own figures. Clicks and impressions are per day |
 | `against_control` | How much more the group changed than the control did over the same days |
-| `interval_95` | The range the real effect could be in, so a wide one means you need more pages or more time |
+| `interval_95` | The range the real effect could be in, so a wide one means you need more pages or more time. `no limit` means that nothing on that side can be ruled out, and it's empty when there's too little data for a range |
 | `p` | How often a random split of the same pages gives a gap this big |
 | `beyond_chance` | True when `p` is under 0.05 and the interval doesn't include zero. It's empty until the planned weeks are over |
 | `earlier_gap` and `earlier_p` | The same comparison before you changed anything, which should find nothing |
@@ -199,6 +199,8 @@ the test says 15.5%, with a range of 4.6% to 27.4%.
   other is products, they'll move differently whatever you do.
 - With under 10 pages in a group you don't get a p-value. A few big pages can also decide the whole result, so it tells you
   when one page has over 30% of the clicks.
+- When you make the groups yourself, keep them about the same size. A small group of pages that go up and down a lot against a big group of steady ones
+  gives too many false alarms. The pages that `test new` picks don't have that problem.
 - Google has to crawl the pages again before anything can change, so it needs at least a full week and several are better.
 - If you get a CHECK note then the groups were already moving apart before you started, so the gap might have nothing to do
   with your change.
@@ -237,7 +239,8 @@ make the test far too sure of itself.
 A day without data in one period is left out of the other one too, so both have the same weekdays. Without that, one missing Monday can look like a rise.
 
 The p-value comes from mixing up which pages are in which group 1,000 times and seeing how often that gives a gap as big. When it comes close to 0.05 it does that
-10,000 times. The interval comes from the same mixes: it's every effect that they don't rule out at 5%. So when the p-value is under 0.05 the interval leaves out zero. If you test more than one group against the control
+10,000 times. The interval has every effect that fits your result. To see if +10% fits, it takes 10% off the changed pages and looks if what's left could be chance, with the same mixes and
+the same limit of 0.05. So when the p-value is under 0.05 the interval leaves out zero. If you test more than one group against the control
 then the p-values are adjusted with Holm's method.
 
 `test new` saves its pairs in the config and the test uses them. The p-value and the interval then come from swapping the two pages of a pair. With 12 pairs or fewer it counts every way to swap them, so there's no chance in the p-value. If you change the groups by hand then change

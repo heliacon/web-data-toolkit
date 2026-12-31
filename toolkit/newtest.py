@@ -77,7 +77,9 @@ def pick(cfg, engine, kind, start, group, most, name, search_type, excluded):
             same = pages.one_row_each(pages.fetch(cfg, engine, windows, search_type, left_out, full=complete)[0], cfg)[0]
         vectors = lambda chosen: [same.get(url, nothing)["before"] + same.get(url, nothing)["after"] for url in chosen]
         _gap, low, high, _p = pages.compare(vectors(change), vectors(control), paired=True)[METRICS.index(metric)]
-        if low is not None:
+        if low is None or not math.isfinite(high - low):
+            notes.append(f"too few of these pages have enough data to say how much {metric} moves by itself, so this test may not find much")
+        else:
             half = (high - low) / 2
             size = f"{half:.1f} places" if metric == "position" else f"{100 * (math.exp(half) - 1):.0f}%"
             notes.append(f"the last {2 * WEEKS} weeks suggest a noise range of about {size} either way for {metric}" + (f", from the {both} of {7 * WEEKS} days that can be compared in both halves" if gone else "")

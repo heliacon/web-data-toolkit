@@ -394,9 +394,26 @@ class PageTestRules(Site):
         self.assertEqual((low, high), (None, None)); self.assertGreater(p, .05); self.assertIsNotNone(gap)
         self.pair_up(); self.orders(lambda day, n: "" if n % 10 > 4 else "9" if day > 7 and n < 10 else "3")
         result = self.run_it("test", "t"); row = self.row(result, "conversions")
-        self.assertEqual((row["interval_95"], row["beyond_chance"]), ("", False)); self.assertIn("conversions has no range for new, because too few pages have any", " ".join(result["notes"]))
+        self.assertEqual((row["interval_95"], row["beyond_chance"]), ("", False)); self.assertIn("conversions has no range for new, because too few pages have enough data to say", " ".join(result["notes"]))
         with mock.patch.object(P, "compare", return_value=[(.5, None, None, .01)] * 7):
             self.assertFalse(self.clicks(self.run_it("test", "t"))["beyond_chance"])
+
+    def test_a_clear_fall_keeps_its_verdict_when_the_range_has_no_lower_limit(self):
+        """Most of the changed pages lose all their clicks, so any bigger fall fits too. That isn't the same as not knowing."""
+        self.pair_up()
+        self.sql("UPDATE searchdata_url_impression SET clicks = ? WHERE data_date >= '2026-06-08' AND url = ?", [(9 + n if n < 3 else 0, url) for n, url in enumerate(self.urls[:10])])
+        row = self.clicks(self.run_it("test", "t"))
+        self.assertLess(row["p"], .05); self.assertTrue(row["beyond_chance"]); self.assertRegex(row["interval_95"], r"^-100\.0\.\.-\d")
+        page = lambda size, after: [size, 100, 0, 0, 0, 0, after, 100, 0, 0, 0, 0]
+        rng = random.Random(1)
+        for paired in (True, False):
+            for turn in (1, -1):
+                some, rest = [page(10 + n % 3, (10 + n % 4) * (n < 3)) for n in range(10)], [page(10 + n % 3, 10 + n % 5) for n in range(10)]
+                _gap, low, high, p = P.compare(*(some, rest)[::turn], paired=paired)[0]
+                self.assertLess(p, .05); self.assertEqual(math.inf in (abs(low), abs(high)), True); self.assertGreater(low * high, 0)
+        tiny = [page(rng.random(), rng.random() * 1e-3) for _ in range(20)]
+        _gap, low, high, p = P.compare(tiny, [page(rng.random(), rng.random()) for _ in range(20)], paired=True)[0]
+        self.assertTrue(-12 < low < high < 0 and p < .05)
 
     def test_a_close_p_gets_more_draws(self):
         rng = random.Random(3)
