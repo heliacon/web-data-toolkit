@@ -54,7 +54,7 @@ def derive_page_list(raw, cfg, a, b, excluded, ndays):
     for row in out:
         if not measured:                         # 0 would say that nobody clicked
             row["clicks"] = row["impressions"] = None
-        row["seen"] = "in these dates" if row["impressions"] else "before these dates" if row["impressions_all"] else "never"
+        row["seen"] = "in these dates" if row["impressions"] else "not known" if not measured and row["impressions_all"] else "before these dates" if row["impressions_all"] else "never"
         row["data_start"] = start
     out.sort(key=lambda row: (*((-row["clicks"], -row["impressions"]) if measured else (-row["clicks_all"], -row["impressions_all"])), row["page"]))
     if not out:

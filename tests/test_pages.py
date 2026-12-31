@@ -415,6 +415,14 @@ class PageTestRules(Site):
         with self.assertRaisesRegex(SystemExit, "conversions.*money"):
             self.run_it("test", "t")
 
+    def test_a_file_with_decimal_commas(self):
+        file = self.folder / "orders.csv"; self.cfg["files"] = {"outcomes": str(file)}
+        file.write_text(f"date;url;conversions\n2026-06-01;{self.urls[0]};0,5\n2026-06-02;{self.urls[0]};1.234\n")
+        self.assertEqual([row[2] for row in P.outcomes(self.cfg)[1]], [.5, 1234])
+        file.write_text(f"date,url,conversions\n2026-06-02,{self.urls[0]},1.234\n")
+        with self.assertRaisesRegex(ValueError, "can be 1234 or"):
+            P.outcomes(self.cfg)
+
     def test_a_count_below_zero_is_refused(self):
         self.pair_up(); self.orders(lambda day, n: "-1" if (day, n) == (9, 3) else "1")
         with self.assertRaisesRegex(SystemExit, "row 165: conversions is below zero"):

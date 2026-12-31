@@ -17,7 +17,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "site"))
 import showcase  # noqa: E402
-from toolkit import insights as I, reports, fetch as F, saved  # noqa: E402
+from toolkit import insights as I, reports, fetch as F, saved, watching  # noqa: E402
 from toolkit.charts import chart_for  # noqa: E402
 
 HOME = "https://www.example.com"
@@ -264,6 +264,40 @@ class KnownAnswers(unittest.TestCase):
             self.assertTrue(got["notes"][0].startswith("CHECK: page data is missing for all 28 days"), name); self.assertNotIn("nothing in the data matches", " ".join(got["notes"]))
         with self.assertRaisesRegex(SystemExit, "no days with page data"):
             self.report("reach", "2026-11-02", cfg=gone)
+
+    def test_a_group_without_page_data_did_not_fall_after_an_update(self):
+        usual = {row["segment"]: row for row in self.report("update_recovery", "2026-11-02")["rows"]}
+        some = self.report("update_recovery", "2026-11-02", cfg=self.changed("DELETE FROM searchdata_url_impression WHERE data_date BETWEEN '2026-11-09' AND '2026-11-22'"))
+        for row in some["rows"]:
+            self.assertGreater(row["lowest_clicks_per_day"], usual[row["segment"]]["lowest_clicks_per_day"] * .8, row["segment"])
+        self.assertEqual({row["segment"]: row["state"] for row in some["rows"]}["guides"], usual["guides"]["state"])
+        gone = self.report("update_recovery", "2026-11-02", cfg=self.changed(self.PAGE_ROWS))
+        self.assertEqual([row["segment"] for row in gone["rows"]], ["(all)"]); self.assertEqual(gone["rows"][0], usual["(all)"])
+        self.assertRegex(" ".join(gone["notes"]), "guides.* are left out, because too few of the days have page data")
+
+    def test_a_watchlist_without_page_data_has_no_clicks_figure(self):
+        gone = dict(self.changed(self.PAGE_ROWS), watchlist=["camping chair"])
+        res = self.report("query_ranking", "2026-11-02", cfg=gone, group="shop")
+        self.assertEqual([(row["clicks"], row["impressions"], row["weeks_seen"]) for row in res["rows"]], [(None, None, None)])
+        self.assertIn("no data at all in these weeks", res["notes"][0]); self.assertNotIn("nothing in the data matches", " ".join(res["notes"]))
+        self.assertGreater(self.report("query_ranking", "2026-11-02", cfg=dict(self.cfg, watchlist=["camping chair"]), group="shop")["rows"][0]["clicks"], 0)
+
+    def test_complete_page_data_is_never_called_missing(self):
+        notes = [note for note in self.report("seasonality", "2026-11-02", group="guides")["notes"] if "page data is missing" in note]
+        self.assertTrue(all(note.startswith("year -2: ") for note in notes), notes)                # the example starts in August 2025
+
+    def test_the_index_state_of_a_page_needs_no_page_data(self):
+        page = "https://www.example.com/guides/knots/"
+        alone = self.changed("DROP TABLE searchdata_url_impression")
+        self.assertEqual(self.report("page_index", "2026-11-02", cfg=alone, page=page)["rows"], self.report("page_index", "2026-11-02", page=page)["rows"])
+
+    def test_what_cannot_be_said_about_a_page_with_missing_data(self):
+        rows = self.report("page_list", "2026-11-02", cfg=self.changed(self.PAGE_ROWS))["rows"]
+        self.assertNotIn("before these dates", {row["seen"] for row in rows}); self.assertIn("not known", {row["seen"] for row in rows})
+        few = self.changed("DELETE FROM searchdata_url_impression WHERE data_date BETWEEN '2026-11-02' AND '2026-11-27'")
+        told = lambda cfg: [detail for _check, _page, detail in watching.dropped(lambda name, start, end: self.report(name, start, cfg=cfg), "2026-11-29")]
+        self.assertTrue(told(few)); self.assertTrue(all("page data is missing for some of them" in one for one in told(few)))
+        self.assertFalse([one for one in told(self.cfg) if "missing" in one])
 
     def test_one_missing_day_an_excluded_day_and_a_real_zero(self):
         page = "https://www.example.com/guides/knots/"

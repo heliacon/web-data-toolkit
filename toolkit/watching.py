@@ -47,10 +47,12 @@ def late(run, end, today, excluded=(), only_pages=False):
 
 def dropped(run, end):
     since = str(dt.date.fromisoformat(end) - dt.timedelta(days=RECENT - 1))
-    for row in run("index_changes", since, end)["rows"]:
+    got = run("index_changes", since, end)
+    partly = ", and page data is missing for some of them, so it can be more" if any(note.startswith("CHECK: page data is missing") for note in got.get("notes", ())) else ""
+    for row in got["rows"]:
         if row["what"] == "dropped out":
             how = "it redirects now" if row["state_now"] == "Page with redirect" else "Google shows another page in its place" if re.match("Duplicate|Alternate", row["state_now"]) else "out of Google's index"
-            yield "index", row["page"], f"{how}, between {row['checked_before']} and {row['checked_now']}: {row['state_now']}. " + ("There's no page data for the days it's in, so its clicks aren't known" if row["clicks"] is None else f"It had {row['clicks']} clicks in the last {RECENT} days")
+            yield "index", row["page"], f"{how}, between {row['checked_before']} and {row['checked_now']}: {row['state_now']}. " + ("There's no page data for the days it's in, so its clicks aren't known" if row["clicks"] is None else f"It had {row['clicks']} clicks in the last {RECENT} days{partly}")
 
 
 def lasting(run, end):

@@ -237,7 +237,7 @@ def page_gaps(report, sql, ndays, current, comparison, exclude):
     """What to say first about days without page data. A report with days of its own that aren't the page table's says it itself."""
     if URL not in sql or REPORTS[report].days is not days_sql and "now" not in ndays.get(URL, {}):
         return []
-    return page_days(ndays, current, None if report in ONE_PERIOD else comparison, exclude)
+    return page_days(ndays, current, None if report in ONE_PERIOD or comparison == current else comparison, exclude)
 
 
 def run_report(report, cfg, engine, start, end, compare="previous", search_type="WEB", exclude=(), opts=None):
@@ -273,7 +273,7 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
         for row in days_rows:
             ndays.setdefault(row["source_table"], {})[row["period"]] = int(row["days"])
         error_text, gaps = None, page_gaps(report, sql, ndays, current, comparison, exclude)
-        nothing = bool(gaps) and not ndays.get(URL, {}).get("now")
+        nothing = bool(gaps) and not ndays.get(URL, {}).get("now") or not any(count for periods in ndays.values() for count in periods.values())
         if not raw and filters.chosen(opts) and not spec.local and not nothing:
             gaps.append("nothing in the data matches these filters. Check that a page or a search is written exactly as in Search Console")
         try:
@@ -283,7 +283,7 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
             window_notes = gaps + [note for note in window_notes if note not in said] if spec.table == URL or not said else window_notes          # overview is about both tables and starts with how they compare
         except ValueError as error:
             if not label:
-                raise SystemExit(f"{error}{'. ' + gaps[0][len('CHECK: '):].split(', so clicks')[0].capitalize() if nothing and 'no days with' not in str(error) else ''}")
+                raise SystemExit(f"{error}{'. ' + gaps[0][len('CHECK: '):].split(', so clicks')[0].capitalize() if nothing and gaps and 'no days with' not in str(error) else ''}")
             rows, window_notes, error_text = [], [f"not measured: {error}"], str(error)
         if label:
             rows = [dict(window=label, **row) for row in rows]

@@ -765,9 +765,12 @@ def index_sql(cfg, d, a, b, excluded, st):
             f"FROM {URL} WHERE {R._common(cfg, d, a, a, excluded, st)} GROUP BY 1) c ON c.clicked = i.url WHERE i.site_url = {d.string(cfg['site_url'])}")
 
 
+def pages_checked(cfg, d, a, b, excluded, st):
+    return f"SELECT '{INDEX}' AS source_table, 'now' AS period, COUNT(*) AS days FROM {INDEX} WHERE site_url = {d.string(cfg['site_url'])}"
+
+
 def index_days(cfg, d, a, b, excluded, st):
-    return (f"SELECT '{INDEX}' AS source_table, 'now' AS period, COUNT(*) AS days FROM {INDEX} WHERE site_url = {d.string(cfg['site_url'])}"
-            f"\n UNION ALL \n{R.page_days_sql(cfg, d, a, excluded, st)}")
+    return f"{pages_checked(cfg, d, a, b, excluded, st)}\n UNION ALL \n{R.page_days_sql(cfg, d, a, excluded, st)}"
 
 
 def problem(row):

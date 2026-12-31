@@ -34,7 +34,8 @@ def recovery_sql(cfg, d, a, b, excluded, st):
             f"SELECT {R.segment_case(cfg, d)} AS segment, {d.day_text()} AS day, SUM(clicks) AS clicks FROM {d.table(URL)} WHERE {where} GROUP BY 1, 2\n UNION ALL \n"
             f"SELECT '(last year)' AS segment, {d.day_text()} AS day, SUM(clicks) AS clicks FROM {d.table(site)} WHERE {then} GROUP BY 2\n UNION ALL \n"
             f"SELECT '(days last year)' AS segment, {d.day_text()} AS day, 0 AS clicks FROM {whole} WHERE {then} GROUP BY 2\n UNION ALL \n"
-            f"SELECT '(days)' AS segment, {d.day_text()} AS day, 0 AS clicks FROM {whole} WHERE {where} GROUP BY 2")
+            f"SELECT '(days)' AS segment, {d.day_text()} AS day, 0 AS clicks FROM {whole} WHERE {where} GROUP BY 2\n UNION ALL \n"
+            f"SELECT '(page days)' AS segment, {d.day_text()} AS day, 0 AS clicks FROM {getattr(d, 'whole', d).table(URL)} WHERE {where} GROUP BY 2")
 
 
 def average(values, days, last, length=WEEK, least=5):
@@ -47,18 +48,21 @@ def derive_recovery(raw, cfg, a, b, excluded, ndays):
     series = {}
     for row in raw:
         series.setdefault(row["segment"], {})[D(str(row["day"])[:10])] = row["clicks"] or 0
-    days, last_year, days_then = set(series.pop("(days)", {})), series.pop("(last year)", {}), set(series.pop("(days last year)", {}))
+    site_days, page_days, last_year, days_then = set(series.pop("(days)", {})), set(series.pop("(page days)", {})), series.pop("(last year)", {}), set(series.pop("(days last year)", {}))
     length = (a[1] - a[0]).days + 1
     if length < 2 * WEEK:
         raise ValueError(f"only {length} days since it started, and this needs {2 * WEEK}")
-    out = []
+    out, unknown = [], []
     for segment, values in sorted(series.items(), key=lambda item: (item[0] != "(all)", -sum(item[1].values()), item[0])):
+        days = site_days if segment == "(all)" else page_days                 # the groups are from the page table, and a day it doesn't have isn't a day without clicks
         before, earlier = average(values, days, b[1], BEFORE), average(values, days, b[1] - BEFORE * DAY, BEFORE)
         old = [found for n in range(TREND - WEEK + 1) if (found := average(values, days, b[1] - n * DAY)) is not None]
         after = {last: found for n in range(WEEK - 1, length) if (found := average(values, days, last := a[0] + n * DAY)) is not None}
         if not before or not old or a[1] not in after:
             if segment == "(all)":
                 raise ValueError(f"this needs data for the {BEFORE} days before {a[0]} and for the week up to {a[1]}")
+            if before is None or a[1] not in after:
+                unknown.append(segment)
             continue
         low_day = min((day for day in after if (day - a[0]).days < SOON), key=lambda day: (after[day], day), default=None)
         if low_day is None:
@@ -74,7 +78,7 @@ def derive_recovery(raw, cfg, a, b, excluded, ndays):
                     "latest_pct": pct(now - before, before, 1), "regained_pct": regained, "first_back_week_to": str(back) if back else "",
                     "last_year_pct": pct(then[1] - then[0], then[0], 1) if then[0] and then[1] is not None else None})
     others = [label for label in R.events_between(cfg, a[0], a[1]) if not (label.startswith("google ") and f"({a[0]}" in label)]
-    return out, [f"before is the {BEFORE} days before the update started. The others are averages of 7 days in a row, and the latest ends on {a[1]}",
+    return out, [*([f"CHECK: {', '.join(unknown)} {'is' if len(unknown) == 1 else 'are'} left out, because too few of the days have page data"] if unknown else []), f"before is the {BEFORE} days before the update started. The others are averages of 7 days in a row, and the latest ends on {a[1]}",
                  f"lowest is the lowest week in the first {SOON} days, because a fall after that has more likely got another reason. It counts as a fall when it's under {FELL:.0%} of before and under every week of the {TREND} days before. Back is {BACK:.0%} of before or more, and regained_pct is how far it has come from the lowest week",
                  "change_before_it_pct is what it was already doing in the four weeks before that. last_year_pct is the same dates last year, so a similar number there points to the season",
                  "(all) is the site's own figure and the groups are counted by page, so they don't add up to it exactly", *([f"also since then: {'; '.join(others)}. They can't be told apart from this update"] if others else []),

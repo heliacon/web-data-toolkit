@@ -389,7 +389,8 @@ def outcomes(cfg):
     columns = [next((name for name in names if name in heads), None) for names in (outside.EVENTS, outside.REVENUE)]
     if not any(columns):
         raise ValueError(f"{path} needs a column called conversions or revenue (it has {', '.join(heads)})")
-    out, money = [], None
+    outside.thousands_or_not(rows, columns, path)
+    out, money, comma = [], None, outside.with_commas(rows, columns)              # 1.234 is 1,234 in a file that writes 0,5 for a half
     for place, row in enumerate(rows, 2):
         written = re.sub(r"\D", "", row.get(when) or "")[:8]
         if not lists.is_address(row.get(where)) or len(written) != 8:
@@ -398,7 +399,7 @@ def outcomes(cfg):
             day = dt.date(int(written[:4]), int(written[4:6]), int(written[6:]))
         except ValueError:
             raise ValueError(f"{path}: {row[when]!r} isn't a date like 2026-11-30")
-        cells = [(outside.number(row.get(column), path, column) or 0) if column else 0 for column in columns]           # an empty cell on a day is no sale
+        cells = [(outside.number(row.get(column), path, column, comma=comma) or 0) if column else 0 for column in columns]           # an empty cell on a day is no sale
         if columns[0] and outside.currency(row.get(columns[0])):
             raise ValueError(f"{path}, row {place}: {columns[0]} is {row[columns[0]]!r}, and that's money and not a count. See whether the columns have shifted")
         if cells[0] < 0:

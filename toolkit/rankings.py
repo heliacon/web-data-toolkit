@@ -158,7 +158,9 @@ def history_sql(cfg, d, a, b, excluded, st):
 def derive_history(raw, cfg, a, b, excluded, ndays):
     days = {str(week)[:10]: count for week, count in ndays.get(SITE, {}).items()}
     weeks, notes = short_weeks(a, days)
-    found = {query: {} for query in watched(cfg)}
+    found, measured = {query: {} for query in watched(cfg)}, any(days.values())
+    if not measured:
+        notes = ["CHECK: there's no data at all in these weeks, so the figures are left empty"]
     for row in raw:
         found.setdefault(row["query"], {})[str(row["week_start"])[:10]] = row
     if not raw and not found:
@@ -179,14 +181,14 @@ def derive_history(raw, cfg, a, b, excluded, ndays):
         tidy = lambda value: None if value is None else round(value, 1)
         out.append({"query": query, "position_first_4_weeks": tidy(first), "position_last_4_weeks": tidy(latest), "position_4_weeks_before": tidy(before), "places_gained": None if latest is None or before is None else round(tidy(before) - tidy(latest), 1) + 0.0,
                     "best_position": tidy(by_week[best]) if best else None, "best_week": best, "volatility": round(sum(steps) / len(steps), 2) if steps else None,
-                    "weeks_seen": len(held), "weeks": len(weeks), "last_seen": max(held) if held else None, "clicks": sum(row["clicks"] or 0 for row in held.values()), "impressions": sum(row["impressions"] for row in held.values()),
+                    "weeks_seen": len(held) if measured else None, "weeks": len(weeks), "last_seen": max(held) if held else None, "clicks": sum(row["clicks"] or 0 for row in held.values()) if measured else None, "impressions": sum(row["impressions"] for row in held.values()) if measured else None,
                     "by_week": " ".join("-" if value is None else f"{value:.1f}" for value in by_week.values())})
     if not watched(cfg):
         out.sort(key=lambda row: (-row["impressions"], row["query"]))
-    return out, [AVERAGES, f"best_position is the best week and volatility is how many places the average moves from one week to the next. A week needs {LEAST} impressions to count and by_week has a dash when it doesn't",
+    return out, [*(notes if not measured else []), AVERAGES, f"best_position is the best week and volatility is how many places the average moves from one week to the next. A week needs {LEAST} impressions to count and by_week has a dash when it doesn't",
                  "places_gained is the last 4 weeks against the 4 before them, and a minus means it went down. Compare position_first_4_weeks for the whole time",
                  *([f"there are fewer than {2 * RECENT} whole weeks, so there are no earlier 4 weeks to compare with"] if len(weeks) < 2 * RECENT else []), UNKNOWN,
-                 *([] if watched(cfg) else [f"there's no watchlist in the config, so these are the {SHOWN} searches with the most impressions"]), *notes, NAMED_NOTE]
+                 *([] if watched(cfg) else [f"there's no watchlist in the config, so these are the {SHOWN} searches with the most impressions"]), *(notes if measured else []), NAMED_NOTE]
 
 
 R.REPORTS.update({
