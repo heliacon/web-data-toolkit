@@ -91,7 +91,7 @@ impressions:
 | Metric | Old titles | New titles | `against_control` | `interval_95` | `p` | `earlier_gap` |
 |---|---|---|---|---|---|---|
 | Clicks a day | 639.07 to 583.3 | 605.77 to 679.89 | +23.0% | 19.6..26.5 | 0.001 | +2.1% |
-| Impressions a day | 19239.3 to 17433.3 | 18349.3 to 16648.7 | +0.1% | -0.7..0.9 | 0.7692 | +0.4% |
+| Impressions a day | 19239.3 to 17433.3 | 18349.3 to 16648.7 | +0.1% | -0.7..0.9 | 0.7672 | +0.4% |
 | CTR | 0.0332 to 0.0335 | 0.033 to 0.0408 | +22.8% | 19.8..25.9 | 0.001 | +1.7% |
 | Position | 5.5 to 5.5 | 5.5 to 5.5 | +0.0 places | 0.0..0.0 | 1.0 | +0.0 places |
 
@@ -186,7 +186,7 @@ It needs the columns `date` and `url`, and `conversions`, `revenue` or both. Lea
 test's first period and go on to the end of the last one.
 
 Orders are much rarer than clicks, so they take far more pages or weeks to say anything exact. In the sample, 25% more clicks should bring 25% more orders and
-the test says 15.5%, with a range of 4.6% to 27.4%.
+the test says 15.5%, with a range of 4.8% to 27.4%.
 
 - All the amounts have to be in one currency. It stops at the first row in another one, because the amounts are added up.
 - If refunds take a total to zero or below then there's no percentage for it. You still get the other metrics.
@@ -250,9 +250,9 @@ clicks and then again where nothing changed:
 
 | Pairs in the test | Found the 10%, with pairs | Found it, as two groups | False alarms with pairs | The 95% range had the real effect in it |
 |---|---|---|---|---|
-| 10 | 92.7% | 33.1% | 5.1% | 95.0% |
-| 20 | 99.0% | 62.3% | 5.2% | 95.0% |
-| 60 | 100.0% | 94.2% | 5.1% | 94.8% |
+| 10 | 92.7% | 31.7% | 5.1% | 95.0% |
+| 20 | 99.0% | 55.6% | 5.2% | 95.0% |
+| 60 | 100.0% | 87.5% | 5.1% | 94.8% |
 
 The range is for the test with pairs. When pairs are compared as two groups it's wider than it needs to be and held the effect in over 99% of the tests. As two groups there was a false alarm in 0.2% of the tests or fewer.
 
