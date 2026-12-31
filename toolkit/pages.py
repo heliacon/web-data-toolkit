@@ -73,6 +73,9 @@ def load_page_data(cfg):
             missing = [wanted for wanted in columns if wanted not in header]
             if missing:
                 raise ValueError(f"page_data {name}: no column {', '.join(missing)} in {path}")
+            twice = [wanted for wanted in dict.fromkeys([column, *columns]) if header.count(wanted) > 1]
+            if twice:
+                raise ValueError(f"page_data {name}: {path} has more than one column called {', '.join(twice)}, so it isn't clear which one to use. Rename or delete the ones you don't need")
             rows, clash = {}, set()
             for row in reader:
                 if not (row[column] or "").strip():
@@ -398,6 +401,8 @@ def outcomes(cfg):
         cells = [(outside.number(row.get(column), path, column) or 0) if column else 0 for column in columns]           # an empty cell on a day is no sale
         if columns[0] and outside.currency(row.get(columns[0])):
             raise ValueError(f"{path}, row {place}: {columns[0]} is {row[columns[0]]!r}, and that's money and not a count. See whether the columns have shifted")
+        if cells[0] < 0:
+            raise ValueError(f"{path}, row {place}: {columns[0]} is below zero ({row[columns[0]]}). It's a count, so take cancelled ones off it or leave the row out")
         unit = outside.currency(row.get(columns[1])) if columns[1] else None
         if unit and money and unit != money:
             raise ValueError(f"{path}, row {place}: {columns[1]} is {row[columns[1]]!r} in {unit}, and the rows before it are in {money}. Change them to one currency first, because the amounts are added up")

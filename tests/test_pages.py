@@ -415,6 +415,20 @@ class PageTestRules(Site):
         with self.assertRaisesRegex(SystemExit, "conversions.*money"):
             self.run_it("test", "t")
 
+    def test_a_count_below_zero_is_refused(self):
+        self.pair_up(); self.orders(lambda day, n: "-1" if (day, n) == (9, 3) else "1")
+        with self.assertRaisesRegex(SystemExit, "row 165: conversions is below zero"):
+            self.run_it("test", "t")
+
+    def test_page_data_with_two_columns_of_one_name_is_refused(self):
+        file = self.folder / "two.csv"
+        file.write_text(f"url,words,words,notes,notes\n{self.urls[0]},100,900,a,b\n")
+        self.cfg["page_data"] = [{"name": "more", "file": str(file), "url": "url", "columns": ["words"]}]
+        with self.assertRaisesRegex(SystemExit, "more than one column called words"):
+            self.table()
+        file.write_text(file.read_text().replace("words,words", "words,other"))
+        self.assertTrue(self.table()["rows"])                                                    # a column nobody asked for can be there twice
+
     def test_refunds_do_not_stop_the_other_metrics(self):
         self.pair_up()
         self.orders(lambda day, n: "-20" if day > 7 and n < 10 else "10", "revenue")

@@ -21,7 +21,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILTERS = ("device", "country", "brand", "group", "page", "query")       # the same as filters.NAMES, because this file runs without the package
-VERSION = "1.4.7"                                         # the release this code belongs to
+VERSION = "1.4.8"                                         # the release this code belongs to
 PROTOCOL = "2025-06-18"
 SUPPORTED = ("2025-06-18", "2025-03-26", "2024-11-05")
 INSTRUCTIONS = ("Search Console analysis with fixed, tested reports. For a question, call list_playbooks and ask the "
