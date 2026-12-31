@@ -53,7 +53,7 @@ def save(res, out_root, name, extra):
 
 def show(res, out, as_json):
     if as_json:
-        print(json.dumps({"label": res["label"], "notes": res["notes"], "rows": res["rows"], "saved": out}, default=str))
+        print(json.dumps({"label": res["label"], "notes": res["notes"], "rows": res["rows"], **{key: res[key] for key in ("also", "unchecked") if key in res}, "saved": out}, default=str))
         return
     print(res["label"])
     for note in res["notes"]:

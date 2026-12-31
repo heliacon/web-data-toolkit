@@ -46,6 +46,21 @@ from .serve import serve
 STANDARD_SET = ["overview", "contribution", "query_classes", "reach", "outlier_days", "weekly"]
 
 
+def left_out(cfg, args):
+    """The days to leave out: the ones in the config and the ones in --exclude."""
+    return sorted(set(cfg.get("exclude_days") or []) | {day.strip() for day in args.exclude.split(",") if day.strip()})
+
+
+def options_of(args):
+    """The options that change what a report reads, for every command that runs one."""
+    return {name: getattr(args, name) for name in ("day", "years", "grouping", "query_grouping", "segment", "days", "file", *FILTERS)}
+
+
+def known_options(opts):
+    """The options for a manifest: a file without its folder."""
+    return dict(opts, file=os.path.basename(opts["file"]) if opts["file"] else None)
+
+
 class Job:
     """One command: its arguments, the function that reports a wrong one and, once the config is read, what they mean."""
     def __init__(self, args, error):
@@ -56,8 +71,7 @@ class Job:
         self.cfg = cfg = load_config(args.config)
         self.engine = engine_of(cfg, args.engine)
         self.search_type = (args.search_type or cfg.get("default_search_type") or "WEB").upper()
-        self.excluded = sorted(set(cfg.get("exclude_days") or []) | {day.strip() for day in args.exclude.split(",") if day.strip()})
-        self.opts = {"day": args.day, "years": args.years, "grouping": args.grouping, "query_grouping": args.query_grouping, "segment": args.segment, "days": args.days, "file": args.file, **{name: getattr(args, name) for name in FILTERS}}
+        self.excluded, self.opts = left_out(cfg, args), options_of(args)
 
 
 def estimate(playbook, cfg, engine, start, end, compare, st, excl, opts):
@@ -94,8 +108,7 @@ def several_sites(job):
         inside = None
         try:
             cfg = load_config(path)
-            left_out = {day.strip() for day in args.exclude.split(",") if day.strip()}
-            row, series, odd = sites.look(cfg, args.engine, args.days, args.search_type, args.end, left_out)
+            row, series, odd = sites.look(cfg, args.engine, args.days, args.search_type, args.end, left_out(cfg, args))
             row["config"] = os.path.basename(path)
             one = Job(argparse.Namespace(**{**vars(args), "config": path, "start": row["start"], "end": row["end"], "out": os.path.join(folder, "dashboards"), "serve": False}), job.error)
             one.read_config()
@@ -125,14 +138,13 @@ def portfolio(job):
     paths = config_paths(a.configs)
     known_report(a.target)
     rows, notes, measured = [], [], 0
-    opts = {"day": a.day, "years": a.years, "grouping": a.grouping, "query_grouping": a.query_grouping, "segment": a.segment, "file": a.file, **{name: getattr(a, name) for name in FILTERS}}
-    extra_excluded = {day.strip() for day in a.exclude.split(",") if day.strip()}
+    opts = options_of(a)
     for path in paths:
         try:
             cfg = load_config(path)
             engine = engine_of(cfg, a.engine)
             search_type = (a.search_type or cfg.get("default_search_type") or "WEB").upper()
-            res = run_report(a.target, cfg, engine, a.start, a.end, a.compare, search_type, sorted(set(cfg.get("exclude_days") or []) | extra_excluded), opts)
+            res = run_report(a.target, cfg, engine, a.start, a.end, a.compare, search_type, left_out(cfg, a), opts)
         except (SystemExit, Exception) as error:
             # One bad site never stops the others.
             notes.append(f"{path}: not measured ({error})")
@@ -142,9 +154,9 @@ def portfolio(job):
         notes += [f"{cfg['site_url']}: {note}" for note in res["notes"]]
     if not measured:
         raise SystemExit("no site could be measured:\n" + "\n".join(notes))
-    res = {"report": f"portfolio_{a.target}", "label": f"portfolio {a.target}; {len(paths)} sites; {a.start}..{a.end} ({a.compare})" + "".join(f"; {name} {opts[name]}" for name in FILTERS if opts[name]),
+    res = {"report": f"portfolio_{a.target}", "label": f"portfolio {a.target}; {len(paths)} sites; {a.start}..{a.end} ({a.compare})" + (f"; {a.days} days ahead" if a.target == "forecast" else "") + "".join(f"; {name} {opts[name]}" for name in FILTERS if opts[name]),
            "rows": rows, "notes": notes, "sql": "-- see each site's run", "bytes_processed": None, "filters": {name: opts[name] for name in FILTERS if opts[name]}}
-    show(res, save(res, a.out, f"portfolio_{a.target}", {"configs": paths}), a.json)
+    show(res, save(res, a.out, f"portfolio_{a.target}", {"configs": paths, "options": known_options(opts)}), a.json)
 
 
 def list_reports(job):
@@ -196,8 +208,7 @@ def sync_events(job):
 def watch(job):
     """alerts and impact: recent days or the days after each event against what was expected."""
     args, cfg, engine, search_type, unchecked = job.args, job.cfg, job.engine, job.search_type, None
-    fetch = lambda range_start, range_end: run_report("daily_segments", cfg, engine, range_start, range_end, "previous", search_type,
-                                                      sorted(set(cfg.get("exclude_days") or [])), {"grouping": args.grouping})["rows"]
+    fetch = lambda range_start, range_end: run_report("daily_segments", cfg, engine, range_start, range_end, "previous", search_type, job.excluded, {"grouping": args.grouping})["rows"]
     if args.action == "alerts":
         if args.end:
             check_date(args.end, "--end")
@@ -222,9 +233,11 @@ def watch(job):
     if args.action == "alerts" and args.also:
         more, told = more_checks(job, end, None if args.end else dt.date.today())
         notes += told
-    res = {"report": args.action, "label": f"{args.action}; search type {search_type}", "rows": rows, "notes": notes,
-           "sql": "-- daily_segments", "bytes_processed": None, **({"also": more} if args.also else {})}
-    saved_folder = save(res, args.out, args.action, {"engine": engine, **({"also": more} if args.also else {})})
+    skipped = ([f"page groups: {unchecked}"] if unchecked else []) + [note.removeprefix("CHECK: ") for note in notes if note.startswith("CHECK") and "wasn't checked" in note]
+    also = {**({"also": more} if args.also else {}), **({"unchecked": skipped} if args.action == "alerts" else {})}
+    res = {"report": args.action, "label": f"{args.action}; search type {search_type}" + (f"; excluded days {', '.join(job.excluded)}" if job.excluded else ""), "rows": rows, "notes": notes, "excluded_days": job.excluded,
+           "sql": "-- daily_segments", "bytes_processed": None, **also}
+    saved_folder = save(res, args.out, args.action, {"engine": engine, **also})
     show(res, saved_folder, args.json)
     if args.action != "alerts":
         return
@@ -250,7 +263,7 @@ def fallen(rows):
 
 def more_checks(job, end, today):
     """The checks in --also: pulls, index and falls."""
-    run = lambda report, start, last: run_report(report, job.cfg, job.engine, start, last, "previous", job.search_type, sorted(set(job.cfg.get("exclude_days") or [])))
+    run = lambda report, start, last: run_report(report, job.cfg, job.engine, start, last, "previous", job.search_type, job.excluded)
     try:
         return watching.look(watching.chosen(job.args.also), run, end, today, job.excluded, only_pages(job.cfg, job.engine, job.search_type))
     except ValueError as error:
@@ -613,7 +626,7 @@ def one_report(job):
     res = run_report(args.target, cfg, engine, args.start, args.end, args.compare, search_type, excluded, opts)
     res["notes"] += break_notes(cfg, res)
     saved_folder = save(res, args.out, args.target, {"engine": "sqlite" if REPORTS[args.target].local else engine, "start": args.start, "end": args.end, "compare": args.compare,
-                                                     "search_type": search_type, "excluded_days": excluded, "options": dict(opts, file=os.path.basename(opts["file"]) if opts["file"] else None),
+                                                     "search_type": search_type, "excluded_days": excluded, "options": known_options(opts),
                                                      "seconds": round(time.time() - started, 2)})
     show(res, saved_folder, args.json)
 
