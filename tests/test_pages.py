@@ -383,6 +383,52 @@ class PageTestRules(Site):
                         inside, outside = (P.compare(without(test, index, end + move * way * (high - low)), control, paired=paired, n=400)[index][3] for move in (-.02, .02))
                         self.assertTrue(outside < .05 <= inside if paired else outside < .062 and inside > .038, (inside, outside))
 
+    def test_a_small_noisy_group_against_a_big_steady_one(self):
+        """BUG-1359: 10 pages that move by 30% against 40 that move by 10%, and no effect. A plain shuffle calls that an effect in about 3 of 10 tests."""
+        def side(rng, count, noise):
+            out = []
+            for _ in range(count):
+                after = 300 * math.exp(rng.gauss(0, noise))
+                out.append([300, 6000, 30000, 6000, 0, 0, after, 6000, 30000 * math.exp(rng.gauss(0, noise)), 6000, 0, 0])
+            return out
+        wrong, held = [0, 0], 0
+        for sizes in (((10, .3), (40, .1)), ((40, .1), (10, .3))):
+            for seed in range(60):
+                rng = random.Random(seed)
+                found = P.compare(*(side(rng, *one) for one in sizes), n=200, seed=seed)
+                wrong = [count + (found[index][3] < .05) for count, index in zip(wrong, (0, 3))]
+                held += found[0][1] <= 0 <= found[0][2]
+        self.assertLess(max(wrong), 17, wrong); self.assertGreater(held, 103)                # 6 of 120 is 5%, and the plain shuffle gives 30 or more
+
+    def test_the_spread_is_the_one_of_the_definition(self):
+        """The p-value without pairs, worked out again page by page: each gap by the root of the summed squares of what each page adds to it."""
+        rng, fields = random.Random(8), ((0, None), (1, None), (0, 1), (2, 3), (4, 5), (6, None), (7, None))
+        def page(more):
+            size, near = rng.uniform(1, 300), lambda: rng.lognormvariate(0, .2)
+            return [size, 20 * size, 80 * size * near(), 20 * size, size / 3, 20 * size, 1 + size / 9, size, size * more * near(), 20 * size * near(), 80 * size * near(), 20 * size * near(), size * near(), 20 * size, 1 + size * near() / 9, size * near()]
+        def change(rows, index):
+            (field, base), whole = fields[index], [sum(column) for column in zip(*rows)]
+            if index in (3, 4):
+                times, value = 100 if index == 4 else 1, [whole[field + move] / whole[base + move] for move in (0, 8)]
+                adds = [times * ((row[field + 8] - value[1] * row[base + 8]) / whole[base + 8] - (row[field] - value[0] * row[base]) / whole[base]) for row in rows]
+                gap = times * (value[1] - value[0])
+            else:
+                over = [(field, 1)] + ([(base, -1)] if base is not None else [])
+                gap = sum(sign * math.log(whole[one + 8] / whole[one]) for one, sign in over)
+                adds = [sum(sign * (row[one + 8] / whole[one + 8] - row[one] / whole[one]) for one, sign in over) for row in rows]
+            return gap, len(rows) / (len(rows) - 1) * sum(add * add for add in adds)
+        for sizes in ((10, 14), (15, 10)):
+            test, control = [page(1.2) for _ in range(sizes[0])], [page(1) for _ in range(sizes[1])]
+            with mock.patch.object(P, "MORE_DRAWS", 300):
+                found = P.compare(test, control, n=300, seed=4)
+            again, pool = random.Random(4), test + control
+            splits = [set(map(id, again.sample(pool, min(sizes)))) for _ in range(300)]
+            for index in range(7):
+                size = lambda one, other: abs(one[0] - other[0]) / math.sqrt(one[1] + other[1])
+                real = size(change(test, index), change(control, index))
+                hits = sum(size(*(change([row for row in pool if (id(row) in split) == mine], index) for mine in (True, False))) >= real - 1e-9 for split in splits)
+                self.assertAlmostEqual(found[index][3], (hits + 1) / 301, places=9, msg=index)
+
     def test_the_range_holds_the_effect_as_often_as_it_says(self):
         import simulate_page_tests as made
         held = sum(made.trial((seed, 10, 1.1, True))[1] for seed in range(300))
@@ -410,7 +456,9 @@ class PageTestRules(Site):
             for turn in (1, -1):
                 some, rest = [page(10 + n % 3, (10 + n % 4) * (n < 3)) for n in range(10)], [page(10 + n % 3, 10 + n % 5) for n in range(10)]
                 _gap, low, high, p = P.compare(*(some, rest)[::turn], paired=paired)[0]
-                self.assertLess(p, .05); self.assertEqual(math.inf in (abs(low), abs(high)), True); self.assertGreater(low * high, 0)
+                self.assertLess(p, .05); self.assertGreater(low * high, 0)
+                if paired:
+                    self.assertIn(math.inf, (abs(low), abs(high)))
         tiny = [page(rng.random(), rng.random() * 1e-3) for _ in range(20)]
         _gap, low, high, p = P.compare(tiny, [page(rng.random(), rng.random()) for _ in range(20)], paired=True)[0]
         self.assertTrue(-12 < low < high < 0 and p < .05)

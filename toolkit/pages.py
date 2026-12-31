@@ -10,7 +10,7 @@ Google, a crawler and a CMS write the same address in different ways, so every j
 groups by a pattern, by a list or by one of those columns, and the group becomes the column test.NAME.
 
 How a test is measured: each group's change from before to after, against the control group's change over the same days.
-The unit is the page. A day without data in one period is left out of both, so both keep the same weekdays. The p-value is how often a random split of the same pages gives a gap at least as big, and the
+The unit is the page. A day without data in one period is left out of both, so both keep the same weekdays. The p-value is how often a random split of the same pages gives a gap at least as big for its spread, and the
 interval is every effect that the same splits don't rule out at 5%. A test with "pairs", as `test new` makes them, swaps the two pages of a pair
 instead, because that's how its pages were picked. The same comparison one period earlier shows if the groups were already moving
 apart before the start."""
@@ -328,26 +328,84 @@ SAME = 1e-9                               # two gaps closer than this are the sa
 CARRIERS = (0, 1, 0, 3, 5, 6, 7)          # for each metric, the field that an effect on it goes through
 
 
-def ruled_out(splits, gap, effect, add, few):
+PARTS = ((0, None), (1, None), (0, 1), (2, 3), (4, 5), (6, None), (7, None))          # for each metric, the field and what it's divided by
+
+
+def products(metrics, half):
+    """The pairs of fields whose products `spread` needs, as {pair: its place}. A page's fields are before and then after the start."""
+    out = {}
+    for index in metrics:
+        fields = [field + move for field in PARTS[index] if field is not None for move in (0, half)]
+        out.update({pair: 0 for pair in itertools.combinations_with_replacement(sorted(fields), 2)})
+    return {pair: place for place, pair in enumerate(out)}
+
+
+def spread(index, side, whole, group, half, add):
+    """How much the pages of one side differ from each other in a metric, as numbers for `variance`. The change of a group is close to a sum with
+    one term for each page, and the variance is the sum of their squares. side is the totals of the fields, whole and group give the total of the
+    product of two fields over all pages of the side and over the changed ones."""
+    field, base = PARTS[index]
+    after = field + half
+    if add:
+        times, last, first = 100 if index == 4 else 1, base + half, base
+        value, value_before = side[after] / side[last], side[field] / side[first]
+        weights = {after: times / side[last], last: -times * value / side[last], field: -times / side[first], first: times * value_before / side[first]}
+        share, scale = side[2 * half + base] / side[last], 1 / side[last]
+        moved = sum(weight * group(one, last) for one, weight in weights.items()) - share * sum(weight * whole(one, last) for one, weight in weights.items())
+        return square(weights, whole), -2 * scale * moved, scale * scale * (group(last, last) * (1 - 2 * share) + share * share * whole(last, last))
+    weights = {field: -1 / side[field], **({} if base is None else {base: 1 / side[base], base + half: -1 / side[base + half]})}
+    top = side[after]
+    return (whole(after, after) / top ** 2, group(after, after) / top ** 2, sum(weight * whole(one, after) for one, weight in weights.items()) / top,
+            sum(weight * group(one, after) for one, weight in weights.items()) / top, square(weights, whole))
+
+
+def square(weights, whole):
+    return sum(one * other * whole(field, second) for field, one in weights.items() for second, other in weights.items())
+
+
+def variance(numbers, effect, times, left):
+    """The variance of one side when an effect is taken off the changed pages. left is what's left of the side's figure then, as a part."""
+    if len(numbers) == 3:
+        return numbers[0] + effect * numbers[1] + effect * effect * numbers[2]
+    whole, group, line, group_line, rest = numbers
+    return (whole + (times * times - 1) * group) / left ** 2 + 2 * (line + (times - 1) * group_line) / left + rest
+
+
+def ruled_out(splits, gap, effect, add, few, own=None):
     """True when a change of this size doesn't fit: with it taken off the group's pages, few or fewer of the splits give a gap as big as
-    the one that's left. A split is (its gap, the part of each side's figures after the start that comes from the group's pages)."""
-    left, times, hits = abs(gap - effect) - SAME, 1 if add else math.exp(-effect), 0
-    for split, one, other in splits:
+    the one that's left. A split is (its gap, the part of each side's figures after the start that comes from the group's pages, and for groups
+    without pairs the numbers for the spread of each side). own is the spread of the real groups: a gap is then as big as another one when it's as
+    many times its own spread."""
+    left, times, hits = abs(gap - effect), 1 if add else math.exp(-effect), 0
+    for split, one, other, *spreads in splits:
+        top = bottom = 1
         if add:
             split -= effect * (one - other)
         else:
             top, bottom = 1 - one + one * times, 1 - other + other * times
             split = split + math.log(top / bottom) if top > 0 and bottom > 0 else math.inf          # after refunds there may be no percentage, so it can't rule anything out
-        hits += abs(split) >= left
+        if own is None or split == math.inf:
+            hits += abs(split) >= left - SAME
+        else:
+            both = variance(spreads[0], effect, times, top) + variance(spreads[1], effect, times, bottom)
+            hits += (abs(split) + SAME) * own >= left * (math.sqrt(both) if both > 1e-14 else 0)
         if hits > few:
             return False
     return True
 
 
-def edge(splits, gap, way, add, few, near=None):
+def matches(splits, gap, own):
+    """How many of the splits give a gap as big as the real one."""
+    if own is None:
+        return sum(abs(split[0]) >= abs(gap) - SAME for split in splits)
+    both = lambda split: sum(variance(numbers, 0, 1, 1) for numbers in split[3:])
+    return sum((abs(split[0]) + SAME) * own >= abs(gap) * (math.sqrt(both(split)) if both(split) > 1e-14 else 0) for split in splits)
+
+
+def edge(splits, gap, way, add, few, near=None, own=None):
     """The last effect on one side (way is -1 or 1) that isn't ruled out. It's infinite when the pages can't rule out any on that side, such
     as a bigger fall when most of the pages have no clicks left."""
-    out = lambda effect: ruled_out(splits, gap, effect, add, few)
+    out = lambda effect: ruled_out(splits, gap, effect, add, few, own)
     inside, step = gap if near is None else near, .01
     while near is not None and out(inside):                            # near is from fewer splits, so it can be on either side of the edge
         inside, step = inside - way * step, 2 * step
@@ -373,6 +431,8 @@ def compare(test, control, n=DRAWS, seed=SEED, paired=False, alpha=.05, groups=1
     """[(gap, low, high, p)] for each metric. test and control are lists of page vectors. With paired, the pages at the same place in both
     are a pair and one of them was picked at random, so a page with no data has zeros and keeps its place. With few pairs p comes from
     every way to swap them. Otherwise it comes from n random draws, and from more of them when one is close to alpha.
+    Without pairs each gap is divided by its own spread first. Otherwise a small group whose pages go up and down a lot looks like an effect
+    next to a big steady one (BUG-1359). In a pair one page can be set against the other, so that isn't needed there.
     With several groups p is multiplied by up to that number afterwards, so close starts lower.
     low and high are the smallest and the biggest effect that the same splits don't rule out at 5%, so the range has no zero when p is
     under 0.05. One is infinite when nothing on its side can be ruled out, and both are None when that goes for both."""
@@ -383,18 +443,37 @@ def compare(test, control, n=DRAWS, seed=SEED, paired=False, alpha=.05, groups=1
     # Each page also carries what the group has after the start, so a split says how much of each side is the group's.
     test, control = [[*page, *page[half:]] for page in test], [[*page, *[0] * half] for page in control]
     pairs = [pair for pair in zip(test, control) if any(map(any, pair))]
-    pool, everything, small = test + control, total(test + control, width + half), min(len(test), len(control))
+    measured = [index for index, gap in enumerate(observed) if gap is not None]
+    adds = [name in ("position", "ai_impression_share") for name in METRICS + OUTCOMES]
+    places, size = {} if paired else products(measured, half), width + half
+    if places:                                             # the products of the fields, and then the same ones for the group's pages only
+        for page, mine in [*((page, 1) for page in test), *((page, 0) for page in control)]:
+            found = [page[one] * page[other] for one, other in places]
+            page += found + [value * mine for value in found]
+    pool, everything, small = test + control, total(test + control, size + 2 * len(places)), min(len(test), len(control))
     splits = [[] for _ in observed]
+
+    def spreads(index, side, pages):
+        product = lambda start: lambda one, other: side[start + places[min(one, other), max(one, other)]]
+        numbers = spread(index, side, product(size), product(size + len(places)), half, adds[index])
+        return tuple(number * pages / (pages - 1) for number in numbers)
 
     def count(part):
         rest = [whole - one for whole, one in zip(everything, part)]
-        for index, split in enumerate(gaps(part[:width], rest[:width])):       # the sign does not matter: the test is two-sided
-            if observed[index] is not None and split is not None:
-                field = CARRIERS[index]
-                splits[index].append((split, *(round(side[width + field] / side[half + field], 12) for side in (part, rest))))
+        found = gaps(part[:width], rest[:width])           # the sign does not matter: the test is two-sided
+        for index in measured:
+            if found[index] is not None:
+                field, both = CARRIERS[index], ((part, small), (rest, len(pool) - small))
+                splits[index].append((found[index], *(round(side[width + field] / side[half + field], 12) for side in (part, rest)),
+                                      *(() if paired else (spreads(index, *side) for side in both))))
 
     exact = paired and len(pairs) <= EXACT_PAIRS
-    reached = lambda index: sum(abs(split) >= abs(observed[index]) - SAME for split, _one, _other in splits[index])
+    own = [None] * len(observed)
+    if not paired:                                         # the real groups are a split too, and taking an effect off all pages of one doesn't change its spread
+        count(total(test if len(test) == small else control, size + 2 * len(places)))
+        own = [math.sqrt(max(0, sum(variance(numbers, 0, 1, 1) for numbers in found[0][3:]))) if found else None for found in splits]
+        own, splits = [0 if value is not None and value < 1e-7 else value for value in own], [[] for _ in observed]
+    reached = lambda index: matches(splits[index], observed[index], own[index])
     if exact:                                              # the first pair stays as it is, because swapping all of them only turns the sign
         draws = 2 ** (len(pairs) - 1)
         for swaps in itertools.product((0, 1), repeat=len(pairs) - 1):
@@ -414,11 +493,11 @@ def compare(test, control, n=DRAWS, seed=SEED, paired=False, alpha=.05, groups=1
         if gap is None or len(some) < .9 * draws:
             out.append((gap, None, None, None))
             continue
-        add, ends = (METRICS + OUTCOMES)[index] in ("position", "ai_impression_share"), []
+        add, ends = adds[index], []
         most = lambda size: math.ceil(.05 * size) - 1 if exact else math.ceil(.05 * (size + 1)) - 2          # the most splits that still give p under 0.05
         for way in (-1, 1):
-            end = edge(some[:n], gap, way, add, most(len(some[:n]))) if len(some) > n and not exact else None
-            ends.append(edge(some, gap, way, add, most(len(some)), end if end is not None and math.isfinite(end) else None))
+            end = edge(some[:n], gap, way, add, most(len(some[:n])), own=own[index]) if len(some) > n and not exact else None
+            ends.append(edge(some, gap, way, add, most(len(some)), end if end is not None and math.isfinite(end) else None, own[index]))
         p = chance(index)
         if all(map(math.isinf, ends)):
             ends = [None, None]
@@ -733,7 +812,7 @@ def page_test(cfg, engine, name, end, search_type, excluded, asked=False):
     exact = few(members)
     exact_sales = few(sellers) if len(metrics) > len(METRICS) else None
     notes += ["against_control is the group's change next to the control's change over the same days; for position a minus is better",
-              f"p is how often {'swapping the pages of a pair' if pairs else 'a random split of the same pages'} gives a gap this big{', counted over every way to swap them' + (' (random swaps for conversions and revenue)' if exact_sales is False else '') if exact else ''}; beyond_chance needs p below {alpha} and an interval that does not include zero; it is about these pages and not proof of what caused the gap, most of all when the groups are different kinds of page"]
+              f"p is how often {'swapping the pages of a pair' if pairs else 'a random split of the same pages'} gives a gap this big{'' if pairs else ' next to how much the pages differ'}{', counted over every way to swap them' + (' (random swaps for conversions and revenue)' if exact_sales is False else '') if exact else ''}; beyond_chance needs p below {alpha} and an interval that does not include zero; it is about these pages and not proof of what caused the gap, most of all when the groups are different kinds of page"]
     if len(treated) > 1:
         notes.append(f"p is adjusted for {len(treated)} groups against one control (Holm)")
     listing = [{"url": url, "url_key": key, "test": name, "group": group, "pair": number.get(key, ""),
