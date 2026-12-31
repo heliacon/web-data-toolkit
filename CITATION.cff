@@ -3,7 +3,7 @@ message: "If you use this software, please cite it as below."
 title: "Web Data Toolkit"
 type: software
 version: "1.4.8"
-date-released: "2026-12-30"
+date-released: "2026-12-31"
 authors:
   - family-names: Dainty
     given-names: Pete

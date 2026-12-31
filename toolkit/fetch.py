@@ -280,7 +280,7 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
             rows, window_notes = spec.derive(raw, cfg, current, comparison, exclude, ndays)
             said = [note for note in window_notes if note.startswith(f"{URL}: ")]            # by the report itself, for its figures per day
             gaps = said + [note for note in gaps if not said or not note.startswith("CHECK: page data")]
-            window_notes = gaps + [note for note in window_notes if note not in said] if spec.table == URL or not said else window_notes          # overview is about both tables and starts with how they compare
+            window_notes = gaps + [note for note in window_notes if note not in said] if spec.table == URL or not said else gaps[len(said):] + window_notes          # overview is about both tables and says it after how they compare
         except ValueError as error:
             if not label:
                 raise SystemExit(f"{error}{'. ' + gaps[0][len('CHECK: '):].split(', so clicks')[0].capitalize() if nothing and gaps and 'no days with' not in str(error) else ''}")

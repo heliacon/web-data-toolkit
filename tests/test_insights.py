@@ -265,6 +265,16 @@ class KnownAnswers(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "no days with page data"):
             self.report("reach", "2026-11-02", cfg=gone)
 
+    def test_a_filter_that_matches_nothing_says_so_when_a_page_day_is_missing(self):
+        """BUG-1360: overview has its own note about the missing day, and the hint about the filter was lost with it."""
+        for day in ("2026-11-10", "2026-10-14"):                                          # one in each period
+            some = self.changed(f"DELETE FROM searchdata_url_impression WHERE data_date = '{day}'")
+            for name in ("overview", "movers"):
+                with self.subTest(report=name, day=day):
+                    res = self.report(name, "2026-11-02", cfg=some, query="camping chiar")
+                    self.assertEqual(res["rows"], []); self.assertEqual(sum("nothing in the data matches" in note for note in res["notes"]), 1, res["notes"])
+        self.assertNotIn("nothing in the data matches", " ".join(self.report("overview", "2026-11-02", cfg=some)["notes"]))
+
     def test_a_group_without_page_data_did_not_fall_after_an_update(self):
         usual = {row["segment"]: row for row in self.report("update_recovery", "2026-11-02")["rows"]}
         some = self.report("update_recovery", "2026-11-02", cfg=self.changed("DELETE FROM searchdata_url_impression WHERE data_date BETWEEN '2026-11-09' AND '2026-11-22'"))
