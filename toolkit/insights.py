@@ -560,6 +560,9 @@ def derive_forecast(raw, cfg, a, b, excluded, ndays, least=6):
         notes.append(f"{len(filled)} days with no data or excluded were filled with the same weekday from the weeks before: {', '.join(str(day) for day in sorted(filled)[:5])}" + (" and more" if len(filled) > 5 else ""))
     if "last year" not in methods:
         notes.append("CHECK: there's too little history to use last year, or a gap in it, so it can't know about seasons")
+    if a and last < a[1]:
+        behind, skipped = (a[1] - last).days, " that isn't left out" if any(str(last) < str(day)[:10] <= str(a[1]) for day in excluded or ()) else ""
+        notes.insert(0, f"CHECK: the last day with data{skipped} is {last}, {behind} day{'' if behind == 1 else 's'} before the end you asked for ({a[1]}). The forecast starts the day after it, so it's for {out[0]['from']} to {out[-2]['to']}")
     return out, notes
 
 
@@ -763,7 +766,8 @@ def index_sql(cfg, d, a, b, excluded, st):
 
 
 def index_days(cfg, d, a, b, excluded, st):
-    return f"SELECT '{INDEX}' AS source_table, 'now' AS period, COUNT(*) AS days FROM {INDEX} WHERE site_url = {d.string(cfg['site_url'])}"
+    return (f"SELECT '{INDEX}' AS source_table, 'now' AS period, COUNT(*) AS days FROM {INDEX} WHERE site_url = {d.string(cfg['site_url'])}"
+            f"\n UNION ALL \n{R.page_days_sql(cfg, d, a, excluded, st)}")
 
 
 def problem(row):
@@ -781,7 +785,7 @@ def problem(row):
 def derive_index(raw, cfg, a, b, excluded, ndays):
     if not raw:
         raise ValueError("no pages checked for this property: run GSC-setup/basic_index_check.py")
-    states, listed, host = {}, [], cfg.get("host", "")
+    states, listed, host, measured = {}, [], cfg.get("host", ""), R.has_page_data(ndays)
     fine = {}
     for row in raw:
         if not problem(row):
@@ -793,7 +797,7 @@ def derive_index(raw, cfg, a, b, excluded, ndays):
         chosen = row["google_canonical"] or ""
         swapped = lists.url_key(chosen, host) == lists.url_key(row["url"], host) if chosen not in ("", row["url"]) else row["coverage_state"] == "Page with redirect"
         since = str(dt.date.fromisoformat(row["checked_at"][:10]) - dt.timedelta(days=SAME_CHECK))
-        return any(other["checked_at"][:10] >= since and (swapped or row["impressions"] <= other["impressions"]) for other in fine.get(lists.url_key(row["url"], host), ()))
+        return any(other["checked_at"][:10] >= since and (swapped or measured and row["impressions"] <= other["impressions"]) for other in fine.get(lists.url_key(row["url"], host), ()))
     for row in raw:
         state = states.setdefault(row["coverage_state"] or "(no state)", [0, 0, 0])
         state[0] += 1
@@ -801,9 +805,9 @@ def derive_index(raw, cfg, a, b, excluded, ndays):
         state[2] += problem(row) != ""
         if problem(row):
             listed.append(row)
-    out = [{"level": "state", "key": state, "pages": count, "problem": f"{bad} of {count}" if bad else "", "clicks": clicks} for state, (count, clicks, bad) in sorted(states.items(), key=lambda item: -item[1][0])]
+    out = [{"level": "state", "key": state, "pages": count, "problem": f"{bad} of {count}" if bad else "", "clicks": clicks if measured else None} for state, (count, clicks, bad) in sorted(states.items(), key=lambda item: -item[1][0])]
     listed.sort(key=lambda row: (-row["clicks"], -row["impressions"], row["url"]))
-    out += [{"level": "page", "key": row["url"], "pages": 1, "problem": problem(row), "clicks": row["clicks"], "impressions": row["impressions"], "state": row["coverage_state"], "last_crawl": (row["last_crawl"] or "")[:10],
+    out += [{"level": "page", "key": row["url"], "pages": 1, "problem": problem(row), "clicks": row["clicks"] if measured else None, "impressions": row["impressions"] if measured else None, "state": row["coverage_state"], "last_crawl": (row["last_crawl"] or "")[:10],
              "fetch": row["page_fetch_state"], "robots_txt": row["robots_txt_state"], "page_canonical": row["user_canonical"], "google_canonical": row["google_canonical"], "in_sitemap": row["in_sitemap"],
              "another_spelling_is_fine": "yes" if fine_elsewhere(row) else "no"} for row in listed]
     checked = sorted(row["checked_at"][:10] for row in raw)

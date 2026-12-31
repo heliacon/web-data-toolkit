@@ -34,7 +34,8 @@ python3 -m toolkit.run pages \
 ```
 
 `result.csv` has the page's Search Console figures, its segment, your own columns like `crawl.words` and the group it's in
-for each test, like `test.titles`. To compare pages by any of those, add `--by`:
+for each test, like `test.titles`. `days_with_data` and `days_with_data_prev` say how many days each period has. If the period before has none then its columns are empty, which isn't
+the same as 0 clicks. To compare pages by any of those, add `--by`:
 
 ```
 python3 -m toolkit.run pages --by crawl.words \

@@ -20,9 +20,9 @@ def migration(ctx, top=5):
     whole, rest = (next(row for row in pages["rows"] if row["level"] == level) for level in ("all", "rest"))
     each = [row for row in pages["rows"] if row["level"] == "page"]
     kept = lambda row: "had no clicks before" if row["kept_pct"] is None else f"kept {row['kept_pct']}% of their clicks a day"
-    findings.add(f"The {whole['old_pages']} moved addresses {kept(whole)} ({whole['clicks_per_day_before']} before and {whole['clicks_per_day_now']} now). Pages that didn't move "
+    findings.add(f"The {whole['old_pages']} moved addresses {kept(whole)} ({whole['clicks_per_day_before']} before and {whole['clicks_per_day_now']} now, kept at both addresses). " + (f"{whole['moved_to_new_pct']}% moved to the new address. " if whole["moved_to_new_pct"] is not None else "") + "Pages that didn't move "
                  + ("have no clicks to compare with." if rest["kept_pct"] is None else f"are at {rest['kept_pct']}% of theirs."), "moved_pages", "move_clicks",
-                 old_pages=whole["old_pages"], kept_pct=whole["kept_pct"], before=whole["clicks_per_day_before"], now=whole["clicks_per_day_now"], rest_pct=rest["kept_pct"])
+                 old_pages=whole["old_pages"], kept_pct=whole["kept_pct"], moved_to_new_pct=whole["moved_to_new_pct"], before=whole["clicks_per_day_before"], now=whole["clicks_per_day_now"], rest_pct=rest["kept_pct"])
     if whole["searches_before"]:
         findings.add(f"{whole['searches_kept']} of the {whole['searches_before']} searches that brought clicks before are still shown with the new or the old address. {whole['old_address_pct'] or 0}% of the impressions still go to old addresses.",
                      "moved_pages", "move_searches", kept=whole["searches_kept"], before=whole["searches_before"], old_address_pct=whole["old_address_pct"])

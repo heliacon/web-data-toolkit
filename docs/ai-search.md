@@ -107,7 +107,7 @@ python3 -m toolkit.run run ai_and_clicks \
   --start 2026-11-02 --end 2026-11-29
 ```
 
-It puts your pages in three groups by how much their AI share changed and shows the CTR and position of each, with a test of whether the two go together.
+It puts your pages in three groups by how much their AI share changed and shows the CTR and position of each, with a test of whether the two go together. The first note says it in words, such as "CTR improved less on pages where AI share grew more", so a link doesn't have to mean a fall.
 
 If CTR fell and the position fell too, you've found another reason already. And even a clear link isn't proof, because Google shows AI Overviews for some kinds of search more
 than others.

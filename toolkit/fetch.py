@@ -13,7 +13,7 @@ from .config import ROOT, check_patterns, did_you_mean
 from .dialect import Dialect
 from .events import breaks_in
 from .playbooks import PLAYBOOKS
-from .reports import NO_QUERIES, AI, REPORTS, SITE, URL
+from .reports import NO_QUERIES, AI, REPORTS, SITE, URL, days_sql, page_days
 
 
 TEXT_COLUMNS = {"key", "query", "url", "page", "segment", "query_class", "site_url", "period", "source_table", "level",
@@ -233,6 +233,13 @@ def runner_for(engine):
     return run_bigquery if engine == "bigquery" else run_sqlite
 
 
+def page_gaps(report, sql, ndays, current, comparison, exclude):
+    """What to say first about days without page data. A report with days of its own that aren't the page table's says it itself."""
+    if URL not in sql or REPORTS[report].days is not days_sql and "now" not in ndays.get(URL, {}):
+        return []
+    return page_days(ndays, current, None if report in ONE_PERIOD else comparison, exclude)
+
+
 def run_report(report, cfg, engine, start, end, compare="previous", search_type="WEB", exclude=(), opts=None):
     """Returns a dict of label, rows, notes, sql, windows and bytes. Multi-window reports get a 'window' column."""
     known_report(report)
@@ -257,8 +264,6 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
                 raise SystemExit(f"{report} also needs your queries in the local database: run GSC-setup/basic_gsc_pull.py first")
             raise
         raw = in_order(raw, sql)
-        if not raw and filters.chosen(opts) and not spec.local:
-            notes.append("nothing in the data matches these filters. Check that a page or a search is written exactly as in Search Console")
         if spec.grain and filters.chosen(opts):
             on_days, more = runner(filters.days_sql(cfg, filters.days_of(Dialect(engine, cfg.get("project"), cfg.get("dataset")), filters.chosen(opts)), current, comparison, exclude, search_type.upper(), spec.grain), cfg)
             raw, report_bytes = filters.with_empty_days(raw, on_days, spec.grain), None if report_bytes is None else report_bytes + (more or 0)
@@ -267,12 +272,18 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
         ndays = {}
         for row in days_rows:
             ndays.setdefault(row["source_table"], {})[row["period"]] = int(row["days"])
-        error_text = None
+        error_text, gaps = None, page_gaps(report, sql, ndays, current, comparison, exclude)
+        nothing = bool(gaps) and not ndays.get(URL, {}).get("now")
+        if not raw and filters.chosen(opts) and not spec.local and not nothing:
+            gaps.append("nothing in the data matches these filters. Check that a page or a search is written exactly as in Search Console")
         try:
             rows, window_notes = spec.derive(raw, cfg, current, comparison, exclude, ndays)
+            said = [note for note in window_notes if note.startswith(f"{URL}: ")]            # by the report itself, for its figures per day
+            gaps = said + [note for note in gaps if not said or not note.startswith("CHECK: page data")]
+            window_notes = gaps + [note for note in window_notes if note not in said] if spec.table == URL or not said else window_notes          # overview is about both tables and starts with how they compare
         except ValueError as error:
             if not label:
-                raise SystemExit(str(error))
+                raise SystemExit(f"{error}{'. ' + gaps[0][len('CHECK: '):].split(', so clicks')[0].capitalize() if nothing and 'no days with' not in str(error) else ''}")
             rows, window_notes, error_text = [], [f"not measured: {error}"], str(error)
         if label:
             rows = [dict(window=label, **row) for row in rows]
@@ -297,6 +308,9 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
         f"current {first_window['current'][0]}..{first_window['current'][1]}; compared with {first_window['comparison'][0]}..{first_window['comparison'][1]} ({compare})"
         if len(window_records) == 1 else f"{len(window_records)} windows in {start}..{end}")
     label += "".join(f"; {name} {value}" for name, value in filters.chosen(opts).items())
+    if report == "forecast" and all_rows:                    # it starts after the last day with data, which can be long before --end
+        first = dt.date.fromisoformat(all_rows[0]["from"])
+        label += f"; forecast for {first}..{all_rows[-2]['to']} from data up to {first - dt.timedelta(days=1)}"
     if exclude:
         label += f"; excluded days {', '.join(exclude)}"
     return {"report": report, "label": label, "rows": all_rows, "notes": notes, "sql": "\n;\n".join(queries),

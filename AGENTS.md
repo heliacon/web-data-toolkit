@@ -186,7 +186,7 @@ The full map from a question to a command is `docs/questions.md`. The rows below
 | Why doesn't Search Console match GA4? | `run analytics_compare --file <GA4 landing page export>` ([guide](docs/search-console-vs-ga4.md)) |
 | Why is Google ranking the wrong page? | `run wrong_page --file <searches and the page wanted>` ([guide](docs/wrong-page-ranking.md)) |
 | What's the ROI of our content? | `run page_value --file <cost and revenue by page>`. Without a margin it's revenue and not profit ([guide](docs/content-roi.md)) |
-| How much traffic comes from ChatGPT or Perplexity? | `run ai_visits --file <GA4 export or server log>`. Say that the real number is higher ([guide](docs/chatgpt-traffic.md)) |
+| How much traffic comes from ChatGPT or Perplexity? | `run ai_visits --file <GA4 export or server log>`. Say that some visits may be missing, because an app or a browser didn't say where they came from ([guide](docs/chatgpt-traffic.md)) |
 | Are AI Overviews taking our clicks? Which content does best in AI search? | `run ai_and_clicks` and `run ai_groups`. Never say that AI caused a fall, because Search Console can't show it ([guide](docs/ai-search.md)) |
 | Which topics are taking off? Which questions do people ask? | `run rising_topics` and `run query_type_searches` ([guide](docs/query-topics-and-types.md)) |
 | Which pages should we test a change on? | `test new --kind titles --start <day it goes live>`. Show the pages first and only add `--write` when the user agrees ([guide](docs/page-tests.md#let-it-pick-the-pages)) |

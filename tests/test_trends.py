@@ -192,7 +192,29 @@ class Small(unittest.TestCase):
         self.db.execute("UPDATE ai_search_daily SET all_clicks = 50 WHERE dimension = 'page'"); self.db.commit()
         self.db.execute("UPDATE ai_search_daily SET all_clicks = 51 WHERE dimension = 'page' AND data_date > '2026-10-31' AND CAST(substr(value, -3, 2) AS INTEGER) % 7 = 3"); self.db.commit()
         self.assertIn("no link beyond chance", " ".join(self.fetch("ai_and_clicks", "2026-11-01", "2026-11-28")["notes"]))
-        self.assertIn("CTR fell more where AI share rose more", " ".join(got["notes"]))
+        self.assertIn("CTR fell more on pages where AI share grew more", " ".join(got["notes"]))
+
+    def test_the_ai_note_says_what_ctr_did(self):
+        said = trends.together_said
+        rose, fell, mixed, grew, not_all = (.02, .03, .05), (-.05, -.03, -.01), (-.02, .01, .04), (5, 3, 1), (4, 0, -2)
+        for linked, ctr, share, want in ((-.8, fell, grew, "CTR fell more on pages where AI share grew more"), (-.8, rose, grew, "CTR improved less on pages where AI share grew more"),
+                                         (-.8, mixed, grew, "the change in CTR was lower on pages where AI share grew more"), (.8, fell, grew, "CTR fell less on pages where AI share grew more"),
+                                         (.8, rose, grew, "CTR improved more on pages where AI share grew more"), (.8, mixed, grew, "the change in CTR was higher on pages where AI share grew more"),
+                                         (-.8, rose, not_all, "CTR improved less on pages where AI share rose more or fell less"), (-.8, (0, 0, -.1), grew, "the change in CTR was lower on pages where AI share grew more")):
+            self.assertEqual(said(linked, ctr, share), want)
+
+    def test_a_ctr_that_rose_everywhere_never_fell(self):
+        self.db.executescript(AI_TABLE)
+        for n in range(40):
+            for period in range(56):
+                day, ai = dt.date(2026, 10, 4) + dt.timedelta(days=period), n if period >= 28 else 1
+                self.db.execute("INSERT INTO ai_search_daily VALUES (?,?,'WEB','page',?,0,?,?,500)", (str(day), SITE, f"{HOME}/p{n}/", ai, 100 - n if period >= 28 else 50))
+                self.db.execute("INSERT INTO searchdata_url_impression VALUES (?,?,?,'q',0,0,'gbr','WEB','MOBILE',500,1,1000)", (str(day), SITE, f"{HOME}/p{n}/"))
+        self.db.execute("INSERT INTO ai_search_daily SELECT data_date, site_url, search_type, 'total', '', SUM(ai_clicks), SUM(ai_impressions), SUM(all_clicks), SUM(all_impressions) FROM ai_search_daily GROUP BY 1, 2, 3")
+        self.db.commit()
+        got = self.fetch("ai_and_clicks", "2026-11-01", "2026-11-28")
+        self.assertTrue(all(row["ctr_now"] > row["ctr_prev"] for row in got["rows"])); self.assertIn("CTR improved less on pages where AI share", got["notes"][0])
+        self.assertIn("(p<0.001)", got["notes"][0]); self.assertNotIn("p=0.000", got["notes"][0]); self.assertNotIn("fell more", got["notes"][0])
 
     def test_the_ranks_and_their_chance(self):
         self.assertEqual(trends.ranks([5, 1, 5, 9]), [1.5, 0, 1.5, 3])
@@ -333,6 +355,44 @@ class Small(unittest.TestCase):
         self.assertIn("0.4 is read as 0.4%", " ".join(value("url,cost,revenue,margin\n/a/,100,1000,0.4\n/b/,100,1000,40%\n")["notes"]))
         self.assertFalse([note for note in value("url,cost,revenue,margin\n/a/,100,1000,0.4%\n/b/,100,1000,40%\n")["notes"] if "read as" in note])
         self.assertIsNone(value("url,cost,revenue,margin\n/a/,100,1000,50\n/a/,100,1000,\n")["rows"][0]["return"])
+
+    def test_two_columns_with_the_same_name_are_refused(self):
+        """The last one won, so one export gave 100 sessions or 500 by the order of its columns."""
+        self.put("2026-11-01", HOME + "/a/", "a thing", 100, 10, 3, days=28)
+        for heads in ("Sessions, sessions ", "Sessions,Sessions", "Sessions,SESSIONS"):
+            said = self.refused("analytics_compare", file=self.file(f"Landing page,{heads}\n/a/,100,500\n"))
+            self.assertIn("columns 2 and 3 have the same heading 'sessions'", said)
+        for report, text in (("page_value", "url,cost,Cost\n/a/,1,2\n"), ("ai_visits", "source,sessions,key_events,Key events\nchatgpt.com,4,1,2\n"), ("wrong_page", "query,page,page\nred kayak,/a/,/b/\n"), ("page_list", "url,URL\n/a/,/b/\n"),
+                             ("orphan_pages", "Source,Destination,destination\n/a/,/b/,/c/\n"), ("moved_pages", "old,new,New\n/a/,/b/,/c/\n")):
+            self.assertIn("have the same heading", self.refused(report, file=self.file(text)), report)
+        got = self.fetch("analytics_compare", "2026-11-01", "2026-11-28", file=self.file("Landing page,Sessions,,\n/a/,100,,\n"))
+        self.assertEqual(got["rows"][0]["sessions"], 100)                    # a spreadsheet leaves empty columns behind
+
+    def test_revenue_per_click_is_for_the_pages_that_have_both(self):
+        self.put("2026-11-01", HOME + "/a/", "a thing", 100, 10, 3, days=10); self.put("2026-11-01", HOME + "/c/", "c thing", 100, 10, 3, days=10)
+        got = self.fetch("page_value", "2026-11-01", "2026-11-10", file=self.file("url,cost,revenue\n/a/,10,100\n/b/,10,900\n/c/,10,\n"))
+        whole, a, b, c = got["rows"][0], *(next(row for row in got["rows"] if row["page"] == page) for page in ("/a/", "/b/", "/c/"))
+        self.assertEqual((whole["revenue"], whole["revenue_per_click"], whole["pages_in_rate"], whole["revenue_not_in_search"]), (1000, 1, 1, 900))
+        self.assertEqual([(row["revenue_per_click"], row["revenue_not_in_search"]) for row in (a, b, c)], [(1, None), (None, 900), (None, None)])
+        self.assertTrue(any("900" in note and "no clicks to go with" in note for note in got["notes"]))
+
+    def test_a_count_of_sales_is_not_money_and_not_below_zero(self):
+        self.put("2026-11-01", HOME + "/a/", "a thing", 100, 10, 3, days=28)
+        for report, text in (("page_value", "url,cost,conversions\n/a/,10,{}\n"), ("ai_visits", "source,sessions,key events\nchatgpt.com,10,{}\n")):
+            column = "conversions" if report == "page_value" else "key_events"
+            self.assertIn("that's money and not a count", self.refused(report, file=self.file(text.format("£4"))))
+            self.assertIn("is below zero", self.refused(report, file=self.file(text.format("-3"))))
+            for written, want in (("2.5", 2.5), ("0", 0), ("", None)):              # Google Analytics shares a key event between visits
+                self.assertEqual(self.fetch(report, "2026-11-01", "2026-11-28", file=self.file(text.format(written)))["rows"][0][column], want)
+
+    def test_the_top_page_is_a_page(self):
+        self.site("2026-11-01", [10] * 28)
+        got = self.fetch("ai_visits", "2026-11-01", "2026-11-28", file=self.file("source,sessions,landing page\nchatgpt.com,10,/a/\nchatgpt.com,60,\nchatgpt.com,40,(not set)\ngoogle,90,/\n"))
+        row = got["rows"][0]
+        self.assertEqual([row[name] for name in ("visits", "pages", "top_page", "top_page_visits", "visits_without_page")], [110, 1, "/a/", 10, 100])
+        self.assertNotIn("real number is higher", " ".join(got["notes"][:4])); self.assertTrue(any("may be missing" in note for note in got["notes"]))
+        row = self.fetch("ai_visits", "2026-11-01", "2026-11-28", file=self.file("source,sessions\nchatgpt.com,10\n"))["rows"][0]
+        self.assertEqual((row["pages"], row["top_page"], row["top_page_visits"]), (None, "", None))
 
     def test_a_row_without_a_date_is_not_counted(self):
         got = self.fetch("ai_visits", "2026-11-01", "2026-11-28", file=self.file("Source,Date,Sessions\nchatgpt.com,20261105,5\nchatgpt.com,,500\n"))

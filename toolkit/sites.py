@@ -27,19 +27,24 @@ def one_site(cfg, engine, days, search_type, end=None, today=None, exclude=()):
         odd = None
     gaps = sum(day not in clicks["now"] and day not in excluded for day in span)
     behind = ((today or dt.date.today()) - dt.date.fromisoformat(last)).days
-    alpha, look_at = cfg.get("stats", {}).get("alpha", .05), []
+    alpha, look_at, matched = cfg.get("stats", {}).get("alpha", .05), [], None
+    a, b = sorted(clicks["now"]), sorted(clicks["prev"])
+    if a and b and before and len(b) >= days / 2:
+        try:
+            matched = stats.permutation_test([clicks["now"][day] for day in a], [clicks["prev"][day] for day in b], a, b, n=2000)
+        except ValueError:                                  # no weekday is in both
+            pass
     if behind > LATE:
         look_at.append(f"the data is {behind} days old")
     if gaps:
         look_at.append(f"{gaps} day{'' if gaps == 1 else 's'} without data")
     if len(clicks["prev"]) < days / 2:
         look_at.append(f"only {len(clicks['prev'])} of the {days} days before have data, so the change says little")
-    elif now is not None and before and now < before:
-        a, b = sorted(clicks["now"]), sorted(clicks["prev"])
-        if stats.smallest_p(a, b) < alpha and stats.permutation_test([clicks["now"][day] for day in a], [clicks["prev"][day] for day in b], a, b, n=2000)["p"] < alpha:
-            look_at.append("clicks fell more than normal")
+    elif matched and matched["diff"] < 0 and matched["p"] < alpha and stats.smallest_p(a, b) < alpha:       # the direction is the test's own: the plain averages can go the other way when one period has more weekends
+        look_at.append("clicks fell more than normal" + ("" if now < before else " with the same weekdays compared"))
     return {"site": cfg["site_url"], "look_at": "; ".join(look_at), "last_day": last, "days_behind": behind, "late": "yes" if behind > LATE else "no", "start": start, "end": end, "missing_days": gaps,
             "clicks_per_day_now": None if now is None else round(now, 1), "clicks_per_day_prev": None if before is None else round(before, 1), "clicks_change_pct": round(100 * (now - before) / before, 1) if before and now is not None else None,
+            "clicks_change_matched_pct": round(100 * matched["diff"] / matched["before"], 1) if matched and matched["before"] else None,
             "odd_days": None if odd is None else len(odd), "which_odd_days": ", ".join(odd or []), "problem": ""}, [(day, clicks["now"].get(day)) for day in span], odd or []
 
 
@@ -60,9 +65,10 @@ def line(series, odd):
 
 
 def worst_first(one):
-    """Not measured, then late, then by the change in clicks."""
+    """Not measured, then late, then by the change in clicks with the same weekdays compared, or the plain one when that can't be worked out."""
     row = one[0]
-    return not row["problem"], row["late"] != "yes", row["clicks_change_pct"] if row["clicks_change_pct"] is not None else 0, row["site"], row.get("config", "")
+    change = next((row[name] for name in ("clicks_change_matched_pct", "clicks_change_pct") if row.get(name) is not None), 0)
+    return not row["problem"], row["late"] != "yes", change, row["site"], row.get("config", "")
 
 
 def page(found, folder):
@@ -76,7 +82,9 @@ def page(found, folder):
             lines.append(f"<tr><th scope=row>{name}</th><td colspan=6>Not measured: {esc(row['problem'])}</td></tr>")
             continue
         fresh = esc(row["last_day"]) + (f"<br><span class=sub>from {esc(row['start'])}</span>" if row.get("start") else "") + (f" <b>({row['days_behind']} days ago)</b>" if row["late"] == "yes" else "") + (f"<br><b>{row['missing_days']} days without data</b>" if row["missing_days"] else "")
-        change = "nothing to compare" if row["clicks_change_pct"] is None else f"{'▲' if row['clicks_change_pct'] > 0 else '▼' if row['clicks_change_pct'] < 0 else ''} {row['clicks_change_pct']:+}%"
+        say = lambda size: f"{'▲' if size > 0 else '▼' if size < 0 else ''} {size:+}%"
+        plain, matched = row["clicks_change_pct"], row.get("clicks_change_matched_pct")
+        change = "nothing to compare" if plain is None else say(plain) + (f"<br><span class=sub>{say(matched)} with the same weekdays</span>" if matched is not None and plain * matched < 0 else "")
         lines.append(f"<tr><th scope=row>{name}</th><td>{esc(row.get('look_at', '')) or 'nothing stands out'}</td><td>{fresh}</td><td class=n>{row['clicks_per_day_now']:,}</td><td class=n>{change}</td><td>{esc(row['which_odd_days']) or ('none' if row['odd_days'] is not None else 'too few days to say')}</td><td>{line(series, odd)}</td></tr>")
     text = (f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Your sites</title><style>{CSS}</style><body><main><h1>Your sites</h1>"
             f"<p class=sub>Each site's latest days against the same number of days before. The ones at the top need you first. Yellow dots are odd days. A name opens that site's dashboard.</p>"

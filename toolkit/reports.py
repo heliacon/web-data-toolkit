@@ -85,6 +85,30 @@ def day_notes(ndays, a, b, excluded, table):
     return notes
 
 
+def has_page_data(ndays):
+    """Whether any day of the current period has page data. Without it a page's clicks aren't known, which isn't the same as 0."""
+    return bool(ndays.get(URL, {}).get("now"))
+
+
+def page_days(ndays, a, b, excluded):
+    """The note for days without page data, for the reports that give a page's own totals. A page that wasn't there on a day with data keeps its 0.
+    b is None for a report that only reads the current period. Days that were left out on purpose aren't missing."""
+    gaps = []
+    for name, period, words in (("now", a, ""), ("prev", b, ", which it's compared with")):
+        have, want = ndays.get(URL, {}).get(name, 0), calendar_days(period, excluded) if period else 0
+        if have < want:
+            gaps.append(f"{'all' if not have else want - have} {'' if not have else 'of the '}{want} days in {period[0]}..{period[1]}{words}")
+        elif name == "now" and not want:
+            gaps.append(f"{period[0]}..{period[1]}, because every day is left out")
+    after = "clicks and impressions are only from the days with data" if has_page_data(ndays) else "clicks and impressions are left empty and nothing is sorted or grouped by them"
+    return [f"CHECK: page data is missing for {' and for '.join(gaps)}, so {after}"] if gaps else []
+
+
+def page_days_sql(cfg, d, a, excluded, st):
+    """The days with page data in the current period, for a report whose own table has no days in it."""
+    return f"SELECT '{URL}' AS source_table, 'now' AS period, COUNT(DISTINCT data_date) AS days FROM {d.table(URL)} WHERE {_common(cfg, d, a, a, excluded, st)}"
+
+
 def same_page(d, page):
     """The page and any link to a part of it."""
     return f"(url = {d.string(page)} OR SUBSTR(url, 1, {len(page) + 1}) = {d.string(page + '#')})"
@@ -216,17 +240,19 @@ def reach(cfg, d, a, b, excluded, st):
 
 
 def derive_reach(raw, cfg, a, b, excluded, ndays):
-    by_segment = {}
+    by_segment, url_days = {}, ndays.get(URL, {})
+    if not url_days.get("now"):
+        raise ValueError(f"the current period has no days with page data (comparison {url_days.get('prev', 0)}); check the dates and exclusions")
+    none_before = 0 if url_days.get("prev") else None
     for row in raw:
         by_segment.setdefault(row["segment"], {})[row["period"]] = row
     out = []
     for segment, by_period in sorted(by_segment.items()):
         now, prev = by_period.get("now", {}), by_period.get("prev", {})
-        out.append({"segment": segment, "pages_now": now.get("pages", 0), "pages_prev": prev.get("pages", 0),
+        out.append({"segment": segment, "pages_now": now.get("pages", 0), "pages_prev": prev.get("pages", none_before),
                     "pages_change_pct": round(100 * (now.get("pages", 0) - prev["pages"]) / prev["pages"], 1) if prev.get("pages") else None,
-                    "queries_now": now.get("queries", 0), "queries_prev": prev.get("queries", 0),
+                    "queries_now": now.get("queries", 0), "queries_prev": prev.get("queries", none_before),
                     "queries_change_pct": round(100 * (now.get("queries", 0) - prev["queries"]) / prev["queries"], 1) if prev.get("queries") else None})
-    url_days = ndays.get(URL, {})
     notes = [f"distinct counts over {url_days.get('now', 0)} days with data (current) and {url_days.get('prev', 0)} (comparison)"
              + ("; approximate on BigQuery (about 1% error)" if cfg.get("engine") == "bigquery" and cfg.get("approx_distinct", False) else "") + "; "
              "a period with fewer days shows fewer distinct pages and queries; query counts do not add up across segments"]

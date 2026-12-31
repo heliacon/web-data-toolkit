@@ -102,6 +102,17 @@ def visits_of(row, count, path, name):
     return visits
 
 
+def sold_of(text, path, column, comma=False):
+    """The key events or sales in a cell, or None when it's empty. Google Analytics shares one between visits, so it can be a fraction. It can't be
+    money, and it can't be below zero: a sale that was cancelled belongs in the count and not next to it."""
+    sold = number(text, path, column, comma=comma)
+    if currency(text):
+        raise ValueError(f"{path}: {column} is {text!r}, and that's money and not a count. If the column has amounts in it, call it revenue")
+    if sold is not None and sold < 0:
+        raise ValueError(f"{path}: {column} is below zero ({text}). It's a count, so take cancelled ones off it or leave the row out")
+    return sold
+
+
 def not_sessions(count):
     """A note when the file counts people or something else and not visits."""
     return [] if count in ("sessions", "visits") else [f"CHECK: your file has {count!r} and not sessions, so every figure for sessions or visits here is that. One person can come more than once"]
@@ -162,8 +173,9 @@ def by_key(raw, host, short):
     return out
 
 
-def missing(ndays, a, excluded, table=URL):
-    have, want = ndays.get(table, {}).get("now", 0), R.calendar_days(a, excluded)
+def missing(ndays, a, excluded):
+    """For the site table. fetch.page_gaps says it for the page table."""
+    have, want = ndays.get(SITE, {}).get("now", 0), R.calendar_days(a, excluded)
     return [f"CHECK: there's search data on {have} of the {want} days, so the clicks are too low next to the file"] if have < want else []
 
 
@@ -231,7 +243,7 @@ def derive_analytics(raw, cfg, a, b, excluded, ndays):
         f"sessions is the column {count!r} of your file" + (f", and {unknown:,.0f} of them had no landing page, which is a session where Google Analytics recorded no page view" if unknown else ""),
         "the two never match. A click is one press on a result, and a session can start without one or have several. People who refuse cookies or block scripts are clicks and not sessions",
         "Search Console days are in Pacific Time and Google Analytics uses your own time zone. If the file has Organic Search and not only Google, other search engines are in it", "Search Console gives the clicks to the canonical page, and Google Analytics to the page that loaded",
-        *(["the part of an address after ? is left out on both sides, because your file doesn't have it"] if short else []), *([] if cfg.get("engine") == "bigquery" else ["the clicks leave out searches Google doesn't name, so the real number of sessions for 100 clicks is lower"]), *missing(ndays, a, excluded)]
+        *(["the part of an address after ? is left out on both sides, because your file doesn't have it"] if short else []), *([] if cfg.get("engine") == "bigquery" else ["the clicks leave out searches Google doesn't name, so the real number of sessions for 100 clicks is lower"])]
 
 
 # ---------- the page you want for a search ----------
@@ -267,6 +279,8 @@ def targets_sql(cfg, d, a, b, excluded, st):
 
 def derive_targets(raw, cfg, a, b, excluded, ndays):
     host, wanted, found, out = cfg.get("host", ""), targets(cfg), {}, []
+    if not raw and not R.has_page_data(ndays):
+        raise ValueError("there's no search data in these dates")
     for row in raw:
         cell = found.setdefault(row["query"], {}).setdefault(lists.url_key(row["url"], host), [I.page_of(row["url"]), 0, 0, 0.0])
         for index, name in enumerate(("clicks", "impressions", "position_sum"), 1):
@@ -285,7 +299,7 @@ def derive_targets(raw, cfg, a, b, excluded, ndays):
     out.sort(key=lambda row: (order.index(row["state"]), -row["impressions"], row["query"]))
     return out, [f"{sum(row['state'].startswith('another') for row in out)} of your {len(out)} searches show another page more often than the one you want",
                  "page_shown is the page with most impressions for the search in these dates, or all of them when they're level. Google can be right: look at what people want from that search before you change anything",
-                 "not seen means that Google didn't name the search in these dates or never showed you for it", "only the search exactly as written counts, so add the ones close to it", *missing(ndays, a, excluded)]
+                 "not seen means that Google didn't name the search in these dates or never showed you for it", "only the search exactly as written counts, so add the ones close to it"]
 
 
 # ---------- what a page cost and earned ----------
@@ -310,7 +324,7 @@ def worth(cfg):
     mixed = part == 100 and any(0 < (number(text, path, columns["margin"], comma=comma, percent=True) or 0) < 1 for text in plain)
     for row in rows:
         one = out.setdefault(lists.url_key(row[where], cfg.get("host", "")), {"page": row[where], "cost": None, "revenue": None, "conversions": None, "gross": None})
-        got = {name: number(row.get(column), path, column, comma=comma, percent=name == "margin") if column else None for name, column in columns.items()}
+        got = {name: None if not column else sold_of(row.get(column), path, column, comma) if name == "conversions" else number(row.get(column), path, column, comma=comma, percent=name == "margin") for name, column in columns.items()}
         if (got["cost"] or 0) < 0:                          # accounts write a cost as (120.00) and a refund the same way, and the two differ by twice the amount
             raise ValueError(f"{path}: a cost is below zero ({row[columns['cost']]}). Write what you spent without a minus or brackets")
         got["gross"] = None
@@ -338,36 +352,41 @@ def derive_worth(raw, cfg, a, b, excluded, ndays):
         raise ValueError("none of the pages in the file are in the search data, so look at the addresses first")
     tidy, out, groups = lambda value: None if value is None else round(value, 2), [], {}
 
-    def line(level, page, parts, clicks):
+    def line(level, page, keys):
+        parts, clicks = [known[key] for key in keys], sum(pages[key][1] for key in keys if key in pages)
+        earned = [key for key in keys if known[key]["revenue"] is not None]
+        # The rate needs both numbers of a page. Money without clicks to go with it would make every click look worth more.
+        rated, apart = [key for key in earned if key in pages], [known[key] for key in earned if key not in pages]
+        rated_clicks = sum(pages[key][1] for key in rated)
         total = lambda name, rows: None if all(one[name] is None for one in rows) else sum(one[name] or 0 for one in rows)
         sure = [one for one in parts if one["gross"] is not None and one["revenue"]]
         both = [one for one in parts if one["cost"] is not None and one["gross"] is not None]
         cost, gross = total("cost", both) if both else None, total("gross", both) if both else None
         sold = total("conversions", parts)
         return {"level": level, "page": page, "pages": len(parts), "clicks": clicks, "conversions": tidy(sold), "revenue": tidy(total("revenue", parts)), "cost": tidy(total("cost", parts)), "margin_pct": pct(total("gross", sure), total("revenue", sure), 1) if columns["margin"] and sure else None, "return": tidy(gross - cost) if both else None,
-                "roi_pct": pct(gross - cost, cost, 1) if both and cost else None, "pages_in_roi": len(both), "revenue_per_click": tidy(total("revenue", parts) / clicks) if clicks and total("revenue", parts) is not None else None,
+                "roi_pct": pct(gross - cost, cost, 1) if both and cost else None, "pages_in_roi": len(both), "revenue_per_click": tidy(sum(known[key]["revenue"] for key in rated) / rated_clicks) if rated_clicks else None,
+                "pages_in_rate": len(rated), "revenue_not_in_search": tidy(total("revenue", apart)) if apart else None,
                 "few_conversions": "yes" if sold is not None and sold < WORTH else "no" if sold is not None else ""}
 
     for key, one in known.items():
-        clicks = pages[key][1] if key in pages else 0
-        out.append(line("page", one["page"], [one], clicks))
-        group = groups.setdefault(lists.segment_of(cfg, pages[key][0] if key in pages else f"https://{key}"), [[], 0])
-        group[0].append(one)
-        group[1] += clicks
+        out.append(line("page", one["page"], [key]))
+        groups.setdefault(lists.segment_of(cfg, pages[key][0] if key in pages else f"https://{key}"), []).append(key)
     out.sort(key=lambda row: (row["return"] is None, -(row["return"] or 0), -row["clicks"], row["page"]))
-    head = [line("all", "", list(known.values()), sum(group[1] for group in groups.values()))] + sorted((line("group", name, *group) for name, group in groups.items()), key=lambda row: (-row["clicks"], row["page"]))
+    head = [line("all", "", list(known))] + sorted((line("group", name, group) for name, group in groups.items()), key=lambda row: (-row["clicks"], row["page"]))
     without = {name: sum(one[name] is None for one in known.values()) for name in ("cost", "revenue")}
     if columns["margin"]:
         without["margin"] = sum(one["gross"] is None and one["revenue"] is not None for one in known.values())
+    unseen = head[0]["revenue_not_in_search"]
     return head + out, [
         *still_in(a, excluded), *(["CHECK: some margins are under 1 and others aren't, so 0.4 is read as 0.4% and not as 40%"] if mixed else []),
         *(["CHECK: no margin is over 1, so they're read as fractions and 0.5 is 50%. Write 0.5% if you meant half a percent"] if unit == 1 else ["the margins have no % sign and are read as percentages, so 40 is 40%"] if unit else []),
         *(f"{'CHECK: ' if count == len(known) else ''}{count} of the {len(known)} pages have no {name}, so they aren't in the return" for name, count in without.items() if count),
         "in the rows for all and for a group, return and roi_pct only count the pages that have both a cost and a revenue (pages_in_roi), so they can't be worked out from the cost and revenue next to them",
+        *([f"revenue_per_click only has the pages that are in your file with a revenue and in the search data (pages_in_rate). {unseen:,} of the revenue is from pages that weren't shown in these dates, so there are no clicks to go with it. That's in revenue_not_in_search"] if unseen else []),
         "return is revenue" + (" times margin" if columns["margin"] else "") + " minus cost, and ROI is that as a share of the cost" + ("" if columns["margin"] else ". There's no margin in the file, so what the goods cost you isn't taken off"),
         f"{len(known.keys() - pages.keys())} pages in the file weren't shown in these dates" if known.keys() - pages.keys() else "all pages in the file were shown in these dates",
         "the money is what your file says. If it isn't only from Google's free results, ads, email and everything else are in it. Many tools give a sale to the last visit, so a page that starts it gets nothing",
-        f"few_conversions is yes under {WORTH}, where one sale more or less changes everything", "the clicks are for your dates, and the file has to be for the same ones. A page often pays back over years, so a cost from this month isn't a loss yet", *missing(ndays, a, excluded)]
+        f"few_conversions is yes under {WORTH}, where one sale more or less changes everything", "the clicks are for your dates, and the file has to be for the same ones. A page often pays back over years, so a cost from this month isn't a loss yet"]
 
 
 # ---------- visits from AI assistants ----------
@@ -469,7 +488,7 @@ def visits_in(path, first, last, own=(), skip=(), inside=None):
         total += visits
         others += not name
         if name:
-            add(name, "visits", row.get(where, "") if where else "", visits, number(row.get(sold), path, sold, comma=comma) if sold else None)
+            add(name, "visits", row.get(where, "") if where else "", visits, sold_of(row.get(sold), path, sold, comma) if sold else None)
     if when and not days:
         raise ValueError(f"{path} has no rows from {first} to {last}")
     return found, total if others else None, count, days, bad
@@ -485,16 +504,18 @@ def derive_visits(raw, cfg, a, b, excluded, ndays):
     found, total, kind, days, bad = visits_in(path, *a, own=own, skip=excluded, inside="." + cfg["site_url"][10:].lower() if cfg["site_url"].startswith("sc-domain:") else None)
     clicks, out = (raw[0]["clicks"] if raw else 0) or 0, []
     for (name, what), pages in found.items():
-        visits, best = sum(one[0] for one in pages.values()), max(pages, key=lambda page: (pages[page][0], page))
+        # An empty cell or (not set) isn't a page, so it can't be the top one. Its visits still count.
+        known = {page: one[0] for page, one in pages.items() if lists.is_address(page)}
+        visits, best = sum(one[0] for one in pages.values()), max(known, key=lambda page: (known[page], page), default="")
         out.append({"assistant": name, "what": what, "visits": round(visits), "share_of_visits_pct": pct(visits, total) if what == "visits" and total else None, "per_100_google_clicks": pct(visits, clicks) if what == "visits" and clicks else None,
-                    "pages": len(pages) if best else None, "top_page": best, "top_page_visits": round(pages[best][0]) if best else None, "key_events": round(sum(one[1] for one in pages.values()), 2) if what == "visits" and kind != "log" and all(one[1] is not None for one in pages.values()) else None})
+                    "pages": len(known) or None, "top_page": best, "top_page_visits": round(known[best]) if best else None, "visits_without_page": round(visits - sum(known.values())), "key_events": round(sum(one[1] for one in pages.values()), 2) if what == "visits" and kind != "log" and all(one[1] is not None for one in pages.values()) else None})
     out.sort(key=lambda row: (row["what"] != "visits", -row["visits"], row["assistant"], row["what"]))
     want = R.calendar_days(a, excluded)
     here = ("CHECK: " if (total or kind == "log") and len(days) < .9 * want else "") + f"{len(days)} of the {(a[1] - a[0]).days + 1} days are in the file" if days else "the file has no column with dates, so export it for the dates you use here"
     more = ["opened for a person means that the assistant read the page while it answered somebody, and the person may never have come. Anyone can write another name in a log, so those lines aren't proof"] if kind == "log" else []
     return out, [*([] if kind == "log" else not_sessions(kind)), *([] if any(row["what"] == "visits" for row in out) else ["no visits from an AI assistant were found in the file"]), here, *([f"{bad:,} lines weren't in the usual log format and are left out" if kind == "log" else f"{bad:,} row{' has' if bad == 1 else 's have'} no date and {'is' if bad == 1 else 'are'} left out"] if bad else []),
-                 "these are the visits that say where they came from. Apps and copied links often don't, and those look like direct visits, so the real number is higher", "visits from AI Overviews and AI Mode come from google.com, so they're in the clicks of Search Console and not in here", *more,
-                 *([] if days else still_in(a, excluded) + file_dates(path, a)), *missing(ndays, a, excluded, SITE),
+                 "these are the visits that say where they came from. Some may be missing, because the app or the browser didn't say, and those look like direct visits. Nobody can tell how many", "visits from AI Overviews and AI Mode come from google.com, so they're in the clicks of Search Console and not in here", *more,
+                 *([] if days else still_in(a, excluded) + file_dates(path, a)), *missing(ndays, a, excluded),
                  *([] if total else ["the log doesn't say where visitors came from, so there's no share of all visits and only links with a utm_source are found"] if kind == "log" else ["the file only has AI assistants in it, so there's no share of all visits"]),
                  *(["a visit in a log is a page that somebody opened from outside your site"] if kind == "log" and total else []),
                  *([] if cfg.get("engine") == "bigquery" else ["the clicks leave out searches Google doesn't name, so the real number of visits for 100 clicks is lower"]), "Google clicks are for your dates, and a visit and a click aren't the same thing"]

@@ -198,6 +198,8 @@ def opportunities(ctx, top=10):
                 findings.limit(f"whether Google has these pages in its index wasn't checked ({error})")
             else:
                 findings.add(f"{report} couldn't be worked out: {error}", report, "not_measured", what=report, why=str(error))
+    gaps = next(([note] for result in results.values() for note in result["notes"] if note.startswith("CHECK: page data is missing")), [])
+    findings.limits[:0] = [note[len("CHECK: "):] for note in gaps]              # before anything that rests on it
     rows = lambda report: results[report]["rows"] if report in results else []
     days = lambda report: results[report]["windows"][0]["days_with_data"].get("searchdata_url_impression", {}).get("now", 0) if report in results else 0
 

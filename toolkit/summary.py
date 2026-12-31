@@ -179,7 +179,7 @@ def summary(data):
             count = figures["pages"]
             line = f"{count:,} page{' that isn' if count == 1 else 's that aren'}'t in the list {'has' if count == 1 else 'have'} an index problem."
         elif name == "audit_group":
-            line = f"{figures['group'].capitalize()}: {figures['pages']:,} page{'' if figures['pages'] == 1 else 's'} with {figures['clicks']:,} clicks."
+            line = f"{figures['group'].capitalize()}: {figures['pages']:,} page{'' if figures['pages'] == 1 else 's'}" + (f" with {figures['clicks']:,} clicks." if figures["clicks"] is not None else ".")
         elif name == "month_dates":
             line = entry["text"]
         elif name == "month_total":

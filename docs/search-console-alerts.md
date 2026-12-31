@@ -31,6 +31,10 @@ python3 -m toolkit.run alerts --alert-drop 20 --also all
 
 You can choose, such as `--also pulls,index`. If a check can't be made then it says so, because no alert and no check aren't the same thing.
 
+To leave out a day that you know is wrong, add `--exclude 2026-11-10`. The page groups, the other checks and `impact` all leave it out, the same as `exclude_days` in your config.
+
+With `--json` the page groups are in `rows`, what `--also` found is in `also` and the checks that couldn't be made are in `unchecked`. The message to a webhook stays counts only.
+
 ## Run it every day and get told
 
 You don't need to send your data anywhere for this. Save these lines as `check-search.sh` in the toolkit's folder. They get the new days, look for problems and show a

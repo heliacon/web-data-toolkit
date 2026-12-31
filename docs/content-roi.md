@@ -12,7 +12,7 @@ Your CSV file needs a `url` column and at least one of `cost`, `revenue` and `co
 | `url` | The address of the page |
 | `cost` | What you spent on it, without a minus |
 | `revenue` | What it brought in, in the same currency as the cost |
-| `conversions` | The number of sales or leads |
+| `conversions` | The number of sales or leads. It can be a fraction and it can't be below zero |
 | `margin` | A percentage from 0 to 100, written with the sign as 40% or 0.5% |
 
 The return is the revenue times the margin, minus the cost. `ROI` is that return as a percentage of the cost. In the sample below the margin is 40%, so camping
@@ -41,6 +41,9 @@ the file and not a loss, so it gets no ROI.
 
 You also get a row for each page group and one for all of them. Their return and ROI only count pages with both a cost and a revenue, so you can't work them
 out from the cost and revenue next to them. `pages_in_roi` says how many pages that is.
+
+`revenue_per_click` only uses pages that have a revenue in your file and were shown in Google in these dates, and `pages_in_rate` is how many that is. Revenue from a page that wasn't
+shown has no clicks to go with it, so it's on its own in `revenue_not_in_search`.
 
 ## Before you believe it
 
@@ -72,6 +75,9 @@ python3 -m toolkit.run run page_value \
 | `needs a column called cost, revenue or conversions` | Rename the column in your file |
 | `a margin is a percentage from 0 to 100` | Write 40 for 40% |
 | `isn't a number for` | The cell can't be read as an amount. Write 12000 and not 12k |
+| `have the same heading` | Two columns have the same name, so delete or rename the one you don't need |
+| `that's money and not a count` | The conversions column has amounts in it. Call it `revenue` |
+| `is below zero` | Take the cancelled orders off the count |
 | `a cost is below zero` | Write what you spent without a minus or brackets. In revenue `(120.00)` is fine and means a refund |
 | `amounts in two currencies can't be added up` | Change them all to one currency |
 | `none of the pages in the file are in the search data` | Compare an address in your file with one in Search Console |

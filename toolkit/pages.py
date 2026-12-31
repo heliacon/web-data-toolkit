@@ -224,7 +224,7 @@ def total(vectors, width=FIELDS):
 
 def figures(values, days):
     """What a reader sees for one page or one group."""
-    clicks, impressions, position_sum, position_impressions, ai, ai_of = values
+    clicks, impressions, position_sum, position_impressions, ai, ai_of = values if days else (None, None, 0, 0, 0, 0)            # no day with data isn't the same as no clicks
     return {"clicks": clicks, "impressions": impressions, "clicks_per_day": round(clicks / days, 2) if days else None,
             "impressions_per_day": round(impressions / days, 1) if days else None, "ctr": round(clicks / impressions, 4) if impressions else None,
             "position": round(position_sum / position_impressions + 1, 2) if position_impressions else None, "ai_impression_share_pct": pct(ai, ai_of)}
@@ -247,13 +247,14 @@ def page_table(cfg, engine, current, previous, search_type, excluded, by=None):
     pages, merged = one_row_each(pages, cfg)
     if not days.get("now"):
         raise ValueError(f"no data for {current[0]}..{current[1]}")
-    notes, table = [source_note(complete, engine, search_type)], []
+    notes, table = [], []
     for name, window in (("now", current), ("prev", previous)):
         expected = (window[1] - window[0]).days + 1 - sum(str(window[0]) <= day <= str(window[1]) for day in excluded)
         if days.get(name, 0) < expected:
-            notes.append(f"{window[0]}..{window[1]} has data on {days.get(name, 0)} of {expected} days; compare the per-day columns")
+            notes.append(f"{window[0]}..{window[1]} has data on {days.get(name, 0)} of {expected} days; " + ("compare the per-day columns" if days.get(name) else "its columns are empty and there's nothing to compare with"))
         if ai_days and ai_days.get(name, 0) < days.get(name, 0):
             notes.append(f"{window[0]}..{window[1]} has AI figures on {ai_days.get(name, 0)} of {days.get(name, 0)} days, and the AI share is for those days")
+    notes.append(source_note(complete, engine, search_type))
     keys = {url_key(url, cfg.get("host", "")) for url in pages}
     for url, windows in pages.items():
         columns = joined(url, cfg, sources)
@@ -267,7 +268,7 @@ def page_table(cfg, engine, current, previous, search_type, excluded, by=None):
 
     def out(front, now, prev, tags):
         now, prev = figures(now, days["now"]), figures(prev, days.get("prev", 0))
-        return {**front, **now, **{f"{name}_prev": prev[name] for name in prev}, **tags}
+        return {**front, **now, **{f"{name}_prev": prev[name] for name in prev}, "days_with_data": days["now"], "days_with_data_prev": days.get("prev", 0), **tags}
 
     if not by:
         rows = [out({"url": url, "url_key": url_key(url, cfg.get("host", ""))}, windows["now"], windows["prev"], tags) for url, windows, tags in table]

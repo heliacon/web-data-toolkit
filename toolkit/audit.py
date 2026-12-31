@@ -16,13 +16,14 @@ GROUPS = {
     "consolidate": "pages that take turns with another page for the same search",
     "improve": "pages with a low click rate for their position, or just off page one",
     "review": "pages where something happened that only you can judge",
+    "not known": "pages without data in these dates, so their clicks say nothing",
     "no traffic": "pages that Google showed and nobody clicked in all of the data",
     "protect": f"the pages behind {MOST:.0%} of your clicks, when nothing is wrong with them",
     "leave": "pages with some clicks where nothing stands out",
 }
 NEXT = {"check indexing": "inspect them in Search Console", "no data": "see whether they're linked to and in your sitemap", "too early": "look again in three months", "seasonal": "get them ready before their season",
         "refresh": "see what changed on them or in their results", "consolidate": "read the two pages side by side", "improve": "look at the title and what ranks above them",
-        "review": "read the reason beside each one", "no traffic": "see whether people reach them another way before you decide anything", "protect": "take care when you change them", "leave": "nothing"}
+        "review": "read the reason beside each one", "not known": "pull the days that are missing and run this again", "no traffic": "see whether people reach them another way before you decide anything", "protect": "take care when you change them", "leave": "nothing"}
 
 
 def to_protect(pages):
@@ -79,7 +80,11 @@ def content_audit(ctx, top=3):
         except (SystemExit, ValueError) as error:
             findings.limit(f"whether Google has the pages in its index wasn't checked ({error})" if report in LOCAL else f"{report} couldn't be worked out, so nothing is sorted by it: {error}")
     findings.sources += [result["folder"] for result in results.values()]
+    gaps = [note[len("CHECK: "):] for note in results["page_list"]["notes"] if note.startswith("CHECK: page data is missing")]
     pages, out = results["page_list"]["rows"], []
+    measured = not pages or pages[0]["clicks"] is not None
+    # What's wrong with the data comes before anything else, because every group below the index check rests on clicks.
+    findings.limits[:0] = [gap if measured else gap.split(", so clicks")[0] + ". Recommendations based on traffic aren't available, so only the index check, pages without any data and new pages are sorted" for gap in gaps]
     name, respell = one_name(pages, ctx["cfg"].get("host", ""))
     rows = lambda report: respell(results[report]["rows"]) if report in results else []
     days = lambda report: results[report]["windows"][0]["days_with_data"].get("searchdata_url_impression", {}).get("now", 0) if report in results else 0
@@ -93,7 +98,7 @@ def content_audit(ctx, top=3):
     weak = {}
     for page, _figures, text in [*low_ctr(rows("ctr_gap"), days("ctr_gap")), *near_page_one(rows("near_page_one"), days("near_page_one"))]:
         weak.setdefault(page, text)
-    best = to_protect(pages)
+    best = to_protect(pages) if measured else set()
     for row in pages:
         page, down = row["page"], falling.get(row["page"])
         problem = problems.get(page)
@@ -105,6 +110,8 @@ def content_audit(ctx, top=3):
             group, why = "no data", "no row for it in the search data"
         elif is_new(row, end):
             group, why = "too early", f"published {row['published']}" if row["published"] else f"first impression on {row['first_seen']}"
+        elif not measured:
+            group, why = "not known", "there's no page data for these dates"
         elif down and down["kind"] == "seasonal" and not hardly.get(page):
             group, why = "seasonal", f"{down['clicks_per_day_now']} clicks a day now, {down['clicks_per_day_peak']} at its best ({down['peak']}), and last year was the same"
         elif page in hardly:
@@ -125,14 +132,14 @@ def content_audit(ctx, top=3):
             group, why = ("protect", "one of the pages that bring most of your clicks") if page in best else ("leave", "nothing stands out")
         out.append({"group": group, "page": page, "clicks": row["clicks"], "impressions": row["impressions"], "clicks_all": row["clicks_all"], "why": why, "in_list": row["in_list"]})
     order = list(GROUPS)
-    out.sort(key=lambda row: (order.index(row["group"]), -row["clicks"], -row["clicks_all"], row["page"]))
+    out.sort(key=lambda row: (order.index(row["group"]), -(row["clicks"] or 0), -row["clicks_all"], row["page"]))
     folder = ctx["table"]("audit_pages", out, ["a page is in the first group that fits, in the order they're shown", "clicks and impressions are for your dates and clicks_all is for all of the data"], start, end)
     findings.sources.append(folder)
     for group, what in GROUPS.items():
         found = [row for row in out if row["group"] == group]
         if found:
-            clicks = sum(row["clicks"] for row in found)
-            findings.add(f"{group.capitalize()} ({what}): {len(found):,} page{'' if len(found) == 1 else 's'} with {clicks:,} clicks. " + " ".join(f"{row['page']}: {row['why']}." for row in found[:top])
+            clicks = sum(row["clicks"] for row in found) if measured else None
+            findings.add(f"{group.capitalize()} ({what}): {len(found):,} page{'' if len(found) == 1 else 's'}" + (f" with {clicks:,} clicks. " if measured else ". ") + " ".join(f"{row['page']}: {row['why']}." for row in found[:top])
                          + (f" The other {len(found) - top:,} are in audit_pages." if len(found) > top else "") + f" Next: {NEXT[group]}.", "audit_pages", "audit_group", group=group, pages=len(found), clicks=clicks, first=[row["page"] for row in found[:top]])
     findings.limit("search data doesn't know what a page is for. Support pages, legal pages and pages people reach another way can be fine without a click from Google, so nothing here says to remove one")
     findings.limit("no data and no traffic aren't the same: a page with no data has no row in the search data, though Google may have shown it for searches it doesn't name, and a page with no traffic has impressions and no clicks")

@@ -16,7 +16,7 @@ python3 -m toolkit.run ask migration \
 
 It compares them with the same number of days before the move. If your traffic is seasonal, add `--compare yoy` to compare with last year.
 
-In the sample data the moved pages kept 79.8% of their clicks a day while the rest of the site stayed at 100.3%. It also finds that:
+In the sample data the moved pages kept 79.8% of their clicks a day while the rest of the site stayed at 100.3%. 74.8% moved to the new address and the other 5% still went to the old ones. It also finds that:
 
 - three pages were merged into one, which kept 43.9% of their clicks
 - for one old address Google chose the home page and not the page in the file
@@ -32,14 +32,14 @@ python3 -m toolkit.run run moved_pages \
 
 Sample output:
 
-| key | clicks_per_day_before | clicks_per_day_now | kept_pct | old_pages | shown_instead |
-|---|---|---|---|---|---|
-| all moved pages | 1265.05 | 1009.71 | 79.8 | 27 |  |
-| pages that didn't move | 855.04 | 857.27 | 100.3 |  |  |
-| https://www.example.com/learn/tents/ | 151.0 | 66.36 | 43.9 | 3 |  |
-| https://www.example.com/learn/hammock/ | 36.54 | 0.0 | 0.0 | 1 | https://www.example.com/ |
+| key | clicks_per_day_before | clicks_per_day_now | kept_pct | moved_to_new_pct | old_pages | shown_instead |
+|---|---|---|---|---|---|---|
+| all moved pages | 1265.05 | 1009.71 | 79.8 | 74.8 | 27 |  |
+| pages that didn't move | 855.04 | 857.27 | 100.3 |  |  |  |
+| https://www.example.com/learn/tents/ | 151.0 | 66.36 | 43.9 | 41.2 | 3 |  |
+| https://www.example.com/learn/hammock/ | 36.54 | 0.0 | 0.0 | 0.0 | 1 | https://www.example.com/ |
 
-The old and the new address are counted together, before and after. That way the days when Google still shows some old ones don't look like
+`kept_pct` is what was kept at both addresses and `moved_to_new_pct` is the part that moved to the new address. The old and the new address are counted together, before and after. That way the days when Google still shows some old ones don't look like
 a loss. `shown_instead` is another page of yours that now shows for its searches, which can mean that a redirect goes there.
 
 The result also has your page groups, the searches that were kept and how much of the impressions still go to the old addresses.

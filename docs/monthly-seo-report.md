@@ -56,7 +56,7 @@ python3 -m toolkit.run sites --configs a.json,b.json
 
 Each site has what to look at, its last day with data, clicks a day against the 28 days before, the odd days and a small chart. A name opens that site's dashboard.
 Sites that couldn't be measured come first, then the ones with old data and then the ones that fell most. "Clicks fell more than normal" means it's more than day-to-day
-variation. If two configs are for the same property, the name of the config is under it. On BigQuery every site runs the queries of a dashboard, so look at what that costs you before you put it on a timer.
+variation with the same weekdays compared. A period with an extra weekend has a lower plain average even if nothing changed, so when the two point different ways you see both. If two configs are for the same property, the name of the config is under it. On BigQuery every site runs the queries of a dashboard, so look at what that costs you before you put it on a timer.
 
 <details markdown="1"><summary>Use sample data</summary>
 

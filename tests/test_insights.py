@@ -236,6 +236,73 @@ class KnownAnswers(unittest.TestCase):
     def test_days_ahead(self):
         self.assertEqual(self.report("forecast", "2025-08-04", days=14)["rows"][-1]["to"], "2026-12-13 (total)")
 
+    PAGE_ROWS = "DELETE FROM searchdata_url_impression WHERE data_date BETWEEN '2026-11-02' AND '2026-11-29'"
+
+    def file_for(self, name):
+        """The file that a report needs, or None."""
+        text = {"wrong_page": "query,page\ntent pegs,/shop/tent-peg/\n", "analytics_compare": "Landing page,Sessions\n/guides/knots/,10\n", "page_value": "url,cost\n/guides/knots/,10\n"}.get(name)
+        path = self.folder / f"{name}.csv"
+        return str(path) if text and path.write_text(text) else None
+
+    def test_page_data_that_is_missing_is_not_zero_clicks(self):
+        """The searches of these four weeks were pulled and the pages weren't."""
+        gone, usual = self.changed(self.PAGE_ROWS), self.cfg
+        for name in ("page_list", "index_status", "index_changes"):
+            rows, notes = (self.report(name, "2026-11-02", cfg=gone)[part] for part in ("rows", "notes"))
+            self.assertTrue(rows); self.assertEqual({(row.get("clicks"), row.get("impressions")) for row in rows}, {(None, None)}, name)
+            self.assertTrue(notes[0].startswith("CHECK: page data is missing for all 28 days in 2026-11-02..2026-11-29"), notes[0]); self.assertIn("nothing is sorted or grouped by them", notes[0])
+        self.assertEqual({row["what"] for row in self.report("index_changes", "2026-11-02", cfg=gone)["rows"]}, {"dropped out", "came in"})
+        known = lambda cfg: {row["key"]: row["problem"] for row in self.report("index_status", "2026-11-02", cfg=cfg)["rows"] if row["level"] == "page"}
+        self.assertEqual(known(gone), known(usual))                                       # the index check doesn't need the clicks
+        order = [row["clicks_all"] for row in self.report("page_list", "2026-11-02", cfg=gone)["rows"]]
+        self.assertEqual(order, sorted(order, reverse=True))
+        for name in ("ctr_curve", "ctr_gap", "near_page_one", "orphan_pages", "sitemap_gaps", "wrong_page", "analytics_compare", "page_value"):
+            with self.subTest(report=name), self.assertRaisesRegex(SystemExit, "(?i)page data is missing for all 28 days"):
+                self.report(name, "2026-11-02", cfg=gone, file=self.file_for(name))
+        for name in ("page_queries", "segment_helper", "daily_segments", "query_related"):
+            got = self.report(name, "2026-11-02", cfg=gone, **({"query": "tent peg"} if name == "query_related" else {}))
+            self.assertTrue(got["notes"][0].startswith("CHECK: page data is missing for all 28 days"), name); self.assertNotIn("nothing in the data matches", " ".join(got["notes"]))
+        with self.assertRaisesRegex(SystemExit, "no days with page data"):
+            self.report("reach", "2026-11-02", cfg=gone)
+
+    def test_one_missing_day_an_excluded_day_and_a_real_zero(self):
+        page = "https://www.example.com/guides/knots/"
+        cfg = self.changed("DELETE FROM searchdata_url_impression WHERE data_date = '2026-11-10'", f"UPDATE searchdata_url_impression SET clicks = 0 WHERE url = '{page}' AND data_date >= '2026-11-02'")
+        reports = ("page_list", "index_status", "index_changes", "sitemap_gaps", "ctr_curve", "ctr_gap", "near_page_one", "page_queries", "orphan_pages", "segment_helper", "content_gaps", "daily_segments", "query_type_searches",
+                   "analytics_compare", "wrong_page", "page_value")
+        for name in reports:
+            notes = self.report(name, "2026-11-02", cfg=cfg, file=self.file_for(name))["notes"]
+            self.assertTrue(notes[0].startswith("CHECK: page data is missing for 1 of the 28 days in 2026-11-02..2026-11-29"), (name, notes[0]))
+            left_out = F.run_report(name, cfg, "sqlite", "2026-11-02", "2026-11-29", "previous", "WEB", ["2026-11-10"], {"file": self.file_for(name)})
+            self.assertNotIn("page data is missing", " ".join(left_out["notes"]), name)            # nobody needs telling about a day they left out
+        for name in ("where_it_changed", "reach", "movers", "traffic_scenarios"):           # these have figures per day and say it their own way
+            self.assertIn("2026-11-02..2026-11-29 has data on 27 of 28 days", self.report(name, "2026-11-02", cfg=cfg)["notes"][0], name)
+        zero = next(row for row in self.report("page_list", "2026-11-02", cfg=cfg)["rows"] if row["page"] == page)
+        self.assertEqual(zero["clicks"], 0); self.assertGreater(zero["impressions"], 0)
+        self.assertIn(page, [row["page"] for row in self.report("index_changes", "2026-11-02", cfg=cfg)["rows"] if row["what"] == "indexed, no clicks"])
+        self.assertNotIn("page data", " ".join(self.report("page_list", "2026-11-02")["notes"]))
+
+    def test_the_playbooks_do_not_advise_on_clicks_they_do_not_have(self):
+        code, text = self.command("ask", "content_audit", "--start", "2026-11-02", "--end", "2026-11-29", cfg=self.changed(self.PAGE_ROWS))
+        limits = text.split("## Limits")[1].strip().splitlines()
+        self.assertIn("page data is missing for all 28 days", limits[0]); self.assertIn("Recommendations based on traffic aren't available", limits[0])
+        for group in ("Review (", "Consolidate (", "Protect (", "Leave (", "Improve (", "Refresh (", "No traffic ("):
+            self.assertNotIn(group, text.replace("Review (pages where something happened that only you can judge): 1 page. https://www.example.com/shop/trail-shoes-old/: it redirects", ""))
+        self.assertRegex(text, r"Not known \(.*?\): \d+ pages\. "); self.assertIn("Check indexing (", text)
+        code, text = self.command("ask", "opportunities", "--start", "2026-11-02", "--end", "2026-11-29", cfg=self.changed(self.PAGE_ROWS))
+        self.assertIn("page data is missing", text.split("## Limits")[1].strip().splitlines()[0])
+        code, text = self.command("ask", "visibility", "--start", "2026-11-02", "--end", "2026-11-29", cfg=self.changed(self.PAGE_ROWS))
+        self.assertNotIn("-100", text); self.assertIn("no days with page data", text)
+
+    def test_a_forecast_says_which_days_it_is_for(self):
+        """Asked for data up to 13 December with data up to 29 November: the forecast starts on 30 November, which has passed by then."""
+        late = F.run_report("forecast", self.cfg, "sqlite", "2025-08-04", "2026-12-13", "previous", "WEB", [], {"days": 7})
+        self.assertEqual((late["rows"][0]["from"], late["rows"][-1]["to"]), ("2026-11-30", "2026-12-06 (total)"))
+        self.assertIn("; forecast for 2026-11-30..2026-12-06 from data up to 2026-11-29", late["label"])
+        self.assertTrue(late["notes"][0].startswith("CHECK: the last day with data is 2026-11-29, 14 days before the end you asked for (2026-12-13)")); self.assertIn("2026-11-30 to 2026-12-06", late["notes"][0])
+        usual = self.report("forecast", "2025-08-04", days=7)
+        self.assertIn("; forecast for 2026-11-30..2026-12-06 from data up to 2026-11-29", usual["label"]); self.assertNotIn("CHECK", usual["notes"][0])
+
     def test_topics_and_types_add_up_to_the_named_queries(self):
         total = self.report("query_classes")["rows"]
         now = sum(r["clicks_per_day_now"] for r in total)

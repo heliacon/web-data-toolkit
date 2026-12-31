@@ -23,6 +23,11 @@ Sample output:
 
 Add `--days 56` to look further ahead, though the range usually gets wider and it needs more history.
 
+The forecast starts the day after your last day of data. If that's before the `--end` you asked for then the first note says so and the label has the dates it's for,
+because some of those days may have passed already.
+
+`portfolio forecast --configs a.json,b.json` gives every site the same number of `--days`.
+
 ## How it works
 
 It tries three simple methods:

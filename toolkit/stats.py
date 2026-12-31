@@ -46,13 +46,13 @@ def _adjusted(a, b, sa, sb):
 def permutation_test(a, b, days_a=None, days_b=None, n=10000, seed=7):
     """Two-sided p-value for the difference in daily means. With days the labels are shuffled only within each
     weekday and the difference is weekday-adjusted by _adjusted. A period that holds more weekends than the other
-    then does not read as a change."""
+    then does not read as a change. before is the mean of b that diff is measured from."""
     if not a or not b:
         raise ValueError("both groups need at least one day")
     strata_a, strata_b = _strata(days_a), _strata(days_b)
     if strata_a is None:
         pools, weights = [(list(a) + list(b), len(a))], None
-        observed = _mean(a) - _mean(b)
+        observed, mean_b = _mean(a) - _mean(b), _mean(b)
     else:
         mean_a, mean_b, weights = _adjusted(a, b, strata_a, strata_b)
         observed = mean_a - mean_b
@@ -79,7 +79,7 @@ def permutation_test(a, b, days_a=None, days_b=None, n=10000, seed=7):
             difference /= total_weight
         if abs(difference) >= abs(observed) - 1e-12:
             hits += 1
-    return {"diff": observed, "p": (hits + 1) / (n + 1), "n_a": len(a), "n_b": len(b), "weekday_matched": strata_a is not None}
+    return {"diff": observed, "before": mean_b, "p": (hits + 1) / (n + 1), "n_a": len(a), "n_b": len(b), "weekday_matched": strata_a is not None}
 
 
 def _draws(strata_a, strata_b, size_a, size_b, rng):

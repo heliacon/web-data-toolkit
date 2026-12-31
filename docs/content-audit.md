@@ -51,11 +51,15 @@ A page goes in the first group that fits, in this order:
 | Consolidate | It [takes turns with another page](keyword-cannibalisation.md) for the same search | Read them side by side. Two pages can both have a reason to exist |
 | Improve | It has a [low click rate for its position](ctr-by-position.md) or it's just off page one | Look at the title and at what ranks above it |
 | Review | It redirects, Google hardly shows it or its clicks stopped | Read the reason beside it |
+| Not known | There's no page data for your dates, so nothing can be said from its clicks | Pull the days that are missing and run it again |
 | No traffic | It has impressions and no clicks in all of your data | See whether people reach it another way |
 | Protect | It's one of the pages behind 80% of your clicks | Take care when you change it |
 | Leave | It has some clicks and nothing stands out | Nothing |
 
 The index check only counts if you've run `GSC-setup/basic_index_check.py`. Without it, the limits say so.
+
+If days are missing from your page data then the first limit says how many. A page keeps its 0 when it had no clicks on the days you have. When every day is missing there are no clicks to
+sort by, so you only get the groups that don't need them.
 
 ## See everything about every page
 

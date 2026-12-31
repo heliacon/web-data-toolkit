@@ -1,4 +1,6 @@
 """The parts the dashboard's pages are made of: tiles, tables and the buttons that open a page or a search."""
+import re
+
 from .charts import esc, sparkline
 from .measures import headline, num, same_weekdays
 
@@ -80,28 +82,38 @@ def tile(key, label, value_format, change_format, lower_better, series, verdict,
         decimals = 0 if max(now, prev or 0) >= 100 else 1
         value_format, change_format = f"{{:,.{decimals}f}}", f"{{:+,.{decimals}f}}"
     change = now - prev if prev is not None else None
+
+    def words(size, ends=True):
+        """A change in words. ends is for the plain one, which is the difference between the two figures on the tile."""
+        up = "▲" if (size < 0 if lower_better else size > 0) else "▼"
+        if key == "position":
+            by = abs(round(now, 1) - round(prev, 1)) if ends else abs(size)
+            return f"{up} {'improved' if up == '▲' else 'worsened'} by " + (f"{by:.1f} places" if by >= .05 else "less than 0.1")
+        percent = f" ({minus(f'{size / prev * 100:+.1f}')}%)" if prev and ends else ""
+        small = next((f"{size:+.{decimals}f}" for decimals in range(5) if float(f"{size:.{decimals}f}")), change_format.format(size))
+        return f"{up} {minus(change_format.format(size) if re.search('[1-9]', change_format.format(size)) else small)}{percent}"
+    other = matched * 100 if key == "ctr" and matched is not None else matched
+    turned = verdict != "not compared" and change is not None and other is not None and abs(change) >= 1e-9 and change * other < 0
     if verdict == "not compared":
         tone, text = "flat", "not compared"
     elif change is None or abs(change) < 1e-9:
         tone, text = "flat", "no comparison" if change is None else "no change"
     else:
-        improved = change < 0 if lower_better else change > 0
-        tone = "good" if improved else "bad"
-        if key == "position":
-            by = abs(round(now, 1) - round(prev, 1))         # the difference between the two figures on the tile
-            text = f"{'▲ improved' if improved else '▼ worsened'} by {by:.1f} places" if by >= .05 else f"{'▲ improved' if improved else '▼ worsened'} by less than 0.1"
-        else:
-            percent = f" ({minus(f'{change / prev * 100:+.1f}')}%)" if prev else ""
-            text = ("▲ " if change > 0 else "▼ ") + minus(change_format.format(change)) + percent
+        tone, text = "good" if (change < 0 if lower_better else change > 0) else "bad", words(change)
+    also = ""
+    if turned:                                   # two directions: neither gets a colour, and both can be seen without opening anything
+        tone, also = "flat", f"<span class='d flat'>{esc(words(other, False))} with the same weekdays</span>"
     why = VERDICTS.get(verdict, "")
     if verdict in ("the weekdays differ", "partly the weekdays") and matched is not None:
         why += f" {same_weekdays(key, matched)}, which is more than normal day-to-day variation."
-    against = (f"against {value_format.format(prev)}<details class=why><summary>{esc(verdict)}</summary><p>{esc(why)}</p></details>"
+    elif turned:
+        why = f"The two periods don't have the same weekdays, so the plain averages and the change with the same weekdays compared point different ways. {same_weekdays(key, matched)}. {why}"
+    against = (f"against {value_format.format(prev)}<details class=why><summary>{'Why the figures differ' if turned else esc(verdict)}</summary><p>{esc(why)}</p></details>"
                if prev is not None and verdict != "not compared" else f"<details class=why><summary>why not</summary><p>{esc(VERDICTS[verdict])}</p></details>" if verdict == "not compared" else "no comparison data")
     kind = {"clicks": "average for a day", "impressions": "average for a day", "ctr": "clicks out of impressions", "position": "1 is the top"}[key]
     return (f"<div class='panel w3 tile{' on' if selected else ''}' data-metric={key}>"
             f"<button class=pick type=button aria-pressed={'true' if selected else 'false'}><span class=name>{esc(label)}</span><span class=kind>{kind}</span>"
-            f"<span class=v>{value_format.format(now)}</span><span class='d {tone}'>{esc(text)}</span></button>"
+            f"<span class=v>{value_format.format(now)}</span><span class='d {tone}'>{esc(text)}</span>{also}</button>"
             f"<div class=s>{against}</div>{sparkline(chart['now']['average'][key], chart['prev']['average'][key], invert=lower_better)}</div>")
 
 

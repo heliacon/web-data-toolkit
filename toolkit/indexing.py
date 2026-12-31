@@ -21,13 +21,14 @@ def checks_sql(cfg, d, a, b, excluded, st):
 
 
 def rows_in(table):
-    return lambda cfg, d, a, b, excluded, st: f"SELECT '{table}' AS source_table, 'now' AS period, COUNT(*) AS days FROM {table} WHERE site_url = {d.string(cfg['site_url'])}"
+    return lambda cfg, d, a, b, excluded, st: (f"SELECT '{table}' AS source_table, 'now' AS period, COUNT(*) AS days FROM {table} WHERE site_url = {d.string(cfg['site_url'])}"
+                                                    f"\n UNION ALL \n{R.page_days_sql(cfg, d, a, excluded, st)}")
 
 
 def derive_changes(raw, cfg, a, b, excluded, ndays):
     if not raw:
         raise ValueError(f"no pages were checked up to {LATE} days after {a[1]}: run GSC-setup/basic_index_check.py")
-    pages, out, once, old, quiet = {}, [], 0, 0, 0
+    pages, out, once, old, quiet, measured = {}, [], 0, 0, 0, R.has_page_data(ndays)
     for row in raw:
         pages.setdefault(row["url"], []).append(row)
     day, inside = lambda row: row["checked_at"][:10], lambda row: row["verdict"] == "PASS"
@@ -35,7 +36,7 @@ def derive_changes(raw, cfg, a, b, excluded, ndays):
         checks.sort(key=lambda row: row["checked_at"])
         now, earlier = checks[-1], [row for row in checks if day(row) < str(a[0])]
         before = earlier[-1] if earlier else checks[0]
-        base = {"page": url, "clicks": now["clicks"], "impressions": now["impressions"], "state_before": before["coverage_state"], "state_now": now["coverage_state"], "checked_before": day(before), "checked_now": day(now)}
+        base = {"page": url, "clicks": now["clicks"] if measured else None, "impressions": now["impressions"] if measured else None, "state_before": before["coverage_state"], "state_now": now["coverage_state"], "checked_before": day(before), "checked_now": day(now)}
         once += len(checks) == 1
         old += before is now and len(checks) > 1
         if inside(before) != inside(now):
@@ -47,14 +48,14 @@ def derive_changes(raw, cfg, a, b, excluded, ndays):
                 since = D(now["first_seen"][:10])
                 row.update(days_least=max(0, (D(day(checks[first - 1])) - since).days), days_most=(D(day(checks[first])) - since).days)
             out.append(row)
-        elif inside(now) and not now["clicks"]:
+        elif measured and inside(now) and not now["clicks"]:
             quiet += 1
             out.append(dict(base, what="indexed, no clicks"))
     order = {"dropped out": 0, "came in": 1, "indexed, no clicks": 2}
-    out.sort(key=lambda row: (order[row["what"]], -row["clicks"], -row["impressions"], row["page"]))
+    out.sort(key=lambda row: (order[row["what"]], -(row["clicks"] or 0), -(row["impressions"] or 0), row["page"]))
     out = [{"what": row.pop("what"), **row, "days_least": row.get("days_least"), "days_most": row.get("days_most")} for row in out]
     dropped, came = (sum(row["what"] == what for row in out) for what in ("dropped out", "came in"))
-    return out, [f"of the {len(pages)} pages checked, up to {LATE} days after {a[1]}, {dropped} dropped out of the index, {came} came in and {quiet} are indexed and had no clicks in your dates",
+    return out, [f"of the {len(pages)} pages checked, up to {LATE} days after {a[1]}, {dropped} dropped out of the index, {came} came in" + (f" and {quiet} are indexed and had no clicks in your dates" if measured else ". Which of the others had clicks isn't known"),
                  *([f"CHECK: {once} of them have one check only, so nobody can say if they changed. Run GSC-setup/basic_index_check.py every week"] if once else []),
                  *([f"CHECK: {old} of them haven't been checked since {a[0]}, so a change after that isn't in here"] if old else []),
                  "a change happened at some point between the two checks. days_least and days_most are how long a page took to get in after it was first in your sitemap",

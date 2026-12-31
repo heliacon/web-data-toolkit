@@ -22,7 +22,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(1, str(ROOT / "site"))
 
-from toolkit import newtest, pages, run, sites, watching  # noqa: E402
+from toolkit import demo, newtest, pages, run, sites, watching  # noqa: E402
 from toolkit.charts import tiles  # noqa: E402
 from toolkit.config import load_config  # noqa: E402
 import showcase  # noqa: E402
@@ -562,6 +562,81 @@ class Alerts(Examples):
             self.go("alerts", "--alert-drop", "20", "--also", "pulls", "--config", path, code=3); send.assert_not_called()
             send.return_value = "sent"
             self.go("alerts", "--alert-drop", "20", "--also", "pulls", "--notify", "--config", path, code=3); send.assert_called_once()
+
+
+class SameAnswer(unittest.TestCase):
+    """What goes into a command and comes out of it is the same whichever way it's given."""
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        self.folder = pathlib.Path(tmp.name); self.path = self.folder / "demo.db"
+        demo.make_history(str(self.path)); self.cfg = demo.demo_config(self.path)
+
+    def sql(self, text):
+        with contextlib.closing(sqlite3.connect(self.path)) as db, db:
+            db.executescript(text)
+
+    def go(self, *words, **changes):
+        """(exit code, the JSON)."""
+        config = self.folder / "c.json"; config.write_text(json.dumps(dict(self.cfg, **changes))); printed, code = io.StringIO(), 0
+        with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                run.main([*words, "--config", str(config), "--out", str(self.folder / "runs"), "--json"])
+            except SystemExit as end:
+                code = end.code
+        return code, json.loads(printed.getvalue()) if printed.getvalue() else None
+
+    def test_a_day_left_out_is_left_out_of_alerts_and_impact_too(self):
+        self.sql("UPDATE searchdata_url_impression SET clicks = 90 WHERE data_date = '2026-11-30'")
+        event = [{"date": "2026-11-10", "what": "Launch", "kind": "site"}]
+        for words, code in ((("alerts", "--end", "2026-11-30", "--alert-drop", "10"), 3), (("impact", "--start", "2026-11-10", "--end", "2026-11-10", "--impact-days", "21"), 0)):
+            option, setting = self.go(*words, "--exclude", "2026-11-30", site_events=event), self.go(*words, site_events=event, exclude_days=["2026-11-30"])
+            self.assertEqual((option[0], setting[0]), (code, code)); self.assertEqual(option[1]["rows"], setting[1]["rows"])
+            self.assertNotEqual(option[1]["rows"], self.go(*words, site_events=event)[1]["rows"])
+
+    def test_the_other_checks_of_alerts_leave_the_day_out_too(self):
+        job = run.Job(mock.Mock(also="falls"), None)
+        job.cfg, job.engine, job.search_type, job.excluded = self.cfg, "sqlite", "WEB", ["2026-11-29", "2026-11-30"]
+        with mock.patch.object(run, "run_report", return_value={"rows": []}) as made:
+            run.more_checks(job, "2026-11-30", None)
+        self.assertEqual({tuple(call.args[7]) for call in made.call_args_list}, {("2026-11-29", "2026-11-30")})
+
+    def weekends(self, factor, since):
+        """Quiet weekends, and every day the same factor higher or lower from a date."""
+        self.sql(f"""UPDATE searchdata_site_impression SET impressions = 10000, clicks = CASE WHEN strftime('%w', data_date) IN ('0','6') THEN 200 ELSE 1000 END WHERE query = 'red shoes';
+                     UPDATE searchdata_site_impression SET clicks = ROUND(clicks * {factor}) WHERE data_date >= '{since}' AND query = 'red shoes'""")
+
+    def test_a_site_fell_when_the_same_weekdays_fell(self):
+        look = lambda end: sites.one_site(self.cfg, "sqlite", 30, "WEB", end, dt.date(2026, 12, 1))[0]
+        self.weekends(1.02, "2026-08-01"); up = look("2026-08-30")                  # two more weekend days than the 30 days before
+        self.assertLess(up["clicks_change_pct"], 0); self.assertAlmostEqual(up["clicks_change_matched_pct"], 2, delta=.3); self.assertEqual(up["look_at"], "")
+        self.weekends(.98, "2026-08-31"); down = look("2026-09-29")
+        self.assertGreater(down["clicks_change_pct"], 0); self.assertAlmostEqual(down["clicks_change_matched_pct"], -2, delta=.3); self.assertEqual(down["look_at"], "clicks fell more than normal with the same weekdays compared")
+        self.assertEqual([row["site"] for row, *_rest in sorted([(dict(up, site="up"),), (dict(down, site="down"),)], key=sites.worst_first)], ["down", "up"])
+        page = pathlib.Path(sites.page([(down, [("2026-09-29", 5)], [], None)], str(self.folder))).read_text()
+        self.assertIn(f"▲ +{down['clicks_change_pct']}%", page); self.assertIn(f"▼ {down['clicks_change_matched_pct']}% with the same weekdays", page)
+
+    def test_a_portfolio_forecast_is_as_long_as_the_one_of_a_site(self):
+        words = ("forecast", "--days", "7", "--start", "2025-01-01", "--end", "2026-11-30")
+        one, many = self.go("run", *words)[1], self.go("portfolio", *words, "--configs", str(self.folder / "c.json"))[1]
+        self.assertEqual([row["to"] for row in one["rows"]], [row["to"] for row in many["rows"]]); self.assertEqual(one["rows"][-1]["clicks"], many["rows"][-1]["clicks"])
+        self.assertIn("; 7 days ahead", many["label"]); self.assertEqual(json.loads((pathlib.Path(many["saved"]) / "manifest.json").read_text())["options"]["days"], 7)
+
+    def test_a_dropped_page_without_page_data_has_no_clicks_figure(self):
+        row = {"what": "dropped out", "page": "/a", "state_now": "Not found (404)", "checked_before": "2026-11-01", "checked_now": "2026-11-29"}
+        said = lambda clicks: next(watching.dropped(lambda *_: {"rows": [dict(row, clicks=clicks)]}, "2026-11-30"))[2]
+        self.assertIn("its clicks aren't known", said(None)); self.assertNotIn("None", said(None)); self.assertIn("It had 0 clicks", said(0))
+
+    def test_the_json_of_alerts_has_the_other_checks_and_what_wasnt_checked(self):
+        found = [{"check": "falls", "subject": "https://example.com/a", "detail": "from 9 to 1"}]
+        with mock.patch.object(run.watching, "look", return_value=(found, ["CHECK: index wasn't checked: no data", "falls: 1 found"])):
+            code, said = self.go("alerts", "--alert-drop", "90", "--also", "all")
+        self.assertEqual((code, said["also"], said["unchecked"]), (3, found, ["index wasn't checked: no data"]))
+        code, said = self.go("alerts", "--alert-drop", "90")
+        self.assertEqual((code, "also" in said, said["unchecked"]), (0, False, []))
+        with mock.patch.object(run.monitor, "alerts", side_effect=ValueError("too few days")), mock.patch.object(run.watching, "look", return_value=([], [])):
+            code, said = self.go("alerts", "--alert-drop", "90", "--also", "pulls")
+        self.assertEqual((code, said["unchecked"]), ("too few days", ["page groups: too few days"]))
+        self.assertNotIn("also", self.go("run", "movers", "--start", "2026-11-03", "--end", "2026-11-30")[1])
 
 
 if __name__ == "__main__":

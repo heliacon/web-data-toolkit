@@ -22,6 +22,8 @@ Sample output:
 | Perplexity | 64 | 0.22 | 0.21 | /guides/knots | 2.0 |
 | Gemini | 41 | 0.14 | 0.13 | /shop/camping-chairs | 3.0 |
 
+`top_page` is the page with most visits, out of the ones the file names. If there's no page for some of the visits, they still count and `visits_without_page` says how many.
+
 `per_100_google_clicks` only has clicks from the searches Google
 names, so against all of them it's less.
 
@@ -58,7 +60,7 @@ have come to your site. Anyone can write another name in a log, so those rows ar
 
 ## Which referrals may be missing
 
-These are only the visits that say where they came from. Apps often don't and neither does a link that somebody copied, so they look like direct visits. A visit with no referrer could have come from anywhere, so you can't tell how many are missing.
+These are only the visits that say where they came from. Some visits may be missing because the app or browser didn't send a referrer, or because somebody copied the link. Those look like direct visits. A visit with no referrer could have come from anywhere, so you can't tell how many are missing.
 
 AI Overviews and AI Mode aren't in here at all. They're part of Google, so their clicks are in Search Console and you'll find them with
 [the AI report](ai-search.md).
@@ -87,6 +89,8 @@ python3 -m toolkit.run run ai_visits \
 |---|---|
 | `has no lines from` | The log is for other dates |
 | `has no rows from` | The export is for other dates |
+| `have the same heading` | Two columns have the same name, so delete or rename the one you don't need |
+| `that's money and not a count` | The key events column has amounts in it. Export it again with the count |
 | `isn't a date this can read` | Write the dates in the file as 2026-11-02 |
 | `can't be used here` | Your file has the whole site in it, so leave out `--group`, `--device` and the other filters |
 | `lines weren't in the usual log format` | Those lines are left out. If it's most of them, export from GA4 |
