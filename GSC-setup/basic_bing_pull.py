@@ -9,6 +9,8 @@ tables:
   - bing_query_weekly: one row per week and query with clicks, impressions, average impression position and average
     click position, from GetQueryStats, "updated every week"
   - bing_page_weekly: the same per page, from GetPageStats
+Each import adds a row per table to bing_imports: when it ran, the dates it covers, its rows, and "not_returned". That's how many rows are
+in the database for the same dates that this response didn't have. They stay, because Microsoft doesn't say if a response is always complete.
 The API has no date range and no paging. Each call returns what Bing has. The Bing UI keeps up to about 24 months.
 The API does not return CTR. Compute it as clicks / impressions. Bing's two position fields are its own measures. Do
 not compare them with Google's average position.
@@ -45,6 +47,8 @@ CREATE TABLE IF NOT EXISTS bing_page_weekly (
     week_date TEXT, site_url TEXT, page TEXT, clicks INTEGER, impressions INTEGER,
     avg_impression_position REAL, avg_click_position REAL,
     PRIMARY KEY (week_date, site_url, page));
+CREATE TABLE IF NOT EXISTS bing_imports (
+    imported_at TEXT, site_url TEXT, table_name TEXT, first_date TEXT, last_date TEXT, row_count INTEGER, not_returned INTEGER);
 """
 
 
@@ -79,6 +83,18 @@ def call(method, key, fetch=None, **params):
     return []
 
 
+def record(db, table, site, returned, count):
+    """Log one import. returned has the keys in the response: (date,) for the daily table, (week, query or page) for the others."""
+    dates = sorted({key[0] for key in returned})
+    stored = set()
+    if dates:
+        columns = [row[1] for row in db.execute(f"PRAGMA table_info({table})") if row[5] and row[1] != "site_url"]
+        stored = set(db.execute(f"SELECT {', '.join(columns)} FROM {table} WHERE site_url=? AND {columns[0]} BETWEEN ? AND ?", (site, dates[0], dates[-1])))
+    missing = len(stored - returned)
+    db.execute("INSERT INTO bing_imports VALUES (?,?,?,?,?,?,?)",
+               (dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), site, table, dates[0] if dates else None, dates[-1] if dates else None, count, missing))
+
+
 def pull(db, key, site, fetch=None):
     """Write all three tables for one site. Rows replace earlier rows for the same day or week, because Bing revises
     them."""
@@ -88,6 +104,7 @@ def pull(db, key, site, fetch=None):
         for row in daily:
             db.execute("INSERT OR REPLACE INTO bing_site_daily VALUES (?,?,?,?)",
                        (bing_date(row["Date"]), site, int(row.get("Clicks") or 0), int(row.get("Impressions") or 0)))
+        record(db, "bing_site_daily", site, {(bing_date(row["Date"]),) for row in daily}, len(daily))
     counts = {"bing_site_daily": len(daily)}
     for method, table in (("GetQueryStats", "bing_query_weekly"), ("GetPageStats", "bing_page_weekly")):
         rows = call(method, key, fetch, siteUrl=site)
@@ -96,6 +113,7 @@ def pull(db, key, site, fetch=None):
                 db.execute(f"INSERT OR REPLACE INTO {table} VALUES (?,?,?,?,?,?,?)",
                            (bing_date(row["Date"]), site, row.get("Query") or "", int(row.get("Clicks") or 0),
                             int(row.get("Impressions") or 0), row.get("AvgImpressionPosition"), row.get("AvgClickPosition")))
+            record(db, table, site, {(bing_date(row["Date"]), row.get("Query") or "") for row in rows}, len(rows))
         counts[table] = len(rows)
     return counts
 
@@ -107,8 +125,9 @@ def main():
     with sqlite3.connect(DB_FILE) as db:
         os.chmod(DB_FILE, 0o600)
         counts = pull(db, key, SITE_URL)
+        missing = dict(db.execute("SELECT table_name, not_returned FROM bing_imports ORDER BY rowid DESC LIMIT 3"))
     for table, row_count in counts.items():
-        print(f"{table}: {row_count} rows")
+        print(f"{table}: {row_count} rows" + (f". {missing[table]} saved rows for the same dates weren't in this response, and they're kept" if missing[table] else ""))
     print("Done:", DB_FILE)
 
 

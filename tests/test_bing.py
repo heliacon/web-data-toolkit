@@ -38,6 +38,19 @@ class BingStub(unittest.TestCase):
         tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         self.assertNotIn("searchdata_site_impression", tables)        # never written into Google's tables
 
+    def test_each_import_says_what_it_covered_and_what_bing_no_longer_returned(self):
+        """ENH-472. The row that's missing from the second response stays, and the log counts it."""
+        db = sqlite3.connect(":memory:"); self.addCleanup(db.close)
+        other = dict(FAKE["GetQueryStats"][0], Query="acme boots")
+        B.pull(db, "k", SITE, lambda method, _: FAKE[method] + ([other] if method == "GetQueryStats" else []))
+        B.pull(db, "k", "https://other.example.com/", lambda method, _: FAKE[method])       # another site's rows aren't missing here
+        B.pull(db, "k", SITE, lambda method, _: FAKE[method])
+        B.pull(db, "k", SITE, lambda method, _: [])
+        log = db.execute("SELECT first_date, last_date, row_count, not_returned FROM bing_imports WHERE table_name='bing_query_weekly' ORDER BY rowid").fetchall()
+        self.assertEqual(log, [("2025-12-05", "2025-12-05", 2, 0), ("2025-12-05", "2025-12-05", 1, 0), ("2025-12-05", "2025-12-05", 1, 1), (None, None, 0, 0)])
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM bing_query_weekly WHERE site_url=?", (SITE,)).fetchone(), (2,))
+        self.assertEqual(db.execute("SELECT DISTINCT first_date, last_date, row_count, not_returned FROM bing_imports WHERE table_name='bing_site_daily' AND row_count").fetchall(), [("2025-12-06", "2025-12-07", 2, 0)])
+
     def test_bing_reports_run_on_the_pulled_tables(self):
         db = sqlite3.connect(":memory:"); self.addCleanup(db.close); B.pull(db, "k", SITE, lambda m, p: FAKE[m])
         root = pathlib.Path(__file__).resolve().parent.parent / "queries" / "bing"
