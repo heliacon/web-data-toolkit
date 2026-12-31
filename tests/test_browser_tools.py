@@ -656,6 +656,12 @@ class Sums(unittest.TestCase):
         for apart in (364, 365, 366):
             self.assertEqual(read(file(28, names=("Last 28 days", "Same 28 days last year"), apart=apart)), [apart, "year", found])
         self.assertEqual(read(file(28, names=("Last 28 days", "Same 28 days last year"), apart=365, quiet=1))[:2], [365, "year"])
+        self.assertEqual(read(file(31, start=dt.date(2026, 3, 1), names=("März 2026", "März 2025"), apart=365)), [365, "year", found])
+        for length, start, names in ((31, dt.date(2026, 1, 1), ("Januar 2026", "Dezember 2025")), (90, dt.date(2026, 1, 1), ("Year to date", "Previous period")), (28, dt.date(2026, 1, 1), ("After new year", "Before new year")),
+                                     (28, dt.date(2026, 1, 1), ("1. Jan. 2026 - 28. Jan. 2026", "4. Dez. 2025 - 31. Dez. 2025")), (90, dt.date(2026, 1, 1), ("Q1 2026", "Q4 2025")), (28, dt.date(2026, 3, 2), ("Last 2 years", "Previous 2 years"))):
+            with self.subTest(names):
+                gap, by, verdict = read(file(length, start=start, names=names))
+                self.assertEqual((gap, verdict), (length, found)); self.assertNotEqual(by, "year")
         # a whole number of weeks is complete, so a change in the weekly pattern can't move it
         heads, days = "Date,Current clicks,Previous clicks,Current impressions,Previous impressions\n", [dt.date(2026, 3, 2) + dt.timedelta(n) for n in range(28)]
         monday = heads + "".join(f"{day},{(30 if day.weekday() == 0 else 100) + n % 3},{100 + n % 4},999,999\n" for n, day in enumerate(days))

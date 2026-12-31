@@ -101,7 +101,7 @@ Read it like this:
 |---|---|
 | `before` and `after` | The group's own figures. Clicks and impressions are per day |
 | `against_control` | How much more the group changed than the control did over the same days |
-| `interval_95` | The range the real effect could be in, so a wide one means you need more pages or more time. `no limit` means that nothing on that side can be ruled out, and it's empty when there's too little data for a range |
+| `interval_95` | The range the real effect could be in, so a wide one means you need more pages or more time. `no limit`, or `-100.0` for a fall, means that nothing on that side can be ruled out. It's empty when there's too little data for a range |
 | `p` | How often a random split of the same pages gives a gap this big |
 | `beyond_chance` | True when `p` is under 0.05 and the interval doesn't include zero. It's empty until the planned weeks are over |
 | `earlier_gap` and `earlier_p` | The same comparison before you changed anything, which should find nothing |
@@ -241,7 +241,7 @@ A day without data in one period is left out of the other one too, so both have 
 The p-value comes from mixing up which pages are in which group 1,000 times and seeing how often that gives a gap as big. When it comes close to 0.05 it does that
 10,000 times. The interval has every effect that fits your result. To see if +10% fits, it takes 10% off the changed pages and looks if what's left could be chance, with the same mixes and
 the same limit of 0.05. So when the p-value is under 0.05 the interval leaves out zero. If you test more than one group against the control
-then the p-values are adjusted with Holm's method.
+then the p-values are adjusted with Holm's method. The intervals aren't, so one can leave out zero while `beyond_chance` is false. Go by `beyond_chance` then.
 
 `test new` saves its pairs in the config and the test uses them. The p-value and the interval then come from swapping the two pages of a pair. With 12 pairs or fewer it counts every way to swap them, so there's no chance in the p-value. If you change the groups by hand then change
 `pairs` too, or the pairs aren't used. Without saved pairs the two groups are compared as they are.
