@@ -464,7 +464,9 @@ class PageTestRules(Site):
                 self.assertLess(p, .05); self.assertGreater(low * high, 0)
                 if paired:
                     self.assertIn(math.inf, (abs(low), abs(high)))
-        tiny = [page(rng.random(), rng.random() * 1e-3) for _ in range(20)]
+        steady, gone = [page(10 + n % 3, 10 + n % 4) for n in range(10)], [page(10 + n % 3, (10 + n % 5) * (n < 3)) for n in range(10)]
+        self.assertTrue(all(abs(end) < 7.1 or math.isinf(end) for end in P.compare(steady, gone)[0][1:3]))                  # never 13421766019.8%
+        tiny = [page(rng.random(), rng.random() * 1e-2) for _ in range(20)]
         _gap, low, high, p = P.compare(tiny, [page(rng.random(), rng.random()) for _ in range(20)], paired=True)[0]
         self.assertTrue(-12 < low < high < 0 and p < .05)
 

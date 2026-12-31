@@ -427,7 +427,7 @@ def edge(splits, gap, way, add, few, near=None, own=None):
         if out(beyond):
             break
         inside, step = beyond, 2 * step
-        if abs(inside) > (1000 if add else 15):
+        if abs(inside) > (1000 if add else 7):                         # 7 is a thousand times as much, and nobody can use a limit past that
             return way * math.inf
     while abs(beyond - inside) > 1e-6:
         middle = (inside + beyond) / 2
