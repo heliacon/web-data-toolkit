@@ -66,6 +66,7 @@ python3 -m toolkit.run run analytics_compare \
 |---|---|
 | `none of the landing pages are in the search data` | GA4 exports paths, so set `host` in your config |
 | `a count is a whole number from 0` | A cell has a minus or a fraction in it. The message names the page |
+| `have the same heading` | Two columns have the same name, so delete or rename the one you don't need |
 | `usual is 0 sessions` | At least half of your pages have none, so check the file and the tag before you look at single pages |
 | `so export it again for the same dates` | The dates in your file aren't the ones you asked for |
 | `has no landing pages in it` | You've exported another report |

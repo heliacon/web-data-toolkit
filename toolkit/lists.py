@@ -105,7 +105,13 @@ def table(path):
     if any(is_address(cell) for cell in rows[0]):
         heads = [str(n) for n in range(len(rows[0]))]
     else:
-        heads, rows = [re.sub(r"[_\s]+", " ", cell).strip().lower() for cell in rows[0]], rows[1:]
+        written = rows[0]
+        heads, rows = [re.sub(r"[_\s]+", " ", cell).strip().lower() for cell in written], rows[1:]
+        for name in dict.fromkeys(filter(None, heads)):             # a spreadsheet leaves columns without a heading behind, and nothing reads those
+            at = [n for n, head in enumerate(heads) if head == name]
+            if len(at) > 1:
+                places, names = (" and ".join([", ".join(parts[:-1]), parts[-1]]) for parts in ([str(n + 1) for n in at], [repr(written[n]) for n in at]))
+                raise ValueError(f"{path}: columns {places} have the same heading {name!r} (written {names}), so it isn't clear which one to use. Rename or delete the ones you don't need")
     return heads, [dict(zip(heads, row)) for row in rows]
 
 
