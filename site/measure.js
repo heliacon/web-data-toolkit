@@ -459,11 +459,12 @@ const Measure = (() => {
   // last one with data in the earlier period.
   const distance = (table, days, was, span) => {
     const names = table.names || [], [first, last] = [at(table.rows.reduce((least, row) => (row.date < least ? row.date : least), table.rows[0].date)), at(days.at(-1).date)];
-    const dated = ["month", "day", "year"].map((order) => names.map((one) => datesIn(one, order))).filter(([a, b]) => a && b && !a.vague && !b.vague && a.first > b.first && a.first <= first && (a.last > a.first ? a.last >= last && b.last > b.first : b.last === b.first && last - a.first < 31 * DAY)).map(([a, b]) => (a.first - b.first) / DAY);
+    // Two periods don't overlap (March is 3 days longer than February), so dates that are closer than the period is long mean something else, such as Since 2 March and Until 1 March.
+    const dated = ["month", "day", "year"].map((order) => names.map((one) => datesIn(one, order))).filter(([a, b]) => a && b && !a.vague && !b.vague && a.first - b.first >= (span - 3) * DAY && a.first <= first && (a.last > a.first ? a.last >= last && b.last > b.first : b.last === b.first && last - a.first < 31 * DAY)).map(([a, b]) => (a.first - b.first) / DAY);
     if (dated.length && dated.every((one) => one === dated[0])) return { apart: dated[0], by: "headings" };
     // A year before: the earlier heading says so, or the two are the same but for the year.
     const number = names.map((one) => Number((/\b20\d\d\b/.exec(one) || [])[0])), bare = names.map((one) => one.replace(/\b20\d\d\b/g, ""));
-    const year = names.length === 2 && (/\b(last|previous|prior) year\b|\b(a|one|1) year (ago|before|earlier)\b/.test(names[1]) || (number[0] - number[1] === 1 && bare[0] === bare[1]));
+    const year = names.length === 2 && (/\b(last|previous|prior) year( same period)?$|\b(a|one|1) year (ago|before|earlier)\b/.test(names[1]) || (number[0] - number[1] === 1 && bare[0] === bare[1]));
     const said = names.map((one) => Number((/(\d+) days\b/.exec(one) || [])[1]));
     if (!year && said.length === 2 && said[0] === said[1] && said[0] >= span && said[0] < span + 7) return { apart: said[0], by: "headings" };
     // 27 days is nearly always 28 with the first or last one missing. Taken as 27, each Monday would be set against a Tuesday.
