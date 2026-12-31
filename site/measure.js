@@ -112,7 +112,14 @@ const Measure = (() => {
       const part = /^\d{4}-\d\d-\d\d/.test(value) ? "date" : /^https?:/.test(value) ? "page" : named ? "other" : "query";
       Object.assign(at, two ? { clicks: [1, 2], impressions: [3, 4], ctr: [5, 6], position: [7, 8] } : { clicks: [1], impressions: [2], ctr: [3], position: [4] }, { [part]: [0] });
       guess = part === "query";
-      if (two) names = ["", ""];                          // these headings can't be read, so the order of Search Console is all there is
+      if (two) {
+        // The words can't be read and dates and years can. Without them the order of Search Console is all there is.
+        const read = [1, 3, 5, 7].map((place) => laterOf([heads[place], heads[place + 1]])).filter(Boolean), own = (one, other) => one.split(" ").filter((word) => /\d/.test(word) || !/\p{L}/u.test(word) || !other.split(" ").includes(word)).join(" ");
+        if (read.length && (read.length < 4 || read.some((one) => one.later !== read[0].later))) refuse("The headings of this file don't name the same two periods for every number, so I can't tell which column is for the later one.");
+        names = read.length ? [own(heads[1], heads[2]), own(heads[2], heads[1])] : ["", ""];
+        unsure = !read.length || read[0].unsure;
+        if (read[0]?.later) { names.reverse(); for (const name of NUMBERS) at[name].reverse(); }
+      }
     }
     const periods = at.clicks.length > 1 ? 2 : 1;
     if (at.clicks.length > 2) refuse("This file has more than two columns of clicks, so I can't tell which periods they are.");

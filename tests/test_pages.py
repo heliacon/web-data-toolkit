@@ -341,6 +341,13 @@ class PageTestRules(Site):
             P.compare(*clear, paired=True); few = gaps.call_count
             gaps.reset_mock(); found = P.compare(*close, paired=True); many = gaps.call_count
         self.assertTrue(.0125 < found[0][3] < .1, found[0][3]); self.assertGreater(many, 5 * few)
+        rng, page = random.Random(9), lambda more: [100, 1000, 0, 0, 0, 0, 100 * more * rng.gauss(1, .1), 1000, 0, 0, 0, 0]
+        sides = [page(1.1) for _ in range(20)], [page(1) for _ in range(20)]
+        one = P.compare(*sides)[0][3]
+        self.assertTrue(.05 / 20 < one < .05 / 4, one)                                          # clear for one group and close after times 5
+        with mock.patch.object(P, "gaps", wraps=P.gaps) as gaps:
+            P.compare(*sides); few = gaps.call_count
+            gaps.reset_mock(); P.compare(*sides, groups=5); self.assertGreater(gaps.call_count, 4 * few)
 
     def test_the_search_type_is_the_one_the_test_was_picked_on(self):
         self.sql("INSERT INTO searchdata_url_impression SELECT data_date, site_url, url, query, 0, 0, country, 'IMAGE', device, 100, 10, 300.0 FROM searchdata_url_impression")
@@ -417,6 +424,38 @@ class PageTestRules(Site):
         self.cfg["tests"][0].update(groups={"new": "/new/", "old": "/old/"}); self.cfg["tests"][0].pop("pairs")
         self.assertIn("1 page in your file with 114 conversions", " ".join(self.run_it("test", "t")["notes"]))
 
+    def test_unseen_pages_only_count_when_every_group_is_a_list(self):
+        more = [f"{HOST}/new/x{n}" for n in range(10)] + [f"{HOST}/old/x{n}" for n in range(10)]
+        file = self.folder / "orders.csv"
+        file.write_text("date,url,conversions\n" + "".join(f"2026-06-{day:02d},{url},{2 if url in more and day > 7 else 1}\n" for day in range(1, 15) for url in self.urls[:20] + more))
+        self.cfg["files"] = {"outcomes": str(file)}
+        for old in ("/old/", self.urls[10:20] + more[10:]):
+            self.cfg["tests"] = [{"name": "t", "start": "2026-06-08", "control": "old", "groups": {"new": self.urls[:10] + more[:10], "old": old}}]
+            self.assertEqual((self.row(self.run_it("test", "t"), "conversions")["against_control"], self.row(self.run_it("test", "t"), "conversions")["beyond_chance"]), (0.0, False))
+        self.cfg["tests"][0]["groups"] = {"new": [*self.urls[:10], f"{HOST}/ghost/"], "old": [*self.urls[10:20], f"{HOST}/ghost/"]}
+        with self.assertRaisesRegex(SystemExit, "more than one group"):
+            self.run_it("test", "t")
+
+    def test_orders_from_before_the_periods_change_no_count(self):
+        test = self.pair_up(); self.add_earlier(); ghosts = [f"{HOST}/new/z", f"{HOST}/old/z"]
+        test["pairs"].append(ghosts); test["groups"]["new"].append(ghosts[0]); test["groups"]["old"].append(ghosts[1])
+        self.orders(); file = self.folder / "orders.csv"
+        rest = file.read_text() + f"2026-05-25,{self.urls[0]},1\n"
+        file.write_text(rest); without = self.row(self.run_it("test", "t"), "conversions")["pages"]
+        file.write_text(rest + f"2026-05-26,{ghosts[0]},1\n")
+        self.assertEqual((self.row(self.run_it("test", "t"), "conversions")["pages"], without), (10, 10))
+
+    def test_the_plan_says_when_orders_use_random_swaps(self):
+        test = self.pair_up()
+        for n in range(4):
+            test["pairs"].append([f"{HOST}/new/z{n}", f"{HOST}/old/z{n}"])
+            test["groups"]["new"].append(f"{HOST}/new/z{n}"); test["groups"]["old"].append(f"{HOST}/old/z{n}")
+        self.orders(); file = self.folder / "orders.csv"
+        file.write_text(file.read_text() + "".join(f"2026-06-10,{HOST}/new/z{n},1\n" for n in range(4)))
+        result = self.run_it("test", "t")
+        plan = json.loads((ROOT / result["saved"] / "test.json").read_text())
+        self.assertEqual((plan["p_from"], plan["p_from_sales"]), ("every swap", "random draws")); self.assertIn("random swaps for conversions", " ".join(result["notes"]))
+
     def test_the_folder_says_what_was_analysed(self):
         self.pair_up(weeks=1, main_metric="ctr")
         self.cfg["notify"] = {"webhook": "https://hooks.example.com/secret"}
@@ -437,6 +476,10 @@ class PageTestRules(Site):
             with self.assertRaisesRegex(SystemExit, why):
                 self.run_it("test", "t", *words)
         self.assertTrue(self.run_it("test", "t", "--start", "2026-06-08")["rows"])
+        for words in (("t", "--file", "orders.csv"), ("t", "--days", "5"), ("t", "--segment", "new"), ("t", "--month", "2026-06"), ("close", "t", "--end", "2026-06-20", "--write"),
+                      ("new", "--kind", "titles", "--start", "2026-06-15", "--end", "2026-06-20"), ("--end", "2026-06-20")):
+            with self.assertRaisesRegex(SystemExit, "doesn't use --"):
+                self.run_it("test", *words)
 
     def said(self, *words):
         """What a test command prints without --json, and the config it leaves behind."""

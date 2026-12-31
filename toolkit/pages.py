@@ -320,10 +320,11 @@ def gaps(test, control):
     return out
 
 
-def compare(test, control, n=DRAWS, seed=SEED, paired=False, alpha=.05):
+def compare(test, control, n=DRAWS, seed=SEED, paired=False, alpha=.05, groups=1):
     """[(gap, low, high, p)] for each metric. test and control are lists of page vectors. With paired, the pages at the same place in both
     are a pair and one of them was picked at random, so a page with no data has zeros and keeps its place. With few pairs p comes from
-    every way to swap them. Otherwise it comes from n random draws, and from more of them when one is close to alpha."""
+    every way to swap them. Otherwise it comes from n random draws, and from more of them when one is close to alpha.
+    With several groups p is multiplied by up to that number afterwards, so close starts lower."""
     width = len((test or control or [[0] * 2 * FIELDS])[0])
     observed, rng = gaps(total(test, width), total(control, width)), random.Random(seed)
     if min(sum(map(any, side)) if paired else len(side) for side in (test, control)) < LEAST_PAGES:
@@ -351,7 +352,7 @@ def compare(test, control, n=DRAWS, seed=SEED, paired=False, alpha=.05):
             for _ in range(more):
                 count(total([pair[rng.random() < .5] for pair in pairs] if paired else rng.sample(pool, small)))
             draws += more
-            if not any(tried[index] and alpha / 4 < chance(index) < 2 * alpha for index in range(len(observed))):
+            if not any(tried[index] and alpha / 4 / groups < chance(index) < 2 * alpha for index in range(len(observed))):
                 break
     resampled, rng = [[] for _ in observed], random.Random(seed + 1)
     for _ in range(n):
@@ -549,7 +550,10 @@ def page_test(cfg, engine, name, end, search_type, excluded, asked=False):
     sold, metrics, bought, early_bought, listed = outcomes(cfg), METRICS, {}, {}, {}
     for group, rule in ((group, rule) for group, rule in written["groups"].items() if group in test["groups"] and isinstance(rule, list)):
         for url in rule:
-            listed.setdefault(url_key(url, cfg.get("host", "")), (group, url))
+            if listed.setdefault(url_key(url, cfg.get("host", "")), (group, url))[0] != group:
+                raise ValueError(f"test {name}: {url} is in more than one group ({listed[url_key(url, cfg.get('host', ''))][0]}, {group})")
+    # A page that search doesn't show can only count for orders when every group is a list. Otherwise one group would have more of its pages than the other.
+    all_listed = all(isinstance(written["groups"][group], list) for group in test["groups"])
     if sold:
         columns, records = sold
         first, final = min(record[0] for record in records), max(record[0] for record in records)
@@ -560,20 +564,21 @@ def page_test(cfg, engine, name, end, search_type, excluded, asked=False):
             matched = sum(key in bought for key in {**listed, **seen})
             notes.append(f"conversions and revenue are from your file, which has rows for {matched} of the {len({**listed, **seen})} pages in the test. If it isn't only for Google's free results, sales from everywhere else are in it")
             shown = {url_key(url, cfg.get("host", "")) for url in pages}
-            others = {key: cells for key, cells in bought.items() if key not in shown and key not in listed}
-            if others and not all(isinstance(written["groups"][group], list) for group in test["groups"]):
+            others = {key: cells for key, cells in bought.items() if key not in shown}
+            if others and not all_listed:
                 amounts = [f"{round(sum(sum(cell[index] for cell in cells.values()) for cells in others.values()), 2):,g} {word}" for index, word in enumerate(OUTCOMES) if columns[index]]
-                notes.append(f"{len(others)} page{'' if len(others) == 1 else 's'} in your file with {' and '.join(amounts)} {'has' if len(others) == 1 else 'have'} no impressions in these dates, so {'it is' if len(others) == 1 else 'they are'} in no group. A list of URLs for each group counts them")
+                notes.append(f"{len(others)} page{'' if len(others) == 1 else 's'} in your file with {' and '.join(amounts)} {'has' if len(others) == 1 else 'have'} no impressions in these dates, so {'it is' if len(others) == 1 else 'they are'} in no group. A list of URLs for every group counts them")
         else:
             notes.append(f"CHECK: conversions aren't compared, because the file with them doesn't go from {windows['before'][0]} to {windows['after'][1]}")
     unseen = sum(key not in seen for key in listed)
     if unseen:
-        notes.append(f"{len(listed) - unseen} of its {len(listed)} pages have impressions in these dates" + (". The others only count for conversions and revenue" if sold else ""))
+        notes.append(f"{len(listed) - unseen} of its {len(listed)} pages have impressions in these dates" + (". The others only count for conversions and revenue" if sold and all_listed else ""))
 
     nothing, cells = [0] * FIELDS, lambda found, key, window: (found or {}).get(key, {}).get(window, [0, 0])
     members = {group: [key for key, found in seen.items() if found[0] == group] for group in test["groups"]}
     # All the pages for what was sold: the ones in search and the ones in the lists that are in the file.
-    sellers = {group: members[group] + sorted(key for key, found in listed.items() if found[0] == group and key not in seen and (key in bought or key in (early_bought or {}))) for group in test["groups"]}
+    with_sales = lambda money: {group: members[group] + sorted(key for key, found in listed.items() if all_listed and found[0] == group and key not in seen and key in (money or {})) for group in test["groups"]}
+    sellers = with_sales(bought)
     in_search = lambda key, window: seen[key][2][window] if key in seen else nothing
     before_that = lambda key, window: early_pages.get(key, {}).get(window, nothing)
     pairs = sorted(test["pairs"])                           # in one order, so the order in the config can't change a draw
@@ -585,10 +590,10 @@ def page_test(cfg, engine, name, end, search_type, excluded, asked=False):
             if pairs:
                 return [[vector(pair[place]) if pair[place] in who[side] else [0] * len(vector(pair[place])) for pair in pairs] for place, side in enumerate((group, test["control"]))]
             return [[found for found in map(vector, who[side]) if any(found)] for side in (group, test["control"])]
-        out = compare(*sides(members, lambda key: search(key, first) + search(key, second)), paired=bool(pairs), alpha=alpha)
+        out = compare(*sides(members, lambda key: search(key, first) + search(key, second)), paired=bool(pairs), alpha=alpha, groups=len(test["groups"]) - 1)
         if len(metrics) > len(METRICS):
-            both = sides(sellers, lambda key: search(key, first) + cells(money, key, first) + search(key, second) + cells(money, key, second))
-            out = [*out[:len(METRICS)], *compare(*both, paired=bool(pairs), alpha=alpha)[len(METRICS):]]
+            both = sides(with_sales(money), lambda key: search(key, first) + cells(money, key, first) + search(key, second) + cells(money, key, second))
+            out = [*out[:len(METRICS)], *compare(*both, paired=bool(pairs), alpha=alpha, groups=len(test["groups"]) - 1)[len(METRICS):]]
         return out
 
     treated, results = [group for group in members if group != test["control"]], {}
@@ -657,9 +662,11 @@ def page_test(cfg, engine, name, end, search_type, excluded, asked=False):
         notes.insert(0, told)
     if main:
         notes.append(f"{main} is the metric to read, and the others are exploratory")
-    exact = bool(pairs) and sum(one in seen or two in seen for one, two in pairs) <= EXACT_PAIRS
+    few = lambda who: bool(pairs) and sum(any(key in found for found in who.values() for key in pair) for pair in pairs) <= EXACT_PAIRS
+    exact = few(members)
+    exact_sales = few(sellers) if len(metrics) > len(METRICS) else None
     notes += ["against_control is the group's change next to the control's change over the same days; for position a minus is better",
-              f"p is how often {'swapping the pages of a pair' if pairs else 'a random split of the same pages'} gives a gap this big{', counted over every way to swap them' if exact else ''}; beyond_chance needs p below {alpha} and an interval that does not include zero; it is about these pages and not proof of what caused the gap, most of all when the groups are different kinds of page"]
+              f"p is how often {'swapping the pages of a pair' if pairs else 'a random split of the same pages'} gives a gap this big{', counted over every way to swap them' + (' (random swaps for conversions and revenue)' if exact_sales is False else '') if exact else ''}; beyond_chance needs p below {alpha} and an interval that does not include zero; it is about these pages and not proof of what caused the gap, most of all when the groups are different kinds of page"]
     if len(treated) > 1:
         notes.append(f"p is adjusted for {len(treated)} groups against one control (Holm)")
     listing = [{"url": url, "url_key": key, "test": name, "group": group, "pair": number.get(key, ""),
@@ -671,5 +678,5 @@ def page_test(cfg, engine, name, end, search_type, excluded, asked=False):
     plan = {"name": name, "start": test["start"], "end": test["end"], "control": test["control"], "search_type": search_type, "picked_on": picked_on or None, "main_metric": main, "weeks": weeks,
             "planned_end": planned_end and str(planned_end), "status": status, "alpha": alpha, "source": "full page figures" if complete else "BigQuery export" if engine == "bigquery" else "named queries",
             "periods": {window: span(windows[window]) for window in ("before", "after")}, "earlier_period": span(early["earlier"]) if earlier_ok else None, "days_compared": used, "days_left_out": [list(pair) for pair in gone],
-            "groups": {group: sellers[group] for group in members}, "pairs": [list(pair) for pair in pairs], "p_from": "every swap" if exact else "random draws", "draws": DRAWS, "more_draws": MORE_DRAWS, "seed": SEED, "toolkit_version": VERSION}
+            "groups": {group: sellers[group] for group in members}, "pairs": [list(pair) for pair in pairs], "p_from": "every swap" if exact else "random draws", "p_from_sales": None if exact_sales is None else "every swap" if exact_sales else "random draws", "draws": DRAWS, "more_draws": MORE_DRAWS, "seed": SEED, "toolkit_version": VERSION}
     return rows, notes, listing, label, sql, {**windows, "earlier": early["earlier"]}, plan

@@ -164,6 +164,15 @@ class Page(unittest.TestCase):
         self.assertIn("moved to the new address", shown["shows"])
         self.assertEqual((own["shows"], own["says"][1], own["boxes"][2]), ("", "", ""))
 
+    def test_the_example_gives_back_what_was_typed(self):
+        given = {"WDT_EXAMPLES": {"before": self.PAGES, "after": self.PAGES, "moves": "https://www.example.com/a/,https://www.example.com/b/"}}
+        mine = "https://www.example.com/x/,https://www.example.com/y/"
+        own = self.use("migration", {"type": [0, "14"]}, {"type": [2, mine]}, {"example": 1}, {"example": 1}, {"paste": self.PAGES}, window=given)[-1]
+        self.assertEqual(own["boxes"], ["14", "28", mine])
+        given = {"WDT_EXAMPLES": {"queries": self.QUERIES}, "WDT_BRAND": "fernway"}
+        back = self.use("analyser", {"files": {"current.csv": self.ONE}}, {"type": [0, "mine"]}, {"example": 1}, {"type": [0, "other"]}, {"click": "Go back to your own file"}, window=given)[-1]
+        self.assertEqual(back["boxes"], ["mine"])
+
     def test_a_position_that_is_not_in_the_file(self):
         none = self.use("analyser", {"paste": self.TWO})[0]["shows"]
         self.assertNotIn(" to  ", none); self.assertRegex(none, r"Gained most\s+search\s+before\s+now\s+change\s+boots")
@@ -341,6 +350,17 @@ class Sums(unittest.TestCase):
         got = self.out("read(given)", "Top queries,3/4/26 Clicks,4/3/26 Clicks,3/4/26 Impressions,4/3/26 Impressions\nboots,20,10,200,100\n")
         self.assertEqual((got["rows"][0]["clicks"], got["rows"][0]["before"]["clicks"], got["names"], got["unsure"]), (20, 10, ["3/4/26", "4/3/26"], True))
         self.assertFalse(self.out("read(given)", "Top queries,Current clicks,Previous clicks,Current impressions,Previous impressions\nboots,20,10,200,100\n")["unsure"])
+
+    def test_dates_are_read_in_headings_that_are_not_in_english(self):
+        head = lambda a, b: "H\u00e4ufigste Suchanfragen," + ",".join(f"{when} {name}" for name in ("Klicks", "Impressionen", "CTR", "Position") for when in (a, b)) + "\n"
+        code = "(({ rows: [one], unsure, names }) => [one.clicks, one.before.clicks, one.impressions, one.position, unsure, names])(read(given))"
+        row = "tent,20,10,200,100,10%,10%,3,4\n"
+        october, november = "04.10.26 - 31.10.26", "01.11.26 - 28.11.26"
+        self.assertEqual(self.out(code, head(october, november) + row), [10, 20, 100, 4, False, [november, october]])
+        self.assertEqual(self.out(code, head(november, october) + row), [20, 10, 200, 3, False, [november, october]])
+        self.assertEqual(self.out(code, head("2025", "2026") + row)[:2], [10, 20])
+        self.assertEqual(self.out(code, head("Letzte", "Vorherige") + row), [20, 10, 200, 3, True, ["", ""]])
+        self.assertIn("don't name the same two periods", ask("read(given)", (head(october, november) + row).replace(f"{october} Impr", "X Impr"))["error"])
 
     def test_periods_that_cannot_be_told_apart_are_refused(self):
         for heads in ("Period A clicks,Period B clicks,Period A impressions,Period B impressions", "Clicks,Clicks,Impressions,Impressions", "Current clicks,Previous clicks,2026 impressions,2025 impressions",

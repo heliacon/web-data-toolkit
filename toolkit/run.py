@@ -48,8 +48,8 @@ STANDARD_SET = ["overview", "contribution", "query_classes", "reach", "outlier_d
 
 class Job:
     """One command: its arguments, the function that reports a wrong one and, once the config is read, what they mean."""
-    def __init__(self, args, error):
-        self.args, self.error = args, error
+    def __init__(self, args, error, defaults=None):
+        self.args, self.error, self.defaults = args, error, defaults or {}
 
     def read_config(self):
         args = self.args
@@ -308,15 +308,17 @@ def close_test(job, name):
     print(f"{name} ends on {args.end}" + (f" and not on {before}" if before and before != args.end else "") + ". Its pages can be in another test that starts after that")
 
 
-def only_for_new(job, name):
-    """Stops on the options that say how to pick a test, because the result of one doesn't use them."""
+# What each test command uses. The others share a parser with it, so without this they'd be accepted and do nothing.
+TEST_OPTIONS = {"the list of tests": (), "test NAME": ("name", "start", "end", "search_type", "exclude"), "test close": ("name", "end"),
+                "test new": ("start", "kind", "pairs", "label", "write", "group", "search_type", "exclude")}
+
+
+def only_used(job, command):
+    """Stops on the options that this test command doesn't use."""
     args = job.args
-    start = next((test.get("start") for test in job.cfg.get("tests", []) if test.get("name") == name), None)
-    if args.start and start and args.start != start:
-        raise SystemExit(f"test {name} starts on {start}, and --start can't move that. Leave it out, or use --end for the last day")
-    given = [option for option, on in (("--kind", args.kind != "site"), ("--pairs", args.pairs is not None), ("--label", args.label), ("--write", args.write), ("--compare", args.compare != "previous"), ("--by", args.by)) if on]
+    given = ["--" + name.replace("_", "-") for name, value in vars(args).items() if name not in ("action", "target", "more", "config", "engine", "out", "json", *TEST_OPTIONS[command]) and value != job.defaults[name]]
     if given:
-        raise SystemExit(f"the result of a test has no {' or '.join(given)}" + (": those are for test new" if not {"--compare", "--by"} & set(given) else ""))
+        raise SystemExit(f"{command} doesn't use {' or '.join(given)}" + (". The file with conversions goes in the config, as outcomes in files" if "--file" in given else ""))
 
 
 def page_reports(job):
@@ -325,11 +327,14 @@ def page_reports(job):
         first, second = job.args.target, job.args.more or job.args.name
         if job.args.more and job.args.name or first not in (None, "close") and second:
             raise SystemExit("a test has one name: test NAME, test --name NAME or test close NAME")
-        if first == "new":
+        if first == "new" and not job.args.name:
+            only_used(job, "test new")
             return new_test(job)
         if first == "close":
+            only_used(job, "test close")
             return close_test(job, second)
         job.args.target = first or second
+        only_used(job, "test NAME" if job.args.target else "the list of tests")
     args, cfg, engine, search_type, excluded, plan = job.args, job.cfg, job.engine, job.search_type, job.excluded, None
     try:
         if args.action == "pages":
@@ -347,7 +352,9 @@ def page_reports(job):
         else:
             if args.end:
                 check_date(args.end, "--end")
-            only_for_new(job, args.target)
+            start = next((test.get("start") for test in cfg.get("tests", []) if test.get("name") == args.target), None)
+            if args.start and start and args.start != start:
+                raise SystemExit(f"test {args.target} starts on {start}, and --start can't move that. Leave it out, or use --end for the last day")
             rows, notes, listing, label, sql, spans, plan = pages.page_test(cfg, engine, args.target, args.end, search_type, excluded, bool(args.search_type))
             search_type = plan["search_type"]
             period = {"current": [str(day) for day in spans["after"]], "comparison": [str(day) for day in spans["before"]]}
@@ -747,7 +754,7 @@ def main(argv=None):
 
     # These work on a saved run or on several configs, so they come before the config is read.
     before_config = {"list": list_reports, "playbooks": list_playbooks, "pack": make_pack, "render": make_page, "portfolio": portfolio, "sites": several_sites}
-    job = Job(args, parser.error)
+    job = Job(args, parser.error, vars(parser.parse_args([args.action])))
     if args.action in before_config:
         return before_config[args.action](job)
     if args.action == "dashboard" and args.target:

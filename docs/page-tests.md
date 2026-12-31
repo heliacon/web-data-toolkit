@@ -150,7 +150,7 @@ the test says 15.5%, with a range of 4.6% to 26.6%.
 
 - All the amounts have to be in one currency. It stops at the first row in another one, because the amounts are added up.
 - If refunds take a total to zero or below then there's no percentage for it. You still get the other metrics.
-- When your groups are lists of URLs, a page counts for its orders even if Google didn't show it in these dates. With a pattern or a column it can't be put in a group, so
+- When every group is a list of URLs, a page counts for its orders even if Google didn't show it in these dates. With a pattern or a column it can't be put in a group, so
   the result says how many orders that leaves out.
 
 ## Check the test before you use it

@@ -88,14 +88,15 @@ const source = (label, use, example = null, named = null) => {
     const guessed = good.filter((one) => one.table.guess).map((one) => one.name).join(" and "), unsure = good.filter((one) => one.table.unsure);
     if (!good.length) { reject(bad.join(" ") || "There's nothing in there to read."); return; }
     tell([`Read ${good.map((one) => `${one.name} (${count(one.table.rows.length, "row")}${left(one)})`).join(", ")}.`, guessed && `The headings aren't in English, so I took ${guessed} for searches.`,
-      ...unsure.map((one) => `The dates in the headings of ${one.name} can be read in two ways. I took ${one.table.names[0]} as the later period, because Search Console writes that one first.`), bad.length && `Not read: ${bad.join(" ")}`].filter(Boolean).join(" "));
+      ...unsure.map((one) => (one.table.names[0] ? `The dates in the headings of ${one.name} can be read in two ways. I took ${one.table.names[0]} as the later period, because Search Console writes that one first.` : `The headings of ${one.name} don't have dates that I can read. I took the first column of each number as the later period, because Search Console writes that one first.`)), bad.length && `Not read: ${bad.join(" ")}`].filter(Boolean).join(" "));
     if (!sample) own = { good, said };
     hand(good);
   };
   // The brand of the example goes in with it and out again when a file of your own comes, unless you've changed it.
-  const brand = (now) => { if (named && now) { if (!sample) kept = named.value || ""; named.value = BRAND; } else if (named && sample && named.value === BRAND) named.value = kept; sample = now; };
+  // Going back to your own file always brings back the brand you had with it.
+  const brand = (now, whole = false) => { if (named && now) { if (!sample) kept = named.value || ""; named.value = BRAND; } else if (named && sample && (whole || named.value === BRAND)) named.value = kept; sample = now; };
   const again = (texts, made = false, pasted = false) => { turn += 1; picker.value = ""; inUse = pasted ? paste.value : null; brand(made); if (!made) own = null; run(texts); mark(); };
-  const restore = () => { turn += 1; brand(false); tell(own.said); hand(own.good); };
+  const restore = () => { turn += 1; brand(false, true); tell(own.said); hand(own.good); };
   paste.addEventListener("input", mark);
   picker.addEventListener("change", async () => {
     const texts = {}, mine = turn += 1;
@@ -367,7 +368,8 @@ const TOOLS = {
 
   migration(root) {
     const out = place(), days = [box("Days in the earlier file", { type: "number", min: 1, value: 28 }), box("Days in the later file", { type: "number", min: 1, value: 28 })], moves = box("Old and new addresses, with a comma between them", { rows: 4, placeholder: "https://www.example.com/old/,https://www.example.com/new/" }), files = [[], []];
-    let sample = false;
+    const boxes = [...days, moves];
+    let sample = false, typed = [], filled = [];              // what was in the boxes before the example, and what the example put there
     const show = () => into(out, () => {
       if (!files[0].length || !files[1].length || !moves.input.value.trim()) return [];
       const { list, left } = M.movesOf(moves.input.value), got = M.migration(best(files[0], "page"), best(files[1], "page"), list, days.map((one, n) => M.amount(one.input.value, `Days in the ${n ? "later" : "earlier"} file`, { least: 1 })));
@@ -379,13 +381,13 @@ const TOOLS = {
     });
     // Your own file doesn't go with the other half of the example.
     const take = (n) => (some, made) => {
-      if (sample && !made) { sample = false; if (moves.input.value === EXAMPLES.moves) moves.input.value = ""; both[1 - n].clear(); }
+      if (sample && !made) { sample = false; boxes.forEach((one, at) => { if (one.input.value === filled[at]) one.input.value = typed[at]; }); both[1 - n].clear(); }
       files[n] = some;
       show();
     };
-    [...days, moves].forEach((one) => waits(one.input, out, show));
+    boxes.forEach((one) => waits(one.input, out, show));
     const both = [source("Pages.csv from before the move", take(0)), source("Pages.csv from after the move", take(1))];
-    const example = () => { sample = true; moves.input.value = EXAMPLES.moves; days.forEach((one) => { one.input.value = 28; }); ["before", "after"].forEach((name, n) => both[n].read({ [`the example from ${name} the move`]: EXAMPLES[name] }, true)); };
+    const example = () => { if (!sample) typed = boxes.map((one) => one.input.value); sample = true; filled = ["28", "28", EXAMPLES.moves]; boxes.forEach((one, at) => { one.input.value = filled[at]; }); ["before", "after"].forEach((name, n) => both[n].read({ [`the example from ${name} the move`]: EXAMPLES[name] }, true)); };
     root.append(EXAMPLES.moves ? el("button", { type: "button", class: "small", onclick: example }, "Try it with an example") : null, ...both, el("div", { class: "filters" }, days.map((one) => one.view)), moves.view, out);
   },
 };
