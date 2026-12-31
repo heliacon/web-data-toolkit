@@ -39,7 +39,7 @@ const table = (title, heads, rows, { most = 25, file = null, name = title, note 
   const named = id ? { id } : {};
   if (!rows.length) return el("div", {}, el("h3", named, title), el("p", {}, note || "Nothing to list."));
   const shown = rows.slice(0, most), made = sampling ? "example-" : "", save = () => {
-    const link = el("a", { download: `${made}${file || title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv`, href: URL.createObjectURL(new Blob([M.toCsv(heads, full || rows.map((row) => plain(row.map(wordOf))))], { type: "text/csv" })) });
+    const link = el("a", { download: `${made}${(file || title.toLowerCase().replace(/[^a-z0-9]+/g, "-")).replace(/^example-/, "")}.csv`, href: URL.createObjectURL(new Blob([M.toCsv(heads, full || rows.map((row) => plain(row.map(wordOf))))], { type: "text/csv" })) });
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };
@@ -104,7 +104,7 @@ const source = (label, use, example = null, named = null) => {
   let turn = 0;                                          // a large file that's still being read must not replace a newer one
   let sample = false, said = "", own = null, inUse = null, kept = "";                      // own is the last file of somebody's own, which stays out of the example
   const tell = (text) => { said = text; say.textContent = text; };
-  const hand = (good) => { const before = handing; back.hidden = !(example && sample && own); handing = sample; use(good, sample); handing = before; };
+  const hand = (good) => { back.hidden = !(example && sample && own); use(good, sample); };
   // An empty list goes to the tool when nothing could be read, so the answer from the file before doesn't stay under the reason.
   const reject = (why, short = why) => { tell(why); heard = short; hand([]); };
   const mark = () => { draft.textContent = paste.value.trim() && paste.value !== inUse ? "These rows aren't in use. Choose Use these rows to read them." : ""; };
@@ -116,7 +116,7 @@ const source = (label, use, example = null, named = null) => {
     if (!good.length) { reject(bad.join(" ") || "There's nothing in there to read.", bad[0]); return; }
     tell([`Read ${good.map((one) => `${one.name} (${count(one.table.rows.length, "row")}${left(one)})`).join(", ")}.`, guessed && `The headings aren't in English, so I took ${guessed} for searches.`,
       ...unsure.map((one) => (one.table.names[0] ? `The dates in the headings of ${one.name} can be read in two ways. I took ${one.table.names[0]} as the later period, because Search Console writes that one first.` : `The headings of ${one.name} don't have dates that I can read. I took the first column of each number as the later period, because Search Console writes that one first.`)), bad.length && `Not read: ${bad.join(" ")}`].filter(Boolean).join(" "));
-    if (!sample) own = { good, said };
+    if (!sample) own = { good, said, inUse };
     const [read, out] = ["rows", "skipped"].map((what) => good.reduce((sum, one) => sum + (what === "rows" ? one.table.rows.length : one.table.skipped), 0));
     heard = `Read ${count(read, "row")}${out ? ` and left out ${whole(out)}` : ""}.`;
     hand(good);
@@ -125,7 +125,7 @@ const source = (label, use, example = null, named = null) => {
   // Going back to your own file always brings back the brand you had with it.
   const brand = (now, whole = false) => { if (named && now) { if (!sample) kept = named.value || ""; named.value = BRAND; } else if (named && sample && (whole || named.value === BRAND)) named.value = kept; sample = now; };
   const again = (texts, made = false, pasted = false) => { turn += 1; picker.value = ""; inUse = pasted ? paste.value : null; brand(made); if (!made) own = null; run(texts); mark(); };
-  const restore = (move = true) => { turn += 1; brand(false, true); tell(own.said); heard = "Your own file is back."; hand(own.good); if (move) picker.focus?.(); };
+  const restore = (move = true) => { turn += 1; brand(false, true); tell(own.said); inUse = own.inUse; mark(); heard = "Your own file is back."; hand(own.good); if (move) picker.focus?.(); };
   paste.addEventListener("input", mark);
   picker.addEventListener("change", async () => {
     const texts = {}, mine = turn += 1;
@@ -152,8 +152,8 @@ const source = (label, use, example = null, named = null) => {
   return view;
 };
 const best = M.pick;
-// Whether the rows a tool gets are the example's, and whether the result that's being made is. The result says so and its downloads too.
-let handing = null, sampling = false;
+// Whether the result that's being made is the example's, which the tool tells into. The result says so and its downloads too.
+let sampling = false;
 // One short line for a screen reader: how many rows were read, and the answer or what's wrong. The tables themselves would be read out whole on
 // every key press. heard is what the file has to say, and the result that follows takes it along.
 const live = el("p", { class: "tool-live", role: "status" });
@@ -164,11 +164,10 @@ const announce = (...some) => { if (starting) return; const text = [heard, ...so
 // not what it took from them, so a file of the wrong kind can't leave the rows of the last one behind.
 const VERDICT = { "no clear change": "can't be told apart from normal day-to-day variation, which isn't proof that nothing changed", "too few days to tell": "can't be tested, because there are too few days" };
 const says = (verdict) => VERDICT[verdict] || `is ${verdict}`;
-const into = (place, make, files = null) => {
+const into = (place, make, files = null, sample = false) => {
   const inside = place.contains?.(document.activeElement);
   place.tell = null;
-  if (handing !== null) place.sample = handing;
-  sampling = !!place.sample;
+  sampling = sample;
   try { const parts = [files && !files.length ? [] : make()].flat().filter(Boolean); place.replaceChildren(...(sampling && parts.length ? [el("p", {}, el("b", {}, "This is example data, not yours."))] : []), ...parts); announce(place.tell || place.querySelector(".tool-answer")?.textContent || (place.firstChild ? "The results are ready." : "")); } catch (error) { place.replaceChildren(el("p", { class: "note" }, error.message)); announce(error.message); }
   place.setAttribute("aria-busy", "false");
   place.fold.show(true);
@@ -225,7 +224,7 @@ const TOOLS = {
     const has = (part) => now.some((one) => one.table.parts.includes(part)), kind = () => (has(asked) || !has(asked === "query" ? "page" : "query") ? asked : asked === "query" ? "page" : "query");
     const which = choice("What to list", [["Queries", "query"], ["Pages", "page"]], (part) => { asked = part; show(); });
     const clear = () => { brand.input.value = ""; show(); brand.input.focus?.(); };
-    const show = () => { pairing = null; which.hidden = !(has("query") && has("page")); which.pick(kind()); brand.view.hidden = now.length > 0 && kind() === "page"; into(out, make, now); list(); };
+    const show = () => { pairing = null; which.hidden = !(has("query") && has("page")); which.pick(kind()); brand.view.hidden = now.length > 0 && kind() === "page"; into(out, make, now, sample); list(); };
     // Both files by name, also when the earlier one's panel is closed. The example only has its own.
     const list = () => {
       const line = (name, files, view, button, more = "") => (files.length ? el("p", {}, `${name}: ${files.map((one) => one.name).join(", ")}${more}. `, el("button", { type: "button", class: "small", onclick: () => view.clear() }, button)) : null);
@@ -296,7 +295,7 @@ const TOOLS = {
       } catch (error) { answer = error.message; }
       return [mark.note, el("p", { class: "tool-answer" }, answer), from && el("p", {}, from),
         table(`${sample ? "Example" : "Your"} click rate by position`, ["position", "searches", "impressions", "CTR", "smoothed"], curve.map((row) => [row.position, row.searches, whole(row.impressions), percent(row.ctr), percent(row.curve)]), { most: 20, key: [0, 1, 3] })];
-    }, files);
+    }, files, sample);
     [brand, at, shown].forEach((one) => one.input.addEventListener("input", show));
     root.append(source("Queries.csv from your export", (some, made) => { files = some; sample = made; show(); }, "queries", brand.input), el("div", { class: "filters" }, at.view, shown.view), brand.view, out.fold, out);
   },
@@ -314,16 +313,16 @@ const TOOLS = {
 
   brand(root) {
     const out = place(), brand = box("Your brand", { placeholder: "acme|acme shop" }, "Put | between spellings.");
-    let files = [];
+    let files = [], sample = false;
     const show = () => into(out, () => {
       const test = brandOf(brand.input);
       if (!test) return [el("p", {}, "Fill in your brand.")];
       const rows = best(files, "query").rows, got = M.brandShare(rows, test), all = got.brand.clicks + got.other.clicks, shown = got.brand.impressions + got.other.impressions, line = (name, one) => [name, whole(one.searches), whole(one.clicks), percent(all ? one.clicks / all : null), whole(one.impressions), percent(shown ? one.impressions / shown : null)];
       return [el("p", { class: "tool-answer" }, all ? `${percent(got.brand.clicks / all)} of the clicks in this file are from brand searches` : "There are no clicks in this file"), table("Brand and non-brand", ["group", "searches", "clicks", "share of clicks", "impressions", "share of impressions"], [line("brand", got.brand), line("non-brand", got.other)], { key: [0, 3, 5] }),
         table("Counted as brand", ["search", "clicks"], rows.filter((row) => test.test(row.query)).sort((a, b) => b.clicks - a.clicks).map((row) => [row.query, whole(row.clicks)]), { most: 10, note: "Check these, because a short name can match other words." }), el("p", {}, "It only counts the searches in the file. The ones Google doesn't name could be either.")];
-    }, files);
+    }, files, sample);
     brand.input.addEventListener("input", show);
-    root.append(source("Queries.csv from your export", (some) => { files = some; show(); }, "queries", brand.input), brand.view, out.fold, out);
+    root.append(source("Queries.csv from your export", (some, made) => { files = some; sample = made; show(); }, "queries", brand.input), brand.view, out.fold, out);
   },
 
   regex(root) {
@@ -339,7 +338,7 @@ const TOOLS = {
 
   group(root) {
     const out = place(), paste = box("Searches, one on each line", { rows: 4 });
-    let files = [], mode = "file";
+    let files = [], sample = false, mode = "file";
     // The file and the typed searches are kept apart, so the figures of a file never stand next to somebody's own list.
     const show = () => into(out, () => {
       const typed = mode === "text", rows = typed ? paste.input.value.split("\n").map((one) => one.trim()).filter(Boolean).map((query) => ({ query, clicks: 0, impressions: 0 })) : files.length ? best(files, "query").rows : [];
@@ -348,9 +347,9 @@ const TOOLS = {
       const shared = groups.filter((one) => one.group !== "(no shared word)").length;
       out.tell = `${shared ? count(shared, "group") : "No groups"} from ${typed ? count(rows.length, "typed search", "typed searches") : count(rows.length, "search", "searches")}.`;
       return [table("Groups", ["group", "searches", ...(typed ? [] : ["clicks", "impressions"]), "for example"], groups.map((one) => [one.group, whole(one.searches), ...(typed ? [] : [whole(one.clicks), whole(one.impressions)]), one.examples.join(", ")]), { key: typed ? null : [0, 1, 2], note: `From ${typed ? count(rows.length, "typed search", "typed searches") : `${count(rows.length, "search", "searches")} in the file`}. Each search is in one group, the word it shares with the most others, and a word counts when 3 searches have it. It goes by words and doesn't know that tent and shelter mean the same.` })];
-    });
+    }, null, sample && mode === "file");
     paste.input.addEventListener("input", show);
-    const from = source("Queries.csv from your export", (some) => { files = some; show(); }, "queries"), swap = (to) => { mode = to; from.hidden = to !== "file"; paste.view.hidden = to !== "text"; };
+    const from = source("Queries.csv from your export", (some, made) => { files = some; sample = made; show(); }, "queries"), swap = (to) => { mode = to; from.hidden = to !== "file"; paste.view.hidden = to !== "text"; };
     const which = choice("Where the searches come from", [["From a file", "file"], ["Type them in", "text"]], (to) => { swap(to); show(); });
     which.pick("file"); swap("file");
     root.append(which, from, paste.view, out.fold, out);
@@ -358,8 +357,8 @@ const TOOLS = {
 
   significance(root) {
     const out = place(), length = box("Days in each period", { type: "number", min: 7, max: 364, value: 28 }, "Use a multiple of 7."), used = el("p", { class: "tool-used" });
-    let files = [];
-    const show = () => { used.textContent = ""; into(out, make, files); };
+    let files = [], sample = false;
+    const show = () => { used.textContent = ""; into(out, make, files, sample); };
     const make = () => {
       const got = M.drop(best(files, "date"), Number(length.input.value));
       used.textContent = M.daysNote(got, Number(length.input.value));
@@ -367,13 +366,13 @@ const TOOLS = {
       return [compared(got), el("p", { class: "tool-answer" }, `The change in clicks ${says(got.verdict)}`), table("A day on average", ["what", "before", "now", "change", "result"], [line("clicks", got), line("impressions", got.impressionsTest)], { name: "daily averages", note: span(got), key: [0, 3, 4] })];
     };
     waits(length.input, out, show);
-    root.append(source("Chart.csv or Dates.csv from your export", (some) => { files = some; show(); }, "dates"), length.view, used, out.fold, out);
+    root.append(source("Chart.csv or Dates.csv from your export", (some, made) => { files = some; sample = made; show(); }, "dates"), length.view, used, out.fold, out);
   },
 
   drop(root) {
     const out = place(), length = box("Days in each period", { type: "number", min: 7, max: 364, value: 28 }, "Use a multiple of 7."), used = el("p", { class: "tool-used" });
-    let files = [];
-    const show = () => { used.textContent = ""; into(out, make, files); };
+    let files = [], sample = false;
+    const show = () => { used.textContent = ""; into(out, make, files, sample); };
     const make = () => {
       const got = M.drop(best(files, "date"), Number(length.input.value)), [before, now] = got.rows, shown = got.paired ? now : [...before, ...now], since = shown[0].date, late = UPDATES.filter((one) => one.start <= got.to && (one.end || "9999") >= since);
       used.textContent = M.daysNote(got, Number(length.input.value));
@@ -393,12 +392,12 @@ const TOOLS = {
       return parts;
     };
     waits(length.input, out, show);
-    root.append(source("Your export, with Chart.csv or Dates.csv in it", (some) => { files = some; show(); }, "dates"), length.view, used, out.fold, out);
+    root.append(source("Your export, with Chart.csv or Dates.csv in it", (some, made) => { files = some; sample = made; show(); }, "dates"), length.view, used, out.fold, out);
   },
 
   updates(root) {
     const out = place();
-    root.append(source("Chart.csv or Dates.csv from your export", (files) => into(out, () => {
+    root.append(source("Chart.csv or Dates.csv from your export", (files, made) => into(out, () => {
       const days = M.daily(best(files, "date")), near = (from, to) => days.filter((row) => row.date >= from && row.date <= to), day = (iso, move) => M.iso(Date.parse(`${iso}T00:00:00Z`) + move * 86400000), mean = (rows) => (rows.length ? rows.reduce((sum, row) => sum + row.clicks, 0) / rows.length : null);
       const chart = lines("Clicks by day, with Google updates along the top", [{ name: "each day", values: days.map((row) => row.clicks), kind: "thin" }, { name: "7-day average", values: week(days.map((row) => row.clicks)), kind: "thick" }], { days: days.map((row) => row.date), bands: UPDATES });
       const rows = UPDATES.filter((one) => one.start <= days.at(-1).date && (one.end || "9999") >= days[0].date).map((one) => {
@@ -408,39 +407,39 @@ const TOOLS = {
       });
       out.tell = `${count(rows.length, "Google update")} in these dates.`;
       return [chart, table("Each update", ["update", "from", "to", "clicks a day, 14 days before", "clicks a day, 14 days after", "change", "other updates"], rows, { key: [0, 5, 6], note: `Choose an update to mark its dates on the chart. A change after an update doesn't show that the update caused it. ${listed()}, so an update before or after that isn't here.` }), limits("Whether an update caused a change. Two things at the same time isn't proof, and the season moves clicks too.", "Which pages it touched. That takes a file with pages and dates.")];
-    }, files), "dates"), out.fold, out);
+    }, files, made), "dates"), out.fold, out);
   },
 
   competing(root) {
     const out = place();
-    root.append(source("A file with the query and the page on each row", (files) => into(out, () => {
+    root.append(source("A file with the query and the page on each row", (files, made) => into(out, () => {
       const file = files.find((one) => one.table.parts.includes("query") && one.table.parts.includes("page")) || files[0], got = M.competing(file.table);
       const called = paths(got.flatMap((one) => one.pages.map((page) => page.page))), share = (page) => percent(page.share, 0), at = (page) => (page.position === null ? "" : tenth(page.position));
       const split = (pages) => ({ text: pages.map((page) => `${page.page} (${share(page)}${at(page) && `, ${at(page)}`})`).join("  "), view: () => el("ul", { class: "tool-split" }, pages.map((page) => { const cell = called(page.page); return el("li", {}, el("b", {}, share(page)), el("div", {}, cell.view ? cell.view() : cell, at(page) && el("small", {}, `position ${at(page)}`))); })) });
       out.tell = `${count(got.length, "search", "searches")} to review.`;
       return [table("Searches to review", ["search", "pages, with their share of the impressions and average position", "impressions", "clicks"], got.map((one) => [one.query, split(one.pages), whole(one.impressions), whole(one.clicks)]), { key: [0, 1], note: got.length ? "Each of these searches shows two or more of your pages, and each page has 10% or more of the impressions of a search with 100 or more. That makes it worth a look. Two pages in the results don't prove any harm." : "No search with 100 impressions shows two pages that each have 10% or more of them." }),
         limits("Whether Google keeps swapping them. That takes dates too.", cutNote([file.table]))];
-    }, files), "competing"), out.fold, out);
+    }, files, made), "competing"), out.fold, out);
   },
 
   decay(root) {
     const out = place();
-    root.append(source("A file with the page and the date on each row", (files) => into(out, () => {
+    root.append(source("A file with the page and the date on each row", (files, made) => into(out, () => {
       const file = files.find((one) => one.table.parts.includes("page") && one.table.parts.includes("date")) || files[0], got = M.decay(file.table), called = paths(got.rows.map((row) => row.page)), line = (row) => [called(row.page), `${row.peak[0]} to ${row.peak[1]}`, tenth(row.before), tenth(row.now), percent(row.change, 0).replace("-", "\u2212"), row.ago === null ? "no data" : tenth(row.ago), row.seasonal ? "probably seasonal" : "fading"];
       out.tell = `${count(got.rows.length, "page")} falling for months.`;
       return [table("Pages that have been falling for months", ["page", "best 12 weeks", "clicks a day in the best 12 weeks", `clicks a day from ${got.latest[0]} to ${got.latest[1]}`, "change", "clicks a day in the same weeks a year before", "status"], got.rows.map(line), { key: [0, 4, 6], note: `The best 12 weeks of each page against the latest, ${got.latest[0]} to ${got.latest[1]}. It lists pages with 30 clicks or more at their best that are still down in each of the last three months.` }),
         limits(got.year ? null : "Whether a page is only out of season. The file doesn't have the same weeks of last year.", "Why. It could be a lower position, fewer searches or a lower click rate.")];
-    }, files), "decay"), out.fold, out);
+    }, files, made), "decay"), out.fold, out);
   },
 
   seasons(root) {
     const out = place(), names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-    root.append(source("A file with two full years of dates", (files) => into(out, () => {
+    root.append(source("A file with two full years of dates", (files, made) => into(out, () => {
       const got = M.seasons(best(files, "date"));
       return [el("p", { class: "tool-answer" }, got.seasonal ? "Similar monthly patterns in both years" : "Monthly patterns differed across the two years"), got.seasonal ? el("p", {}, "Repeated campaigns can produce this too.") : null,
         lines("Clicks a day against the usual month of that year", got.rows[0].levels.map((_one, n, all) => ({ name: got.years[n], values: got.rows.map((row) => row.levels[n]), kind: n === all.length - 1 ? "thick" : n === all.length - 2 ? "thin" : "dash" })), { days: names.map((name) => name.slice(0, 3)), format: (value) => percent(value, 0), across: "month" }),
         table("Each month", ["month", ...got.years], got.rows.map((row) => [names[Number(row.month) - 1], ...row.levels.map((value) => percent(value, 0))]), { most: 12, note: "100% is an ordinary month of that year." }), limits("Whether it's the season or something you do at the same time every year.", "The next year. Two years can agree by luck. Steady growth or decline is taken out before the years are compared.")];
-    }, files), "seasons"), out.fold, out);
+    }, files, made), "seasons"), out.fold, out);
   },
 
   migration(root) {
@@ -457,16 +456,17 @@ const TOOLS = {
         known && known < got.rows.length ? el("p", { class: "note" }, `${count(got.rows.length - known, "new page")} of ${whole(got.rows.length)} ${got.rows.length - known === 1 ? "has" : "have"} no old address in the earlier file, so these figures don't have what ${got.rows.length - known === 1 ? "it" : "they"} had before.`) : null,
         table("Each new page", ["new page", "old pages", "before", "at the new address", "still at the old ones", "moved to the new address", "kept at both addresses", "to check"], got.rows.map((row) => [short(row.to), row.from.join("  "), tenth(row.was), tenth(row.now), tenth(row.left), share(row.moved), share(row.kept), [row.known ? "" : "no old address of it is in the earlier file, so check how it's written", row.seen ? "" : "not seen in search yet"].filter(Boolean).join("; ") || "nothing"]), { key: [0, 5, 7], note: "Clicks a day. Moved to the new address is what the new page has now, as a share of what it and the old pages had before. Kept at both addresses also counts what the old pages still get." }),
         table("Pages with clicks that are gone and aren't in your list", ["page", "clicks a day before"], got.missing.map((row) => [old(row.page), tenth(row.was)])), limits("Whether the redirects work. That takes a crawl.", "Whether the site as a whole fell in the same weeks. Look at that first.", cutNote(files.map((one) => one)))];
-    });
+    }, null, sample);
     // Your own file doesn't go with the other half of the example, so that one goes back to what it was before.
-    const leave = () => { sample = false; boxes.forEach((one, at) => { if (one.input.value === filled[at]) one.input.value = typed[at]; }); };
+    // A box you changed while the example was there stays with a new file, and the way back brings back what you had.
+    const leave = (whole = false) => { sample = false; boxes.forEach((one, at) => { if (whole || one.input.value === filled[at]) one.input.value = typed[at]; }); };
     const take = (n) => (some, made) => {
       if (sample && !made) { leave(); both[1 - n].home(); }
       files[n] = some;
       back.hidden = !(sample && both.some((one) => one.held()));
       show();
     };
-    const back = el("button", { type: "button", class: "small", onclick: () => { leave(); both.forEach((one) => one.home()); first.focus?.(); } }, "Go back to your own files");
+    const back = el("button", { type: "button", class: "small", onclick: () => { leave(true); both.forEach((one) => one.home()); first.focus?.(); } }, "Go back to your own files");
     back.hidden = true;
     boxes.forEach((one) => waits(one.input, out, show));
     const both = [source("Pages.csv from before the move", take(0)), source("Pages.csv from after the move", take(1))];

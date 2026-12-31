@@ -72,9 +72,11 @@ new Function("Measure", fs.readFileSync(tools, "utf8"))(require(measure));
     if (step.click) { const found = root.all((one) => one.tag === "button" && one.textContent === step.click); if (!found.length) throw new Error("no button " + step.click); await found[step.nth || 0].fire("click"); }
     if (step.draft) { const text = sources[step.from || 0].all((one) => one.tag === "textarea")[0]; text.value = step.draft; await text.fire("input"); }
     if (step.half) { boxes[step.half[0]].value = step.half[1]; await boxes[step.half[0]].fire("input"); }
+    let saved = null;
+    if (step.save) { URL.createObjectURL = () => ""; URL.revokeObjectURL = () => {}; Node_.prototype.click = function () { saved = this.set.download; }; await root.all((one) => one.tag === "button" && one.textContent.startsWith("Download"))[0].fire("click"); }
     if (step.hear) await new Promise((done) => setTimeout(done, 400));
     const seen = (one) => (one.hidden ? "" : one.kids.map((kid) => (kid instanceof Node_ ? seen(kid) : String(kid))).join(" "));
-    out.push({ all: seen(root), busy: root.querySelector(".tool-out").set["aria-busy"] === "true", drafts: sources.map((one) => one.all((two) => two.tag === "textarea")[0].value), boxes: boxes.map((one) => one.value), says: sources.map((one) => one.all((two) => two.set.class === "tool-say")[0].textContent), live: document.body.kids[0].textContent, shows: root.querySelector(".tool-out").textContent });
+    out.push({ saved, all: seen(root), busy: root.querySelector(".tool-out").set["aria-busy"] === "true", drafts: sources.map((one) => one.all((two) => two.tag === "textarea")[0].value), boxes: boxes.map((one) => one.value), says: sources.map((one) => one.all((two) => two.set.class === "tool-say")[0].textContent), live: document.body.kids[0].textContent, shows: root.querySelector(".tool-out").textContent });
   }
   console.log(JSON.stringify(out));
   process.exit(0);                                       // a box that waits before it works would keep Node open
@@ -175,6 +177,10 @@ class Page(unittest.TestCase):
             self.assertEqual([back[name] for name in ("shows", "boxes", "says", "all")], [before[name] for name in ("shows", "boxes", "says", "all")])
         one = self.use("migration", *mine, {"example": 1}, {"files": {"newer.csv": self.PAGES}, "from": 1}, window=self.MOVE)[-1]       # the other file comes back too
         self.assertIn("old.csv", one["says"][0]); self.assertIn("newer.csv", one["says"][1]); self.assertIn("/mine/", one["boxes"][2]); self.assertIn("moved to the new address", one["shows"])
+        before, *_rest, back = self.use("migration", {"type": [0, "14"]}, *mine, {"example": 1}, {"type": [0, "56"]}, {"click": "Go back to your own files"}, window=self.MOVE)[3:]
+        self.assertEqual((back["boxes"], back["shows"]), (before["boxes"], before["shows"]))           # what was changed in the example doesn't stay
+        back = self.use("migration", {"paste": self.PAGES}, {"paste": self.PAGES, "from": 1}, {"example": 1}, {"click": "Go back to your own files"}, window=self.MOVE)[-1]
+        self.assertNotIn("aren't in use", back["all"])
         self.assertNotIn("Go back", one["all"]); self.assertNotIn("Go back", self.use("migration", {"example": 1}, window=self.MOVE)[0]["all"])
 
     def test_old_addresses_that_are_not_in_the_file_are_not_called_pages_without_clicks(self):
@@ -195,6 +201,19 @@ class Page(unittest.TestCase):
         self.assertIn("This is example data, not yours.", self.use("migration", {"example": 1}, window=self.MOVE)[0]["shows"])
         typed = self.use("curve", {"example": 1}, {"type": [0, "4"]}, window={"WDT_EXAMPLES": {"queries": self.QUERIES}})[-1]
         self.assertIn("This is example data, not yours.", typed["shows"])
+
+    def test_your_own_rows_are_never_called_an_example(self):
+        given = {"WDT_EXAMPLES": {"queries": self.QUERIES}}
+        typed, back = self.use("group", {"example": 1}, {"click": "Type them in"}, {"type": [0, "red kite\nblue boat"]}, {"click": "From a file"}, window=given)[2:]
+        self.assertIn("(no shared word)", typed["shows"]); self.assertNotIn("example data", typed["shows"]); self.assertIn("This is example data", back["shows"])
+        late = self.use("analyser", {"files": {"current.csv": self.ONE}}, {"example": 1}, {"files": {"earlier.csv": self.OLD}, "from": 1}, window=given)[-1]
+        self.assertIn("This is example data", late["shows"])                                 # an earlier file that comes in later isn't in it
+
+    def test_a_download_of_an_example_says_so_once(self):
+        given = {"WDT_EXAMPLES": {"queries": self.QUERIES}}
+        for tool, name in (("curve", "example-click-rate-by-position.csv"), ("group", "example-groups.csv")):
+            self.assertEqual(self.use(tool, {"example": 1, "save": 1}, window=given)[0]["saved"], name)
+            self.assertEqual(self.use(tool, {"paste": self.QUERIES, "save": 1}, window=given)[0]["saved"], name.replace("example-", "your-" if tool == "curve" else ""))
 
     def test_an_update_in_a_gap_of_the_file_is_listed(self):
         rows = [row for row in days(60, lambda n: 5, "2026-03-01").splitlines() if not "2026-03-23" <= row[:10] <= "2026-03-26" or row.startswith("date")]
