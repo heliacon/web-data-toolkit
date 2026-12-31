@@ -24,8 +24,8 @@ Goal: the same question gets the same query and the same rules, for any site.
 Prefer, in this order: a **playbook**, then a **named report**, then a standard `queries/` report via `sqlfile`. Use
 custom SQL only when nothing fits. Say so and save it under `queries/custom/` with a header.
 
-The question-to-command map is `docs/questions.md` in the repository: one table for every question, then the
-companion article's questions. Use it to pick the playbook or report. All commands are `python3 -m toolkit.run ...`.
+The question-to-command map is `docs/questions.md` in the repository: ten tasks with a guide for each, then every
+question with its command. Use it to pick the playbook or report. All commands are `python3 -m toolkit.run ...`.
 
 - Playbooks write `FINDINGS.md` and `findings.json` (a short summary, numbered findings with sources, then
   limits). Report them in order, with numbers and units as written, limits next to the headline. `--json` gives machine-readable output. Every answer

@@ -21,6 +21,9 @@ Then test the second pair, for example with `ask diagnose`:
 - If p is 0.003, the fall is more than the usual ups and downs. Give its size and range, then look for the cause.
 - If p is 0.3, you can't tell the fall from a normal month. That isn't proof that nothing changed.
 
+To test a change to some of your pages, [compare them in pairs with pages you left alone](../../docs/page-tests.md). Two periods of the same pages can't separate your change
+from everything else that happened.
+
 ## The basics
 
 - Compare days with days, because a single impression or click isn't a separate observation.
