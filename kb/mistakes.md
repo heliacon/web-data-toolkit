@@ -2,8 +2,7 @@
 
 ## Four core errors
 
-The numbers come from the demo data on 18 Dec 2026, so you can run `python3 -m toolkit.demo /tmp/kbf-demo` and get the same ones. The [data
-guide](../skills/search-console-data/SKILL.md) has the Google sources.
+Each one gives a wrong number from correct data. The [data guide](../skills/search-console-data/SKILL.md) has the Google sources.
 
 <!-- agents -->
 Never report these as the user's numbers.
@@ -16,6 +15,17 @@ Never report these as the user's numbers.
 | **Averages averaged** | `AVG(ctr)` or `AVG(position)` over rows or days, so a tiny row counts as much as a huge one | CTR is `SUM(clicks) / SUM(impressions)`. Position is `SUM(sum_*position) / SUM(impressions) + 1` | `python3 -m toolkit.run sql <report> --start D1 --end D2 \| grep -ic 'avg('` prints 0 | For web search in November 2026 the average of the CTRs is 8.56% and the real one is 7.20%. The overview report has it as `ctr_now` 0.072 |
 | **Totals compared over unequal days** | A 31-day month against a 30-day month, or a period with days missing | Divide each total by the days that have data and compare those | `python3 -m toolkit.run run overview --start D1 --end D2` has per-day columns and `sql overview` prints the query that counts the days | August 2026 had 465 clicks in 31 days and September had 450 in 30. The total fell 3.2% but it's 15.0 a day in both |
 | **Average position calculated wrongly** | No `+ 1` on a sum that starts at zero, a plain average that ignores impressions, or a position for Discover or Google News | `SUM(sum_position) / SUM(impressions) + 1`, with `sum_top_position` on the site table. Discover and Google News don't have one | `python3 -m toolkit.run sql overview --start D1 --end D2 \| grep -o 'SUM(sum_[a-z_]*position)'` shows the sums it divides | For web search in November 2026 it's 3.0 without the `+ 1` and 4.0 with it. The overview report has `position_now` 4.0 |
+
+## Reproduce these examples
+
+The demo numbers are from 18 Dec 2026. This makes the same data in a folder of its own, and its config is what the commands above need:
+
+```
+python3 -m toolkit.demo /tmp/kbf-demo
+python3 -m toolkit.run run overview \
+  --config /tmp/kbf-demo/config.json \
+  --start 2026-11-01 --end 2026-11-30
+```
 
 ## Other mistakes
 

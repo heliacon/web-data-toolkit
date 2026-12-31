@@ -42,7 +42,8 @@ On a site with about 5,000 pages, follow-up phrases were far more common among t
 AI figures for a page and not for a query, so I could only use pages on days when all of their impressions were AI or none were. Days with a mix are
 left out, most of what's left is quiet pages and the figures have AI Overviews and AI Mode together.
 
-This is 18 May to 24 December 2026. Each count is one query on one page on one day:
+This is one site from 18 May to 24 December 2026, so it can't tell you how likely it is that a search came from AI Mode, there or on your site. Each count is one query on
+one page on one day:
 
 | Queries | Count | AI share of that count | Same pages, these queries | Same pages, other queries |
 |---|---|---|---|---|
@@ -52,7 +53,7 @@ This is 18 May to 24 December 2026. Each count is one query on one page on one d
 | `question` | 12,037 | 2.8% | 2.6% | 1.8% |
 | `long` | 4,650 | 2.1% | 2.0% | 1.9% |
 
-It's not the chance that a search like that used AI Mode, on that site or on yours. The follow-ups found about one in eight of the AI
+The follow-ups found about one in eight of the AI
 queries in the count, and questions hardly differed from the other queries on the same pages. You can [run the same check on your
 site](#do-the-signals-find-ai-searches).
 

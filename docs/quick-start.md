@@ -11,8 +11,12 @@ git clone https://github.com/heliacon/web-data-toolkit.git
 cd web-data-toolkit
 ```
 
-The Python that comes with macOS is 3.9. If yours is older than 3.10, run `./setup.sh` now and then `source .venv/bin/activate` (on Windows,
-`.\setup.ps1` then `.\.venv\Scripts\Activate.ps1`).
+If yours is older, this gets you a newer one and asks before it installs anything:
+
+| System | Run this in the folder |
+|---|---|
+| macOS or Linux | `./setup.sh` then `source .venv/bin/activate` |
+| Windows | `.\setup.ps1` then `.\.venv\Scripts\Activate.ps1` |
 
 Then choose where your data comes from:
 

@@ -5,9 +5,21 @@ description: Statistics for Google Search Console (GSC) and organic search data 
 
 # Statistics for search data
 
-Compare whole days and match the weekdays. A test tells you how unusual the change is and it can't tell you the cause. The usual textbook tests don't
-fit, because impressions for one query rise and fall together, weekdays behave differently from weekends and one viral day can be bigger than a
-month's worth of change.
+Compare whole days and match the weekdays. A test tells you how unusual the change is and it can't tell you the cause.
+
+## Pick two periods you can compare
+
+Say you want to know if November 2026 was worse than October:
+
+| Periods | Weekdays in them | Use them? |
+|---|---|---|
+| 1 to 30 November and 1 to 31 October | 5 Sundays and 5 Mondays in November. October has 5 Thursdays, Fridays and Saturdays | No. If your site is quiet at weekends, part of the difference is the calendar |
+| 2 to 29 November and 5 October to 1 November | 4 of each in both | Yes |
+
+Then test the second pair, for example with `ask diagnose`:
+
+- If p is 0.003, the fall is more than the usual ups and downs. Give its size and range, then look for the cause.
+- If p is 0.3, you can't tell the fall from a normal month. That isn't proof that nothing changed.
 
 ## The basics
 
@@ -43,6 +55,12 @@ The code is in `toolkit/stats.py`. It only needs the Python standard library and
 <!-- agents -->
 Run it. Do not write these tests again.
 <!-- /agents -->
+
+## Why not a textbook test
+
+The usual ones don't
+fit, because impressions for one query rise and fall together, weekdays behave differently from weekends and one viral day can be bigger than a
+month's worth of change.
 
 ## What the tests assume
 

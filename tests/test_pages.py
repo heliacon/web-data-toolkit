@@ -6,6 +6,8 @@ import json
 import pathlib
 import random
 import re
+import shlex
+import shutil
 import sqlite3
 from contextlib import closing
 import subprocess
@@ -15,7 +17,7 @@ import unittest
 from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from toolkit import demo, pages as P, run as R, fetch as F  # noqa: E402
 
 SITE, HOST = "sc-domain:example.com", "www.example.com"
@@ -233,8 +235,13 @@ class PageReports(Site):
             result = self.run_it("test", "t")
         self.assertTrue(all(call.kwargs.get("paired") for call in compare.call_args_list)); self.assertTrue(compare.call_args_list)
         told = " ".join(result["notes"])
-        self.assertIn("in 10 pairs", told); self.assertIn("swapping the pages of a pair", told)
+        self.assertIn("in 10 pairs", told); self.assertIn("swapping the pages of a pair", told); self.assertIn("every pair is complete", told)
         self.assertEqual(self.clicks(result)["against_control"], 100.0); self.assertTrue(self.clicks(result)["beyond_chance"])
+
+    def test_a_pair_nobody_saw_is_not_called_complete(self):
+        self.pair_up(); self.sql("DELETE FROM searchdata_url_impression WHERE url LIKE '%/old/10' OR url LIKE '%/new/0'")
+        told = " ".join(self.run_it("test", "t")["notes"])
+        self.assertIn("In 1 of them neither page has impressions", told); self.assertNotIn("complete", told)
 
     def test_a_page_that_left_the_data_keeps_its_partner(self):
         self.pair_up(); self.sql("DELETE FROM searchdata_url_impression WHERE url LIKE '%/old/10'")
@@ -572,6 +579,51 @@ class Guide(unittest.TestCase):
             self.assertEqual([float(re.match(r"[-+.\d]+", cells[n]).group()) for n in (2, 5)], [new["against_control"], new["earlier_gap"]])
         low, high = map(float, rows["new", "clicks"]["interval_95"].split(".."))
         self.assertTrue(low <= 25 <= high)                 # the effect that was built in
+
+    def test_the_route_from_the_preview_to_the_result_works(self):
+        """ENH-468: the guide's own commands in its order, on data cut off the day before the start, and then the result it shows."""
+        text = (ROOT / "docs" / "page-tests.md").read_text()
+        route = text[text.index("## Let it pick the pages"):text.index("### What a result looks like")]
+        preview, write, read = [shlex.split(block.replace("\\\n", " ")) for block in re.findall(r"```\n(python3 .+?)\n```", route, re.S)]
+        self.assertEqual(write, [*preview, "--write"])
+        start = preview[preview.index("--start") + 1]
+        self.assertEqual(read[-1], f"titles-{start}")
+        with tempfile.TemporaryDirectory() as folder:
+            shop = pathlib.Path(folder, "shop")
+            subprocess.run([sys.executable, "site/showcase.py", str(shop)], cwd=ROOT, check=True, capture_output=True)
+            whole = json.loads((shop / "growth.json").read_text())
+            shutil.copy(shop / "growth.db", shop / "cut.db")
+            with closing(sqlite3.connect(shop / "cut.db")) as db, db:
+                for name in ("searchdata_url_impression", "searchdata_site_impression"):
+                    db.execute(f"DELETE FROM {name} WHERE data_date > '2026-11-01'")
+            early = {key: value for key, value in whole.items() if key != "tests"}
+            (shop / "test.json").write_text(json.dumps({**early, "sqlite_db": str(shop / "cut.db")}))
+            run = lambda command: subprocess.run([sys.executable, *(part.replace(start, "2026-11-02") for part in command[1:]), "--config", str(shop / "test.json"), "--out", f"{folder}/runs"],
+                                                 cwd=ROOT, check=True, capture_output=True, text=True).stdout
+            said = run(preview)
+            self.assertIn("nothing was changed", said); self.assertIn("can pick other pages", said); self.assertNotIn("tests", json.loads((shop / "test.json").read_text()))
+            self.assertIn("the result counts from 2026-11-30", run(write))
+            saved = json.loads((shop / "test.json").read_text())["tests"]
+            (shop / "test.json").write_text(json.dumps({**early, "tests": saved}))                   # four weeks later, with the new data pulled
+            result = json.loads(run([*read, "--json"]))
+        rows = {row["metric"]: row for row in result["rows"] if row["group"] == "changed"}
+        for metric, name in (("ctr", r"CTR \(main metric\)"), ("clicks", r"Clicks \(exploratory\)")):
+            cells = [cell.strip() for cell in re.search(rf"^\| {name} \|(.*)\|$", text, re.M).group(1).split("|")]
+            row = rows[metric]
+            self.assertEqual(cells, [f"{row['against_control']:+}%", row["interval_95"], str(row["p"]), str(row["beyond_chance"])])
+        self.assertEqual((rows["ctr"]["status"], rows["ctr"]["days"], rows["ctr"]["read_as"]), ("ready", 28, "main metric"))
+        self.assertIn("the pages are in 13 pairs", " ".join(result["notes"])); self.assertIn("every pair is complete", " ".join(result["notes"]))
+        self.assertIn("| Pairs | 13, and every pair is complete.", text)
+
+    def test_the_simulation_makes_the_table_in_the_guide(self):
+        """ENH-469: the whole table takes minutes, so this makes a few trials of it and checks the settings the guide gives."""
+        import simulate_page_tests as made
+        self.assertAlmostEqual(made.correlation(20, 200), made.SHARED ** 2 / (made.SHARED ** 2 + made.OWN ** 2), delta=.03)
+        text = (ROOT / "docs" / "page-tests.md").read_text()
+        rows = dict(re.findall(r"^\| (\d+) \| ([\d.]+)% \|", text, re.M))
+        self.assertEqual(sorted(rows, key=int), ["10", "20", "60"])
+        found = sum(made.trial((seed, 20, 1.1, True))[0] for seed in range(40)) / 40
+        self.assertLess(abs(100 * found - float(rows["20"])), 12)
 
 
 class ReleaseReview(unittest.TestCase):

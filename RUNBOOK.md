@@ -1,7 +1,7 @@
 # Runbook: command reference
 
-Open a terminal in the repository, copy a block and change the dates. It all works on your local database (`GSC-setup/gsc.db`) or straight on
-the BigQuery export.
+Open a terminal in the repository, copy a block and change the dates. A block without a label works on both engines: your local database (`GSC-setup/gsc.db`) and
+the BigQuery export. The others say **Local** or **BigQuery** above them.
 
 ## Once per site: the config
 
@@ -144,7 +144,7 @@ python3 -m toolkit.run run traffic_scenarios \
   --start 2026-11-02 --end 2026-11-29
 ```
 
-**How much of our traffic is AI Overviews and AI Mode?** Google's figures start on 18 May 2026 and you have to
+**How much of our traffic is AI Overviews and AI Mode?** **Local**, because the export doesn't have these figures. They start on 18 May 2026 and you have to
 [pull them first](docs/ai-search.md#get-the-generative-ai-data-from-the-api).
 ```
 python3 -m toolkit.run run ai_share \
@@ -159,6 +159,20 @@ python3 -m toolkit.run run conversational_share \
   --start 2026-05-18 --end 2026-11-29
 python3 -m toolkit.run run conversational_queries \
   --start 2026-10-12 --end 2026-11-08
+```
+
+### Index status and rich results
+
+**Which of our pages are indexed?** **Local**, because the export doesn't have it. [Run the check](docs/index-status.md) first.
+```
+python3 -m toolkit.run run index_status \
+  --start 2026-11-02 --end 2026-11-29
+```
+
+**Did we lose a type of rich result?** **BigQuery**, because the API pull doesn't save it.
+```
+python3 -m toolkit.run run appearance \
+  --start 2026-11-02 --end 2026-11-29
 ```
 
 ### A report to send
@@ -270,7 +284,7 @@ python3 -m toolkit.run portfolio overview \
 
 ## BigQuery
 
-Set `"engine": "bigquery"`, `project` and `dataset` in the config and sign in once with `gcloud auth login`. After that the commands
+**BigQuery** only. Set `"engine": "bigquery"`, `project` and `dataset` in the config and sign in once with `gcloud auth login`. After that the commands
 are the same. Each query gets a dry run first and won't go over `cost_limit_gb`, which is 20GB by default. To see how much a
 playbook would read:
 ```
@@ -303,7 +317,7 @@ bothers you if the fall is at least as big as your threshold and beyond normal v
 ```
 python3 -m toolkit.run alerts --end 2026-11-30 --alert-drop 20
 ```
-Add `--also all` for late pulls, pages that dropped out of the index and slow falls. `--notify` [sends you a message](docs/search-console-alerts.md#send-a-message).
+Add `--also all` for late pulls, pages that dropped out of the index (**Local**) and slow falls. `--notify` [sends you a message](docs/search-console-alerts.md#send-a-message).
 
 `impact` takes each release, test, migration or update on your timeline and compares the days after with the days before:
 ```

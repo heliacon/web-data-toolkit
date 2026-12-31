@@ -301,7 +301,7 @@ def new_test(job):
         cfg.setdefault("tests", []).append(entry)
         write_config(cfg, args.config)
     if not args.json:
-        print(f"the test is in {args.config}. From {entry['start']} on, `test {shlex.quote(name)}` shows how it's going, and the result counts after {entry['weeks']} weeks" if args.write else f"nothing was changed. test.json in that folder is the entry for \"tests\" in your config, and --write puts it there")
+        print(f"the test is in {args.config}. From {entry['start']} on, `test {shlex.quote(name)}` shows how it's going, and the result counts from {dt.date.fromisoformat(entry['start']) + dt.timedelta(days=7 * entry['weeks'])}, after {entry['weeks']} full weeks" if args.write else f"nothing was changed. test.json in that folder is the entry for \"tests\" in your config, and --write puts it there. With newer data the same command can pick other pages, so change the pages from the run that you save")
 
 
 def close_test(job, name):

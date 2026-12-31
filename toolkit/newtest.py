@@ -73,10 +73,11 @@ def pick(cfg, engine, kind, start, group, most, name, search_type, excluded):
         if low is not None:
             half = (high - low) / 2
             size = f"{half:.1f} places" if metric == "position" else f"{100 * (math.exp(half) - 1):.0f}%"
-            notes.append(f"in the last {WEEKS} weeks, with nothing changed, these groups would have had a range of about {size} either way. A smaller effect than that will probably look like chance over {WEEKS} weeks"
-                         + ("" if weeks <= WEEKS else ", and longer tests see smaller ones"))
+            seen = days["before"] + days["after"]
+            notes.append(f"the last {2 * WEEKS} weeks suggest a noise range of about {size} either way for {metric}" + (f", from the {seen} of {14 * WEEKS} days that have data" if seen < 14 * WEEKS else "")
+                         + ". Smaller changes can be hard to tell from chance. It's a rough guide and the test itself can come out narrower or wider")
     else:
-        notes.append(f"there's too little data to say how small an effect this could see: it takes {2 * WEEKS} weeks")
+        notes.append(f"there's too little data to say how much these pages move by themselves: {days.get('before', 0) + days['after']} of the last {14 * WEEKS} days have data")
     if taken:
         notes.append(f"{len(taken)} pages are left out because they're in a test that hasn't ended: {', '.join(dict.fromkeys(taken.values()))}")
     if home and any(lists.url_key(url, cfg.get("host", "")) == home for url in found):

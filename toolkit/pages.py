@@ -652,8 +652,8 @@ def page_test(cfg, engine, name, end, search_type, excluded, asked=False):
         if sum(clicks) and max(clicks) / sum(clicks) > .3:
             notes.append(f"{group}: one page has {100 * max(clicks) / sum(clicks):.0f}% of the clicks, so that page decides most of the result")
     if pairs:
-        halves = sum((one in seen) != (two in seen) for one, two in pairs)
-        notes.append(f"the pages are in {len(pairs)} pairs, so each page is compared with the one it was paired with" + (f". In {halves} of them only one page has impressions" if halves else ""))
+        halves, silent = (sum((one in seen) + (two in seen) == shown for one, two in pairs) for shown in (1, 0))
+        notes.append(f"the pages are in {len(pairs)} pairs, so each page is compared with the one it was paired with" + (f". In {halves} of them only one page has impressions" if halves else "") + (f". In {silent} of them neither page has impressions" if silent else "" if halves else ", and every pair is complete"))
     elif test["unused"]:
         notes.insert(0, f"CHECK: the pairs in the config aren't used, because {test['unused']}. A real effect can be harder to see without them")
     elif test["kind"]:

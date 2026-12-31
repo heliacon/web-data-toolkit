@@ -8,15 +8,38 @@ normal A/B test.
 
 ## Let it pick the pages
 
-If you choose the pages yourself you'll probably choose the ones you care about, and those were going to move differently anyway. So this puts similar pages in pairs and
-picks one of each pair at random:
+Choose the pages yourself and you'll probably choose the ones you care about, which were going to move differently anyway. So the toolkit pairs pages with similar recent
+clicks and randomly selects one page in each pair to change. There are four steps:
+
+**1. Look at a selection.** `--group` is one of the page groups in your config and `--start` is the day the change will go live. That has to be after your last day
+of data, because the pages have to be picked before they're changed:
 
 ```
 python3 -m toolkit.run test new --kind titles \
   --start 2026-12-07 --group shop
 ```
 
-`--start` is the day the change will go live. It has to be after your last day of data, because the pages have to be picked before they're changed.
+You get the pages to change, the ones to leave alone, the first day you can read the result and a rough idea of how much these pages move by themselves. Nothing is
+saved yet.
+
+**2. Save it.** Run the same command with `--write`, which puts the test in your config:
+
+```
+python3 -m toolkit.run test new --kind titles \
+  --start 2026-12-07 --group shop --write
+```
+
+If you've pulled new data since the first run then it can pick other pages, so use the list from this run. It's in `result.csv` in the folder it names.
+
+**3. Change the pages in the group `changed`,** all on the start date. Leave the ones in `unchanged` alone until the test is over.
+
+**4. Read the result.** The name is the kind and the start date, unless you gave it one with `--label`:
+
+```
+python3 -m toolkit.run test titles-2026-12-07
+```
+
+It needs a full week of new data before it says anything. This test takes 4 weeks, so you get a verdict from 4 January 2027, once you've pulled the data up to 3 January.
 
 | Kind | Look at this first | Wait at least |
 |---|---|---|
@@ -26,47 +49,27 @@ python3 -m toolkit.run test new --kind titles \
 | `schema` | CTR | 4 weeks |
 | `templates` | Clicks | 6 weeks |
 
-You get the two lists of pages, what to watch out for and how small an effect these pages could show. The weeks are a rule of thumb, because Google has to read the
-pages again first. Nothing is saved in your config until you add `--write`. `--pairs 20` makes the test smaller and `--label` gives it a name.
-The kind of search is saved too, so a test you pick with `--search-type IMAGE` is read on Image Search.
-It picks from the whole site or one page group. For a list of your own, make it a page group in `segments`, or [set up the test yourself](#set-up-your-own).
+The weeks are a rule of thumb, because Google has to read the pages again first. `--pairs 20` makes the test smaller. The kind of search is saved too, so a test you
+pick with `--search-type IMAGE` is read on Image Search. Without `--group` it picks from the whole site. For a list of your own, make it a page group in `segments`
+or [set up the test yourself](#set-up-your-own).
 
-## Set up your own
+### What a result looks like
 
-Add the test to `toolkit/config.json`. The control is the group you didn't change:
+This is a test on 13 pairs of shop pages in the sample data, where nobody changed a title. So it should find nothing:
 
-```
-"tests": [
-  {
-    "name": "titles",
-    "start": "2026-10-05",
-    "control": "old",
-    "groups": {
-      "old": {"column": "crawl.title_version", "equals": "old"},
-      "new": {"column": "crawl.title_version", "equals": "new"}
-    }
-  }
-]
-```
-
-That takes the groups from a column in [a file you've joined](join-page-data.md), so you can split similar pages at
-random. Using a folder or a pattern is less work, but whole folders often move differently anyway and then you can't tell
-what your change did.
-
-You can have as many groups as you like and three ways to say which pages are in one:
-
-| Way | Example |
+| What to look at | In this result |
 |---|---|
-| A regex on the full URL | `"/shop/(boots\|tents)/"` |
-| A list of URLs or paths | `["/shop/boots/", "/shop/tents/"]` |
-| A column in a file you've joined | `{"column": "crawl.title_version", "equals": "new"}` |
+| Status | `ready`, with 28 days in each period |
+| Pairs | 13, and every pair is complete. If Google didn't show one page of a pair, a note says how many |
+| Main metric | CTR. The others are exploratory |
+| First day with a verdict | 30 November 2026, because the test started on 2 November |
 
-Then run `python3 -m toolkit.run test titles`. It uses every full week since the start and the same number of weeks before it. Add
-`--end` to stop earlier. `python3 -m toolkit.run test` lists your tests and says which ones are still running.
+| Metric | `against_control` | `interval_95` | `p` | `beyond_chance` |
+|---|---|---|---|---|
+| CTR (main metric) | +2.3% | -4.2..6.1 | 0.3656 | False |
+| Clicks (exploratory) | +1.0% | -9.4..6.3 | 0.7742 | False |
 
-Add `"weeks": 4` and `"main_metric": "ctr"` if you know how long you'll wait and what you'll look at. A test that the toolkit picked has both.
-
-A page can't be in two groups, so it stops and tells you if one is.
+The changed pages did 2.3% better and that's well inside what chance gives with 13 pairs. For the other columns see [Read the result](#read-the-result).
 
 ## Close a test
 
@@ -131,6 +134,43 @@ python3 -m toolkit.run test titles \
 ```
 
 </details>
+
+## Set up your own
+
+Add the test to `toolkit/config.json`. The control is the group you didn't change:
+
+```
+"tests": [
+  {
+    "name": "titles",
+    "start": "2026-10-05",
+    "control": "old",
+    "groups": {
+      "old": {"column": "crawl.title_version", "equals": "old"},
+      "new": {"column": "crawl.title_version", "equals": "new"}
+    }
+  }
+]
+```
+
+That takes the groups from a column in [a file you've joined](join-page-data.md), so you can split similar pages at
+random. Using a folder or a pattern is less work, but whole folders often move differently anyway and then you can't tell
+what your change did.
+
+You can have as many groups as you like and three ways to say which pages are in one:
+
+| Way | Example |
+|---|---|
+| A regex on the full URL | `"/shop/(boots\|tents)/"` |
+| A list of URLs or paths | `["/shop/boots/", "/shop/tents/"]` |
+| A column in a file you've joined | `{"column": "crawl.title_version", "equals": "new"}` |
+
+Then run `python3 -m toolkit.run test titles`. It uses every full week since the start and the same number of weeks before it. Add
+`--end` to stop earlier. `python3 -m toolkit.run test` lists your tests and says which ones are still running.
+
+Add `"weeks": 4` and `"main_metric": "ctr"` if you know how long you'll wait and what you'll look at. A test that the toolkit picked has both.
+
+A page can't be in two groups, so it stops and tells you if one is.
 
 ## Compare conversions and revenue
 
@@ -201,12 +241,23 @@ The p-value comes from mixing up which pages are in which group 1,000 times and 
 then the p-values are adjusted with Holm's method.
 
 `test new` saves its pairs in the config and the test uses them. The p-value then comes from swapping the two pages of a pair and the interval from picking
-whole pairs. With 12 pairs or fewer it counts every way to swap them, so there's no chance in the p-value. That finds more when the two pages of a pair rise and fall together. In simulated tests with 20 pairs, a correlation of about
-0.5 between them, 5% noise on each page and 10% that the pair shares, it found a gain of 10% in 88% of the tests, and in 50% without the pairs. With no gain at all
-it was wrong in about 5%. If you change the groups by hand then change
-`pairs` too, or the pairs aren't used. A test you made with v1.4.6 or earlier has no pairs saved, so it's compared as two groups.
+whole pairs. With 12 pairs or fewer it counts every way to swap them, so there's no chance in the p-value. If you change the groups by hand then change
+`pairs` too, or the pairs aren't used. Without saved pairs the two groups are compared as they are.
 
-The interval is a little too narrow in a small test. In the same simulations it held the real effect in 91% of the tests with 20 pairs, 88% with 10 and 94% with 60.
+The pairs find more when the two pages of a pair rise and fall together. This is 2,000 simulated tests for each size, where the changed pages really got 10% more
+clicks and then again where nothing changed:
+
+| Pairs in the test | Found the 10%, with pairs | Found it, as two groups | False alarms with pairs | The 95% range had the real effect in it |
+|---|---|---|---|---|
+| 10 | 92.7% | 33.0% | 5.1% | 88.1% |
+| 20 | 98.9% | 62.3% | 5.2% | 90.8% |
+| 60 | 100.0% | 94.2% | 5.1% | 92.3% |
+
+The range is for the test with pairs and it's a little too narrow, most of all in a small test. As two groups there was a false alarm in 0.2% of the tests or fewer.
+
+In these simulations each page moves by about 5% on its own and each pair by 10% together. That's a correlation of 0.80 between the two pages of a pair, measured on the log
+of their change in clicks. Your pages can be less alike than that and then the pairs help less. `python3 tests/simulate_page_tests.py` makes the same table in a few minutes, with the same
+random numbers each time.
 
 `test.json` in the folder of each result has the plan as it was used: the pages, the pairs, the days, the search type and the settings of the random draws. So you can
 see later why two results differ, even if the config has changed.
