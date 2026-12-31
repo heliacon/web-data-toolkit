@@ -25,7 +25,7 @@
 SQLite runs in-process. BigQuery runs through the `bq` command line, signed in as the user, read-only: a dry run
 first, a stop above cost_limit_gb, and --maximum_bytes_billed as a second guard. Every run writes a folder under
 runs/ with result.csv, query.sql and manifest.json (parameters, windows, bytes, rows, query hash, notes)."""
-import argparse, csv, datetime as dt, json, os, re, shutil, sqlite3, sys, time
+import argparse, csv, datetime as dt, hashlib, json, os, re, shlex, shutil, sqlite3, sys, time
 
 from . import events, monitor, newtest, pages, sites, watching
 from .config import HERE, ROOT, did_you_mean, load_config, write_config
@@ -272,6 +272,8 @@ def new_test(job):
     if args.pairs is not None and args.pairs < newtest.LEAST:
         raise SystemExit(f"--pairs needs to be {newtest.LEAST} or more, because a smaller group can't be tested")
     name = args.label or f"{args.kind}-{args.start}"
+    if args.name:
+        raise SystemExit("test new takes its name from --label")
     try:
         rows, notes, entry, sql, spans = newtest.pick(cfg, job.engine, args.kind, args.start, args.group, args.pairs, name, job.search_type, job.excluded)
     except ValueError as error:
@@ -285,14 +287,50 @@ def new_test(job):
         cfg.setdefault("tests", []).append(entry)
         write_config(cfg, args.config)
     if not args.json:
-        print(f"the test is in {args.config}. From {entry['start']} on, `test {name}` shows how it's going, and the result counts after {entry['weeks']} weeks" if args.write else f"nothing was changed. test.json in that folder is the entry for \"tests\" in your config, and --write puts it there")
+        print(f"the test is in {args.config}. From {entry['start']} on, `test {shlex.quote(name)}` shows how it's going, and the result counts after {entry['weeks']} weeks" if args.write else f"nothing was changed. test.json in that folder is the entry for \"tests\" in your config, and --write puts it there")
+
+
+def close_test(job, name):
+    """Writes the last day of a test in the config, which gives its pages back."""
+    args, cfg = job.args, job.cfg
+    if not name:
+        raise SystemExit("say which test: test close NAME --end YYYY-MM-DD")
+    test = next((test for test in cfg.get("tests", []) if test.get("name") == name), None)
+    if not test:
+        raise SystemExit(f"no test {name!r} in the config (tests: {', '.join(test.get('name', '?') for test in cfg.get('tests', [])) or 'none'})")
+    if not args.end:
+        raise SystemExit(f"test close {shlex.quote(name)} needs --end YYYY-MM-DD, the last day that counts")
+    check_date(args.end, "--end")
+    if args.end < str(test.get("start") or ""):
+        raise SystemExit(f"{args.end} is before it starts, on {test['start']}. Take a test that never ran out of \"tests\" in the config")
+    before, test["end"] = test.get("end"), args.end
+    write_config(cfg, args.config)
+    print(f"{name} ends on {args.end}" + (f" and not on {before}" if before and before != args.end else "") + ". Its pages can be in another test that starts after that")
+
+
+def only_for_new(job, name):
+    """Stops on the options that say how to pick a test, because the result of one doesn't use them."""
+    args = job.args
+    start = next((test.get("start") for test in job.cfg.get("tests", []) if test.get("name") == name), None)
+    if args.start and start and args.start != start:
+        raise SystemExit(f"test {name} starts on {start}, and --start can't move that. Leave it out, or use --end for the last day")
+    given = [option for option, on in (("--kind", args.kind != "site"), ("--pairs", args.pairs is not None), ("--label", args.label), ("--write", args.write), ("--compare", args.compare != "previous"), ("--by", args.by)) if on]
+    if given:
+        raise SystemExit(f"the result of a test has no {' or '.join(given)}" + (": those are for test new" if not {"--compare", "--by"} & set(given) else ""))
 
 
 def page_reports(job):
     """pages and test: one row for each page, or a page test."""
-    if job.args.action == "test" and job.args.target == "new":
-        return new_test(job)
-    args, cfg, engine, search_type, excluded = job.args, job.cfg, job.engine, job.search_type, job.excluded
+    if job.args.action == "test":
+        first, second = job.args.target, job.args.more or job.args.name
+        if job.args.more and job.args.name or first not in (None, "close") and second:
+            raise SystemExit("a test has one name: test NAME, test --name NAME or test close NAME")
+        if first == "new":
+            return new_test(job)
+        if first == "close":
+            return close_test(job, second)
+        job.args.target = first or second
+    args, cfg, engine, search_type, excluded, plan = job.args, job.cfg, job.engine, job.search_type, job.excluded, None
     try:
         if args.action == "pages":
             if not (args.start and args.end):
@@ -304,12 +342,14 @@ def page_reports(job):
             listing, period = None, {"current": [str(day) for day in current], "comparison": [str(day) for day in previous]}
         elif not args.target:
             tests = [test for test in cfg.get("tests", []) if test.get("name")]
-            print("\n".join(f"{test['name']}: from {test.get('start')}, groups {', '.join(test.get('groups', {}))}" for test in tests) or "no tests in the config: see docs/page-tests.md")
+            print("\n".join(f"{test['name']}: from {test.get('start')}, groups {', '.join(test.get('groups', {}))}, {pages.state_of(test, str(dt.date.today()))}" for test in tests) or "no tests in the config: see docs/page-tests.md")
             return
         else:
             if args.end:
                 check_date(args.end, "--end")
-            rows, notes, listing, label, sql, spans = pages.page_test(cfg, engine, args.target, args.end, search_type, excluded)
+            only_for_new(job, args.target)
+            rows, notes, listing, label, sql, spans, plan = pages.page_test(cfg, engine, args.target, args.end, search_type, excluded, bool(args.search_type))
+            search_type = plan["search_type"]
             period = {"current": [str(day) for day in spans["after"]], "comparison": [str(day) for day in spans["before"]]}
     except ValueError as error:
         raise SystemExit(str(error))
@@ -317,7 +357,9 @@ def page_reports(job):
         label += f"; excluded days {', '.join(excluded)}"
     res = {"report": args.action, "label": label, "rows": rows, "notes": notes, "sql": sql, "windows": [dict(period, label="")], "bytes_processed": None, "search_type": search_type, "excluded_days": list(excluded)}
     res["notes"] += break_notes(cfg, res)
-    saved_folder = save(res, args.out, args.action + ("_" + re.sub(r"\W+", "-", args.target) if args.target and args.action == "test" else ""), {"engine": engine})
+    saved_folder = save(res, args.out, args.action + ("_" + re.sub(r"\W+", "-", args.target) if args.target and args.action == "test" else ""), {"engine": engine, **({"test_sha256": hashlib.sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()} if plan else {})})
+    if plan:                                               # what was analysed, because the config can change later
+        write_json(os.path.join(saved_folder, "test.json"), plan)
     if listing:
         with open(os.path.join(saved_folder, "pages.csv"), "w", newline="") as file:
             writer = csv.DictWriter(file, fieldnames=list(listing[0]))
@@ -640,6 +682,8 @@ def main(argv=None):
     parser.add_argument("action", choices=["list", "playbooks", "ask", "sql", "run", "sqlfile", "check", "record", "refresh", "render", "dashboard", "pack",
                                            "portfolio", "event", "events", "alerts", "impact", "pages", "test", "sites"])
     parser.add_argument("target", nargs="?", help="report name, .sql file, or run folder")
+    parser.add_argument("more", nargs="?", help="test close: the name of the test")
+    parser.add_argument("--name", help="test: the name of a test, also when it's called new or close")
     parser.add_argument("--config", default=os.path.join(HERE, "config.json"))
     parser.add_argument("--engine")
     parser.add_argument("--start")
@@ -695,6 +739,11 @@ def main(argv=None):
             raise SystemExit(f"--{option} is empty")
         if getattr(args, option) and args.action not in ("run", "sql", "portfolio", "dashboard") and not (option == "group" and args.action == "test" and args.target == "new"):
             raise SystemExit(f"{args.action} has no --{option}: use it with run, sql, portfolio or dashboard")
+
+    if args.more and not (args.action == "test" and args.target == "close"):
+        parser.error(f"unrecognized arguments: {args.more}")
+    if args.name and args.action != "test":
+        raise SystemExit(f"{args.action} has no --name: it's for test")
 
     # These work on a saved run or on several configs, so they come before the config is read.
     before_config = {"list": list_reports, "playbooks": list_playbooks, "pack": make_pack, "render": make_page, "portfolio": portfolio, "sites": several_sites}

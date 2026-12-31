@@ -10,7 +10,7 @@ Google, a crawler and a CMS write the same address in different ways, so every j
 groups by a pattern, by a list or by one of those columns, and the group becomes the column test.NAME.
 
 How a test is measured: each group's change from before to after, against the control group's change over the same days.
-The unit is the page. The p-value is how often a random split of the same pages gives a gap at least as big, and the
+The unit is the page. A day without data in one period is left out of both, so both keep the same weekdays. The p-value is how often a random split of the same pages gives a gap at least as big, and the
 interval comes from resampling pages. A test with "pairs", as `test new` makes them, swaps the two pages of a pair instead and resamples
 whole pairs, because that's how its pages were picked. The same comparison one period earlier shows if the groups were already moving
 apart before the start."""
@@ -21,6 +21,7 @@ import math
 import os
 import random
 import re
+import shlex
 import sqlite3
 
 from . import lists, outside, stats
@@ -28,9 +29,14 @@ from .config import ROOT
 from .dialect import Dialect
 from .fetch import check_date, run_sqlite, runner_for
 from .lists import segment_of, url_key
+from .mcp_server import VERSION
 from .reports import AI, URL, ai_error_days, pct
 
 METRICS = ("clicks", "impressions", "ctr", "position", "ai_impression_share")
+SEED, DRAWS, MORE_DRAWS = 23, 1000, 10000        # more when the first draws come close to the limit
+EXACT_PAIRS = 12         # up to this many pairs every way to swap them is counted
+ENOUGH = .8              # of the days in a period: with fewer there's no verdict
+RESERVED = ("new", "close")                    # words after `test`, so a test can't have them as its name
 LEAST_PAGES = 10         # in each group: with fewer, a random split of pages has too few outcomes to test against
 OUTCOMES = ("conversions", "revenue")          # only in a test with a file that has them for each page and day
 FIELDS = 6               # clicks, impressions, position sum, impressions behind the position, AI impressions, impressions behind the AI share
@@ -149,29 +155,37 @@ def group_of(test, url, columns):
     return groups[0] if groups else ""
 
 
-def fetch(cfg, engine, windows, search_type, excluded):
-    """({url: {window: [the six FIELDS]}}, {window: days}, {window: days with AI figures}, complete, sql). windows is {name: (start, end)}.
+def fetch(cfg, engine, windows, search_type, excluded, full=True):
+    """({url: {window: [the six FIELDS]}}, {window: days}, {window: how many of those have AI figures}, complete, sql). windows is {name: (start, end)}.
 
     The API gives no row for a query that Google does not name, so page clicks from an API pull are too low. The AI
-    table has Google's full figure for each page. When it covers the same days, clicks and impressions come from it."""
+    table has Google's full figure for each page. When it covers the same days, clicks and impressions come from it, unless full is False."""
     def query(table, columns, dialect, extra=""):
         period = "CASE " + " ".join(f"WHEN data_date BETWEEN {dialect.date(str(a))} AND {dialect.date(str(b))} THEN '{name}'" for name, (a, b) in windows.items()) + " END"
         where = (f"site_url = {dialect.string(cfg['site_url'])} AND search_type = {dialect.string(search_type)}{extra} AND ("
                  + " OR ".join(f"data_date BETWEEN {dialect.date(str(a))} AND {dialect.date(str(b))}" for a, b in windows.values()) + ")"
                  + (f" AND data_date NOT IN ({', '.join(dialect.date(day) for day in excluded)})" if excluded else ""))
         source = f"FROM {dialect.table(table)} WHERE {where}"
-        return f"SELECT {columns}, {period} AS period {source} GROUP BY 1, period", f"SELECT {period} AS period, COUNT(DISTINCT data_date) AS days {source} GROUP BY 1"
+        return f"SELECT {columns}, {period} AS period {source} GROUP BY 1, period", f"SELECT DISTINCT {period} AS period, {dialect.day_text()} AS day {source}"
+
+    def days_in(rows):
+        found = {}
+        for row in rows:
+            found.setdefault(row["period"], set()).add(str(row["day"])[:10])
+        return found
 
     sql, days_sql = query(URL, "url, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_position) AS position_sum", Dialect(engine, cfg.get("project"), cfg.get("dataset")))
     runner = runner_for(engine)
-    rows, days = runner(sql, cfg)[0], {row["period"]: row["days"] for row in runner(days_sql, cfg)[0]}
+    rows, dates = runner(sql, cfg)[0], days_in(runner(days_sql, cfg)[0])
     ai_sql, ai_days_sql = query(AI, "value AS url, SUM(all_clicks) AS clicks, SUM(all_impressions) AS impressions, SUM(ai_impressions) AS ai", Dialect("sqlite"),
                                 " AND dimension = 'page' AND all_impressions IS NOT NULL")
     try:
-        ai_rows, ai_days = run_sqlite(ai_sql, cfg)[0], {row["period"]: row["days"] for row in run_sqlite(ai_days_sql, cfg)[0]}
+        ai_rows, ai_dates = run_sqlite(ai_sql, cfg)[0], days_in(run_sqlite(ai_days_sql, cfg)[0])
     except (sqlite3.OperationalError, SystemExit):         # no AI pull, or no local database at all
-        ai_rows, ai_days = [], {}
-    complete = engine == "sqlite" and bool(days) and all(ai_days.get(name, 0) == days.get(name, 0) for name in windows)
+        ai_rows, ai_dates = [], {}
+    # The same number of days isn't enough: each table can miss another one.
+    complete = full and engine == "sqlite" and bool(dates) and all(ai_dates.get(name) == dates.get(name) for name in windows)
+    days, ai_days = {name: len(found) for name, found in dates.items()}, {name: len(found & dates.get(name, set())) for name, found in ai_dates.items()}
     pages, blank = {}, lambda: {name: [0, 0, 0.0, 0, 0, 0] for name in windows}
     for row in rows:
         if not row["url"]:                 # Google names no page for some Discover rows
@@ -301,41 +315,67 @@ def gaps(test, control):
         if name in ("position", "ai_impression_share"):
             out.append(None if None in (before, after, control_before, control_after) else (after - before) - (control_after - control_before))
         else:
-            out.append(math.log(after / before) - math.log(control_after / control_before) if all((before, after, control_before, control_after)) else None)
+            whole = (before, after, control_before, control_after)                # refunds can take revenue to zero or below, and that has no percentage
+            out.append(math.log(after / before) - math.log(control_after / control_before) if all(value and value > 0 for value in whole) else None)
     return out
 
 
-def compare(test, control, n=1000, seed=23, paired=False):
+def compare(test, control, n=DRAWS, seed=SEED, paired=False, alpha=.05):
     """[(gap, low, high, p)] for each metric. test and control are lists of page vectors. With paired, the pages at the same place in both
-    are a pair and one of them was picked at random, so a page with no data has zeros and keeps its place."""
+    are a pair and one of them was picked at random, so a page with no data has zeros and keeps its place. With few pairs p comes from
+    every way to swap them. Otherwise it comes from n random draws, and from more of them when one is close to alpha."""
     width = len((test or control or [[0] * 2 * FIELDS])[0])
     observed, rng = gaps(total(test, width), total(control, width)), random.Random(seed)
     if min(sum(map(any, side)) if paired else len(side) for side in (test, control)) < LEAST_PAGES:
         return [(gap, None, None, None) for gap in observed]
     pairs = [pair for pair in zip(test, control) if any(map(any, pair))]
     pool, everything, small = test + control, total(test + control, width), min(len(test), len(control))
-    hits, tried, resampled = [0] * len(observed), [0] * len(observed), [[] for _ in observed]
-    for _ in range(n):
-        part = total([pair[rng.random() < .5] for pair in pairs] if paired else rng.sample(pool, small))
+    hits, tried = [0] * len(observed), [0] * len(observed)
+
+    def count(part):
         split = gaps(part, [whole - one for whole, one in zip(everything, part)])       # the sign does not matter: the test is two-sided
-        drawn = zip(*rng.choices(pairs, k=len(pairs))) if paired else (rng.choices(side, k=len(side)) for side in (test, control))
-        again = gaps(*(total(side) for side in drawn))
         for index, gap in enumerate(observed):
             if gap is not None and split[index] is not None:
                 tried[index] += 1
                 hits[index] += abs(split[index]) >= abs(gap) - 1e-12
-            if again[index] is not None:
-                resampled[index].append(again[index])
+
+    exact = paired and len(pairs) <= EXACT_PAIRS
+    if exact:                                              # the first pair stays as it is, because swapping all of them only turns the sign
+        draws = 2 ** (len(pairs) - 1)
+        for swaps in itertools.product((0, 1), repeat=len(pairs) - 1):
+            count(total([pair[swap] for pair, swap in zip(pairs, (0, *swaps))]))
+        chance = lambda index: hits[index] / tried[index]
+    else:
+        draws, chance = 0, lambda index: (hits[index] + 1) / (tried[index] + 1)
+        for more in (n, max(n, MORE_DRAWS) - n):
+            for _ in range(more):
+                count(total([pair[rng.random() < .5] for pair in pairs] if paired else rng.sample(pool, small)))
+            draws += more
+            if not any(tried[index] and alpha / 4 < chance(index) < 2 * alpha for index in range(len(observed))):
+                break
+    resampled, rng = [[] for _ in observed], random.Random(seed + 1)
+    for _ in range(n):
+        drawn = zip(*rng.choices(pairs, k=len(pairs))) if paired else (rng.choices(side, k=len(side)) for side in (test, control))
+        for index, gap in enumerate(gaps(*(total(side) for side in drawn))):
+            if gap is not None:
+                resampled[index].append(gap)
     out = []
     for index, gap in enumerate(observed):
-        enough, ordered = min(tried[index], len(resampled[index])) >= .9 * n, sorted(resampled[index])
-        out.append((gap, ordered[int(.025 * len(ordered))], ordered[int(.975 * len(ordered))], (hits[index] + 1) / (tried[index] + 1))
-                   if gap is not None and enough else (gap, None, None, None))
+        enough, ordered = tried[index] >= .9 * draws and len(resampled[index]) >= .9 * n, sorted(resampled[index])
+        out.append((gap, ordered[int(.025 * len(ordered))], ordered[int(.975 * len(ordered))], chance(index)) if gap is not None and enough else (gap, None, None, None))
     return out
 
 
-def outcomes(cfg, windows, excluded):
-    """({url_key: {window: [conversions, revenue]}}, the columns in the file, {window: whether the file has all of it}), or None without a file."""
+def shown_p(p, alpha):
+    """A p with four decimals, or with more when four would say something else about the limit than the verdict does."""
+    digits = 4
+    while p is not None and digits < 12 and (round(p, digits) < alpha, round(p, digits) == alpha) != (p < alpha, p == alpha):
+        digits += 1
+    return None if p is None else round(p, digits)
+
+
+def outcomes(cfg):
+    """(the columns for conversions and revenue, [(day, url_key, conversions, revenue)]) from the file in the config, or None without one."""
     path = (cfg.get("files") or {}).get("outcomes")
     if not path:
         return None
@@ -344,8 +384,8 @@ def outcomes(cfg, windows, excluded):
     columns = [next((name for name in names if name in heads), None) for names in (outside.EVENTS, outside.REVENUE)]
     if not any(columns):
         raise ValueError(f"{path} needs a column called conversions or revenue (it has {', '.join(heads)})")
-    found, days = {}, set()
-    for row in rows:
+    out, money = [], None
+    for place, row in enumerate(rows, 2):
         written = re.sub(r"\D", "", row.get(when) or "")[:8]
         if not lists.is_address(row.get(where)) or len(written) != 8:
             continue
@@ -353,15 +393,28 @@ def outcomes(cfg, windows, excluded):
             day = dt.date(int(written[:4]), int(written[4:6]), int(written[6:]))
         except ValueError:
             raise ValueError(f"{path}: {row[when]!r} isn't a date like 2026-11-30")
-        days.add(day)
+        cells = [(outside.number(row.get(column), path, column) or 0) if column else 0 for column in columns]           # an empty cell on a day is no sale
+        if columns[0] and outside.currency(row.get(columns[0])):
+            raise ValueError(f"{path}, row {place}: {columns[0]} is {row[columns[0]]!r}, and that's money and not a count. See whether the columns have shifted")
+        unit = outside.currency(row.get(columns[1])) if columns[1] else None
+        if unit and money and unit != money:
+            raise ValueError(f"{path}, row {place}: {columns[1]} is {row[columns[1]]!r} in {unit}, and the rows before it are in {money}. Change them to one currency first, because the amounts are added up")
+        money = money or unit
+        out.append((day, url_key(row[where], cfg.get("host", "")), *cells))
+    if not out:
+        raise ValueError(f"{path} has no rows with an address and a date")
+    return columns, out
+
+
+def sales(records, windows, excluded):
+    """{url_key: {window: [conversions, revenue]}} without the days in excluded."""
+    found = {}
+    for day, key, *cells in records:
         window = next((name for name, (first, last) in windows.items() if first <= day <= last), None)
         if window and str(day) not in excluded:
-            cell = found.setdefault(url_key(row[where], cfg.get("host", "")), {name: [0, 0] for name in windows})[window]
-            for index, column in enumerate(columns):
-                cell[index] += (outside.number(row.get(column), path, column) or 0) if column else 0           # an empty cell on a day is no sale
-    if not days:
-        raise ValueError(f"{path} has no rows with an address and a date")
-    return found, columns, {name: min(days) <= first and max(days) >= last for name, (first, last) in windows.items()}
+            cell = found.setdefault(key, {name: [0, 0] for name in windows})[window]
+            cell[0] += cells[0]; cell[1] += cells[1]
+    return found
 
 
 def latest_page_day(cfg, engine, search_type):
@@ -373,77 +426,175 @@ def latest_page_day(cfg, engine, search_type):
     return str(found)[:10]
 
 
-def page_test(cfg, engine, name, end, search_type, excluded):
-    """(rows, notes, pages, label, sql, windows) for one test, up to end or the last day with page data."""
+def page_days(cfg, engine, first, last, search_type, excluded):
+    """The days with page data, as text and without the ones in excluded."""
+    dialect = Dialect(engine, cfg.get("project"), cfg.get("dataset"))
+    rows = runner_for(engine)(f"SELECT DISTINCT {dialect.day_text()} AS day FROM {dialect.table(URL)} WHERE site_url = {dialect.string(cfg['site_url'])} "
+                              f"AND search_type = {dialect.string(search_type)} AND data_date BETWEEN {dialect.date(str(first))} AND {dialect.date(str(last))}", cfg)[0]
+    return {str(row["day"])[:10] for row in rows} - set(map(str, excluded))
+
+
+def matched_days(one, other, length, have):
+    """(how many days are in both periods, [(day, day)] that are left out). The periods have full weeks, so the days at the same place are
+    the same weekday. When one of them has no data the other goes too, or a Monday would be in one period and not in the other."""
+    places = [(str(one + dt.timedelta(days=n)), str(other + dt.timedelta(days=n))) for n in range(length)]
+    gone = [pair for pair in places if not have.issuperset(pair)]
+    return length - len(gone), gone
+
+
+def raw_test(cfg, name):
+    return next((test for test in cfg.get("tests", []) if test.get("name") == name), {})
+
+
+def plan_of(test):
+    """(weeks, the last day of the plan, the metric to read first) as they are in the config. A test you wrote yourself can do without."""
+    weeks, metric = test.get("weeks"), test.get("main_metric")
+    if weeks is not None and (isinstance(weeks, bool) or not isinstance(weeks, int) or weeks < 1):
+        raise ValueError(f"test {test.get('name')}: weeks has to be a whole number from 1, and it's {weeks!r}")
+    if metric is not None and metric not in METRICS + OUTCOMES:
+        raise ValueError(f"test {test.get('name')}: main_metric has to be one of {', '.join(METRICS + OUTCOMES)}, and it's {metric!r}")
+    return weeks, dt.date.fromisoformat(test["start"]) + dt.timedelta(days=7 * weeks - 1) if weeks else None, metric
+
+
+def state_of(test, today):
+    """How a test stands on a day, for the list of tests."""
+    start, end, weeks = str(test.get("start") or ""), str(test.get("end") or ""), test.get("weeks")
+    if start > today:
+        return "planned"
+    if end and end < today:
+        return f"closed on {end}"
+    try:
+        over = str(plan_of(test)[1] or "")
+    except (KeyError, TypeError, ValueError):
+        over = ""
+    return f"running, and its {weeks} week{'s were' if weeks != 1 else ' was'} over on {over}" if over and over < today else "running"
+
+
+def one_page_each(test, pages, cfg, sources):
+    """({url_key: (group, url, windows)}) for the pages of a test that are in the search data, in a fixed order."""
+    out = {}
+    for url, windows in sorted(pages.items()):
+        group = group_of(test, url, joined(url, cfg, sources))
+        if group:
+            out[url_key(url, cfg.get("host", ""))] = group, url, windows
+    return out
+
+
+def page_test(cfg, engine, name, end, search_type, excluded, asked=False):
+    """(rows, notes, pages, label, sql, windows, the plan as it was used) for one test. It ends on the last day of its plan, on end or on
+    the last day with page data, whichever comes first. asked says that somebody chose the search type for this run."""
     sources = load_page_data(cfg)
-    test, alpha = test_config(cfg, name, sources), cfg.get("stats", {}).get("alpha", .05)
-    start = dt.date.fromisoformat(test["start"])
-    last = dt.date.fromisoformat(min(day for day in (end, test["end"], None if end else latest_page_day(cfg, engine, search_type)) if day))
+    test, alpha, written = test_config(cfg, name, sources), cfg.get("stats", {}).get("alpha", .05), raw_test(cfg, name)
+    weeks, planned_end, main = plan_of(written)
+    picked_on, notes = str(written.get("search_type") or "").upper(), []
+    if picked_on and not asked:
+        search_type = picked_on
+    another = bool(picked_on) and picked_on != search_type
+    start, latest = dt.date.fromisoformat(test["start"]), latest_page_day(cfg, engine, search_type)
+    last = dt.date.fromisoformat(min(day for day in (end or (planned_end and str(planned_end)), test["end"], latest) if day))
     length = (last - start).days + 1
     if length < 7:
         raise ValueError(f"test {name}: {max(length, 0)} days from {start} to {last}, and it needs a full week or more")
     length -= length % 7                                    # full weeks, so each side has the same weekdays
     ago = lambda days: start - dt.timedelta(days=days)
-    windows = {"after": (start, start + dt.timedelta(days=length - 1)), "before": (ago(length), ago(1)), "earlier": (ago(2 * length), ago(length + 1))}
-    pages, days, ai_days, complete, sql = fetch(cfg, engine, windows, search_type, excluded)
+    windows = {"after": (start, start + dt.timedelta(days=length - 1)), "before": (ago(length), ago(1))}
+    early = {"before": windows["before"], "earlier": (ago(2 * length), ago(length + 1))}
+    have = page_days(cfg, engine, early["earlier"][0], windows["after"][1], search_type, excluded)
+    for window, (first, final) in windows.items():
+        if not any(str(first) <= day <= str(final) for day in have):
+            raise ValueError(f"test {name}: no data for {first}..{final}")
+    used, gone = matched_days(windows["before"][0], start, length, have)
+    if not used:
+        raise ValueError(f"test {name}: no day has data in both periods, {windows['before'][0]}..{windows['before'][1]} and {windows['after'][0]}..{windows['after'][1]}")
+    left_out = sorted({*map(str, excluded), *(day for pair in gone for day in pair)})
+    pages, days, ai_days, complete, sql = fetch(cfg, engine, windows, search_type, left_out)
     pages, _merged = one_row_each(pages, cfg)
-    for window in ("before", "after"):
-        if not days.get(window):
-            raise ValueError(f"test {name}: no data for {windows[window][0]}..{windows[window][1]}")
-    notes, members, listing = [source_note(complete, engine, search_type)], {group: [] for group in test["groups"]}, []
-    at = {}                                                 # {url_key: (its group, its place in the group)}
-    for url, by_window in sorted(pages.items()):
-        group = group_of(test, url, joined(url, cfg, sources))
-        if group and (by_window["before"][1] or by_window["after"][1]):
-            at[url_key(url, cfg.get("host", ""))] = group, len(members[group])
-            members[group].append(by_window)
-            listing.append({"url": url, "url_key": url_key(url, cfg.get("host", "")), "test": name, "group": group,
-                            **{f"{key}_{window}": value for window in ("before", "after") for key, value in figures(by_window[window], days[window]).items()}})
-    empty = [group for group, found in members.items() if not found]
+    seen = {key: found for key, found in one_page_each(test, pages, cfg, sources).items() if found[2]["before"][1] or found[2]["after"][1]}
+    empty = [group for group in test["groups"] if not any(found[0] == group for found in seen.values())]
     if empty:
         raise ValueError(f"test {name}: no page with impressions in group {', '.join(empty)}. Check its rule in the config against your URLs, or against the values in the column if it uses one")
+    status = ("separate analysis" if another else "incomplete" if used < ENOUGH * length else "no plan" if not weeks else "ready" if length == 7 * weeks else "longer than planned" if length > 7 * weeks
+              else "stopped early" if test["end"] and str(last) == test["end"] else "interim")
+    decided = status in ("ready", "no plan")
+    notes.append(source_note(complete, engine, search_type))
+    if gone:
+        some = "; ".join(f"{one} and {other}" for one, other in gone[:5]) + (f" and {len(gone) - 5} more" if len(gone) > 5 else "")
+        notes.append(f"{used} of {length} days are compared. A day without data in one period is left out of both, so that the weekdays stay the same: {some}")
     for window in ("before", "after"):
-        if days[window] < length:
-            notes.append(f"the {window} period has data on {days[window]} of {length} days; both groups lose the same days")
-        errors = ai_error_days(windows[window], excluded, search_type)
+        errors = ai_error_days(windows[window], left_out, search_type)
         if errors and ai_days:
             notes.append(f"AI impressions are too low on {', '.join(errors)} (Google logging error); --exclude {','.join(errors)} leaves the days out")
     ai_ok = all(ai_days.get(window, 0) == days[window] for window in ("before", "after"))
     if not ai_ok:
         notes.append("AI share not measured: it needs basic_ai_pull.py for every day of both periods")
-    earlier_ok = days.get("earlier", 0) == length
+
+    # The groups before the start. It has its own days and the same source, and it can't change anything above.
+    early_used, early_gone = matched_days(early["earlier"][0], early["before"][0], length, have)
+    early_out = sorted({*map(str, excluded), *(day for pair in early_gone for day in pair)})
+    earlier_ok, early_pages, early_ai = early_used >= ENOUGH * length, {}, {}
     if not earlier_ok:
-        notes.append(f"not checked if the groups were already moving apart: {windows['earlier'][0]}..{windows['earlier'][1]} has data on {days.get('earlier', 0)} of {length} days")
-    sold = outcomes(cfg, windows, excluded)
-    metrics = METRICS
+        notes.append(f"not checked if the groups were already moving apart: {early['earlier'][0]}..{early['earlier'][1]} and the days after it have data on {early_used} of {length} days together")
+    else:
+        found, early_days, early_ai, early_complete, early_sql = fetch(cfg, engine, early, search_type, early_out, full=complete)
+        sql += "\n;\n" + early_sql
+        if early_complete != complete:
+            earlier_ok = False
+            notes.append("not checked if the groups were already moving apart: the earlier period has no full figures for each page, and two sources can't be compared")
+        else:
+            early_pages = {url_key(url, cfg.get("host", "")): values for url, values in one_row_each(found, cfg)[0].items()}
+            if early_gone:
+                notes.append(f"the check of the days before the start uses {early_used} of {length} days")
+
+    # What was sold, for every page in the test and not only the ones that search shows.
+    sold, metrics, bought, early_bought, listed = outcomes(cfg), METRICS, {}, {}, {}
+    for group, rule in ((group, rule) for group, rule in written["groups"].items() if group in test["groups"] and isinstance(rule, list)):
+        for url in rule:
+            listed.setdefault(url_key(url, cfg.get("host", "")), (group, url))
     if sold:
-        found, columns, whole = sold
-        if whole["before"] and whole["after"]:
+        columns, records = sold
+        first, final = min(record[0] for record in records), max(record[0] for record in records)
+        if first <= windows["before"][0] and final >= windows["after"][1]:
             metrics += OUTCOMES
-            for one in listing:
-                for window in ("before", "after"):
-                    cell = found.get(one["url_key"], {}).get(window, [0, 0])
-                    one.update({f"{name}_{window}": round(value, 2) for name, value, column in zip(OUTCOMES, cell, columns) if column})
-            keys, matched = {id(page): url_key(url, cfg.get("host", "")) for url, page in pages.items()}, 0
-            for group in members:
-                matched += sum(keys[id(page)] in found for page in members[group])
-                members[group] = [{window: values + found.get(keys[id(page)], {}).get(window, [0, 0]) for window, values in page.items()} for page in members[group]]
-            notes.append(f"conversions and revenue are from your file, which has rows for {matched} of the {len(listing)} pages in the test. If it isn't only for Google's free results, sales from everywhere else are in it")
+            bought = sales(records, windows, left_out)
+            early_bought = sales(records, early, early_out) if first <= early["earlier"][0] else None
+            matched = sum(key in bought for key in {**listed, **seen})
+            notes.append(f"conversions and revenue are from your file, which has rows for {matched} of the {len({**listed, **seen})} pages in the test. If it isn't only for Google's free results, sales from everywhere else are in it")
+            shown = {url_key(url, cfg.get("host", "")) for url in pages}
+            others = {key: cells for key, cells in bought.items() if key not in shown and key not in listed}
+            if others and not all(isinstance(written["groups"][group], list) for group in test["groups"]):
+                amounts = [f"{round(sum(sum(cell[index] for cell in cells.values()) for cells in others.values()), 2):,g} {word}" for index, word in enumerate(OUTCOMES) if columns[index]]
+                notes.append(f"{len(others)} page{'' if len(others) == 1 else 's'} in your file with {' and '.join(amounts)} {'has' if len(others) == 1 else 'have'} no impressions in these dates, so {'it is' if len(others) == 1 else 'they are'} in no group. A list of URLs for each group counts them")
         else:
             notes.append(f"CHECK: conversions aren't compared, because the file with them doesn't go from {windows['before'][0]} to {windows['after'][1]}")
-    vectors = lambda group, first, second: [page[first] + page[second] for page in members[group] if page[first][1] or page[second][1]]
-    treated, results = [group for group in members if group != test["control"]], {}
+    unseen = sum(key not in seen for key in listed)
+    if unseen:
+        notes.append(f"{len(listed) - unseen} of its {len(listed)} pages have impressions in these dates" + (". The others only count for conversions and revenue" if sold else ""))
 
-    def against(group, first, second):
-        if not test["pairs"]:
-            return compare(vectors(group, first, second), vectors(test["control"], first, second))
-        nothing = [0] * 2 * len(next(iter(members[group]))[first])
-        page = lambda key: members[at[key][0]][at[key][1]] if key in at else None
-        side = lambda place: [found[first] + found[second] if (found := page(pair[place])) else nothing for pair in test["pairs"]]
-        return compare(side(0), side(1), paired=True)
+    nothing, cells = [0] * FIELDS, lambda found, key, window: (found or {}).get(key, {}).get(window, [0, 0])
+    members = {group: [key for key, found in seen.items() if found[0] == group] for group in test["groups"]}
+    # All the pages for what was sold: the ones in search and the ones in the lists that are in the file.
+    sellers = {group: members[group] + sorted(key for key, found in listed.items() if found[0] == group and key not in seen and (key in bought or key in (early_bought or {}))) for group in test["groups"]}
+    in_search = lambda key, window: seen[key][2][window] if key in seen else nothing
+    before_that = lambda key, window: early_pages.get(key, {}).get(window, nothing)
+    pairs = sorted(test["pairs"])                           # in one order, so the order in the config can't change a draw
+    number = {key: place for place, pair in enumerate(pairs, 1) for key in pair}
+
+    def against(group, first, second, search, money):
+        """The comparison for the search figures, then the one for what was sold, which can have more pages in it."""
+        def sides(who, vector):
+            if pairs:
+                return [[vector(pair[place]) if pair[place] in who[side] else [0] * len(vector(pair[place])) for pair in pairs] for place, side in enumerate((group, test["control"]))]
+            return [[found for found in map(vector, who[side]) if any(found)] for side in (group, test["control"])]
+        out = compare(*sides(members, lambda key: search(key, first) + search(key, second)), paired=bool(pairs), alpha=alpha)
+        if len(metrics) > len(METRICS):
+            both = sides(sellers, lambda key: search(key, first) + cells(money, key, first) + search(key, second) + cells(money, key, second))
+            out = [*out[:len(METRICS)], *compare(*both, paired=bool(pairs), alpha=alpha)[len(METRICS):]]
+        return out
+
+    treated, results = [group for group in members if group != test["control"]], {}
     for group in treated:
-        results[group] = against(group, "before", "after")
-        results[group, "earlier"] = against(group, "earlier", "before") if earlier_ok else [(None,) * 4] * len(metrics)
+        results[group] = against(group, "before", "after", in_search, bought)
+        results[group, "earlier"] = against(group, "earlier", "before", before_that, early_bought) if earlier_ok else [(None,) * 4] * len(metrics)
     adjusted = {}
     for index in range(len(metrics)):                      # several groups against one control: more chances to be wrong
         tested = [group for group in treated if results[group][index][3] is not None]
@@ -451,10 +602,11 @@ def page_test(cfg, engine, name, end, search_type, excluded):
     size = lambda metric, gap: None if gap is None else round(gap, 2) + 0.0 if metric in ("position", "ai_impression_share") else round(100 * (math.exp(gap) - 1), 1) + 0.0
     rows, moving = [], []
     for group in [test["control"], *treated]:
-        sums = {window: total(page[window] for page in members[group]) for window in ("before", "after")}
-        before, after = ({**figures(values[:FIELDS], days[window]), **{name: round(value / days[window], 2) for name, value in zip(OUTCOMES, values[FIELDS:])}} for window, values in sums.items())
+        sums = {window: total((in_search(key, window) for key in members[group]), FIELDS) for window in ("before", "after")}
+        money = {window: total((cells(bought, key, window) for key in sellers[group]), 2) for window in ("before", "after")}
+        before, after = ({**figures(sums[window], days[window]), **{name: round(value / days[window], 2) for name, value in zip(OUTCOMES, money[window])}} for window in ("before", "after"))
         for index, metric in enumerate(metrics):
-            if metric in OUTCOMES and not sold[1][OUTCOMES.index(metric)]:
+            if metric in OUTCOMES and not sold[0][OUTCOMES.index(metric)]:
                 continue
             column = {"clicks": "clicks_per_day", "impressions": "impressions_per_day", "ai_impression_share": "ai_impression_share_pct"}.get(metric, metric)
             if metric == "ai_impression_share" and not ai_ok:
@@ -462,39 +614,62 @@ def page_test(cfg, engine, name, end, search_type, excluded):
             gap, low, high, p = results[group][index] if group in results else (None,) * 4
             earlier_gap, _low, _high, earlier_p = results[group, "earlier"][index] if group in results else (None,) * 4
             p = adjusted.get((group, index))
-            if metric == "ai_impression_share" and ai_days.get("earlier", 0) < length or metric in OUTCOMES and not sold[2]["earlier"]:
+            if metric == "ai_impression_share" and early_ai.get("earlier", 0) < early_used or metric in OUTCOMES and early_bought is None:
                 earlier_gap = earlier_p = None
             if earlier_p is not None and earlier_p < alpha:
                 moving.append(f"{group} {metric}")
-            rows.append({"group": group, "role": "control" if group == test["control"] else "test", "pages": len(members[group]), "metric": metric,
+            if metric in OUTCOMES and group in results and p is None and len(sellers[group]) >= LEAST_PAGES <= len(sellers[test["control"]]):
+                notes.append(f"{metric} isn't compared for {group}, because a total is zero or below" if gap is None else f"{metric} has no p-value for {group}, because refunds or a few large orders can take its total to zero or below")
+            rows.append({"group": group, "role": "control" if group == test["control"] else "test", "pages": len((sellers if metric in OUTCOMES else members)[group]), "metric": metric,
                          "before": before[column], "after": after[column], "against_control": size(metric, gap),
                          "unit": "" if group == test["control"] else {"position": "places", "ai_impression_share": "points"}.get(metric, "%"),
-                         "interval_95": "" if low is None else f"{size(metric, low)}..{size(metric, high)}", "p": None if p is None else round(p, 4),
-                         "beyond_chance": "" if p is None else p < alpha and low * high > 0,
-                         "earlier_gap": size(metric, earlier_gap), "earlier_p": None if earlier_p is None else round(earlier_p, 4)})
+                         "interval_95": "" if low is None else f"{size(metric, low)}..{size(metric, high)}", "p": shown_p(p, alpha),
+                         "beyond_chance": "" if p is None or not decided else p < alpha and low * high > 0,
+                         "earlier_gap": size(metric, earlier_gap), "earlier_p": shown_p(earlier_p, alpha),
+                         "status": status, "days": used, "read_as": "" if not main else "main metric" if metric == main else "exploratory"})
     if moving:
         notes.insert(0, f"CHECK: before the start the groups were already moving apart on {', '.join(moving)}, so a gap after the start is not clearly from the test")
     small = [f"{group} ({len(found)})" for group, found in members.items() if len(found) < LEAST_PAGES]
     if small:
         notes.insert(0, f"no p-value for a group with fewer than {LEAST_PAGES} pages: {', '.join(small)}")
     for group, found in members.items():
-        new = sum(not page["before"][1] for page in found)
+        new = sum(not in_search(key, "before")[1] for key in found)
         if new:
             notes.append(f"{group}: {new} of {len(found)} pages had no impressions before the start, so part of its change can be new pages")
-        top = max(page["before"][0] + page["after"][0] for page in found)
-        clicks = sum(page["before"][0] + page["after"][0] for page in found)
-        if clicks and top / clicks > .3:
-            notes.append(f"{group}: one page has {100 * top / clicks:.0f}% of the clicks, so that page decides most of the result")
-    if test["pairs"]:
-        halves = sum((one in at) != (two in at) for one, two in test["pairs"])
-        notes.append(f"the pages are in {len(test['pairs'])} pairs, so each page is compared with the one it was paired with" + (f". In {halves} of them only one page has impressions" if halves else ""))
+        clicks = [in_search(key, "before")[0] + in_search(key, "after")[0] for key in found]
+        if sum(clicks) and max(clicks) / sum(clicks) > .3:
+            notes.append(f"{group}: one page has {100 * max(clicks) / sum(clicks):.0f}% of the clicks, so that page decides most of the result")
+    if pairs:
+        halves = sum((one in seen) != (two in seen) for one, two in pairs)
+        notes.append(f"the pages are in {len(pairs)} pairs, so each page is compared with the one it was paired with" + (f". In {halves} of them only one page has impressions" if halves else ""))
     elif test["unused"]:
         notes.insert(0, f"CHECK: the pairs in the config aren't used, because {test['unused']}. A real effect can be harder to see without them")
     elif test["kind"]:
-        notes.append("this test has no pairs in the config, because the toolkit didn't save them before v1.4.7. The pages are compared as two groups, and a real effect can be harder to see that way")
+        notes.append("no pairs are saved with this test, so the two groups are compared as they are. A real effect can be harder to see that way")
+    if end and end > latest:
+        notes.insert(0, f"you asked for days up to {end}, and the data ends on {latest}")
+    told = {"interim": f"this is an interim look after {length // 7} of the {weeks} planned weeks, so there's no verdict yet. The plan ends on {planned_end}",
+            "stopped early": f"the test ended on {test['end']}, before its {weeks} planned weeks were over, so there's no verdict",
+            "longer than planned": f"this goes on after the {weeks} planned weeks, so it has no verdict. `test {shlex.quote(name)}` has the planned result, up to {planned_end}",
+            "incomplete": f"there's no verdict, because only {used} of the {length} days have data in both periods",
+            "separate analysis": f"CHECK: this test was picked on {picked_on} and this is {search_type}, so it's a separate analysis without a verdict"}.get(status)
+    if told:
+        notes.insert(0, told)
+    if main:
+        notes.append(f"{main} is the metric to read, and the others are exploratory")
+    exact = bool(pairs) and sum(one in seen or two in seen for one, two in pairs) <= EXACT_PAIRS
     notes += ["against_control is the group's change next to the control's change over the same days; for position a minus is better",
-              f"p is how often {'swapping the pages of a pair at random' if test['pairs'] else 'a random split of the same pages'} gives a gap this big; beyond_chance needs p below {alpha} and an interval that does not include zero; it is about these pages and not proof of what caused the gap, most of all when the groups are different kinds of page"]
+              f"p is how often {'swapping the pages of a pair' if pairs else 'a random split of the same pages'} gives a gap this big{', counted over every way to swap them' if exact else ''}; beyond_chance needs p below {alpha} and an interval that does not include zero; it is about these pages and not proof of what caused the gap, most of all when the groups are different kinds of page"]
     if len(treated) > 1:
         notes.append(f"p is adjusted for {len(treated)} groups against one control (Holm)")
-    label = f"test {name}; search type {search_type}; after {windows['after'][0]}..{windows['after'][1]}, before {windows['before'][0]}..{windows['before'][1]}; control {test['control']}"
-    return rows, notes, listing, label, sql, windows
+    listing = [{"url": url, "url_key": key, "test": name, "group": group, "pair": number.get(key, ""),
+                **{f"{column}_{window}": value for window in ("before", "after") for column, value in figures(values[window], days[window]).items()},
+                **({f"{column}_{window}": round(value, 2) for window in ("before", "after") for column, value, there in zip(OUTCOMES, cells(bought, key, window), sold[0]) if there} if len(metrics) > len(METRICS) else {})}
+               for key, (group, url, values) in {**seen, **{key: (*listed[key], {window: nothing for window in windows}) for group in sellers for key in sellers[group] if key not in seen}}.items()]
+    label = f"test {name}; {status}; search type {search_type}; after {windows['after'][0]}..{windows['after'][1]}, before {windows['before'][0]}..{windows['before'][1]}; control {test['control']}"
+    span = lambda window: [str(day) for day in window]
+    plan = {"name": name, "start": test["start"], "end": test["end"], "control": test["control"], "search_type": search_type, "picked_on": picked_on or None, "main_metric": main, "weeks": weeks,
+            "planned_end": planned_end and str(planned_end), "status": status, "alpha": alpha, "source": "full page figures" if complete else "BigQuery export" if engine == "bigquery" else "named queries",
+            "periods": {window: span(windows[window]) for window in ("before", "after")}, "earlier_period": span(early["earlier"]) if earlier_ok else None, "days_compared": used, "days_left_out": [list(pair) for pair in gone],
+            "groups": {group: sellers[group] for group in members}, "pairs": [list(pair) for pair in pairs], "p_from": "every swap" if exact else "random draws", "draws": DRAWS, "more_draws": MORE_DRAWS, "seed": SEED, "toolkit_version": VERSION}
+    return rows, notes, listing, label, sql, {**windows, "earlier": early["earlier"]}, plan

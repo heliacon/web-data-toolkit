@@ -33,7 +33,7 @@ class UrlKey(unittest.TestCase):
         self.assertEqual(len(keys), 7)
 
 
-class PageReports(unittest.TestCase):
+class Site(unittest.TestCase):
     """30 pages, 7 days each side of 8 June 2026. Each has 100 impressions a day. The 10 'new' pages go from 10 to 20 clicks a day."""
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -69,6 +69,17 @@ class PageReports(unittest.TestCase):
     def table(self, *more):
         return self.run_it("pages", "--start", "2026-06-08", "--end", "2026-06-14", *more)
 
+    def pair_up(self, **more):
+        """The same pages, with every new page in a pair with an old one."""
+        new, old = ([url for url in self.urls if part in url] for part in ("/new/", "/old/"))
+        self.cfg["tests"] = [{"name": "t", "start": "2026-06-08", "control": "old", "groups": {"new": new, "old": old}, "pairs": [list(pair) for pair in zip(new, old)], **more}]
+        return self.cfg["tests"][0]
+
+    def clicks(self, result):
+        return next(row for row in result["rows"] if (row["group"], row["metric"]) == ("new", "clicks"))
+
+
+class PageReports(Site):
     def test_one_row_for_each_page_with_the_joined_columns(self):
         self.file(["url,words,author", f"http://{HOST}/new/0/,120,ann", "/old/10,300,bob", "/not-in-search,1,cat"])
         result = self.table()
@@ -204,15 +215,6 @@ class PageReports(unittest.TestCase):
         found = sum(P.compare([page() for _ in range(25)], [page() for _ in range(25)], n=200, seed=n)[0][3] < .05 for n in range(60))
         self.assertLessEqual(found, 8)
 
-    def pair_up(self, **more):
-        """The same pages, with every new page in a pair with an old one."""
-        new, old = ([url for url in self.urls if part in url] for part in ("/new/", "/old/"))
-        self.cfg["tests"] = [{"name": "t", "start": "2026-06-08", "control": "old", "groups": {"new": new, "old": old}, "pairs": [list(pair) for pair in zip(new, old)], **more}]
-        return self.cfg["tests"][0]
-
-    def clicks(self, result):
-        return next(row for row in result["rows"] if (row["group"], row["metric"]) == ("new", "clicks"))
-
     def test_the_result_uses_the_pairs_and_says_so(self):
         self.pair_up()
         with mock.patch.object(P, "compare", wraps=P.compare) as compare:
@@ -235,7 +237,7 @@ class PageReports(unittest.TestCase):
         self.pair_up()["pairs"].pop()
         self.assertIn("2 pages are in a group or in a pair and not in both", self.run_it("test", "t")["notes"][0])
         self.pair_up(kind="titles").pop("pairs")
-        self.assertIn("this test has no pairs", " ".join(self.run_it("test", "t")["notes"]))
+        self.assertIn("no pairs are saved with this test", " ".join(self.run_it("test", "t")["notes"]))
         for wrong, why in (({"pairs": [["/new/0"]]}, "have to look like"), ({"groups": {"new": "/new/", "old": "/old/"}}, "both a list of URLs")):
             self.pair_up(**wrong)
             self.assertIn(why, self.run_it("test", "t")["notes"][0]); self.assertTrue(self.table()["rows"])      # and the page table still works
@@ -260,6 +262,222 @@ class PageReports(unittest.TestCase):
                 hits += P.compare(*sides, n=200, seed=seed, paired=paired)[0][3] < .05
             return hits
         self.assertGreater(found(1.1, True), found(1.1, False) + 8); self.assertLessEqual(found(1, True), 6)
+
+
+class PageTestRules(Site):
+    """What may change a verdict and what may not (the review of v1.4.7)."""
+    WEEK_ONE, WEEK_TWO = range(1, 8), range(8, 15)
+
+    def add_full_figures(self, days=range(1, 15)):
+        with closing(sqlite3.connect(self.db_file)) as db, db:
+            db.executescript(demo.schema("basic_ai_pull.py"))
+        self.sql("INSERT INTO ai_search_daily VALUES (?,?,?,?,?,?,?,?,?)", [(f"2026-06-{day:02d}", SITE, "WEB", "page", url, 1, 20, 30, 200) for day in days for url in self.urls])
+
+    def add_earlier(self, clicks=10):
+        self.sql("INSERT INTO searchdata_url_impression VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                 [(f"2026-05-{day}", SITE, url, "q", 0, 0, "gbr", "WEB", "MOBILE", 100, clicks, 300.0) for day in range(25, 32) for url in self.urls])
+
+    def orders(self, value=lambda day, n: "1", column="conversions"):
+        file = self.folder / "orders.csv"
+        file.write_text(f"date,url,{column}\n" + "".join(f"2026-06-{day:02d},{url},{value(day, n)}\n" for day in range(1, 15) for n, url in enumerate(self.urls[:20])))
+        self.cfg["files"] = {"outcomes": str(file)}
+
+    def row(self, result, metric="clicks"):
+        return next(row for row in result["rows"] if (row["group"], row["metric"]) == ("new", metric))
+
+    def test_data_from_before_the_periods_changes_nothing(self):
+        self.pair_up(); self.add_full_figures()
+        before = self.clicks(self.run_it("test", "t"))
+        self.add_earlier()
+        after = self.run_it("test", "t")
+        self.assertEqual(self.clicks(after), before); self.assertEqual(before["against_control"], 0.0)
+        self.assertIn("the earlier period has no full figures", " ".join(after["notes"]))
+
+    def test_the_two_tables_have_to_cover_the_same_days_and_not_as_many(self):
+        self.pair_up(); self.add_full_figures([day for day in range(1, 15) if day != 2])
+        self.sql("DELETE FROM searchdata_url_impression WHERE data_date = '2026-06-01'")
+        result = self.run_it("test", "t")
+        self.assertIn("queries that Google names, so they can be well below", " ".join(result["notes"]))
+        self.assertEqual(self.clicks(result)["before"], 100.0)
+
+    def test_a_day_that_is_left_out_goes_from_both_periods(self):
+        self.pair_up()
+        self.sql("UPDATE searchdata_url_impression SET clicks = CASE WHEN url LIKE '%/new/%' AND data_date IN ('2026-06-01', '2026-06-08') THEN 70 ELSE 10 END")
+        self.orders(lambda day, n: "7" if n < 10 and day in (1, 8) else "1")
+        whole = self.run_it("test", "t")
+        left_out = self.run_it("test", "t", "--exclude", "2026-06-01")
+        self.sql("DELETE FROM searchdata_url_impression WHERE data_date = '2026-06-01'")
+        missing = self.run_it("test", "t")
+        for result in (whole, left_out, missing):
+            for metric in ("clicks", "ctr", "conversions"):
+                self.assertEqual((self.row(result, metric)["against_control"], self.row(result, metric)["beyond_chance"]), (0.0, False), metric)
+        for result in (left_out, missing):
+            self.assertEqual((self.clicks(result)["before"], self.clicks(result)["after"], self.clicks(result)["days"]), (100.0, 100.0, 6))
+            self.assertIn("2026-06-01 and 2026-06-08", " ".join(result["notes"]))
+
+    def test_too_many_missing_days_give_no_verdict(self):
+        self.pair_up()
+        self.sql("DELETE FROM searchdata_url_impression WHERE data_date IN ('2026-06-02', '2026-06-04')")
+        clicks = self.clicks(self.run_it("test", "t"))
+        self.assertEqual((clicks["status"], clicks["against_control"], clicks["beyond_chance"], clicks["days"]), ("incomplete", 100.0, "", 5))
+
+    def test_the_order_of_pairs_and_pages_changes_nothing(self):
+        test = self.pair_up()
+        self.sql("UPDATE searchdata_url_impression SET clicks = ? WHERE url = ? AND data_date >= '2026-06-08'", [(10 + more, self.urls[n]) for n, more in enumerate((-2, 3, 1, 4, 6, 5, 2, 4, 2, -3))])
+        first = self.run_it("test", "t")["rows"]
+        self.assertEqual((next(row for row in first if row["group"] == "new")["p"], next(row for row in first if row["group"] == "new")["beyond_chance"]), (0.0566, False))      # 58 of the 1,024 swaps
+        for change in (lambda: test["pairs"].reverse(), lambda: test.update(pairs=[pair[::-1] for pair in test["pairs"]]), lambda: test["groups"]["new"].reverse(), lambda: random.Random(1).shuffle(test["pairs"])):
+            change()
+            self.assertEqual(self.run_it("test", "t")["rows"], first)
+
+    def test_a_p_never_contradicts_the_verdict_next_to_it(self):
+        self.assertEqual([P.shown_p(p, .05) for p in (.04995005, .05, .0500001, .0509, .2, None)], [.04995, .05, .0500001, .0509, .2, None])
+
+    def test_a_close_p_gets_more_draws(self):
+        rng = random.Random(3)
+        side = lambda more: [[100, 1000, 0, 0, 0, 0, 100 * more * rng.gauss(1, .1), 1000, 0, 0, 0, 0] for _ in range(20)]
+        close, clear = (side(1.055), side(1)), (side(1), side(1))
+        with mock.patch.object(P, "gaps", wraps=P.gaps) as gaps:
+            P.compare(*clear, paired=True); few = gaps.call_count
+            gaps.reset_mock(); found = P.compare(*close, paired=True); many = gaps.call_count
+        self.assertTrue(.0125 < found[0][3] < .1, found[0][3]); self.assertGreater(many, 5 * few)
+
+    def test_the_search_type_is_the_one_the_test_was_picked_on(self):
+        self.sql("INSERT INTO searchdata_url_impression SELECT data_date, site_url, url, query, 0, 0, country, 'IMAGE', device, 100, 10, 300.0 FROM searchdata_url_impression")
+        self.cfg["tests"] = []
+        self.run_it("test", "new", "--kind", "titles", "--pairs", "10", "--start", "2026-06-15", "--label", "images", "--search-type", "IMAGE", "--write")
+        self.cfg = json.loads((self.folder / "config.json").read_text())
+        changed = self.cfg["tests"][0]["groups"]["changed"]
+        self.sql("INSERT INTO searchdata_url_impression VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                 [(f"2026-06-{day}", SITE, url, "q", 0, 0, "gbr", kind, "MOBILE", 100, (20 if kind == "IMAGE" else 5) if url in changed else 10, 300.0) for day in range(15, 22) for url in self.urls for kind in ("IMAGE", "WEB")])
+        result = self.run_it("test", "images")
+        self.assertIn("search type IMAGE", result["label"]); self.assertEqual(next(row for row in result["rows"] if (row["group"], row["metric"]) == ("changed", "clicks"))["after"], 200.0)
+        other = self.run_it("test", "images", "--search-type", "WEB")
+        self.assertIn("search type WEB", other["label"]); self.assertIn("CHECK: this test was picked on IMAGE", other["notes"][0]); self.assertEqual({row["beyond_chance"] for row in other["rows"]}, {""})
+
+    def test_no_verdict_before_the_planned_weeks(self):
+        self.pair_up(weeks=2, main_metric="ctr")
+        early = self.run_it("test", "t")
+        self.assertEqual({(row["status"], row["beyond_chance"]) for row in early["rows"]}, {("interim", "")})
+        self.assertIn("interim", early["label"]); self.assertIn("2026-06-21", early["notes"][0])
+        self.assertEqual({row["metric"]: row["read_as"] for row in early["rows"]}["ctr"], "main metric"); self.assertEqual(self.clicks(early)["read_as"], "exploratory")
+        self.assertIsNotNone(self.clicks(early)["p"])                                           # it's still a progress check
+        late = self.run_it("test", "t", "--end", "2026-07-05")
+        self.assertEqual(self.clicks(late)["status"], "interim"); self.assertIn("the data ends on 2026-06-14", " ".join(late["notes"]))
+        self.pair_up(weeks=1, main_metric="ctr")
+        self.assertEqual((self.clicks(self.run_it("test", "t"))["status"], self.clicks(self.run_it("test", "t"))["beyond_chance"]), ("ready", True))
+
+    def test_the_planned_result_stays_when_more_days_come(self):
+        self.pair_up(weeks=1, main_metric="ctr")
+        first = self.run_it("test", "t")
+        self.sql("INSERT INTO searchdata_url_impression SELECT date(data_date, '+7 days'), site_url, url, query, 0, 0, country, search_type, device, impressions, 1, 300.0 FROM searchdata_url_impression WHERE data_date >= '2026-06-08'")
+        self.add_earlier()
+        same = [{key: value for key, value in row.items() if not key.startswith("earlier")} for row in first["rows"]]
+        self.assertEqual([{key: value for key, value in row.items() if not key.startswith("earlier")} for row in self.run_it("test", "t")["rows"]], same)
+        longer = self.run_it("test", "t", "--end", "2026-06-21")
+        self.assertEqual((self.clicks(longer)["status"], self.clicks(longer)["beyond_chance"]), ("longer than planned", ""))
+
+    def test_a_plan_that_makes_no_sense_is_refused_only_for_that_test(self):
+        for wrong, why in (({"weeks": "four"}, "weeks has to be"), ({"weeks": 0}, "weeks has to be"), ({"main_metric": "sales"}, "main_metric has to be")):
+            self.pair_up(**wrong)
+            with self.assertRaisesRegex(SystemExit, why):
+                self.run_it("test", "t")
+            self.assertTrue(self.table()["rows"])
+
+    def test_different_currencies_are_refused(self):
+        self.pair_up()
+        for one, other in (("$10", "\u00a320"), ("10 USD", "\u20ac10"), ("$10", "20 GBP")):
+            self.orders(lambda day, n: other if day > 7 and n < 10 else one, "revenue")
+            with self.assertRaisesRegex(SystemExit, r"row 1\d\d.*revenue.*(GBP|EUR)"):
+                self.run_it("test", "t")
+        self.orders(lambda day, n: "$10" if day > 7 else "10 USD", "revenue")
+        self.assertEqual(self.row(self.run_it("test", "t"), "revenue")["before"], 100.0)
+        self.orders(lambda day, n: "\u00a34")
+        with self.assertRaisesRegex(SystemExit, "conversions.*money"):
+            self.run_it("test", "t")
+
+    def test_refunds_do_not_stop_the_other_metrics(self):
+        self.pair_up()
+        self.orders(lambda day, n: "-20" if day > 7 and n < 10 else "10", "revenue")
+        result = self.run_it("test", "t")
+        self.assertEqual((self.row(result, "revenue")["after"], self.row(result, "revenue")["against_control"], self.row(result, "revenue")["beyond_chance"]), (-200.0, None, ""))
+        self.assertTrue(self.clicks(result)["beyond_chance"]); self.assertIn("revenue isn't compared for new", " ".join(result["notes"]))
+        self.orders(lambda day, n: ("-600" if n == 0 else "70") if day > 7 and n < 10 else "10", "revenue")         # above zero in all, and often not in a resample
+        sometimes = self.row(self.run_it("test", "t"), "revenue")
+        self.assertEqual((sometimes["after"], sometimes["p"], sometimes["beyond_chance"]), (30.0, None, ""))
+
+    def test_orders_count_for_a_page_that_search_does_not_show(self):
+        self.pair_up(); self.orders(lambda day, n: "101" if (day, n) == (14, 0) else "1")
+        whole = self.row(self.run_it("test", "t"), "conversions")
+        self.sql("DELETE FROM searchdata_url_impression WHERE url LIKE '%/new/0'")
+        result = self.run_it("test", "t")
+        gone = self.row(result, "conversions")
+        self.assertEqual([gone[key] for key in ("before", "after", "against_control", "p", "pages")], [whole[key] for key in ("before", "after", "against_control", "p", "pages")]); self.assertEqual(gone["after"], 24.29)
+        self.assertEqual(self.clicks(result)["pages"], 9); self.assertIn("19 of its 20 pages have impressions", " ".join(result["notes"]))
+        self.cfg["tests"][0].update(groups={"new": "/new/", "old": "/old/"}); self.cfg["tests"][0].pop("pairs")
+        self.assertIn("1 page in your file with 114 conversions", " ".join(self.run_it("test", "t")["notes"]))
+
+    def test_the_folder_says_what_was_analysed(self):
+        self.pair_up(weeks=1, main_metric="ctr")
+        self.cfg["notify"] = {"webhook": "https://hooks.example.com/secret"}
+        folder = pathlib.Path(ROOT / self.run_it("test", "t")["saved"])
+        plan = json.loads((folder / "test.json").read_text())
+        self.assertEqual({key: plan[key] for key in ("name", "start", "search_type", "main_metric", "weeks", "planned_end", "status", "alpha", "source", "draws", "seed")},
+                         {"name": "t", "start": "2026-06-08", "search_type": "WEB", "main_metric": "ctr", "weeks": 1, "planned_end": "2026-06-14", "status": "ready", "alpha": .05, "source": "named queries", "draws": 1000, "seed": 23})
+        self.assertEqual(plan["pairs"][0], [f"{HOST}/new/0", f"{HOST}/old/10"]); self.assertEqual(plan["periods"]["after"], ["2026-06-08", "2026-06-14"])
+        self.assertTrue(plan["toolkit_version"]); self.assertNotIn("secret", (folder / "test.json").read_text())
+        manifest = json.loads((folder / "manifest.json").read_text())
+        self.assertRegex(manifest["test_sha256"], "^[0-9a-f]{64}$"); self.assertNotEqual(manifest["test_sha256"], manifest["query_sha256"])
+        with open(folder / "pages.csv") as file:
+            self.assertEqual({row["pair"] for row in csv.DictReader(file)}, {str(n) for n in range(1, 11)})
+
+    def test_options_that_do_nothing_are_refused(self):
+        self.pair_up()
+        for words, why in ((("--start", "2026-06-10"), "starts on 2026-06-08"), (("--pairs", "12"), "--pairs"), (("--write",), "--write"), (("--label", "x"), "--label"), (("--kind", "titles"), "--kind"), (("--compare", "yoy"), "--compare")):
+            with self.assertRaisesRegex(SystemExit, why):
+                self.run_it("test", "t", *words)
+        self.assertTrue(self.run_it("test", "t", "--start", "2026-06-08")["rows"])
+
+    def said(self, *words):
+        """What a test command prints without --json, and the config it leaves behind."""
+        path, out = self.folder / "config.json", io.StringIO()
+        path.write_text(json.dumps(self.cfg))
+        with contextlib.redirect_stdout(out):
+            R.main(["test", *words, "--config", str(path), "--out", str(self.folder / "runs")])
+        self.cfg = json.loads(path.read_text())
+        return out.getvalue()
+
+    def test_names_that_are_commands(self):
+        self.cfg["tests"] = []
+        words = ("--kind", "titles", "--start", "2026-06-15", "--pairs", "10", "--write")
+        for name in ("new", "close"):
+            with self.assertRaisesRegex(SystemExit, "is a command"):
+                self.said("new", *words, "--label", name)
+        self.assertEqual(json.loads((self.folder / "config.json").read_text())["tests"], [])
+        self.assertIn("test 'my titles'", self.said("new", *words, "--label", "my titles"))
+        self.pair_up(name="new")
+        self.assertIn("clicks", self.said("--name", "new"))
+        with self.assertRaisesRegex(SystemExit, "one name"):
+            self.said("t", "--name", "new")
+
+    def test_a_closed_test_gives_its_pages_back(self):
+        self.cfg["tests"] = []
+        words = ("new", "--kind", "titles", "--start", "2026-06-15", "--write")
+        self.said(*words, "--pairs", "10", "--label", "first")
+        with self.assertRaisesRegex(SystemExit, "20 more are in a test that hasn't ended: first.*test close"):
+            self.said(*words, "--label", "second")
+        for wrong, why in ((("close", "first"), "--end"), (("close", "nothing", "--end", "2026-06-20"), "no test"), (("close", "--end", "2026-06-20"), "which test"), (("close", "first", "--end", "2026-06-01"), "before it starts")):
+            with self.assertRaisesRegex(SystemExit, why):
+                self.said(*wrong)
+        self.assertIn("first ends on 2026-06-20", self.said("close", "first", "--end", "2026-06-20")); self.assertEqual(self.cfg["tests"][0]["end"], "2026-06-20")
+        self.assertIn("second", self.said("new", "--kind", "titles", "--start", "2026-06-21", "--label", "second", "--write"))
+
+    def test_the_list_says_how_each_test_stands(self):
+        made = lambda **more: {"start": "2026-06-08", "weeks": 1, "groups": {"a": "/a/", "b": "/b/"}, **more}
+        tests = [made(name="over"), made(name="closed", end="2026-06-20"), made(name="later", start="2026-08-01"), made(name="own", weeks=None)]
+        self.assertEqual([P.state_of(test, "2026-06-30") for test in tests], ["running, and its 1 week was over on 2026-06-14", "closed on 2026-06-20", "planned", "running"])
+        self.cfg["tests"] = tests
+        self.assertIn("closed: from 2026-06-08, groups a, b, closed on 2026-06-20", self.said())
 
 
 class Guide(unittest.TestCase):

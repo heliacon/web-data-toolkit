@@ -22,6 +22,8 @@ LEAST, MOST = pages.LEAST_PAGES, 200            # pairs
 def pick(cfg, engine, kind, start, group, most, name, search_type, excluded):
     """(rows, notes, the entry for the config). The pairs have about the same clicks, so both groups start alike."""
     metric, weeks, advice = KINDS[kind]
+    if name in pages.RESERVED:
+        raise ValueError(f"{name!r} is a command and can't be the name of a test: add --label with another name")
     if any(test.get("name") == name for test in cfg.get("tests", [])):
         raise ValueError(f"there's a test called {name!r} in the config already: add --label with another name")
     names = [*cfg["segments"]["order"], cfg["segments"].get("other", "other")]
@@ -37,26 +39,28 @@ def pick(cfg, engine, kind, start, group, most, name, search_type, excluded):
     found, _merged = pages.one_row_each(found, cfg)
     if not days.get("after"):
         raise ValueError(f"no page data for {windows['after'][0]}..{last}")
-    sources, taken, home = pages.load_page_data(cfg), set(), lists.url_key("/", cfg.get("host", "")) if cfg.get("host") else None
+    sources, taken, home = pages.load_page_data(cfg), {}, lists.url_key("/", cfg.get("host", "")) if cfg.get("host") else None
     running = [pages.test_config(cfg, test["name"], sources) for test in cfg.get("tests", []) if test.get("name") and (not test.get("end") or test["end"] >= start)]
     free = []
     for url, by_window in found.items():
         if by_window["after"][1] <= 0 or lists.url_key(url, cfg.get("host", "")) == home or group and lists.segment_of(cfg, url) != group:
             continue
-        if any(pages.group_of(test, url, pages.joined(url, cfg, sources)) for test in running):
-            taken.add(url)
+        holder = next((test["name"] for test in running if pages.group_of(test, url, pages.joined(url, cfg, sources))), None)
+        if holder:
+            taken[url] = holder
             continue
         free.append(url)
     free.sort(key=lambda url: (-found[url]["after"][0], -found[url]["after"][1], url))
+    held = f"{len(taken)} more are in a test that hasn't ended: {', '.join(dict.fromkeys(taken.values()))}"
     pairs = [free[n:n + 2] for n in range(0, len(free) - 1, 2)][:min(most or MOST, MOST)]
     if len(pairs) < LEAST:
-        raise ValueError(f"only {len(free)} pages can be in this test and it needs {2 * LEAST}, which is {LEAST} in each group" + (f". {len(taken)} more are in a test that's running" if taken else ""))
+        raise ValueError(f"only {len(free)} pages can be in this test and it needs {2 * LEAST}, which is {LEAST} in each group" + (f". {held}. `test close NAME --end DATE` ends one and gives its pages back" if taken else ""))
     rng, change, control = random.Random(name), [], []
     for pair in pairs:
         rng.shuffle(pair)
         change.append(pair[0])
         control.append(pair[1])
-    entry = {"name": name, "kind": kind, "start": start, "control": "unchanged", "main_metric": metric, "weeks": weeks, "groups": {"unchanged": sorted(control), "changed": sorted(change)},
+    entry = {"name": name, "kind": kind, "start": start, "search_type": search_type, "control": "unchanged", "main_metric": metric, "weeks": weeks, "groups": {"unchanged": sorted(control), "changed": sorted(change)},
              "pairs": [[one, other] for one, other in zip(change, control)]}            # the result needs them: two pages of a pair move alike
     rows = [{"group": role, "url": url, **{key: value for key, value in pages.figures(found[url]["after"], days["after"]).items() if key != "ai_impression_share_pct"}}
             for role, chosen in (("changed", change), ("unchanged", control)) for url in chosen]
@@ -74,7 +78,7 @@ def pick(cfg, engine, kind, start, group, most, name, search_type, excluded):
     else:
         notes.append(f"there's too little data to say how small an effect this could see: it takes {2 * WEEKS} weeks")
     if taken:
-        notes.append(f"{len(taken)} pages are left out because they're in a test that's running")
+        notes.append(f"{len(taken)} pages are left out because they're in a test that hasn't ended: {', '.join(dict.fromkeys(taken.values()))}")
     if home and any(lists.url_key(url, cfg.get("host", "")) == home for url in found):
         notes.append("your home page is left out, because no other page is like it")
     return rows, notes, entry, sql, windows
