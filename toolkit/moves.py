@@ -72,10 +72,10 @@ def derive_moved(raw, cfg, a, b, excluded, ndays):
 
     def line(level, key, parts, **more):
         """parts are the new pages in this row."""
-        total = {name: sum(one[name] for one in parts) for name in ("prev", "now", "shown", "shown_old")}
+        total = {name: sum(one[name] for one in parts) for name in ("prev", "now", "old_now", "shown", "shown_old")}
         before = sum(len(one["before"]) for one in parts)
         return {"level": level, "key": key, "clicks_per_day_before": round(total["prev"] / days["prev"], 2), "clicks_per_day_now": round(total["now"] / days["now"], 2),
-                "kept_pct": R.pct(total["now"] / days["now"], total["prev"] / days["prev"], 1), "searches_before": before,
+                "kept_pct": R.pct(total["now"] / days["now"], total["prev"] / days["prev"], 1), "moved_to_new_pct": R.pct((total["now"] - total["old_now"]) / days["now"], total["prev"] / days["prev"], 1), "searches_before": before,
                 "searches_kept": sum(len(one["before"].keys() & one["after"]) for one in parts), "old_address_pct": R.pct(total["shown_old"], total["shown"], 1), **more}
 
     pages, groups = [], {}
@@ -92,10 +92,11 @@ def derive_moved(raw, cfg, a, b, excluded, ndays):
     pages.sort(key=lambda row: (row["clicks_per_day_now"] - row["clicks_per_day_before"], row["key"]))
     out = [line("all", ALL, list(cells.values()), old_pages=len(moved.moves))]
     out += sorted((line("group", name, parts, old_pages=sum(len(old) for target, (_new, old) in moved.old_of.items() if moved.group(target) == name)) for name, parts in groups.items()), key=lambda row: (-row["clicks_per_day_before"], row["key"]))
-    out.append(dict(line("rest", REST, [rest]), old_address_pct=None))
+    out.append(dict(line("rest", REST, [rest]), old_address_pct=None, moved_to_new_pct=None))
     unseen = sum(not one["prev"] and not one["shown"] for one in cells.values())
     return out + pages, R.day_notes(ndays, a, b, excluded, URL) + [
         "an old page and its new one are counted together, before and after, so clicks the new page already had are in both",
+        "kept_pct is what was kept at both addresses. moved_to_new_pct is the part of it that has moved to the new address, and the rest still goes to the old one. Both are out of the clicks before the move",
         "a search is kept when the new or the old address still shows for it. searches_elsewhere are now shown with another page of yours, and shown_instead is the one with most of them",
         "old_address_pct is how much of the impressions still go to the old addresses", f"compare it with the row {REST!r}, because the season and Google's updates move both",
         *([f"{len(moved.same)} line{' of your file has' if len(moved.same) == 1 else 's of your file have'} the same address twice apart from http, https or a slash. Those count as one page and aren't in here"] if moved.same else []),

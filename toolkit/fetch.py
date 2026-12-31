@@ -297,6 +297,9 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
         f"current {first_window['current'][0]}..{first_window['current'][1]}; compared with {first_window['comparison'][0]}..{first_window['comparison'][1]} ({compare})"
         if len(window_records) == 1 else f"{len(window_records)} windows in {start}..{end}")
     label += "".join(f"; {name} {value}" for name, value in filters.chosen(opts).items())
+    if report == "forecast" and all_rows:                    # it starts after the last day with data, which can be long before --end
+        first = dt.date.fromisoformat(all_rows[0]["from"])
+        label += f"; forecast for {first}..{all_rows[-2]['to']} from data up to {first - dt.timedelta(days=1)}"
     if exclude:
         label += f"; excluded days {', '.join(exclude)}"
     return {"report": report, "label": label, "rows": all_rows, "notes": notes, "sql": "\n;\n".join(queries),

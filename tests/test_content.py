@@ -286,11 +286,18 @@ class Site(unittest.TestCase):
         got = self.report("moved_pages", "2026-11-01", "2026-11-28", file=self.move())
         rows = {row["key"].replace(HOME, ""): row for row in got["rows"]}
         # /new/ had 15 + 4 + 1 clicks a day with its two old pages. It has 10 for two weeks and then 20.
-        want = {"clicks_per_day_before": 20.0, "clicks_per_day_now": 15.0, "kept_pct": 75.0, "searches_before": 4, "searches_kept": 3, "old_pages": 2, "searches_elsewhere": 0, "old_address_pct": 33.3}
+        want = {"clicks_per_day_before": 20.0, "clicks_per_day_now": 15.0, "kept_pct": 75.0, "moved_to_new_pct": 62.5, "searches_before": 4, "searches_kept": 3, "old_pages": 2, "searches_elsewhere": 0, "old_address_pct": 33.3}
         self.assertEqual({key: rows["/new/"][key] for key in want}, want)
         self.assertEqual((rows["/new-c/"]["kept_pct"], rows["/new-c/"]["searches_elsewhere"], rows["/new-c/"]["shown_instead"]), (0.0, 1, HOME + "/rest/"))
         self.assertEqual((rows["all moved pages"]["clicks_per_day_before"], rows["all moved pages"]["clicks_per_day_now"], rows["all moved pages"]["old_pages"]), (22.0, 15.0, 3))
+        self.assertIsNone(rows["pages that didn't move"]["moved_to_new_pct"])
         self.assertEqual((rows["pages that didn't move"]["clicks_per_day_before"], rows["pages that didn't move"]["clicks_per_day_now"]), (10.0, 12.0))
+
+    def test_clicks_that_stay_on_the_old_address_have_not_moved(self):
+        self.show("2026-10-04", 28, ("/a/", "a", 100, 10, 3)); self.show("2026-11-01", 28, ("/a/", "a", 100, 7, 3), ("/b/", "a", 100, 2, 3))
+        got = self.report("moved_pages", "2026-11-01", "2026-11-28", file=self.file("old,new\n/a/,/b/\n"))
+        self.assertEqual((got["rows"][0]["kept_pct"], got["rows"][0]["moved_to_new_pct"]), (90.0, 20.0))
+        said = " ".join(got["notes"]); self.assertIn("moved to the new address", said); self.assertIn("kept at both addresses", said)
 
     def test_week_by_week_after_a_move(self):
         rows = [row for row in self.report("moved_weeks", "2026-11-01", "2026-11-28", file=self.move())["rows"] if row["group"] == "all moved pages"]

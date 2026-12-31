@@ -192,7 +192,28 @@ class Small(unittest.TestCase):
         self.db.execute("UPDATE ai_search_daily SET all_clicks = 50 WHERE dimension = 'page'"); self.db.commit()
         self.db.execute("UPDATE ai_search_daily SET all_clicks = 51 WHERE dimension = 'page' AND data_date > '2026-10-31' AND CAST(substr(value, -3, 2) AS INTEGER) % 7 = 3"); self.db.commit()
         self.assertIn("no link beyond chance", " ".join(self.fetch("ai_and_clicks", "2026-11-01", "2026-11-28")["notes"]))
-        self.assertIn("CTR fell more where AI share rose more", " ".join(got["notes"]))
+        self.assertIn("CTR fell more on pages where AI share grew more", " ".join(got["notes"]))
+
+    def test_the_ai_note_says_what_ctr_did(self):
+        said = trends.together_said
+        rose, fell, mixed, grew, not_all = (.02, .03, .05), (-.05, -.03, -.01), (-.02, .01, .04), (5, 3, 1), (4, 0, -2)
+        for linked, ctr, share, want in ((-.8, fell, grew, "CTR fell more on pages where AI share grew more"), (-.8, rose, grew, "CTR improved less on pages where AI share grew more"),
+                                         (-.8, mixed, grew, "the change in CTR was lower on pages where AI share grew more"), (.8, fell, grew, "CTR fell less on pages where AI share grew more"),
+                                         (.8, rose, grew, "CTR improved more on pages where AI share grew more"), (.8, mixed, grew, "the change in CTR was higher on pages where AI share grew more"),
+                                         (-.8, rose, not_all, "CTR improved less on pages where AI share rose more or fell less"), (-.8, (0, 0, -.1), grew, "the change in CTR was lower on pages where AI share grew more")):
+            self.assertEqual(said(linked, ctr, share), want)
+
+    def test_a_ctr_that_rose_everywhere_never_fell(self):
+        self.db.executescript(AI_TABLE)
+        for n in range(40):
+            for period in range(56):
+                day, ai = dt.date(2026, 10, 4) + dt.timedelta(days=period), n if period >= 28 else 1
+                self.db.execute("INSERT INTO ai_search_daily VALUES (?,?,'WEB','page',?,0,?,?,500)", (str(day), SITE, f"{HOME}/p{n}/", ai, 100 - n if period >= 28 else 50))
+                self.db.execute("INSERT INTO searchdata_url_impression VALUES (?,?,?,'q',0,0,'gbr','WEB','MOBILE',500,1,1000)", (str(day), SITE, f"{HOME}/p{n}/"))
+        self.db.commit()
+        got = self.fetch("ai_and_clicks", "2026-11-01", "2026-11-28")
+        self.assertTrue(all(row["ctr_now"] > row["ctr_prev"] for row in got["rows"])); self.assertIn("CTR improved less on pages where AI share", got["notes"][0])
+        self.assertIn("(p<0.001)", got["notes"][0]); self.assertNotIn("p=0.000", got["notes"][0]); self.assertNotIn("fell more", got["notes"][0])
 
     def test_the_ranks_and_their_chance(self):
         self.assertEqual(trends.ranks([5, 1, 5, 9]), [1.5, 0, 1.5, 3])

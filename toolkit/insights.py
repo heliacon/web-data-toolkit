@@ -560,6 +560,9 @@ def derive_forecast(raw, cfg, a, b, excluded, ndays, least=6):
         notes.append(f"{len(filled)} days with no data or excluded were filled with the same weekday from the weeks before: {', '.join(str(day) for day in sorted(filled)[:5])}" + (" and more" if len(filled) > 5 else ""))
     if "last year" not in methods:
         notes.append("CHECK: there's too little history to use last year, or a gap in it, so it can't know about seasons")
+    if a and last < a[1]:
+        behind, skipped = (a[1] - last).days, " that isn't left out" if any(str(last) < str(day)[:10] <= str(a[1]) for day in excluded or ()) else ""
+        notes.insert(0, f"CHECK: the last day with data{skipped} is {last}, {behind} day{'' if behind == 1 else 's'} before the end you asked for ({a[1]}). The forecast starts the day after it, so it's for {out[0]['from']} to {out[-2]['to']}")
     return out, notes
 
 

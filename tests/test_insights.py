@@ -236,6 +236,15 @@ class KnownAnswers(unittest.TestCase):
     def test_days_ahead(self):
         self.assertEqual(self.report("forecast", "2025-08-04", days=14)["rows"][-1]["to"], "2026-12-13 (total)")
 
+    def test_a_forecast_says_which_days_it_is_for(self):
+        """Asked for data up to 13 December with data up to 29 November: the forecast starts on 30 November, which has passed by then."""
+        late = F.run_report("forecast", self.cfg, "sqlite", "2025-08-04", "2026-12-13", "previous", "WEB", [], {"days": 7})
+        self.assertEqual((late["rows"][0]["from"], late["rows"][-1]["to"]), ("2026-11-30", "2026-12-06 (total)"))
+        self.assertIn("; forecast for 2026-11-30..2026-12-06 from data up to 2026-11-29", late["label"])
+        self.assertTrue(late["notes"][0].startswith("CHECK: the last day with data is 2026-11-29, 14 days before the end you asked for (2026-12-13)")); self.assertIn("2026-11-30 to 2026-12-06", late["notes"][0])
+        usual = self.report("forecast", "2025-08-04", days=7)
+        self.assertIn("; forecast for 2026-11-30..2026-12-06 from data up to 2026-11-29", usual["label"]); self.assertNotIn("CHECK", usual["notes"][0])
+
     def test_topics_and_types_add_up_to_the_named_queries(self):
         total = self.report("query_classes")["rows"]
         now = sum(r["clicks_per_day_now"] for r in total)

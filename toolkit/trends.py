@@ -7,6 +7,7 @@ import re
 
 from . import insights as I
 from . import reports as R
+from . import stats
 from .reports import AI, AI_FLOOR, D, NAMED_NOTE, SITE, URL, Report, named, pct
 
 DAY = dt.timedelta(days=1)
@@ -322,6 +323,17 @@ def together(one, other, n=2000):
     return observed, (hits + 1) / (n + 1)
 
 
+def together_said(linked, ctr, share):
+    """What a link between the change in AI share and the change in CTR looked like. ctr and share are the changes in the three groups. CTR only
+    fell or improved when it did so in all of them, and otherwise this says no more than which pages had the lower change."""
+    where = "on pages where AI share grew more" if min(share) > 0 else "on pages where AI share rose more or fell less"
+    if max(ctr) < 0:
+        return f"CTR fell {'more' if linked < 0 else 'less'} {where}"
+    if min(ctr) > 0:
+        return f"CTR improved {'less' if linked < 0 else 'more'} {where}"
+    return f"the change in CTR was {'lower' if linked < 0 else 'higher'} {where}"
+
+
 def derive_ai_clicks(raw, cfg, a, b, excluded, ndays, least=30):
     days, pages, name_of = both_periods(ndays), {}, I.one_name(raw, cfg)
     for row in raw:
@@ -335,18 +347,21 @@ def derive_ai_clicks(raw, cfg, a, b, excluded, ndays, least=30):
     change = {url: cell["now"][1] / cell["now"][2] - cell["prev"][1] / cell["prev"][2] for url, cell in fair.items()}
     rate = {url: cell["now"][0] / cell["now"][2] - cell["prev"][0] / cell["prev"][2] for url, cell in fair.items()}
     ordered, out = sorted(fair, key=lambda url: (change[url], url)), []
+    ctr_changes, share_changes = [], []
     cuts = [0, len(ordered) // 3, 2 * len(ordered) // 3, len(ordered)]
     for name, first, last in reversed(list(zip(("the third where AI share rose least or fell", "the third in the middle", "the third where AI share rose most"), cuts, cuts[1:]))):
         total = {period: [sum(column) for column in zip(*(fair[url][period] for url in ordered[first:last]))] for period in ("now", "prev")}
         now, prev = total["now"], total["prev"]
         place = lambda one: round(one[3] / one[4] + 1, 2) if one[4] else None
         ctr = now[0] / now[2], prev[0] / prev[2]
+        ctr_changes.append(ctr[0] - ctr[1])
+        share_changes.append(now[1] / now[2] - prev[1] / prev[2])
         out.append({"pages_in": name, "pages": last - first, "ai_share_prev_pct": pct(prev[1], prev[2]), "ai_share_now_pct": pct(now[1], now[2]), "clicks_per_day_prev": round(prev[0] / days["prev"], 2), "clicks_per_day_now": round(now[0] / days["now"], 2),
                     "clicks_change_pct": pct(now[0] / days["now"] - prev[0] / days["prev"], prev[0] / days["prev"], 1), "impressions_change_pct": pct(now[2] / days["now"] - prev[2] / days["prev"], prev[2] / days["prev"], 1), "ctr_prev": round(ctr[1], 4), "ctr_now": round(ctr[0], 4),
                     "ctr_change_pct": pct(ctr[0] - ctr[1], ctr[1], 1), "position_prev": place(prev), "position_now": place(now)})
     linked, chance = together([change[url] for url in ordered], [rate[url] for url in ordered])
-    verdict = "nothing to compare, because the change in one of them was the same on every page" if linked is None else (f"page by page, the change in AI share and the change in CTR have a rank correlation of {linked:+.2f} (p={chance:.3f}): " +
-              ("no link beyond chance" if chance >= .05 else "CTR fell more where AI share rose more" if linked < 0 else "CTR held up better where AI share rose more"))
+    verdict = "nothing to compare, because the change in one of them was the same on every page" if linked is None else (f"page by page, the change in AI share and the change in CTR have a rank correlation of {linked:+.2f} ({stats.p_text(chance)}): " +
+              ("no link beyond chance" if chance >= .05 else together_said(linked, ctr_changes, share_changes)))
     kind = cfg.get("_search_type", "WEB")
     return out, [verdict, f"{len(fair)} pages with clicks before and {AI_FLOOR} impressions or more in both periods, in three groups by how their AI share changed. Read the position beside the CTR, because a page that also dropped has another reason",
                  "this can't show that AI Overviews took the clicks: Google shows them for some kinds of search more than others, and those can change for other reasons. There's no version of the same weeks without them", *R.ai_notes(ndays, [("now", a), ("prev", b)], excluded, kind)]
