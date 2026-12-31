@@ -361,6 +361,14 @@ class Sums(unittest.TestCase):
         for head in ("week_start", "Week start", "Week", "data_date", "date"):
             self.assertEqual(self.out("read(given).parts", f"{head},Page,Clicks,Impressions\n2026-11-01,https://example.com/,10,100\n"), ["page", "date"], head)
 
+    def test_weeks_are_not_read_as_days(self):
+        weeks = "week_start,clicks,impressions\n" + "".join(f"{dt.date(2024, 1, 1) + dt.timedelta(7 * n)},70,1000\n" for n in range(120))
+        pages = "page," + weeks.replace("\n2", "\nhttps://e.com/,2")
+        for code, given in (("M.drop(read(given))", weeks), ("M.daily(read(given))", weeks), ("M.seasons(read(given))", weeks), ("M.decay(read(given))", pages)):
+            self.assertIn("a row for each week or month", ask(code, given)["error"], code)
+        gaps = "date,clicks,impressions\n2026-11-01,1,2\n2026-11-02,1,2\n2026-11-20,1,2\n"
+        self.assertEqual(self.out("M.daily(read(given)).length", gaps), 3)
+
     def test_a_file_with_two_periods_uses_its_own(self):
         one, two = "query,clicks,impressions\nboots,60,200\n", "query,current clicks,previous clicks,current impressions,previous impressions\nboots,20,10,200,100\n"
         code = "(({ from, why, rows }) => [from, why || '', rows && rows[0].before.clicks])(M.comparison(read(given[0]), given[1] ? [{ name: 'e.csv', table: read(given[1]) }] : [], 'query'))"

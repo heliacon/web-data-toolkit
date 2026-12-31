@@ -419,9 +419,16 @@ const Measure = (() => {
     return `Using ${got.length} days in each period${got.length === asked ? "" : ` and not ${asked}`}${got.length !== asked && got.length === fits ? ", because only whole weeks are compared" : ""}.${got.length < fits || got.length === asked ? file : ""}`;
   };
 
+  // A weekly or monthly file has a date on each row too, and its rows aren't days.
+  const onlyDays = (table) => {
+    const times = [...new Set(table.rows.map((row) => at(row.date)))].sort((a, b) => a - b);
+    if (times.length > 2 && times.every((one, n) => !n || one - times[n - 1] >= 7 * DAY)) refuse("This file has a row for each week or month, and this needs one for each day. Chart.csv or Dates.csv from the download has the days.");
+  };
+
   // One row for each day with data, in order. Empty cells are zero for a search, and for a day they mean that nothing was recorded.
   const daily = (table, which = "this period") => {
     if (!table.parts.includes("date")) refuse("This needs a file with dates, such as Chart.csv or Dates.csv from the download.");
+    onlyDays(table);
     if (table.rows.every((one) => one.empty)) refuse(`None of the days in ${which} have data. ${which === "this period" ? "Export the file again a few days later." : "Choose other dates to compare with."}`);
     const days = new Map();
     for (const row of table.rows.filter((one) => !one.empty)) { const old = days.get(row.date) || { date: row.date, clicks: 0, impressions: 0, sum: 0 }; old.clicks += row.clicks; old.impressions += row.impressions; old.sum += row.position === null ? 0 : sumOf(row); days.set(row.date, old); }
@@ -473,6 +480,7 @@ const Measure = (() => {
   // Down for months: four-week blocks back from the last day, the best three in a row against the last three. The rules are the ones of fading_pages.
   const decay = (table) => {
     if (!table.parts.includes("page") || !table.parts.includes("date")) refuse("This needs a file with the page and the date on the same row. The Search Console download has them in separate files, so export them with the toolkit, the API or a spreadsheet add-on.");
+    onlyDays(table);
     const times = table.rows.map((row) => at(row.date)), last = Math.max(...new Set(times)), blocks = Math.floor((last - Math.min(...new Set(times))) / DAY / 28 + 1 / 28);
     const have = Array.from({ length: Math.max(blocks, 0) }, () => new Set()), pages = new Map(), block = (time) => blocks - 1 - Math.floor((last - time) / DAY / 28);
     table.rows.forEach((row, index) => { const n = block(times[index]); if (n < 0) return; have[n].add(times[index]); const name = row.page.split("#")[0]; if (!pages.has(name)) pages.set(name, new Array(blocks).fill(0)); pages.get(name)[n] += row.clicks; });
