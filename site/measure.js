@@ -259,6 +259,12 @@ const Measure = (() => {
     return [...cells].map(([position, [clicks, impressions]]) => ({ position, searches: rows.filter((row) => place(row) === position).length, impressions, clicks, ctr: clicks / impressions, curve: smooth.get(position) }));
   };
 
+  // How many searches the rate at a position rests on. It's drawn between the positions on both sides of it, and smoothing can have averaged those with others.
+  const behind = (rows, asked) => {
+    const sides = [rows.filter((row) => row.position <= asked).at(-1), rows.find((row) => row.position >= asked)].filter(Boolean), used = rows.filter((row) => sides.some((side) => side.curve === row.curve));
+    return { searches: total(used, (row) => row.searches), first: used[0].position, last: used.at(-1).position };
+  };
+
   // What the others at its position would bring for each search. The search itself is left out of that.
   let worked = {};                                         // three of the lists need this one, and it's the slow part
   const against = (all, brand) => {
@@ -275,7 +281,8 @@ const Measure = (() => {
         line = neverRising(rest);
         if (!line.has(place(row))) continue;
       }
-      out.push({ ...row, expected: row.impressions * expectedRate(rest, line, row.position), lower: row.impressions * expectedRate(rest, line, row.position + 1) });
+      // at and rest say what the search is compared with, when it's left out itself.
+      out.push({ ...row, ...(rest === cells ? {} : { at: place(row), rest: rest.get(place(row)).slice(0, 2) }), expected: row.impressions * expectedRate(rest, line, row.position), lower: row.impressions * expectedRate(rest, line, row.position + 1) });
     }
     return out;
   };
@@ -492,7 +499,7 @@ const Measure = (() => {
     if (!table.parts.includes("page") || !table.parts.includes("date")) refuse("This needs a file with the page and the date on the same row. The Search Console download has them in separate files, so export them with the toolkit, the API or a spreadsheet add-on.");
     onlyDays(table);
     const times = table.rows.map((row) => at(row.date)), last = Math.max(...new Set(times)), blocks = Math.floor((last - Math.min(...new Set(times))) / DAY / 28 + 1 / 28);
-    const have = Array.from({ length: Math.max(blocks, 0) }, () => new Set()), pages = new Map(), block = (time) => blocks - 1 - Math.floor((last - time) / DAY / 28);
+    const have = Array.from({ length: Math.max(blocks, 0) }, () => new Set()), pages = new Map(), block = (time) => blocks - 1 - Math.floor((last - time) / DAY / 28), dayOf = (n, move = 0) => iso(last - ((blocks - n) * 28 - 1 - move) * DAY);
     table.rows.forEach((row, index) => { const n = block(times[index]); if (n < 0) return; have[n].add(times[index]); const name = row.page.split("#")[0]; if (!pages.has(name)) pages.set(name, new Array(blocks).fill(0)); pages.get(name)[n] += row.clicks; });
     const used = have.map((days, n) => [days.size, n]).filter(([size]) => size >= 14).map(([, n]) => n);
     if (used.length < 6 || used.at(-1) !== blocks - 1) refuse(`This needs 24 weeks or more with data, and the file has ${used.length * 4}. Fifteen months is better, because then a seasonal page isn't mistaken for a fading one.`);
@@ -502,9 +509,9 @@ const Measure = (() => {
       const counts = [peak, latest].map((which) => total(which, (n) => cells[n])), since = used.slice(used.indexOf(peak[1])), [before, now] = [mean(cells, peak), mean(cells, latest)];
       if (counts[0] < 30 || since.length < 4 || now > before * 0.7 || Math.max(...since.slice(-3).map((n) => mean(cells, [n]))) >= Math.min(...peak.map((n) => mean(cells, [n]))) || counts[0] - counts[1] < 3.5 * Math.sqrt(counts[0] + counts[1])) continue;
       const year = latest.map((n) => n - 13), ago = year.every((n) => used.includes(n)) ? mean(cells, year) : null;
-      out.push({ page, before, now, change: now / before - 1, ago, seasonal: Boolean(ago) && now / ago - 1 > -0.15 });
+      out.push({ page, peak: [dayOf(peak[0]), dayOf(peak[2] + 1, -1)], before, now, change: now / before - 1, ago, seasonal: Boolean(ago) && now / ago - 1 > -0.15 });
     }
-    return { rows: out.sort((a, b) => a.seasonal - b.seasonal || (a.now - a.before) - (b.now - b.before)), year: latest.every((n) => used.includes(n - 13)) };
+    return { rows: out.sort((a, b) => a.seasonal - b.seasonal || (a.now - a.before) - (b.now - b.before)), latest: [dayOf(latest[0]), iso(last)], year: latest.every((n) => used.includes(n - 13)) };
   };
 
   // Months against their own year. Steady growth gives every year the same shape too, so the trend over both years is taken out before they're compared.
@@ -567,6 +574,6 @@ const Measure = (() => {
     return '"' + (typeof value !== "number" && /^[=+\-@\t\r]/.test(text) ? "'" + text : text).replace(/"/g, '""') + '"';
   }).join(",")).join("\r\n");
 
-  return { parseCsv, number, amount, readTable, unzip, sumBy, pick, brandOf, curve, neverRising, expectedRate, against, lowRate, noClicks, striking, shortlist, pair, comparison, moved, toRegex, writeRegex, brandShare, group, scenario, significance, daily, drop, daysNote, competing, decay, seasons, movesOf, migration, toCsv, normalAt, iso };
+  return { parseCsv, number, amount, readTable, unzip, sumBy, pick, brandOf, curve, neverRising, expectedRate, behind, against, lowRate, noClicks, striking, shortlist, pair, comparison, moved, toRegex, writeRegex, brandShare, group, scenario, significance, daily, drop, daysNote, competing, decay, seasons, movesOf, migration, toCsv, normalAt, iso };
 })();
 if (typeof module !== "undefined") module.exports = Measure;

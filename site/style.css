@@ -929,6 +929,97 @@ main summary {
 .tool-answer {
   font: 700 22px/1.3 Archivo,"Arial Narrow",Arial,sans-serif;
 }
+.tool-list ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+}
+.tool-list li { margin: 0; }
+.tool-list a {
+  display: block;
+  padding: 5px 10px;
+  border: 1px solid var(--ink);
+  font-size: 15px;
+  text-decoration: none;
+}
+.tool-list a[aria-current] {
+  background: var(--yellow);
+  color: var(--on);
+}
+.tool-body[hidden] { display: none; }
+.tool-head a {
+  color: inherit;
+  text-decoration: none;
+}
+.tool-head a:before {
+  content: "+";
+  display: inline-block;
+  width: 1em;
+}
+.tool-head a[aria-expanded=true]:before { content: "\2212"; }
+.tool-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+[data-tool] button[aria-pressed=true] {
+  background: var(--yellow);
+  color: var(--on);
+}
+[data-tool] .tool-link {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+}
+.tool-link small { display: block; }
+[data-tool] .tool-url {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+[data-tool] .tool-url summary {
+  margin: 0 0 0 1.1em;
+  padding: 0;
+  list-style-position: outside;
+  font-weight: 400;
+}
+.tool-url span { overflow-wrap: anywhere; }
+.tool-split b { white-space: nowrap; }
+.tool-split {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tool-split li {
+  display: flex;
+  gap: 8px;
+}
+.tool-split small {
+  display: block;
+  color: var(--ink2);
+}
+.tool-out .data :is(td,th) { white-space: normal; }
+.tool-out .data :is(td,th):first-child {
+  min-width: 110px;
+  overflow-wrap: anywhere;
+}
+.tool-out .data .tool-url { min-width: 100px; }
+[data-tool] .tool-every:not(.tool-many) { display: none; }
+.tool-many:not(.tool-all) .tool-more { display: none; }
+@media (max-width:760px) {
+  .tool-out .data :is(td,th) { padding-right: 12px; }
+  .scroll:not(.tool-all) .tool-more { display: none; }
+  [data-tool] .tool-every:not(.tool-many) { display: inline-block; }
+}
+.tool-picked { font-size: 14px; }
+.tool-picked:empty { display: none; }
 [data-tool] svg {
   display: block;
   width: 100%;
@@ -940,6 +1031,10 @@ main summary {
 }
 .tool-grid { stroke: var(--line); }
 .tool-band { fill: var(--ink2); }
+.tool-span {
+  fill: var(--yellow);
+  opacity: .5;
+}
 .tool-line {
   fill: none;
   stroke: var(--ink);
