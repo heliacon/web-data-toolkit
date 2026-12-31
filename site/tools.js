@@ -38,8 +38,8 @@ const paths = (all) => {
 const table = (title, heads, rows, { most = 25, file = null, name = title, note = null, full = null, id = null, key = null } = {}) => {
   const named = id ? { id } : {};
   if (!rows.length) return el("div", {}, el("h3", named, title), el("p", {}, note || "Nothing to list."));
-  const shown = rows.slice(0, most), save = () => {
-    const link = el("a", { download: `${file || title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv`, href: URL.createObjectURL(new Blob([M.toCsv(heads, full || rows.map((row) => plain(row.map(wordOf))))], { type: "text/csv" })) });
+  const shown = rows.slice(0, most), made = sampling ? "example-" : "", save = () => {
+    const link = el("a", { download: `${made}${file || title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv`, href: URL.createObjectURL(new Blob([M.toCsv(heads, full || rows.map((row) => plain(row.map(wordOf))))], { type: "text/csv" })) });
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };
@@ -104,7 +104,7 @@ const source = (label, use, example = null, named = null) => {
   let turn = 0;                                          // a large file that's still being read must not replace a newer one
   let sample = false, said = "", own = null, inUse = null, kept = "";                      // own is the last file of somebody's own, which stays out of the example
   const tell = (text) => { said = text; say.textContent = text; };
-  const hand = (good) => { back.hidden = !(example && sample && own); use(good, sample); };
+  const hand = (good) => { const before = handing; back.hidden = !(example && sample && own); handing = sample; use(good, sample); handing = before; };
   // An empty list goes to the tool when nothing could be read, so the answer from the file before doesn't stay under the reason.
   const reject = (why, short = why) => { tell(why); heard = short; hand([]); };
   const mark = () => { draft.textContent = paste.value.trim() && paste.value !== inUse ? "These rows aren't in use. Choose Use these rows to read them." : ""; };
@@ -125,7 +125,7 @@ const source = (label, use, example = null, named = null) => {
   // Going back to your own file always brings back the brand you had with it.
   const brand = (now, whole = false) => { if (named && now) { if (!sample) kept = named.value || ""; named.value = BRAND; } else if (named && sample && (whole || named.value === BRAND)) named.value = kept; sample = now; };
   const again = (texts, made = false, pasted = false) => { turn += 1; picker.value = ""; inUse = pasted ? paste.value : null; brand(made); if (!made) own = null; run(texts); mark(); };
-  const restore = () => { turn += 1; brand(false, true); tell(own.said); heard = "Your own file is back."; hand(own.good); picker.focus?.(); };
+  const restore = (move = true) => { turn += 1; brand(false, true); tell(own.said); heard = "Your own file is back."; hand(own.good); if (move) picker.focus?.(); };
   paste.addEventListener("input", mark);
   picker.addEventListener("change", async () => {
     const texts = {}, mine = turn += 1;
@@ -146,15 +146,20 @@ const source = (label, use, example = null, named = null) => {
   view.read = again;
   // Takes the file out again. Rows that were pasted go with it.
   view.clear = () => { turn += 1; picker.value = ""; if (inUse !== null) paste.value = ""; inUse = null; brand(false); own = null; tell(""); hand([]); mark(); picker.focus?.(); };
+  // For a tool with one example for two files: is there a file of somebody's own behind the example, and what was here before it.
+  view.held = () => own !== null;
+  view.home = () => { if (own) restore(false); else { turn += 1; brand(false); tell(""); hand([]); mark(); } };
   return view;
 };
 const best = M.pick;
+// Whether the rows a tool gets are the example's, and whether the result that's being made is. The result says so and its downloads too.
+let handing = null, sampling = false;
 // One short line for a screen reader: how many rows were read, and the answer or what's wrong. The tables themselves would be read out whole on
 // every key press. heard is what the file has to say, and the result that follows takes it along.
 const live = el("p", { class: "tool-live", role: "status" });
 document.body.append(live);
-let heard = "", soon = null;
-const announce = (...some) => { const text = [heard, ...some].filter(Boolean).join(" "); heard = ""; clearTimeout(soon); soon = setTimeout(() => { live.textContent = text; }, 300); };
+let heard = "", soon = null, starting = true;                 // nothing is read out for a tool that only fills itself in when the page opens
+const announce = (...some) => { if (starting) return; const text = [heard, ...some].filter(Boolean).join(" "); heard = ""; clearTimeout(soon); soon = setTimeout(() => { live.textContent = text; }, 300); };
 // Shows the result of a tool, or the reason why there's none. Without files there's nothing to show. A tool keeps the files and
 // not what it took from them, so a file of the wrong kind can't leave the rows of the last one behind.
 const VERDICT = { "no clear change": "can't be told apart from normal day-to-day variation, which isn't proof that nothing changed", "too few days to tell": "can't be tested, because there are too few days" };
@@ -162,7 +167,9 @@ const says = (verdict) => VERDICT[verdict] || `is ${verdict}`;
 const into = (place, make, files = null) => {
   const inside = place.contains?.(document.activeElement);
   place.tell = null;
-  try { place.replaceChildren(...[files && !files.length ? [] : make()].flat().filter(Boolean)); announce(place.tell || place.querySelector(".tool-answer")?.textContent || (place.firstChild ? "The results are ready." : "")); } catch (error) { place.replaceChildren(el("p", { class: "note" }, error.message)); announce(error.message); }
+  if (handing !== null) place.sample = handing;
+  sampling = !!place.sample;
+  try { const parts = [files && !files.length ? [] : make()].flat().filter(Boolean); place.replaceChildren(...(sampling && parts.length ? [el("p", {}, el("b", {}, "This is example data, not yours."))] : []), ...parts); announce(place.tell || place.querySelector(".tool-answer")?.textContent || (place.firstChild ? "The results are ready." : "")); } catch (error) { place.replaceChildren(el("p", { class: "note" }, error.message)); announce(error.message); }
   place.setAttribute("aria-busy", "false");
   place.fold.show(true);
   if (inside) place.fold.focus?.();                         // the button somebody was on has gone with the old result
@@ -253,7 +260,7 @@ const TOOLS = {
       // One reason on the page for what the download has as two flags.
       const reason = (row) => [row.expected >= 0 && row.why.some((why) => !why.startsWith("Just")) ? `${count(row.clicks, "click")} \u00b7 about ${whole(row.expected)} expected at position ${by(row.position)}` : null, row.why.includes("Just off page one") ? `Just off page one${row.why.length > 1 ? "" : ` at position ${by(row.position)}`}` : null].filter(Boolean).join(". ");
       out.tell = list.length ? `${amount(list.length)} on the shortlist.` : `No ${what} met the shortlist criteria.`;
-      parts.push(table(`${whose} shortlist`, [what, "why", "clicks", "impressions", "position", "extra clicks"], list.map((row) => [called(nameOf(row)), reason(row), whole(row.clicks), whole(row.impressions), tenth(row.position), `about ${whole(row.extra)}`]), { most: 15, file: sample ? "example-shortlist" : "shortlist", name: sample ? "example shortlist" : "shortlist", key: [0, 1], full: list.map((row) => [nameOf(row), row.why.join(". "), row.clicks, row.impressions, row.position, Math.round(row.extra)]),
+      parts.push(table(`${whose} shortlist`, [what, "why", "clicks", "impressions", "position", "extra clicks"], list.map((row) => [called(nameOf(row)), reason(row), whole(row.clicks), whole(row.impressions), tenth(row.position), `about ${whole(row.extra)}`]), { most: 15, file: "shortlist", name: sample ? "example shortlist" : "shortlist", key: [0, 1], full: list.map((row) => [nameOf(row), row.why.join(". "), row.clicks, row.impressions, row.position, Math.round(row.extra)]),
         note: list.length ? `Estimates use other ${many} at similar positions. They overlap, so don't add them. Extra clicks are for the dates in the file.${first ? ` A ${what} with 100 impressions or more isn't compared with itself. For ${nameOf(first)} that leaves ${count(first.rest[0], "click")} in ${count(first.rest[1], "impression")} at position ${first.at}, so the estimate can differ from the click rates below.` : ""}` : none.length ? el("span", {}, `No ${what} met the shortlist criteria. `, el("a", { href: "#no-clicks" }, `View ${amount(none.length)} with impressions and no clicks`), `. One of those is only on the shortlist when your click rate would have brought 3 clicks or more.`) : `No ${what} met the shortlist criteria.` }));
       try {
         const curve = M.curve(main.rows, test), at = [...Array(20)].map((_one, n) => curve.find((row) => row.position === n + 1) || null);
@@ -262,9 +269,9 @@ const TOOLS = {
       } catch (error) { parts.push(el("h3", {}, `${whose} click rate by position`), el("p", {}, error.message)); }
       try {
         const near = M.striking(main.rows, test);
-        parts.push(table("Just off page one", [what, "clicks", "impressions", "position", "extra clicks near position 8"], near.rows.map((row) => [called(nameOf(row)), whole(row.clicks), whole(row.impressions), tenth(row.position), `about ${whole(row.extra)}`]), { key: [0, 3, 4], note: `At an average position from 10 to 20, with 100 impressions or more. Your ${many} at positions 7 to 9 have a click rate of ${percent(near.rate)}.` }));
+        parts.push(table("Just off page one", [what, "clicks", "impressions", "position", "extra clicks near position 8"], near.rows.map((row) => [called(nameOf(row)), whole(row.clicks), whole(row.impressions), tenth(row.position), `about ${whole(row.extra)}`]), { key: [0, 3, 4], note: `At an average position from 10 to 20, with 100 impressions or more. ${whose} ${many} at positions 7 to 9 have a click rate of ${percent(near.rate)}.` }));
       } catch (error) { parts.push(el("h3", {}, "Just off page one"), el("p", {}, error.message)); }
-      parts.push(table("No clicks", [what, "impressions", "position", "clicks to expect", "flag"], none.map((row) => [called(nameOf(row)), whole(row.impressions), tenth(row.position), row.expected === null ? "insufficient data" : tenth(row.expected), row.odd ? "unusual" : row.expected === null ? "can't tell" : "not unusual"]), { id: "no-clicks", key: [0, 1, 4], name: `${many} with no clicks`, note: none.length ? `Unusual means your click rate would have brought 3 or more. The others may just have had too few impressions or a low position. Insufficient data means your file has too little near that position to say, or the position is past 20.${left}` : `There are none in this file.${left}` }));
+      parts.push(table("No clicks", [what, "impressions", "position", "clicks to expect", "flag"], none.map((row) => [called(nameOf(row)), whole(row.impressions), tenth(row.position), row.expected === null ? "insufficient data" : tenth(row.expected), row.odd ? "unusual" : row.expected === null ? "can't tell" : "not unusual"]), { id: "no-clicks", key: [0, 1, 4], name: `${many} with no clicks`, note: none.length ? `Unusual means ${sample ? "the example's" : "your"} click rate would have brought 3 or more. The others may just have had too few impressions or a low position. Insufficient data means your file has too little near that position to say, or the position is past 20.${left}` : `There are none in this file.${left}` }));
       return parts;
     };
     waits(brand.input, out, show);
@@ -338,7 +345,8 @@ const TOOLS = {
       const typed = mode === "text", rows = typed ? paste.input.value.split("\n").map((one) => one.trim()).filter(Boolean).map((query) => ({ query, clicks: 0, impressions: 0 })) : files.length ? best(files, "query").rows : [];
       if (!rows.length) return [];
       const groups = M.group(rows);
-      out.tell = `${count(groups.length, "group")} from ${typed ? count(rows.length, "typed search", "typed searches") : count(rows.length, "search", "searches")}.`;
+      const shared = groups.filter((one) => one.group !== "(no shared word)").length;
+      out.tell = `${shared ? count(shared, "group") : "No groups"} from ${typed ? count(rows.length, "typed search", "typed searches") : count(rows.length, "search", "searches")}.`;
       return [table("Groups", ["group", "searches", ...(typed ? [] : ["clicks", "impressions"]), "for example"], groups.map((one) => [one.group, whole(one.searches), ...(typed ? [] : [whole(one.clicks), whole(one.impressions)]), one.examples.join(", ")]), { key: typed ? null : [0, 1, 2], note: `From ${typed ? count(rows.length, "typed search", "typed searches") : `${count(rows.length, "search", "searches")} in the file`}. Each search is in one group, the word it shares with the most others, and a word counts when 3 searches have it. It goes by words and doesn't know that tent and shelter mean the same.` })];
     });
     paste.input.addEventListener("input", show);
@@ -393,9 +401,10 @@ const TOOLS = {
     root.append(source("Chart.csv or Dates.csv from your export", (files) => into(out, () => {
       const days = M.daily(best(files, "date")), near = (from, to) => days.filter((row) => row.date >= from && row.date <= to), day = (iso, move) => M.iso(Date.parse(`${iso}T00:00:00Z`) + move * 86400000), mean = (rows) => (rows.length ? rows.reduce((sum, row) => sum + row.clicks, 0) / rows.length : null);
       const chart = lines("Clicks by day, with Google updates along the top", [{ name: "each day", values: days.map((row) => row.clicks), kind: "thin" }, { name: "7-day average", values: week(days.map((row) => row.clicks)), kind: "thick" }], { days: days.map((row) => row.date), bands: UPDATES });
-      const rows = UPDATES.filter((one) => one.start <= days.at(-1).date && (one.end || "9999") >= days[0].date && days.some((row) => row.date >= one.start && row.date <= (one.end || "9999"))).map((one) => {
+      const rows = UPDATES.filter((one) => one.start <= days.at(-1).date && (one.end || "9999") >= days[0].date).map((one) => {
+        const held = days.some((row) => row.date >= one.start && row.date <= (one.end || "9999"));             // the file can miss every day of it, and then there's nothing to mark
         const before = near(day(one.start, -14), day(one.start, -1)), end = one.end || days.at(-1).date, after = near(day(end, 1), day(end, 14)), other = UPDATES.some((two) => two !== one && two.start <= day(end, 14) && (two.end || "9999") >= day(one.start, -14)), full = before.length === 14 && after.length === 14;
-        return [{ text: one.name, view: () => el("button", { type: "button", class: "tool-link", onclick: () => chart.mark(one) }, one.name, el("small", {}, one.start)) }, one.start, one.end || "ongoing", before.length === 14 ? tenth(mean(before)) : "not enough days", after.length === 14 ? tenth(mean(after)) : "not enough days", full ? signed(mean(after) - mean(before), tenth) : "can't tell", other ? "another update is close, so they can't be told apart" : "no other update close"];
+        return [!held ? `${one.name} (${one.start}, no data on its days)` : { text: one.name, view: () => el("button", { type: "button", class: "tool-link", onclick: () => chart.mark(one) }, one.name, el("small", {}, one.start)) }, one.start, one.end || "ongoing", before.length === 14 ? tenth(mean(before)) : "not enough days", after.length === 14 ? tenth(mean(after)) : "not enough days", full ? signed(mean(after) - mean(before), tenth) : "can't tell", other ? "another update is close, so they can't be told apart" : "no other update close"];
       });
       out.tell = `${count(rows.length, "Google update")} in these dates.`;
       return [chart, table("Each update", ["update", "from", "to", "clicks a day, 14 days before", "clicks a day, 14 days after", "change", "other updates"], rows, { key: [0, 5, 6], note: `Choose an update to mark its dates on the chart. A change after an update doesn't show that the update caused it. ${listed()}, so an update before or after that isn't here.` }), limits("Whether an update caused a change. Two things at the same time isn't proof, and the season moves clicks too.", "Which pages it touched. That takes a file with pages and dates.")];
@@ -441,26 +450,34 @@ const TOOLS = {
     const show = () => into(out, () => {
       if (!files[0].length || !files[1].length || !moves.input.value.trim()) return [];
       const { list, left } = M.movesOf(moves.input.value), got = M.migration(best(files[0], "page"), best(files[1], "page"), list, days.map((one, n) => M.amount(one.input.value, `Days in the ${n ? "later" : "earlier"} file`, { least: 1 })));
-      const share = (value) => (value === null ? "" : percent(value, 0)), short = paths(got.rows.map((row) => row.to)), old = paths(got.missing.map((row) => row.page));
+      const share = (value) => (value === null ? "" : percent(value, 0)), short = paths(got.rows.map((row) => row.to)), old = paths(got.missing.map((row) => row.page)), known = got.rows.filter((row) => row.known).length;
       return [left.length ? el("p", { class: "note" }, `${count(list.length, "line")} of your list ${list.length === 1 ? "is" : "are"} used and ${left.length} ${left.length === 1 ? "is" : "are"} left out, because both addresses have to start with https:// or http:// (row ${left.slice(0, 5).join(", ")}${left.length > 5 ? " and more" : ""}).`) : null,
-        el("p", { class: "tool-answer" }, got.was ? `${share(got.moved)} moved to the new address and ${share(got.kept)} kept at both addresses` : "The pages you moved had no clicks before"), el("p", {}, `The pages you moved had ${tenth(got.was)} clicks a day. The new addresses have ${tenth(got.now)} and the old ones still have ${tenth(got.left)}.`),
+        el("p", { class: "tool-answer" }, got.was ? `${share(got.moved)} moved to the new address and ${share(got.kept)} kept at both addresses` : known ? "The pages you moved had no clicks before" : "None of the old addresses is in the earlier file, so check how they're written"),
+        !known ? null : el("p", {}, `The pages you moved had ${tenth(got.was)} clicks a day. The new addresses have ${tenth(got.now)} and the old ones still have ${tenth(got.left)}.`),
+        known && known < got.rows.length ? el("p", { class: "note" }, `${count(got.rows.length - known, "new page")} of ${whole(got.rows.length)} ${got.rows.length - known === 1 ? "has" : "have"} no old address in the earlier file, so these figures don't have what ${got.rows.length - known === 1 ? "it" : "they"} had before.`) : null,
         table("Each new page", ["new page", "old pages", "before", "at the new address", "still at the old ones", "moved to the new address", "kept at both addresses", "to check"], got.rows.map((row) => [short(row.to), row.from.join("  "), tenth(row.was), tenth(row.now), tenth(row.left), share(row.moved), share(row.kept), [row.known ? "" : "no old address of it is in the earlier file, so check how it's written", row.seen ? "" : "not seen in search yet"].filter(Boolean).join("; ") || "nothing"]), { key: [0, 5, 7], note: "Clicks a day. Moved to the new address is what the new page has now, as a share of what it and the old pages had before. Kept at both addresses also counts what the old pages still get." }),
         table("Pages with clicks that are gone and aren't in your list", ["page", "clicks a day before"], got.missing.map((row) => [old(row.page), tenth(row.was)])), limits("Whether the redirects work. That takes a crawl.", "Whether the site as a whole fell in the same weeks. Look at that first.", cutNote(files.map((one) => one)))];
     });
-    // Your own file doesn't go with the other half of the example.
+    // Your own file doesn't go with the other half of the example, so that one goes back to what it was before.
+    const leave = () => { sample = false; boxes.forEach((one, at) => { if (one.input.value === filled[at]) one.input.value = typed[at]; }); };
     const take = (n) => (some, made) => {
-      if (sample && !made) { sample = false; boxes.forEach((one, at) => { if (one.input.value === filled[at]) one.input.value = typed[at]; }); both[1 - n].clear(); }
+      if (sample && !made) { leave(); both[1 - n].home(); }
       files[n] = some;
+      back.hidden = !(sample && both.some((one) => one.held()));
       show();
     };
+    const back = el("button", { type: "button", class: "small", onclick: () => { leave(); both.forEach((one) => one.home()); first.focus?.(); } }, "Go back to your own files");
+    back.hidden = true;
     boxes.forEach((one) => waits(one.input, out, show));
     const both = [source("Pages.csv from before the move", take(0)), source("Pages.csv from after the move", take(1))];
     const example = () => { if (!sample) typed = boxes.map((one) => one.input.value); sample = true; filled = ["28", "28", EXAMPLES.moves]; boxes.forEach((one, at) => { one.input.value = filled[at]; }); ["before", "after"].forEach((name, n) => both[n].read({ [`the example from ${name} the move`]: EXAMPLES[name] }, true)); };
-    root.append(EXAMPLES.moves ? el("button", { type: "button", class: "small", onclick: example }, "Try it with an example") : null, ...both, el("div", { class: "filters" }, days.map((one) => one.view)), moves.view, out.fold, out);
+    const first = el("button", { type: "button", class: "small", onclick: example }, "Try it with an example");
+    root.append(...(EXAMPLES.moves ? [first, back] : []), ...both, el("div", { class: "filters" }, days.map((one) => one.view)), moves.view, out.fold, out);
   },
 };
 
 document.querySelectorAll("[data-tool]").forEach((root) => { root.replaceChildren(); TOOLS[root.dataset.tool](root); });
+starting = false;
 
 // On a page with several tools one is open at a time, so every one starts near the top. The address says which, and that keeps a link to a tool, a
 // reload and Back working. Closing a tool only hides it: its file and its result stay. Without JavaScript everything is open.

@@ -52,9 +52,10 @@ if (opener && window.HTMLDialogElement) {
   };
 
   // The heading to open the page at: the one with most of the words, if that's half of them or more. "Did my title changes work" isn't about "How it's worked out".
+  // It needs a word that the title doesn't have, or "paired test" would open the page about tests at "Close a test".
   const place = (page, asked) => {
     if (asked.every((word) => starts(page.t, word))) return null;
-    const held = page.h.map((head) => [asked.filter((word) => starts(head[1], word)).length, head]).sort((a, b) => b[0] - a[0])[0];
+    const more = asked.filter((word) => !starts(page.t, word)), held = page.h.filter((head) => more.some((word) => starts(head[1], word))).map((head) => [asked.filter((word) => starts(head[1], word)).length, head]).sort((a, b) => b[0] - a[0])[0];
     return held && held[0] * 2 >= asked.length ? held[1] : null;
   };
 
@@ -183,6 +184,7 @@ if (finder) {
       return off;
     }));
     for (const link of jumps) { const n = rows.filter((row) => !row.hidden && row.dataset.kind === link.dataset.kind).length; link.hidden = !n; link.querySelector("span").textContent = n; }
+    if (jumps.length) jumps[0].parentNode.hidden = !left;
     clear.hidden = !typed.value && !filtered;
     clear.textContent = !filtered ? "Clear search" : typed.value ? "Clear search and filters" : "Clear the filters";
     count.textContent = left ? `${left} of ${rows.length} reports, playbooks and commands` : offered ? "No report does this, but a tool in your browser does:" : "No matching reports. Try a shorter phrase or use Search at the top for all guides and tools.";

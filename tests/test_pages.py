@@ -243,6 +243,11 @@ class PageReports(Site):
         told = " ".join(self.run_it("test", "t")["notes"])
         self.assertIn("In 1 of them neither page has impressions", told); self.assertNotIn("complete", told)
 
+    def test_a_page_with_only_one_period_is_not_called_complete(self):
+        self.pair_up(); self.sql("DELETE FROM searchdata_url_impression WHERE url LIKE '%/new/0' AND data_date >= '2026-06-08'")
+        told = " ".join(self.run_it("test", "t")["notes"])
+        self.assertIn("In 1 of them a page has impressions in only one of the periods", told); self.assertNotIn("complete", told)
+
     def test_a_page_that_left_the_data_keeps_its_partner(self):
         self.pair_up(); self.sql("DELETE FROM searchdata_url_impression WHERE url LIKE '%/old/10'")
         with mock.patch.object(P, "compare", wraps=P.compare) as compare:

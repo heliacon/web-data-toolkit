@@ -67,17 +67,23 @@ def pick(cfg, engine, kind, start, group, most, name, search_type, excluded):
     ready = first_day + dt.timedelta(days=7 * weeks)
     notes = [f"{len(pairs)} pairs of pages with about the same clicks, and one of each pair is changed, picked at random. The figures are for {windows['after'][0]}..{last}",
              f"change only the pages in the group changed, all on {start}. Look at {metric} first and not before {ready}, which is {weeks} full weeks", advice, pages.source_note(complete, engine, search_type)]
-    if days.get("before", 0) >= days["after"]:
-        vectors = lambda chosen: [found[url]["before"] + found[url]["after"] for url in chosen]
+    # How much these pages move by themselves, on the same weekdays in both halves like in the test. The pages are picked on every day there is.
+    have = pages.page_days(cfg, engine, windows["before"][0], last, search_type, excluded)
+    both, gone = pages.matched_days(windows["before"][0], windows["after"][0], 7 * WEEKS, have)
+    if both >= pages.ENOUGH * 7 * WEEKS:
+        same, nothing = found, {"before": [0] * pages.FIELDS, "after": [0] * pages.FIELDS}
+        if gone:
+            left_out = sorted({*map(str, excluded), *(day for pair in gone for day in pair)})
+            same = pages.one_row_each(pages.fetch(cfg, engine, windows, search_type, left_out, full=complete)[0], cfg)[0]
+        vectors = lambda chosen: [same.get(url, nothing)["before"] + same.get(url, nothing)["after"] for url in chosen]
         _gap, low, high, _p = pages.compare(vectors(change), vectors(control), paired=True)[METRICS.index(metric)]
         if low is not None:
             half = (high - low) / 2
             size = f"{half:.1f} places" if metric == "position" else f"{100 * (math.exp(half) - 1):.0f}%"
-            seen = days["before"] + days["after"]
-            notes.append(f"the last {2 * WEEKS} weeks suggest a noise range of about {size} either way for {metric}" + (f", from the {seen} of {14 * WEEKS} days that have data" if seen < 14 * WEEKS else "")
+            notes.append(f"the last {2 * WEEKS} weeks suggest a noise range of about {size} either way for {metric}" + (f", from the {both} of {7 * WEEKS} days that can be compared in both halves" if gone else "")
                          + ". Smaller changes can be hard to tell from chance. It's a rough guide and the test itself can come out narrower or wider")
     else:
-        notes.append(f"there's too little data to say how much these pages move by themselves: {days.get('before', 0) + days['after']} of the last {14 * WEEKS} days have data")
+        notes.append(f"there's too little data to say how much these pages move by themselves: {both} of {7 * WEEKS} days can be compared between the last {WEEKS} weeks and the {WEEKS} before")
     if taken:
         notes.append(f"{len(taken)} pages are left out because they're in a test that hasn't ended: {', '.join(dict.fromkeys(taken.values()))}")
     if home and any(lists.url_key(url, cfg.get("host", "")) == home for url in found):

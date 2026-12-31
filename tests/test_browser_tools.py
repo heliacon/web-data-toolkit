@@ -165,6 +165,51 @@ class Page(unittest.TestCase):
         self.assertIn("moved to the new address", shown["shows"])
         self.assertEqual((own["shows"], own["says"][1], own["boxes"][2]), ("", "", ""))
 
+    MOVE = {"WDT_EXAMPLES": {"before": PAGES, "after": PAGES, "moves": "https://www.example.com/a/,https://www.example.com/b/"}}
+
+    def test_the_example_of_a_move_gives_your_files_back(self):
+        mine = [{"files": {"old.csv": self.PAGES.replace("/b/", "/mine/")}}, {"files": {"new.csv": self.PAGES}, "from": 1}, {"type": [2, "https://www.example.com/mine/,https://www.example.com/b/"]}]
+        for more in ([], [{"example": 1}]):                                                  # also when the example is chosen twice
+            before, *_rest, shown, back = self.use("migration", *mine, {"example": 1}, *more, {"click": "Go back to your own files"}, window=self.MOVE)[2:]
+            self.assertNotIn("old.csv", shown["all"]); self.assertIn("Go back to your own files", shown["all"])
+            self.assertEqual([back[name] for name in ("shows", "boxes", "says", "all")], [before[name] for name in ("shows", "boxes", "says", "all")])
+        one = self.use("migration", *mine, {"example": 1}, {"files": {"newer.csv": self.PAGES}, "from": 1}, window=self.MOVE)[-1]       # the other file comes back too
+        self.assertIn("old.csv", one["says"][0]); self.assertIn("newer.csv", one["says"][1]); self.assertIn("/mine/", one["boxes"][2]); self.assertIn("moved to the new address", one["shows"])
+        self.assertNotIn("Go back", one["all"]); self.assertNotIn("Go back", self.use("migration", {"example": 1}, window=self.MOVE)[0]["all"])
+
+    def test_old_addresses_that_are_not_in_the_file_are_not_called_pages_without_clicks(self):
+        run = lambda moves: self.use("migration", {"paste": self.PAGES}, {"paste": self.PAGES, "from": 1}, {"type": [2, moves]})[-1]["shows"]
+        shown = run("https://www.example.com/typo/,https://www.example.com/new/")
+        self.assertIn("None of the old addresses is in the earlier file", shown); self.assertNotIn("had no clicks", shown); self.assertNotIn("0.0 clicks a day", shown)
+        shown = run("https://www.example.com/typo/,https://www.example.com/new/\nhttps://www.example.com/a/,https://www.example.com/c/")
+        self.assertIn("1 new page of 2 has no old address in the earlier file", shown); self.assertIn("moved to the new address", shown)
+
+    def test_every_result_of_an_example_says_so(self):
+        for tool, (text, steps) in self.TOOLS.items():
+            if tool == "migration": continue                                                 # it has an example for both files, below
+            name = {"decay": "decay", "competing": "competing", "seasons": "seasons"}.get(tool, "dates" if tool in ("significance", "drop", "updates") else "queries")
+            given = {"WDT_EXAMPLES": {name: text}, "WDT_BRAND": "tent 1"}
+            made, own = self.use(tool, {"example": 1}, {"paste": text}, window=given)
+            with self.subTest(tool):
+                self.assertIn("This is example data, not yours.", made["shows"]); self.assertNotIn("This is example data", own["shows"]); self.assertNotIn("Your searches at", made["shows"])
+        self.assertIn("This is example data, not yours.", self.use("migration", {"example": 1}, window=self.MOVE)[0]["shows"])
+        typed = self.use("curve", {"example": 1}, {"type": [0, "4"]}, window={"WDT_EXAMPLES": {"queries": self.QUERIES}})[-1]
+        self.assertIn("This is example data, not yours.", typed["shows"])
+
+    def test_an_update_in_a_gap_of_the_file_is_listed(self):
+        rows = [row for row in days(60, lambda n: 5, "2026-03-01").splitlines() if not "2026-03-23" <= row[:10] <= "2026-03-26" or row.startswith("date")]
+        given = {"WDT_UPDATES": [{"name": "spam", "start": "2026-03-24", "end": "2026-03-25"}, {"name": "core", "start": "2026-03-27", "end": "2026-04-08"}]}
+        shown = self.use("updates", {"paste": "\n".join(rows)}, window=given)[0]["shows"]
+        self.assertIn("spam (2026-03-24, no data on its days)", shown); self.assertIn("another update is close", shown)
+
+    def test_nothing_is_read_out_before_somebody_does_something(self):
+        self.assertEqual(self.use("scenario", {"hear": 1})[0]["live"], "")
+        self.assertIn("in total", self.use("scenario", {"type": [1, "100"], "hear": 1})[0]["live"])
+
+    def test_searches_without_a_shared_word_are_not_a_group(self):
+        ask = lambda text: self.use("group", {"click": "Type them in"}, {"type": [0, text], "hear": 1})[-1]["live"]
+        self.assertEqual(ask("red kite\nblue boat"), "No groups from 2 typed searches."); self.assertEqual(ask("red kite\nred boat\nred sea\nblue sky"), "1 group from 4 typed searches.")
+
     def test_the_example_gives_back_what_was_typed(self):
         given = {"WDT_EXAMPLES": {"before": self.PAGES, "after": self.PAGES, "moves": "https://www.example.com/a/,https://www.example.com/b/"}}
         mine = "https://www.example.com/x/,https://www.example.com/y/"

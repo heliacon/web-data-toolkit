@@ -381,7 +381,7 @@ main .found p { margin: 0; }
   margin: 14px 0;
   font-size: 15px;
 }
-.jump a[hidden] { display: none; }
+.jump[hidden], .jump a[hidden] { display: none; }
 .jump span { color: var(--ink2); }
 .finder tr { scroll-margin-top: 8px; }
 .filters > label { max-width: 480px; }

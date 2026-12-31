@@ -329,8 +329,8 @@ class Sites(Examples):
 
 
 class NewTest(Examples):
-    def pick(self, start="2026-12-07", group=None, most=None, name="t", kind="titles", cfg=None):
-        return newtest.pick(cfg or load_config(str(self.made / "growth.json")), "sqlite", kind, start, group, most, name, "WEB", [])
+    def pick(self, start="2026-12-07", group=None, most=None, name="t", kind="titles", cfg=None, excluded=()):
+        return newtest.pick(cfg or load_config(str(self.made / "growth.json")), "sqlite", kind, start, group, most, name, "WEB", list(excluded))
 
     def test_the_two_groups_are_alike_and_have_no_page_in_common(self):
         rows, notes, entry, _sql, _windows = self.pick()
@@ -357,6 +357,16 @@ class NewTest(Examples):
         with contextlib.closing(sqlite3.connect(load_config(str(self.made / "growth.json"))["sqlite_db"])) as db:
             one = rows[0]; clicks = db.execute("SELECT SUM(clicks) FROM searchdata_url_impression WHERE url = ? AND search_type='WEB' AND data_date BETWEEN '2026-11-02' AND '2026-11-29'", (one["url"],)).fetchone()[0]
         self.assertAlmostEqual(one["clicks_per_day"], clicks / 28, delta=.01)
+
+    def test_one_missing_day_does_not_hide_the_noise_range(self):
+        cfg, note = load_config(str(self.made / "growth.json")), lambda notes: next(one for one in notes if "noise range" in one or "too little data" in one)
+        whole = self.pick(cfg=cfg)
+        self.assertNotIn("days that can be compared", note(whole[1]))
+        for day in ("2026-10-10", "2026-11-20"):                                             # in either half
+            some = self.pick(cfg=cfg, excluded=[day])
+            self.assertIn("noise range", note(some[1])); self.assertIn("from the 27 of 28 days", note(some[1]))
+        self.assertEqual(self.pick(cfg=cfg, excluded=["2026-10-10"])[2], whole[2])           # and the pages are the same
+        self.assertIn("20 of 28 days can be compared", note(self.pick(cfg=cfg, excluded=[f"2026-10-{day:02d}" for day in range(10, 18)])[1]))
 
     def test_a_test_that_ends_on_the_day_still_holds_its_pages(self):
         cfg = load_config(str(self.made / "growth.json"))
