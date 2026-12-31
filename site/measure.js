@@ -464,7 +464,7 @@ const Measure = (() => {
     if (dated.length && dated.every((one) => one === dated[0])) return { apart: dated[0], by: "headings" };
     // A year before: the earlier heading says so, or the two are the same but for the year.
     const number = names.map((one) => Number((/\b20\d\d\b/.exec(one) || [])[0])), bare = names.map((one) => one.replace(/\b20\d\d\b/g, ""));
-    const year = names.length === 2 && (/\b(last|previous|prior) year( same period)?$|\b(a|one|1) year (ago|before|earlier)\b/.test(names[1]) || (number[0] - number[1] === 1 && bare[0] === bare[1]));
+    const year = names.length === 2 && (/\b(last|previous|prior) year( same period| to date)?$|\b(a|one|1) year (ago|before|earlier)\b/.test(names[1]) || (number[0] - number[1] === 1 && bare[0] === bare[1]));
     const said = names.map((one) => Number((/(\d+) days\b/.exec(one) || [])[1]));
     if (!year && said.length === 2 && said[0] === said[1] && said[0] >= span && said[0] < span + 7) return { apart: said[0], by: "headings" };
     // 27 days is nearly always 28 with the first or last one missing. Taken as 27, each Monday would be set against a Tuesday.

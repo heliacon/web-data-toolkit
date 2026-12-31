@@ -657,6 +657,7 @@ class Sums(unittest.TestCase):
             self.assertEqual(read(file(28, names=("Last 28 days", "Same 28 days last year"), apart=apart)), [apart, "year", found])
         self.assertEqual(read(file(28, names=("Last 28 days", "Same 28 days last year"), apart=365, quiet=1))[:2], [365, "year"])
         self.assertEqual(read(file(31, start=dt.date(2026, 3, 1), names=("März 2026", "März 2025"), apart=365)), [365, "year", found])
+        self.assertEqual(read(file(90, start=dt.date(2026, 1, 1), names=("Year to date", "Last year to date"), apart=365)), [365, "year", found])
         for length, start, names in ((31, dt.date(2026, 1, 1), ("Januar 2026", "Dezember 2025")), (90, dt.date(2026, 1, 1), ("Year to date", "Previous period")), (28, dt.date(2026, 1, 1), ("After new year", "Before new year")),
                                      (28, dt.date(2026, 1, 1), ("1. Jan. 2026 - 28. Jan. 2026", "4. Dez. 2025 - 31. Dez. 2025")), (90, dt.date(2026, 1, 1), ("Q1 2026", "Q4 2025")), (28, dt.date(2026, 3, 2), ("Last 2 years", "Previous 2 years")),
                                      (28, dt.date(2026, 3, 2), ("Since 2026-03-02", "Up to 2026-03-01")), (28, dt.date(2026, 3, 2), ("After 2 Mar 2026", "Until 1 Mar 2026")), (28, dt.date(2026, 3, 2), ("After 3/2/26", "Before 3/1/26")), (28, dt.date(2026, 3, 2), ("After redesign", "Before last year redesign"))):
