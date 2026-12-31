@@ -29,13 +29,13 @@ def plan_recovery(cfg, start, end, compare, opts):
 def recovery_sql(cfg, d, a, b, excluded, st):
     last_year = [(b[1] - (BEFORE - 1 + YEAR) * DAY, b[1] - YEAR * DAY), (a[1] - (WEEK - 1 + YEAR) * DAY, a[1] - YEAR * DAY)]
     where, site = R._common(cfg, d, a, b, excluded, st), URL if st in R.NO_QUERIES else SITE            # Discover is only in the page table
-    whole, then = getattr(d, "whole", d).table(site), R._common(cfg, d, *last_year, excluded, st)
+    whole, then = getattr(d, "counted", d).table(site), R._common(cfg, d, *last_year, excluded, st)
     return (f"SELECT '(all)' AS segment, {d.day_text()} AS day, SUM(clicks) AS clicks FROM {d.table(site)} WHERE {where} GROUP BY 2\n UNION ALL \n"
             f"SELECT {R.segment_case(cfg, d)} AS segment, {d.day_text()} AS day, SUM(clicks) AS clicks FROM {d.table(URL)} WHERE {where} GROUP BY 1, 2\n UNION ALL \n"
             f"SELECT '(last year)' AS segment, {d.day_text()} AS day, SUM(clicks) AS clicks FROM {d.table(site)} WHERE {then} GROUP BY 2\n UNION ALL \n"
             f"SELECT '(days last year)' AS segment, {d.day_text()} AS day, 0 AS clicks FROM {whole} WHERE {then} GROUP BY 2\n UNION ALL \n"
             f"SELECT '(days)' AS segment, {d.day_text()} AS day, 0 AS clicks FROM {whole} WHERE {where} GROUP BY 2\n UNION ALL \n"
-            f"SELECT '(page days)' AS segment, {d.day_text()} AS day, 0 AS clicks FROM {getattr(d, 'whole', d).table(URL)} WHERE {where} GROUP BY 2")
+            f"SELECT '(page days)' AS segment, {d.day_text()} AS day, 0 AS clicks FROM {getattr(d, 'counted', d).table(URL)} WHERE {where} GROUP BY 2")
 
 
 def average(values, days, last, length=WEEK, least=5):
@@ -52,6 +52,8 @@ def derive_recovery(raw, cfg, a, b, excluded, ndays):
     length = (a[1] - a[0]).days + 1
     if length < 2 * WEEK:
         raise ValueError(f"only {length} days since it started, and this needs {2 * WEEK}")
+    if "(all)" not in series:
+        raise ValueError(f"there's no data in these dates{' for ' + ' and '.join(cfg['_part'].values()) if cfg.get('_part') else ''}")
     out, unknown = [], []
     for segment, values in sorted(series.items(), key=lambda item: (item[0] != "(all)", -sum(item[1].values()), item[0])):
         days = site_days if segment == "(all)" else page_days                 # the groups are from the page table, and a day it doesn't have isn't a day without clicks

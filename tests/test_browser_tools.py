@@ -360,6 +360,15 @@ class Sums(unittest.TestCase):
         self.assertEqual(self.out(code, head(november, october) + row), [20, 10, 200, 3, False, [november, october]])
         self.assertEqual(self.out(code, head("2025", "2026") + row)[:2], [10, 20])
         self.assertEqual(self.out(code, head("Letzte", "Vorherige") + row), [20, 10, 200, 3, True, ["", ""]])
+        for later, earlier in (("Dez. 2026", "Nov. 2026"), ("Mai 2026", "April 2026"), ("Okt. 2026", "Sept. 2026"), ("d\u00e9c. 2026", "nov. 2026"), ("1. Dez. 2026 - 28. Dez. 2026", "3. Nov. 2026 - 30. Nov. 2026")):
+            self.assertEqual(self.out(code, head(later, earlier) + row), [20, 10, 200, 3, True, ["", ""]], later)              # the month isn't known, so the order of the file stays and the page says so
+        self.assertEqual(self.out(code, head("Dez. 2025", "Jan. 2026") + row)[:2] + self.out(code, head("Dez. 2025", "Dez. 2026") + row)[:2], [10, 20, 10, 20])
+        for late, early in (("26/11/1 - 26/11/28", "26/10/4 - 26/10/31"), ("26/11/01 - 26/11/28", "26/10/04 - 26/10/31"), ("01.11.26 - 28.11.26", "04.10.26 - 31.10.26"), ("11/1/26 - 11/28/26", "10/4/26 - 10/31/26"), ("2026/11/01 - 2026/11/28", "2026/10/04 - 2026/10/31")):
+            for pair, clicks in (((late, early), [20, 10]), ((early, late), [10, 20])):
+                got = self.out(code, head(*pair) + row)
+                self.assertEqual((got[:2], got[4]), (clicks, False), pair)
+        english = lambda a, b: f"query,{a} clicks,{b} clicks,{a} impressions,{b} impressions\ntent,20,10,200,100\n"
+        self.assertIn("I can't tell which column", ask("read(given)", english("Mai 2026", "Apr 2026"))["error"])
         self.assertIn("don't name the same two periods", ask("read(given)", (head(october, november) + row).replace(f"{october} Impr", "X Impr"))["error"])
 
     def test_periods_that_cannot_be_told_apart_are_refused(self):

@@ -28,7 +28,7 @@ def cohorts_sql(cfg, d, a, b, excluded, st):
     added = ", ".join(f"SUM({name}_{period}) AS {name}_{period}" for name in ("c", "i", "p") for period in ("prev", "now"))
     under = "NULLIF(i_prev * d_now + i_now * d_prev, 0)"
     own = lambda name: f"SUM(2.0 * ({name}_now * i_prev - {name}_prev * i_now) / {under})"
-    days = "SELECT " + ", ".join(f"COUNT(DISTINCT CASE WHEN {side[period]} THEN data_date END) AS d_{period}" for period in side) + f" FROM {getattr(d, 'whole', d).table(table)} WHERE {where}"
+    days = "SELECT " + ", ".join(f"COUNT(DISTINCT CASE WHEN {side[period]} THEN data_date END) AS d_{period}" for period in side) + f" FROM {getattr(d, 'counted', d).table(table)} WHERE {where}"
     out = []
     for level, value in (("site", "'all'"), ("device", "COALESCE(device, '')"), ("country", "COALESCE(country, '')")):
         cells = (f"SELECT {value} AS value, CASE WHEN {condition or named(d)} THEN {item} END AS item, COALESCE(device, '') AS on_device, COALESCE(country, '') AS in_country, "

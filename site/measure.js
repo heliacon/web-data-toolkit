@@ -72,23 +72,26 @@ const Measure = (() => {
   };
   const NUMBERS = ["clicks", "impressions", "ctr", "position"], PARTS = ["query", "page", "date", "device", "country"];
 
-  // The dates in a heading, as [first, last], or null. 3/4/26 is read with the month first or with the day first.
+  // The dates in a heading, as {first, last, vague}, or null. order says how 3/4/26 is read. A bare year is vague: the month next to it can be in a language
+  // that isn't read here, so it only counts when the two years differ. A period of several years means that the order was wrong.
   const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], MONTH = `(${MONTHS.join("|")})[a-z]*\\.?`;
-  const DATES = new RegExp(`(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})|(\\d{1,2})[-/.](\\d{1,2})[-/.](\\d{4}|\\d{2})|\\b${MONTH} (\\d{1,2}),? (\\d{4})|(\\d{1,2}) ${MONTH},? (\\d{4})|\\b${MONTH} (\\d{4})|\\b(20\\d\\d)\\b`, "g");
-  const datesIn = (label, monthFirst) => {
+  const DATES = new RegExp(`(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})|(\\d{1,2})[-/.](\\d{1,2})[-/.](\\d{4}|\\d{1,2})|\\b${MONTH} (\\d{1,2}),? (\\d{4})|(\\d{1,2}) ${MONTH},? (\\d{4})|\\b${MONTH} (\\d{4})|\\b(20\\d\\d)\\b`, "g");
+  const datesIn = (label, order) => {
     const found = [...label.matchAll(DATES)].map((one) => {
-      const parts = one[1] ? [one[1], one[2], one[3]] : one[4] ? [one[6].length === 2 ? `20${one[6]}` : one[6], ...(monthFirst ? [one[4], one[5]] : [one[5], one[4]])] : one[7] ? [one[9], MONTHS.indexOf(one[7]) + 1, one[8]] : one[10] ? [one[12], MONTHS.indexOf(one[11]) + 1, one[10]] : one[13] ? [one[14], MONTHS.indexOf(one[13]) + 1, 1] : [one[15], 1, 1];
+      const parts = one[1] ? [one[1], one[2], one[3]] : one[4] ? (([year, month, day]) => [year.length === 2 ? `20${year}` : year, month, day])(order === "year" ? [one[4], one[5], one[6]] : order === "month" ? [one[6], one[4], one[5]] : [one[6], one[5], one[4]]) : one[7] ? [one[9], MONTHS.indexOf(one[7]) + 1, one[8]] : one[10] ? [one[12], MONTHS.indexOf(one[11]) + 1, one[10]] : one[13] ? [one[14], MONTHS.indexOf(one[13]) + 1, 1] : [one[15], 1, 1];
       const text = parts.map((part) => String(part).padStart(2, "0")).join("-");
       return isDay(text) ? at(text) : null;
     });
-    return found.length && !found.includes(null) && found.every((one, n) => !n || one >= found[n - 1]) ? [found[0], found.at(-1)] : null;
+    const vague = [...label.matchAll(DATES)].some((one) => one[15]);
+    return found.length && !found.includes(null) && found.every((one, n) => !n || one >= found[n - 1]) && (vague || found.at(-1) - found[0] < 800 * DAY) ? { first: found[0], last: found.at(-1), vague } : null;
   };
   // Which of two period names is the later one: {later: 0 or 1, unsure}, or null when they don't say.
   const EARLIER = /\b(previous|prev|prior|preceding|before|earlier|old|comparison|compared?|baseline|last year|years? ago|same period)\b/, LATER = /\b(current|this|now|latest|later|recent|new|after)\b/;
   const laterOf = (labels) => {
     if (labels[0] === labels[1]) return null;
     for (const [words, is] of [[EARLIER, 1], [LATER, 0]]) { const has = labels.map((one) => words.test(one)); if (has[0] !== has[1]) return { later: has[0] ? is : 1 - is, unsure: false }; }
-    const read = [true, false].map((monthFirst) => labels.map((one) => datesIn(one, monthFirst))).filter((pair) => pair[0] && pair[1]).map(([a, b]) => a[1] - b[1] || a[0] - b[0]).filter(Boolean);
+    const year = (one) => iso(one.last).slice(0, 4);
+    const read = ["month", "day", "year"].map((order) => labels.map((one) => datesIn(one, order))).filter(([a, b]) => a && b && !((a.vague || b.vague) && year(a) === year(b))).map(([a, b]) => a.last - b.last || a.first - b.first).filter(Boolean);
     if (!read.length) return null;
     // Dates that can be read both ways: Search Console writes the later period first.
     return read.every((one) => one > 0) ? { later: 0, unsure: false } : read.every((one) => one < 0) ? { later: 1, unsure: false } : { later: 0, unsure: true };

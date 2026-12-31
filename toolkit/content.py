@@ -22,7 +22,7 @@ def page_list_sql(cfg, d, a, b, excluded, st):
     where = (f"site_url = {d.string(cfg['site_url'])} AND search_type = {d.string(st)} AND data_date >= {d.date(since)} AND data_date <= {d.date(str(a[1]))}"
              + (f" AND data_date NOT IN ({', '.join(d.date(day) for day in excluded)})" if excluded else ""))
     now = f"data_date >= {d.date(str(a[0]))}"
-    whole = getattr(d, "whole", d).table(URL)
+    whole = getattr(d, "counted", d).table(URL)
     return (f"SELECT url, SUM(CASE WHEN {now} THEN clicks ELSE 0 END) AS clicks, SUM(CASE WHEN {now} THEN impressions ELSE 0 END) AS impressions, SUM(clicks) AS clicks_all, "
             f"SUM(impressions) AS impressions_all, MIN(data_date) AS first_seen, MAX(data_date) AS last_seen, (SELECT MIN(data_date) FROM {whole} WHERE {where}) AS data_start "
             f"FROM {d.table(URL)} WHERE {where} AND impressions > 0 GROUP BY url")
@@ -227,7 +227,7 @@ def plan_calendar(cfg, start, end, compare, opts):
 
 def calendar_sql(cfg, d, a, b, excluded, st):
     where, week = R._common(cfg, d, a, a, excluded, st), R.week_of(d, a[0])
-    whole = getattr(d, "whole", d).table(R.SITE)
+    whole = getattr(d, "counted", d).table(R.SITE)
     return (f"SELECT query, {week} AS week_number, SUM(clicks) AS clicks, SUM(impressions) AS impressions, 0 AS days FROM {d.table(R.SITE)} WHERE {where} AND {named(d)}{I.not_brand(cfg, d)} GROUP BY 1, 2\n UNION ALL \n"
             f"SELECT NULL AS query, {week} AS week_number, 0 AS clicks, 0 AS impressions, COUNT(DISTINCT data_date) AS days FROM {whole} WHERE {where} GROUP BY 2")
 

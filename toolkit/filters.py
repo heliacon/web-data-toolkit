@@ -60,6 +60,7 @@ class Part(Dialect):
         super().__init__(whole.engine, whole.project, whole.dataset, whole.shell)
         self.whole = whole
         self.both, self.pages = conditions(cfg, whole, wanted)
+        self.counted = days_of(whole, wanted)          # for counting days, which have to come from the table that the rows are read from
 
     def table(self, name):
         if name not in (SITE, URL):

@@ -397,7 +397,7 @@ def new_pages_days(cfg, d, a, b, excluded, st):
 
 
 def new_pages_sql(cfg, d, a, b, excluded, st):
-    whole = getattr(d, "whole", d).table(URL)               # with a filter, a page is still as old as it is for the whole site
+    whole = getattr(d, "counted", d).table(URL)               # with a filter, a page is still as old as it is for the whole site
     base = f"site_url = {d.string(cfg['site_url'])} AND search_type = {d.string(st)} AND data_date >= {d.date(str(a[0] - dt.timedelta(days=LOOK_BACK)))} AND data_date <= {d.date(str(a[1]))}"
     age = "DIV(DATE_DIFF(data_date, first_day, DAY), 7)" if d.engine == "bigquery" else "CAST(julianday(data_date) - julianday(first_day) AS INTEGER) / 7"
     return (f"SELECT url, {R.segment_case(cfg, d)} AS segment, first_day, {age} AS week, SUM(clicks) AS clicks, SUM(impressions) AS impressions, "

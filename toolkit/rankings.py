@@ -50,7 +50,7 @@ def bands_sql(cfg, d, a, b, excluded, st):
     """The searches in each band by week, for all of them and for the ones that were there every week."""
     rows, week = f"FROM {d.table(SITE)} WHERE {where(cfg, d, a, a, excluded, st)} AND impressions > 0", d.day_text(d.week())
     weekly = f"SELECT query, {week} AS week_start, SUM(sum_top_position) * 1.0 / SUM(impressions) + 1 AS place {rows} GROUP BY 1, 2"
-    days = f"SELECT {week} AS week_start, COUNT(DISTINCT data_date) AS days FROM {getattr(d, 'whole', d).table(SITE)} WHERE {R._common(cfg, d, a, a, excluded, st)} GROUP BY 1"
+    days = f"SELECT {week} AS week_start, COUNT(DISTINCT data_date) AS days FROM {getattr(d, 'counted', d).table(SITE)} WHERE {R._common(cfg, d, a, a, excluded, st)} GROUP BY 1"
     full = f"{week} IN (SELECT week_start FROM ({days}) counted WHERE days = (SELECT MAX(days) FROM ({days}) longest))"           # a short week misses searches that were there
     always = f"SELECT query FROM (SELECT DISTINCT query, {week} AS week_start {rows} AND {full}) seen GROUP BY query HAVING COUNT(*) = (SELECT COUNT(DISTINCT {week}) {rows} AND {full})"
     band = "CASE " + " ".join(f"WHEN place < {last + .5} THEN '{name}'" for name, last in BANDS if last) + f" ELSE '{BANDS[-1][0]}' END"

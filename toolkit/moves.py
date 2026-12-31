@@ -106,7 +106,7 @@ def derive_moved(raw, cfg, a, b, excluded, ndays):
 def weeks_sql(cfg, d, a, b, excluded, st):
     where, after = R._common(cfg, d, a, b, excluded, st), f"data_date >= {d.date(str(a[0]))}"
     week = f"CASE WHEN {after} THEN {R.week_of(d, a[0])} ELSE -1 END"
-    whole = getattr(d, "whole", d).table(URL)
+    whole = getattr(d, "counted", d).table(URL)
     return (f"SELECT url, {week} AS week_number, SUM(clicks) AS clicks, 0 AS days FROM {d.table(URL)} WHERE {where} GROUP BY 1, 2\n UNION ALL \n"
             f"SELECT NULL AS url, {week} AS week_number, 0 AS clicks, COUNT(DISTINCT data_date) AS days FROM {whole} WHERE {where} GROUP BY 2")
 

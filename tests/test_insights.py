@@ -17,7 +17,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "site"))
 import showcase  # noqa: E402
-from toolkit import insights as I, reports, fetch as F, saved, watching  # noqa: E402
+from toolkit import filters, insights as I, reports, fetch as F, saved, watching  # noqa: E402
 from toolkit.charts import chart_for  # noqa: E402
 
 HOME = "https://www.example.com"
@@ -274,6 +274,25 @@ class KnownAnswers(unittest.TestCase):
         gone = self.report("update_recovery", "2026-11-02", cfg=self.changed(self.PAGE_ROWS))
         self.assertEqual([row["segment"] for row in gone["rows"]], ["(all)"]); self.assertEqual(gone["rows"][0], usual["(all)"])
         self.assertRegex(" ".join(gone["notes"]), "guides.* are left out, because too few of the days have page data")
+
+    def test_a_filter_on_pages_counts_the_days_of_the_page_table(self):
+        """The site table has every day. The rows of a page group come from the page table, which misses two weeks."""
+        some = self.changed("DELETE FROM searchdata_url_impression WHERE data_date BETWEEN '2026-11-09' AND '2026-11-22'")
+        page = "https://www.example.com/guides/keeping-cool/"
+        for asked in ({"group": "guides"}, {"page": page}):
+            usual, found = (next(row for row in self.report("update_recovery", "2026-11-02", cfg=cfg, **asked)["rows"] if row["segment"] == "(all)") for cfg in (self.cfg, some))
+            self.assertGreater(found["lowest_clicks_per_day"], usual["lowest_clicks_per_day"] * .5 - .01, asked)
+        with self.assertRaisesRegex(SystemExit, "(?s)week up to 2026-11-29|not measured"):
+            res = self.report("update_recovery", "2026-11-02", cfg=self.changed(self.PAGE_ROWS), group="guides")
+            self.assertEqual(res["rows"], []); raise SystemExit(" ".join(res["notes"]))
+        with self.assertRaisesRegex(SystemExit, "no data in these dates"):
+            raise SystemExit(" ".join(self.report("update_recovery", "2026-11-02", page="https://www.example.com/nothing/")["notes"]))
+        # Every report that counts days itself: under a filter on pages they're from the page table, and otherwise from its own.
+        whole = F.Dialect("sqlite")
+        for wanted, table in (({"group": "guides"}, reports.URL), ({"page": page}, reports.URL), ({"device": "MOBILE"}, reports.SITE)):
+            self.assertEqual(filters.Part(whole, self.cfg, wanted).counted.table(reports.SITE), table)
+        source = "".join(path.read_text() for path in (pathlib.Path(F.__file__).parent).glob("*.py"))
+        self.assertIsNone(re.search(r"getattr\(d, .whole.", source))
 
     def test_a_watchlist_without_page_data_has_no_clicks_figure(self):
         gone = dict(self.changed(self.PAGE_ROWS), watchlist=["camping chair"])
