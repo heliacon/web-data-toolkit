@@ -384,12 +384,13 @@ class PageTestRules(Site):
                         self.assertTrue(outside < .05 <= inside if paired else outside < .062 and inside > .038, (inside, outside))
 
     def test_a_small_noisy_group_against_a_big_steady_one(self):
-        """BUG-1359: 10 pages that move by 30% against 40 that move by 10%, and no effect. A plain shuffle calls that an effect in about 3 of 10 tests."""
+        """BUG-1359: 10 pages that move by 30% against 40 that move by 10%, some with far more clicks, and no effect. A plain shuffle calls that
+        an effect in about a quarter of the tests."""
         def side(rng, count, noise):
             out = []
             for _ in range(count):
-                after = 300 * math.exp(rng.gauss(0, noise))
-                out.append([300, 6000, 30000, 6000, 0, 0, after, 6000, 30000 * math.exp(rng.gauss(0, noise)), 6000, 0, 0])
+                size, move = 2000 / rng.randint(1, 50) ** .8, lambda: math.exp(rng.gauss(-noise * noise / 2, noise))
+                out.append([size, 20 * size, 100 * size, 20 * size, 0, 0, size * move(), 20 * size, 100 * size * move(), 20 * size, 0, 0])
             return out
         wrong, held = [0, 0], 0
         for sizes in (((10, .3), (40, .1)), ((40, .1), (10, .3))):
@@ -401,7 +402,8 @@ class PageTestRules(Site):
         self.assertLess(max(wrong), 17, wrong); self.assertGreater(held, 103)                # 6 of 120 is 5%, and the plain shuffle gives 30 or more
 
     def test_the_spread_is_the_one_of_the_definition(self):
-        """The p-value without pairs, worked out again page by page: each gap by the root of the summed squares of what each page adds to it."""
+        """The p-value without pairs, worked out again page by page: each gap by the root of the summed squares of what each page adds to it,
+        and then as the normal value that is as rare as this one in a t-test."""
         rng, fields = random.Random(8), ((0, None), (1, None), (0, 1), (2, 3), (4, 5), (6, None), (7, None))
         def page(more):
             size, near = rng.uniform(1, 300), lambda: rng.lognormvariate(0, .2)
@@ -416,7 +418,8 @@ class PageTestRules(Site):
                 over = [(field, 1)] + ([(base, -1)] if base is not None else [])
                 gap = sum(sign * math.log(whole[one + 8] / whole[one]) for one, sign in over)
                 adds = [sum(sign * (row[one + 8] / whole[one + 8] - row[one] / whole[one]) for one, sign in over) for row in rows]
-            return gap, len(rows) / (len(rows) - 1) * sum(add * add for add in adds)
+            weight = base if index in (3, 4) else field
+            return gap, len(rows) / (len(rows) - 1) * sum(add * add for add in adds), whole[weight] ** 2 / sum(row[weight] ** 2 for row in rows) - 1
         for sizes in ((10, 14), (15, 10)):
             test, control = [page(1.2) for _ in range(sizes[0])], [page(1) for _ in range(sizes[1])]
             with mock.patch.object(P, "MORE_DRAWS", 300):
@@ -424,7 +427,9 @@ class PageTestRules(Site):
             again, pool = random.Random(4), test + control
             splits = [set(map(id, again.sample(pool, min(sizes)))) for _ in range(300)]
             for index in range(7):
-                size = lambda one, other: abs(one[0] - other[0]) / math.sqrt(one[1] + other[1])
+                def size(one, other):
+                    both = one[1] + other[1]; free = both ** 2 / (one[1] ** 2 / one[2] + other[1] ** 2 / other[2])
+                    return math.sqrt(free * math.log(1 + (one[0] - other[0]) ** 2 / both / free)) * (8 * free + 1) / (8 * free + 3)
                 real = size(change(test, index), change(control, index))
                 hits = sum(size(*(change([row for row in pool if (id(row) in split) == mine], index) for mine in (True, False))) >= real - 1e-9 for split in splits)
                 self.assertAlmostEqual(found[index][3], (hits + 1) / 301, places=9, msg=index)

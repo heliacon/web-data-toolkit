@@ -199,6 +199,8 @@ the test says 15.5%, with a range of 4.8% to 27.4%.
   other is products, they'll move differently whatever you do.
 - With under 10 pages in a group you don't get a p-value. A few big pages can also decide the whole result, so it tells you
   when one page has over 30% of the clicks.
+- When you make the groups yourself, keep them about the same size. With 10 very jumpy pages against 100 steady ones, up to 8% of the simulated tests gave
+  a false alarm and not 5%.
 - Google has to crawl the pages again before anything can change, so it needs at least a full week and several are better.
 - If you get a CHECK note then the groups were already moving apart before you started, so the gap might have nothing to do
   with your change.
@@ -237,7 +239,7 @@ make the test far too sure of itself.
 A day without data in one period is left out of the other one too, so both have the same weekdays. Without that, one missing Monday can look like a rise.
 
 The p-value comes from mixing up which pages are in which group 1,000 times and seeing how often that gives a gap as big. Each gap is first divided by how much the pages in its groups differ, so a small group
-of pages that go up and down a lot isn't taken for an effect. When it comes close to 0.05 it does that
+of pages that go up and down a lot is rarely taken for an effect. When it comes close to 0.05 it does that
 10,000 times. The interval has every effect that fits your result. To see if +10% fits, it takes 10% off the changed pages and looks if what's left could be chance, with the same mixes and
 the same limit of 0.05. So when the p-value is under 0.05 the interval leaves out zero. If you test more than one group against the control
 then the p-values are adjusted with Holm's method. The intervals aren't, so one can leave out zero while `beyond_chance` is false. Go by `beyond_chance` then.

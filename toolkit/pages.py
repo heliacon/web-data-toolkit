@@ -371,12 +371,24 @@ def variance(numbers, effect, times, left):
     return (whole + (times * times - 1) * group) / left ** 2 + 2 * (line + (times - 1) * group_line) / left + rest
 
 
+def surprise(gap, spreads, effect=0, times=1, left=(1, 1)):
+    """How far a gap is from zero for how much the pages differ. The gap is divided by its spread, as in Welch's t-test. A spread from a few pages, or
+    from a few that carry most of the total, is uncertain itself. So the result is turned into the normal value that's as rare (Wallace, 1959)."""
+    if abs(gap) < SAME:
+        return 0
+    one, other = (variance(numbers, effect, times, part) for (numbers, _free), part in zip(spreads, left))
+    if one + other < 1e-14:
+        return math.inf
+    free = (one + other) ** 2 / (one * one / spreads[0][1] + other * other / spreads[1][1])
+    return math.sqrt(free * math.log1p(gap * gap / (one + other) / free)) * (8 * free + 1) / (8 * free + 3)
+
+
 def ruled_out(splits, gap, effect, add, few, own=None):
     """True when a change of this size doesn't fit: with it taken off the group's pages, few or fewer of the splits give a gap as big as
     the one that's left. A split is (its gap, the part of each side's figures after the start that comes from the group's pages, and for groups
-    without pairs the numbers for the spread of each side). own is the spread of the real groups: a gap is then as big as another one when it's as
-    many times its own spread."""
+    without pairs the spread of each side). own has the spreads of the real groups, and then `surprise` says how big a gap is."""
     left, times, hits = abs(gap - effect), 1 if add else math.exp(-effect), 0
+    real = left - SAME if own is None else surprise(left, own) * (1 - SAME)
     for split, one, other, *spreads in splits:
         top = bottom = 1
         if add:
@@ -384,11 +396,7 @@ def ruled_out(splits, gap, effect, add, few, own=None):
         else:
             top, bottom = 1 - one + one * times, 1 - other + other * times
             split = split + math.log(top / bottom) if top > 0 and bottom > 0 else math.inf          # after refunds there may be no percentage, so it can't rule anything out
-        if own is None or split == math.inf:
-            hits += abs(split) >= left - SAME
-        else:
-            both = variance(spreads[0], effect, times, top) + variance(spreads[1], effect, times, bottom)
-            hits += (abs(split) + SAME) * own >= left * (math.sqrt(both) if both > 1e-14 else 0)
+        hits += (abs(split) if own is None or split == math.inf else surprise(split, spreads, effect, times, (top, bottom))) >= real
         if hits > few:
             return False
     return True
@@ -398,8 +406,8 @@ def matches(splits, gap, own):
     """How many of the splits give a gap as big as the real one."""
     if own is None:
         return sum(abs(split[0]) >= abs(gap) - SAME for split in splits)
-    both = lambda split: sum(variance(numbers, 0, 1, 1) for numbers in split[3:])
-    return sum((abs(split[0]) + SAME) * own >= abs(gap) * (math.sqrt(both(split)) if both(split) > 1e-14 else 0) for split in splits)
+    real = surprise(gap, own) * (1 - SAME)
+    return sum(surprise(split[0], split[3:]) >= real for split in splits)
 
 
 def edge(splits, gap, way, add, few, near=None, own=None):
@@ -431,7 +439,7 @@ def compare(test, control, n=DRAWS, seed=SEED, paired=False, alpha=.05, groups=1
     """[(gap, low, high, p)] for each metric. test and control are lists of page vectors. With paired, the pages at the same place in both
     are a pair and one of them was picked at random, so a page with no data has zeros and keeps its place. With few pairs p comes from
     every way to swap them. Otherwise it comes from n random draws, and from more of them when one is close to alpha.
-    Without pairs each gap is divided by its own spread first. Otherwise a small group whose pages go up and down a lot looks like an effect
+    Without pairs `surprise` says how big a gap is, from how much the pages differ. Otherwise a small group whose pages go up and down a lot looks like an effect
     next to a big steady one (BUG-1359). In a pair one page can be set against the other, so that isn't needed there.
     With several groups p is multiplied by up to that number afterwards, so close starts lower.
     low and high are the smallest and the biggest effect that the same splits don't rule out at 5%, so the range has no zero when p is
@@ -455,8 +463,9 @@ def compare(test, control, n=DRAWS, seed=SEED, paired=False, alpha=.05, groups=1
 
     def spreads(index, side, pages):
         product = lambda start: lambda one, other: side[start + places[min(one, other), max(one, other)]]
-        numbers = spread(index, side, product(size), product(size + len(places)), half, adds[index])
-        return tuple(number * pages / (pages - 1) for number in numbers)
+        numbers, by = spread(index, side, product(size), product(size + len(places)), half, adds[index]), PARTS[index][1 if adds[index] else 0]
+        worth = side[by] ** 2 / product(size)(by, by)              # as many pages of one size would say as much: 1 / the sum of the squared shares
+        return tuple(number * pages / (pages - 1) for number in numbers), max(.5, worth - 1)
 
     def count(part):
         rest = [whole - one for whole, one in zip(everything, part)]
@@ -471,8 +480,7 @@ def compare(test, control, n=DRAWS, seed=SEED, paired=False, alpha=.05, groups=1
     own = [None] * len(observed)
     if not paired:                                         # the real groups are a split too, and taking an effect off all pages of one doesn't change its spread
         count(total(test if len(test) == small else control, size + 2 * len(places)))
-        own = [math.sqrt(max(0, sum(variance(numbers, 0, 1, 1) for numbers in found[0][3:]))) if found else None for found in splits]
-        own, splits = [0 if value is not None and value < 1e-7 else value for value in own], [[] for _ in observed]
+        own, splits = [found[0][3:] if found else None for found in splits], [[] for _ in observed]
     reached = lambda index: matches(splits[index], observed[index], own[index])
     if exact:                                              # the first pair stays as it is, because swapping all of them only turns the sign
         draws = 2 ** (len(pairs) - 1)
