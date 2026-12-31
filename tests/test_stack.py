@@ -3,6 +3,7 @@
 Run from the repository root:  python3 -m unittest discover tests
 """
 import pathlib
+import re
 import sqlite3
 import sys
 import unittest
@@ -45,6 +46,13 @@ def run(db, report):
 
 
 class EveryReportRuns(unittest.TestCase):
+    def test_every_read_of_a_table_is_for_one_property(self):
+        """BUG-1248: a BigQuery dataset can hold more than one property, and a report without this adds them together."""
+        for path in sorted((ROOT / "queries").rglob("*.sql")):
+            sql = "\n".join(line.split("--")[0] for line in path.read_text().splitlines())
+            with self.subTest(path.name):
+                self.assertEqual(len(re.findall(r"(?:FROM|JOIN)\s+`?[\w.-]*searchdata_", sql)), sql.count("site_url = 'sc-domain:example.com'"))
+
     def test_every_local_report_runs(self):
         db = new_db(self)
         site_row(db, "2026-09-10", "squat", 5, 100)

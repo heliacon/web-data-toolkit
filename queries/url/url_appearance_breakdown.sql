@@ -16,5 +16,6 @@ SELECT
   SUM(impressions) AS total_impressions,
   SUM(clicks) AS total_clicks
 FROM `your-project-id.searchconsole.searchdata_url_impression`
-WHERE data_date BETWEEN '2026-09-01' AND '2026-09-30'
+WHERE site_url = 'sc-domain:example.com'
+  AND data_date BETWEEN '2026-09-01' AND '2026-09-30'
   AND search_type = 'WEB';
