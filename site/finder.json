@@ -83,11 +83,11 @@
 "segment_helper": ["How should I group my pages?", "Set up", "Totals", "", "questions"]
 },
 "commands": {
-"test <name>": ["Did the pages I changed do better than the rest?", "Updates and your changes", "A test result", "Settings", "guides/seo-ab-testing-search-console"],
+"test <name>": ["Did the pages I changed do better than the ones I left alone?", "Updates and your changes", "A test result", "Settings", "guides/seo-ab-testing-search-console"],
 "pages --by <column>": ["How do pages compare by template, length or sessions?", "Pages", "Totals", "Settings", "guides/join-page-data-search-console"],
 "test new --kind <kind>": ["Which pages should I test a change on?", "Updates and your changes", "A list of pages", "", "guides/seo-ab-testing-search-console"],
 "sites --configs <folder>": ["How are all my sites doing?", "What changed", "Totals", "Settings", "guides/monthly-seo-report"],
-"impact": ["Did a release or an update change anything?", "Updates and your changes", "A test result", "Settings", "questions"],
+"impact": ["What happened after a release, an update or a change to every page? (It compares before and after, so it can't show the cause)", "Updates and your changes", "A test result", "Settings", "runbook#watch-for-changes"],
 "alerts --alert-drop <percent>": ["Are the latest days unusual for the time of year?", "Trends and seasons", "A test result", "", "guides/search-console-alerts"],
 "dashboard --serve": ["How am I doing right now?", "What changed", "Totals", "", "example-dashboard"],
 "portfolio <report> --configs <folder>": ["How do several sites compare?", "What changed", "Totals", "Settings", "questions"]

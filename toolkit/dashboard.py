@@ -7,10 +7,11 @@
   python3 -m toolkit.run dashboard runs/<folder>                          from an existing run folder
 
 It reads whatever the config names, the local database or BigQuery, so it shows the latest data each time it runs.
-What changed comes first, with the pages behind it and what's wrong with the data. Then the tiles and a chart of the metric chosen on a
-tile, with the 7-day average over faint daily values, the gap to the comparison period filled in, Google updates as bars along the
-top and your own notes as numbers along the bottom. The tables come after that. Yellow is always something that got worse and nothing
-else is yellow. Rises and falls also carry a sign and every chart has its numbers in a tooltip or a table."""
+What changed comes first, with the pages behind it and what's wrong with the data. Then a chart with the four metrics to choose from right
+above it, so that it's the first thing you can use on a phone, and a tile for each metric that changes the chart too. The chart has the
+7-day average over faint daily values, the gap to the comparison period filled in, Google updates as bars along the top and your own notes
+as numbers along the bottom. The tables come after that. Yellow is always something that got worse and nothing else is yellow. Rises and
+falls also carry a sign and every chart has its numbers in a tooltip or a table."""
 import datetime as dt
 import os
 
@@ -38,6 +39,7 @@ METRICS = [
     ("ctr", "CTR", "{:.2f}%", "{:+.2f} pts", False),
     ("position", "Average position", "{:.1f}", "{:+.1f} places", True),
 ]
+PICK = {"clicks": "Clicks", "impressions": "Impressions", "ctr": "CTR", "position": "Position"}          # the buttons above the chart, which has the full name
 PERIODS = [("7", "Latest 7 days"), ("28", "Latest 28 days"), ("91", "Latest 3 months"), ("182", "Latest 6 months"), ("364", "Latest 12 months"), ("own", "The dates below")]
 
 
@@ -136,7 +138,8 @@ def long_history(runs, bands, notes):
     return panel(12, "History", "by week, up to a year", charts or "<p class=sub>It takes three weeks of data to draw this.</p>", " ".join(f"{number}: {day}, {text}." for number, (day, text) in enumerate(notes, 1)))
 
 
-def site_panels(runs, series, wanted, live, movers, floor, note):
+def site_panels(runs, series, wanted, live, movers, everything, floor, note):
+    """movers has the pages and searches that changed most, and everything also has them where outlier days are left in."""
     clicks_now = headline(series, "now", "clicks") or 0
     out = ""
     if len(first(runs, "contribution")) > 1:
@@ -150,7 +153,9 @@ def site_panels(runs, series, wanted, live, movers, floor, note):
         for level, title in (("page", "Pages"), ("query", "Queries")):
             out += panel(6, f"{title} that gained and lost most", f"clicks a day{note}", movers_table(movers, level, floor, live=live),
                          f"Only {'pages' if level == 'page' else 'queries'} with at least {floor:,.0f} impression{'' if round(floor) == 1 else 's'} a day in either period.")
-        out += panel(12, "Top pages", "a day in this period", top_table(movers, "page", live=live))
+    out += panel(6 if movers else 12, "Top queries", "a day in this period", top_table(everything, "query", live=live))
+    if movers:
+        out += panel(6, "Top pages", "a day in this period", top_table(movers, "page", live=live))
     return out + by_kind(runs, clicks_now, wanted)
 
 
@@ -227,13 +232,12 @@ def dashboard(folder, cfg=None, live=None):
     if told:
         panels.append(f"<section class='panel w4 warn'><h2>About the data</h2>{bullets(told)}</section>")
     if headline(series, "now", "clicks") is not None:
-        panels += [tile(key, label, value_format, change_format, lower, series, "not compared" if key in barred else verdicts.get(key, "no test"), key == "clicks", chart, matched.get(key))
-                   for key, label, value_format, change_format, lower in METRICS]
-        heroes = []
+        heroes, picks = [], []
         inside = [note for note in notes if calendar["now"] and calendar["now"][0] <= note[0] <= calendar["now"][-1]]
         for key, label, _value, _change, lower in METRICS:
             if key == "position" and headline(series, "now", key) is None:
                 continue
+            picks.append(f"<button type=button data-metric={key} aria-pressed={'true' if key == 'clicks' else 'false'}>{PICK[key]}</button>")
             heroes.append(f"<div class='hero{' on' if key == 'clicks' else ''}' data-metric={key}><h2>{esc(label)}</h2>"
                           + time_chart(key, label, calendar["now"], calendar["prev"], chart, bands, invert=lower, notes=inside) + "</div>")
         legend = ("<div class=legend><span><span class=key style='border-color:var(--now)'></span>7-day average, this period</span>"
@@ -242,15 +246,17 @@ def dashboard(folder, cfg=None, live=None):
                   "<span><span class=sw style='background:var(--gained)'></span>better</span><span>thin lines: each day</span>"
                   "<span>○ a day outside the scale</span></div>")
         said = "".join(f"<p class=sub>{number}: {day}, {esc(text)}</p>" for number, (day, text) in enumerate(inside, 1))
-        wide = "w12" if about != "site" else "w8"
-        panels.append(f"<section class='panel {wide} main' id=chart><a class=full href='#chart'>Full size</a><a class=close href='#top'>Close</a>{legend}{''.join(heroes)}{said}<p class=sub>Choose a tile to change the chart.</p></section>")
+        panels.append(f"<section class='panel w8 main' id=chart><div class=choose><div class=metrics role=group aria-label='Metric in the chart'>{''.join(picks)}</div>"
+                      f"<a class=full href='#chart'>Full size</a><a class=close href='#top'>Close</a></div>{''.join(heroes)}{legend}{said}</section>")
+        tiles = [tile(key, label, value_format, change_format, lower, series, "not compared" if key in barred else verdicts.get(key, "no test"), key == "clicks", chart, matched.get(key))
+                 for key, label, value_format, change_format, lower in METRICS]
+        panels.append(f"<div class='w4 tiles'>{''.join(tiles)}</div>")
     if about == "site":
         note = ", outlier days left out" if excluded_days(chosen[0]) and findings else ""
         if movers_runs and "movers" not in runs:
             note += ", inside the segment that changed most"
         floor = max(1.0, (headline(series, "now", "impressions") or 0) * .0005)
-        panels.append(panel(4, "Top queries", "a day in this period", top_table(movers, "query", live=live)))
-        panels.append(site_panels({name: found for name, found in runs.items() if name != "ctr_drivers" or "ctr" not in barred}, series, wanted, live, chosen[1], floor, note))
+        panels.append(site_panels({name: found for name, found in runs.items() if name != "ctr_drivers" or "ctr" not in barred}, series, wanted, live, chosen[1], movers, floor, note))
     else:
         panels.append(long_history(runs, bands, notes) if "weekly" in runs else "")
         panels.append((page_panels if about == "page" else query_panels)(runs, series, wanted, live, movers))

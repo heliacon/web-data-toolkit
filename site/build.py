@@ -60,6 +60,7 @@ MEDIUM = "https://medium.com/@petedainty"
 ARTICLES = {"buffet": ("The SQL buffet for Search Console", f"{MEDIUM}/welcome-to-my-free-all-you-can-eat-sql-buffet-for-google-search-console-4e4ee981d1d5"),
             "ways": ("Three ways to connect AI agents to Search Console", f"{MEDIUM}/three-ways-to-give-your-ai-agent-google-search-console-data-5b25c04136e7")}
 EXAMPLE = "example-dashboard/shop.html"
+TOOLS_MENU = [("tools/search-console-csv-analyser", "Analyser"), ("tools/seo-calculators", "Calculators"), ("tools/search-console-file-tools", "File tools")]
 FOLDERS = [("queries/site/", "Site-level reports"), ("queries/url/", "Page-level reports")]
 PLAYBOOK_TITLES = {                                    # h1, description
     "diagnose": ("Was the change larger than usual?", "Test a change in Search Console clicks against the usual ups and downs, then find out where and when it happened."),
@@ -161,12 +162,12 @@ esc = lambda s: html.escape(str(s), quote=True)
 
 
 def slugify(text, _separator="-"):
-    """The heading ids GitHub makes, so #links written for GitHub work here too."""
-    return re.sub(r"[^\w\- ]", "", text.strip().lower()).replace(" ", "-")
+    return finder.slugify(text)
 
 
 def url_of(slug):
-    return BASE + (slug + "/" if slug else "")
+    slug, mark, anchor = slug.partition("#")
+    return BASE + (slug + "/" if slug else "") + mark + anchor
 
 
 def report_slug(path):
@@ -282,7 +283,9 @@ class Site:
         return out
 
     def header(self):
-        return (f'<header><a class="brand" href="{BASE}">{NAME}</a><nav aria-label="Main"><a href="{url_of("example-dashboard")}">Example</a>'
+        # The tools open from a details element, so they're one press away on a phone too and without JavaScript.
+        tools = "".join(f'<li><a href="{url_of(slug)}">{label}</a></li>' for slug, label in TOOLS_MENU)
+        return (f'<header><a class="brand" href="{BASE}">{NAME}</a><nav aria-label="Main"><details class="tools"><summary>Tools</summary><ul>{tools}</ul></details><a href="{url_of("example-dashboard")}">Example</a>'
                 f'<a href="{url_of("quick-start")}">Documentation</a><a href="{url_of("reports")}">Reports</a><a href="{REPO}">GitHub</a><button type="button" class="search" hidden>Search <kbd>/</kbd></button></nav></header>')
 
     def frame(self, here, main):
@@ -406,7 +409,7 @@ class Site:
             raise SystemExit(f"site/checked.json has pages that aren't in pages.json: {sorted(unknown)}")
         for _group, items in self.nav:
             for src, slug, _label, title, description, *related in items:
-                lead = note = ""                                         # the description is for search results, and the text has its own opening
+                note = ""                                                # the description is for search results, and the text has its own opening
                 if src.startswith("skills/"):
                     note = (f'<p class="note">Your agent can load this page as a skill: '
                             f'<a href="{REPO}/tree/main/skills/{src.split("/")[1]}"><code>{src.split("/")[1]}</code></a>.</p>')
@@ -417,10 +420,9 @@ class Site:
                 content = layout.shape(figures.draw_sequences(self.body(text, src)), self.pictures.get(src, {}))
                 for anchor, extra in self.figures.get(src, []):
                     content = layout.at_end_of(content, anchor, extra)
-                if src in checked:
+                if src in checked:                                       # at the end, with the sources, so that the page opens with its answer
                     day = dt.date.fromisoformat(checked[src])
-                    lead += f'<p class="caption">Checked against Google&#x27;s own pages on <time datetime="{day}">{day.day} {day:%B %Y}</time>.</p>'
-                content = lead + content
+                    content += f'<p class="caption">Checked against Google&#x27;s own pages on <time datetime="{day}">{day.day} {day:%B %Y}</time>.</p>'
                 if related:
                     content += self.related(related[0], "Related pages", "related-pages")
                 self.page(slug, title, description, content + note, [src], source=src)
@@ -433,9 +435,8 @@ class Site:
             self.sql_report(path, title, description, cfg)
         self.page("reports", "Find a Search Console report",
                   f"Search Console reports by question: {finder.counts(self.finder)}, for a local SQLite database or BigQuery.",
-                  f"<p>The list has {finder.counts(self.finder)}.</p>" + finder.table(self.finder) + finder.tools(url_of) + '<h2 id="run-a-report">Run a report</h2><p>Put <code>python3 -m toolkit.run</code> in front of a command that starts with <code>ask</code> or <code>run</code> and your dates after it:</p>'
-                  "<pre><code>python3 -m toolkit.run run overview --start 2026-11-01 --end 2026-11-28</code></pre>"
-                  "<p>A playbook runs several reports and explains the result. An SQL report has a page with the query to copy.</p>", ["queries", "site/finder.json"], search_title="Search Console reports in SQL, by question")
+                  "<p>Search or filter the whole list. A playbook runs several reports and explains the result. An SQL report has a page with the query to copy.</p>" + finder.jump(self.finder) + finder.table(self.finder) + finder.tools(url_of) + '<h2 id="run-a-report">Run a report</h2><p>Put <code>python3 -m toolkit.run</code> in front of a command that starts with <code>ask</code> or <code>run</code> and your dates after it:</p>'
+                  "<pre><code>python3 -m toolkit.run run overview --start 2026-11-01 --end 2026-11-28</code></pre>", ["queries", "site/finder.json"], search_title="Search Console reports in SQL, by question")
 
     def sql_report(self, path, title, description, cfg):
         raw = (ROOT / path).read_text(encoding="utf-8")
@@ -631,7 +632,10 @@ class Site:
             for command in (["dashboard"], ["ask", "traffic_change"], ["ask", "opportunities"]):
                 run.main([*command, *showcase.PERIOD, "--config", str(cfg), "--out", str(runs)])
         page = next(runs.rglob("dashboard.html")).read_text(encoding="utf-8")
-        note = f'<p class=note>Sample data. The numbers are made up. <a target=_top href="{url_of("example-dashboard")}">Back to the dashboard page</a></p>'
+        # It's left out of search because it has no story: a dashboard of made-up numbers for example.com. /example-dashboard/ shows the same one, says what it is
+        # and is the page to find. So it has no canonical or description either. The way back is only for someone who opened it full screen.
+        note = (f'<p class=note>Sample data. The numbers are made up. <a class=back target=_top href="{url_of("example-dashboard")}">Back to the dashboard page</a></p>'
+                "<script>if(self!==top)document.querySelector('.back').hidden=true</script>")
         for old, new in (("<meta charset=utf-8>", "<meta charset=utf-8><meta name=robots content=noindex>"),
                          ("</style>", ".note{margin:0 0 10px;color:var(--ink2)}.note a{color:var(--now)}</style>"), ("<main>", f"<main>{note}")):
             need(page.count(old) == 1, f"the example dashboard has {old} {page.count(old)} times. The note about synthetic numbers goes there, so it has to be there once")
@@ -675,7 +679,7 @@ class Site:
     def home(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         prompt = re.search(r"paste this:\n\n```\n(.*?)```", readme, re.S)[1]
-        facts = {"install_prompt": prompt.strip(), "sql_count": len(self.reports), "entry_count": len(self.finder),
+        facts = {"install_prompt": prompt.strip(),
                  "playbooks": "\n".join(f"- [{t}]({url_of('playbooks/' + p.replace('_', '-'))}) {d}" for p, (t, d) in PLAYBOOK_TITLES.items() if p in ("traffic_change", "diagnose", "opportunities", "explain_metrics"))      # the home page stays short, and the playbooks page has them all
                  + f"\n- [All {len(PLAYBOOK_TITLES)} playbooks]({url_of('playbooks')})"}
         text = re.sub(r"\{\{(.+?)\}\}", lambda m: str(facts[m[1]]), (HERE / "home.md").read_text(encoding="utf-8"))
@@ -729,6 +733,8 @@ class Site:
                 path, _, anchor = href.partition("#")
                 target = "/" + path[len(BASE):] if path else u
                 if (self.out / target.lstrip("/")).is_file():
+                    continue
+                if target == "/reports/" and "=" in anchor and finder.opens(self.finder, anchor):
                     continue
                 if target not in pages or (anchor and anchor not in ids[target]):
                     bad.append(f"{u} -> {href}")

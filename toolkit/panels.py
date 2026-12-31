@@ -111,7 +111,7 @@ def tile(key, label, value_format, change_format, lower_better, series, verdict,
     against = (f"against {value_format.format(prev)}<details class=why><summary>{'Why the figures differ' if turned else esc(verdict)}</summary><p>{esc(why)}</p></details>"
                if prev is not None and verdict != "not compared" else f"<details class=why><summary>why not</summary><p>{esc(VERDICTS[verdict])}</p></details>" if verdict == "not compared" else "no comparison data")
     kind = {"clicks": "average for a day", "impressions": "average for a day", "ctr": "clicks out of impressions", "position": "1 is the top"}[key]
-    return (f"<div class='panel w3 tile{' on' if selected else ''}' data-metric={key}>"
+    return (f"<div class='panel tile{' on' if selected else ''}' data-metric={key}>"
             f"<button class=pick type=button aria-pressed={'true' if selected else 'false'}><span class=name>{esc(label)}</span><span class=kind>{kind}</span>"
             f"<span class=v>{value_format.format(now)}</span><span class='d {tone}'>{esc(text)}</span>{also}</button>"
             f"<div class=s>{against}</div>{sparkline(chart['now']['average'][key], chart['prev']['average'][key], invert=lower_better)}</div>")

@@ -92,7 +92,7 @@ class Render(unittest.TestCase):
     def test_phone_sizes_come_after_the_normal_ones(self):
         """The later of two equal CSS rules wins, so a phone size above the normal size does nothing."""
         source = re.sub(r"\s", "", (ROOT / "toolkit/web/dashboard.css").read_text())
-        self.assertLess(source.index(".tile.v{font-size:44px"), source.index(".tile.v{font-size:28px"))
+        self.assertLess(source.index(".tile.v{font-size:clamp("), source.index(".tile.v{font-size:28px"))
 
     def test_another_period_says_so_in_its_title(self):
         from toolkit.render import _period_note

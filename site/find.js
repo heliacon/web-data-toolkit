@@ -4,7 +4,7 @@ const base = document.currentScript.src.replace(/find\.js.*$/, "");
 // American spellings find the British ones: "cannibalization", "analyze". Both sides go through this.
 // So do the forms of the words for losing traffic, so that "traffic dropped" finds "traffic drop".
 const FORMS = { drops: "drop", dropped: "drop", dropping: "drop", lose: "lost", loses: "lost", losing: "lost", falls: "fall", fell: "fall", falling: "fall", fallen: "fall" };
-const words = (text) => (text.toLowerCase().match(/[a-z0-9_]+/g) || []).map((word) => FORMS[word] || word.replace(/([a-z]{3})([iy])z(?=[aei]|$)/, "$1$2s"));
+const words = (text) => (text.toLowerCase().replace(/\ba\/b\b/g, "ab").match(/[a-z0-9_]+/g) || []).map((word) => FORMS[word] || word.replace(/([a-z]{3})([iy])z(?=[aei]|$)/, "$1$2s"));
 // The words that only make a question of it. "no", "not" and "without" aren't in here, because they change what's asked.
 const ASKING = new Set("a an the of to is my our me we i in do does did how why what which when where and for vs or on it are was were be has have had can should with there this that but get gets getting".split(" "));
 const terms = (text) => { const all = words(text), kept = all.filter((word) => (word.length > 1 || /\d/.test(word)) && !ASKING.has(word)); return kept.length ? kept : all; };
@@ -51,6 +51,13 @@ if (opener && window.HTMLDialogElement) {
     return total;
   };
 
+  // The heading to open the page at: the one with most of the words, if that's half of them or more. "Did my title changes work" isn't about "How it's worked out".
+  const place = (page, asked) => {
+    if (asked.every((word) => starts(page.t, word))) return null;
+    const held = page.h.map((head) => [asked.filter((word) => starts(head[1], word)).length, head]).sort((a, b) => b[0] - a[0])[0];
+    return held && held[0] * 2 >= asked.length ? held[1] : null;
+  };
+
   const show = () => {
     const asked = terms(input.value);
     list.replaceChildren();
@@ -59,7 +66,7 @@ if (opener && window.HTMLDialogElement) {
       .sort((a, b) => b[0] - a[0]).slice(0, 12);
     status.textContent = found.length ? `${found.length === 12 ? "The best 12" : found.length} ${found.length === 1 ? "page" : "pages"}` : "Nothing found. Try fewer words.";
     for (const [, page] of found) {
-      const head = page.h.find(([, text]) => asked.some((word) => starts(text, word)) && !asked.every((word) => starts(page.t, word)));
+      const head = place(page, asked);
       const item = document.createElement("li"), link = document.createElement("a");
       const title = document.createElement("strong"), kind = document.createElement("small"), about = document.createElement("span");
       link.href = page.u + (head ? "#" + head[0] : "");
@@ -118,7 +125,8 @@ if (finder) {
   form.onsubmit = (event) => event.preventDefault();
   // On a phone the four choices are behind "Filters", so that the results stay in view.
   const more = document.createElement("details"), choices = document.createElement("div");
-  more.append(Object.assign(document.createElement("summary"), { textContent: "Filters" }), choices);
+  const summary = document.createElement("summary");
+  more.append(summary, choices);
   const wide = matchMedia("(min-width: 761px)");
   more.open = wide.matches;
   wide.addEventListener("change", () => { if (wide.matches) more.open = true; });      // a wide screen has no "Filters" to press
@@ -129,7 +137,6 @@ if (finder) {
     return control;
   };
   const typed = label("Search reports", Object.assign(document.createElement("input"), { type: "search", autocomplete: "off" }), form);
-  form.append(more);
   const chosen = filters.map(([key, name]) => {
     const select = document.createElement("select");
     // A report that runs on both suits either, so "both" isn't a choice.
@@ -137,11 +144,18 @@ if (finder) {
     select.append(new Option("Any", ""), ...values.map((value) => new Option(value, value)));
     return [key, label(name, select)];
   });
-  const count = document.createElement("p");
+  // What's chosen is next to the search box, so you can see it and take it off without opening "Filters".
+  const count = document.createElement("p"), active = document.createElement("span"), found = document.createElement("div");
+  found.className = "found";
   count.setAttribute("role", "status");
   const clear = Object.assign(document.createElement("button"), { type: "button", textContent: "Clear the filters", hidden: true });
   clear.onclick = () => { typed.value = ""; for (const [, select] of chosen) select.value = ""; apply(); typed.focus(); };
-  form.append(clear);
+  found.append(count, active, clear);
+  form.append(found, more);
+  const jumps = [...document.querySelectorAll(".jump a")];
+  const firstOf = (kind) => [...body.children].find((row) => !row.hidden && row.dataset.kind === kind);
+  // It goes to the first one that's left, and the address keeps the search.
+  for (const link of jumps) link.onclick = (event) => { const row = firstOf(link.dataset.kind); if (!row) return; event.preventDefault(); row.querySelector("a").focus({ preventScroll: true }); row.scrollIntoView({ block: "start" }); };
   const apply = () => {
     // A whole command or the path of an SQL file finds its report. The rows only have the short form.
     const asked = terms(typed.value.replace(/^\s*python3?\s+-m\s+toolkit\.run\s+(sqlfile\s+)?/, "").replace(/\bqueries\/\S*\//, "").replace(/\s--.*$/, ""));
@@ -160,6 +174,15 @@ if (finder) {
     let offered = 0;
     for (const offer of offers) offered += !(offer.hidden = filtered || !called(offer.dataset.also.split("|"), asked));
     tools.hidden = !offered;
+    const used = chosen.filter(([, select]) => select.value);
+    summary.textContent = used.length ? `Filters (${used.length})` : "Filters";
+    active.replaceChildren(...used.map(([key, select]) => {
+      const name = filters.find(([one]) => one === key)[1], off = Object.assign(document.createElement("button"), { type: "button", textContent: `${name}: ${select.value} ×` });
+      off.setAttribute("aria-label", `Remove the filter ${name}: ${select.value}`);
+      off.onclick = () => { select.value = ""; apply(); typed.focus(); };
+      return off;
+    }));
+    for (const link of jumps) { const n = rows.filter((row) => !row.hidden && row.dataset.kind === link.dataset.kind).length; link.hidden = !n; link.querySelector("span").textContent = n; }
     clear.hidden = !typed.value && !filtered;
     clear.textContent = !filtered ? "Clear search" : typed.value ? "Clear search and filters" : "Clear the filters";
     count.textContent = left ? `${left} of ${rows.length} reports, playbooks and commands` : offered ? "No report does this, but a tool in your browser does:" : "No matching reports. Try a shorter phrase or use Search at the top for all guides and tools.";
@@ -172,13 +195,22 @@ if (finder) {
   const read = () => {
     const asked = new URLSearchParams(location.hash.slice(1));
     typed.value = asked.get("q") || "";
-    for (const [key, select] of chosen) { select.value = asked.get(key) || ""; if (select.selectedIndex < 0) select.value = ""; if (select.value) more.open = true; }
+    for (const [key, select] of chosen) { select.value = asked.get(key) || ""; if (select.selectedIndex < 0) select.value = ""; }
     apply();
   };
   form.oninput = apply;
-  finder.before(form, count, tools);
+  finder.before(form, tools, ...document.querySelectorAll(".jump"));
   read();
   ready = true;
   // A link to a place on the page, such as "Skip to content", leaves the search as it is.
   addEventListener("hashchange", () => { const asked = new URLSearchParams(location.hash.slice(1)); if (!location.hash || ["q", ...filters.map(([key]) => key)].some((key) => asked.has(key))) read(); });
+}
+
+// ---- the tools in the menu
+
+const menu = document.querySelector("details.tools");
+if (menu) {
+  addEventListener("pointerdown", (event) => { if (!menu.contains(event.target)) menu.open = false; });
+  menu.addEventListener("keydown", (event) => { if (event.key === "Escape" && menu.open) { menu.open = false; menu.querySelector("summary").focus(); } });
+  menu.addEventListener("focusout", (event) => { if (event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open = false; });
 }
