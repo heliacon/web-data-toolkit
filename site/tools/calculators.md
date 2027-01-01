@@ -33,7 +33,8 @@ How many of your clicks and impressions come from searches with your brand in th
 
 ## Regex for Search Console
 
-Turns a list of words into a pattern for the query filter.
+Turns a list of words into a pattern for the query filter. With **Whole words only** on, a word has to stand by itself, in any language: `tent` finds `big tent` and
+not `content` or `élétent`. Adding a word never takes a match away.
 
 <div data-tool="regex"></div>
 

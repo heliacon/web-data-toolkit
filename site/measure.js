@@ -390,10 +390,12 @@ const Measure = (() => {
     return test;
   };
   // A pattern for Search Console from a list of words. RE2 has no lookarounds, and the filter takes 4,096 characters.
+  // A word ends where there's no letter, accent, number or underscore of any language. That's the same whatever is in the list, so one more word never
+  // takes a match away. \W would be shorter, but it only knows English letters and finds tent in élétent.
   const writeRegex = (words, whole) => {
     const list = [...new Set(words.map((word) => word.trim().toLowerCase()).filter(Boolean))];
     if (!list.length) refuse("Type a word or two first.");
-    const inside = list.map((word) => word.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&").replace(/ +/g, " +")).join("|"), other = "[^\\p{L}\\p{M}\\p{N}_]", edge = /[^\x00-\x7f]/.test(inside) ? other : "\\W";      // \W only knows English letters
+    const inside = list.map((word) => word.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&").replace(/ +/g, " +")).join("|"), edge = "[^\\p{L}\\p{M}\\p{N}_]";
     const text = whole ? `(^|${edge})(${inside})(${edge}|$)` : `(${inside})`;
     if (text.length > 4096) refuse(`That's ${text.length} characters, and the filter in Search Console takes 4,096. Use fewer words.`);
     return text;

@@ -474,7 +474,7 @@ class Page(unittest.TestCase):
         page = PAGE.replace("const [measure, tools", "let copied = ''; Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async (text) => { copied = text; } } } });\nconst [measure, tools").replace("shows: root.query", "copied, shows: root.query")
         done = subprocess.run([NODE, "-e", page, str(SITE / "measure.js"), str(SITE / "tools.js"), "regex", json.dumps([{"type": [0, "c++"]}, {"click": "Copy regex", "hear": 1}])], capture_output=True, text=True, encoding="utf-8", timeout=60)
         got = json.loads(done.stdout)[1]
-        self.assertEqual((got["copied"], got["live"]), (r"(^|\W)(c\+\+)(\W|$)", "Copied."))
+        self.assertEqual((got["copied"], got["live"]), (r"(^|[^\p{L}\p{M}\p{N}_])(c\+\+)([^\p{L}\p{M}\p{N}_]|$)", "Copied."))
 
     def test_the_lists_of_tools_have_every_tool(self):
         """ENH-465, ENH-470: links to all tools at the top, and what each one needs next to it."""
@@ -883,12 +883,29 @@ class Sums(unittest.TestCase):
 
     def test_a_regex_for_search_console(self):
         text = self.out("M.writeRegex(given, true)", ["tent", "c++", "Tent"])
-        self.assertEqual(text, r"(^|\W)(tent|c\+\+)(\W|$)")
-        self.assertTrue(re.search(text, "big tent")); self.assertFalse(re.search(text, "content")); self.assertTrue(self.out("M.toRegex('acme').test('ACME shop')"))
+        self.assertEqual(text, r"(^|[^\p{L}\p{M}\p{N}_])(tent|c\+\+)([^\p{L}\p{M}\p{N}_]|$)")
+        self.assertTrue(self.out("M.toRegex('acme').test('ACME shop')"))
         self.refused("4,096", "M.writeRegex(given, true)", [f"word{n}" for n in range(900)])
         for text in ("(?=a)b", "(?<!a)b", r"(a)\1"):
             self.refused("can't use lookarounds", "M.toRegex(given)", text)
         self.refused("mistake", "M.toRegex(given)", "(a")
+
+    def test_one_more_word_never_takes_a_match_away(self):
+        """BUG-1376: with café in the list tent no longer matched in élétent, and without it it did."""
+        code = "given.searches.map((one) => M.toRegex(M.writeRegex(given.words, given.whole)).test(one))"
+        searches = ["big tent", "TENT", "tent-pole", "tent", "content", "élétent", "tenté", "東京tent", "tent_a", "tent2", "c++", "learn c++ fast", "c++17", "CAFÉ paris", "caféine", "cafe", "東京", "東京都", "a.b", "axb"]
+        want = {"tent": searches[:4], "c++": ["c++", "learn c++ fast"], "café": ["CAFÉ paris"], "東京": ["東京"], "a.b": ["a.b"]}
+        for word, found in want.items():
+            self.assertEqual([one for one, hit in zip(searches, self.out(code, {"words": [word], "whole": True, "searches": searches})) if hit], found, word)
+        rng = random.Random(4)
+        for whole in (True, False):
+            for _turn in range(6):
+                words, before = rng.sample(list(want), len(want)), [False] * len(searches)
+                for n in range(len(words)):
+                    now = self.out(code, {"words": words[:n + 1], "whole": whole, "searches": searches})
+                    self.assertEqual([one for one, was, has in zip(searches, before, now) if was and not has], [], words[:n + 1]); before = now
+        for words in (["tent"], ["tent", "café", "c++"]):
+            self.assertNotRegex(self.out("M.writeRegex(given, true)", words), r"\(\?[=!<]|\\[1-9]")          # nothing that RE2 doesn't have
 
     def test_the_groups_add_up(self):
         got = self.out("M.group(given)", [{"query": q, "clicks": 2, "impressions": 10} for q in ("red tent", "blue tent", "tent for two", "rope")])
