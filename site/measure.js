@@ -583,26 +583,31 @@ const Measure = (() => {
   };
 
   // Months against their own year. Steady growth gives every year the same shape too, so the trend over both years is taken out before they're compared.
+  // The years are the 12 calendar months up to the last whole one and the 12 before them, so a month is always set against the same month. state says what
+  // was found and reason says it in words. seasonal is true or false, and null when the file can't tell.
   const seasons = (table) => {
-    const months = new Map();
-    for (const row of daily(table)) { const old = months.get(row.date.slice(0, 7)) || { days: 0, clicks: 0 }; old.days += 1; old.clicks += row.clicks; months.set(row.date.slice(0, 7), old); }
-    const whole = [...months].filter(([month, one]) => one.days >= new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 0)).getUTCDate() - 2).map(([month, one]) => [month, one.clicks / one.days]).sort();
-    const runs = [];                                        // full years back from the last whole month
-    for (let end = whole.length; end >= 12; end -= 12) {
-      const year = whole.slice(end - 12, end), first = +year[0][0].slice(0, 4) * 12 + +year[0][0].slice(5);
-      if (+year[11][0].slice(0, 4) * 12 + +year[11][0].slice(5) - first !== 11) break;
-      runs.unshift(year);
-    }
-    if (runs.length < 2) refuse(`A season needs two full years to compare, and this file has ${whole.length} whole month${whole.length === 1 ? "" : "s"}. Search Console only keeps 16, so it takes an older export or the bulk export to BigQuery.`);
-    const levels = runs.map((year) => { const usual = total(year, (one) => one[1]) / 12; return new Map(year.map(([month, clicks]) => [month.slice(5), usual ? clicks / usual : null])); });
-    const rows = Array.from({ length: 12 }, (_one, n) => String(n + 1).padStart(2, "0")).map((month) => ({ month, levels: levels.map((year) => year.get(month)) }));
+    const months = new Map(), nth = (month) => +month.slice(0, 4) * 12 + +month.slice(5, 7) - 1, name = (n) => `${Math.floor(n / 12)}-${String(n % 12 + 1).padStart(2, "0")}`, long = (n) => new Date(Date.UTC(Math.floor(n / 12), n % 12 + 1, 0)).getUTCDate();
+    for (const row of daily(table)) { const n = nth(row.date), old = months.get(n) || { days: 0, clicks: 0 }; old.days += 1; old.clicks += row.clicks; months.set(n, old); }
+    const whole = [...months.keys()].filter((n) => months.get(n).days >= long(n) - 2).sort((a, b) => a - b), last = whole.at(-1), has = new Set(whole);
+    if (!(last - whole[0] >= 23)) refuse(`A season needs two full years to compare, and this file has ${whole.length} whole month${whole.length === 1 ? "" : "s"}. Search Console only keeps 16, so it takes an older export or the bulk export to BigQuery.`);
+    const yearTo = (end) => Array.from({ length: 12 }, (_one, n) => end - 11 + n), runs = [yearTo(last - 12), yearTo(last)], called = (year) => `${name(year[0])} to ${name(year[11])}`;
+    const missing = runs.flat().filter((n) => !has.has(n)).map((n) => ({ month: name(n), days: months.get(n)?.days || 0, of: long(n) }));
+    if (missing.length) return { years: runs.map(called), rows: [], agree: null, size: null, seasonal: null, state: "missing month", missing,
+      reason: `${missing.slice(0, 3).map((one) => `${new Date(at(`${one.month}-01`)).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" })} has data on ${one.days} of its ${one.of} days`).join(", and ")}${missing.length > 3 ? `, and ${missing.length - 3} more months aren't complete` : ""}. The two years can't be compared without ${missing.length === 1 ? "it" : "them"}.` };
+    while (yearTo(runs[0][0] - 1).every((n) => has.has(n))) runs.unshift(yearTo(runs[0][0] - 1));
+    const means = runs.map((year) => year.map((n) => months.get(n).clicks / months.get(n).days)), usual = means.map((year) => total(year) / 12);
+    const rows = Array.from({ length: 12 }, (_one, n) => ({ month: String(n + 1).padStart(2, "0"), levels: runs.map((year, which) => (usual[which] ? means[which][year.findIndex((one) => one % 12 === n)] / usual[which] : null)) }));
     const ranks = (values) => values.map((value) => total(values, (other) => (other < value ? 1 : other === value ? 0.5 : 0)));
     const same = (x, y) => { const [mx, my] = [total(x) / 12, total(y) / 12]; const up = x.reduce((sum, one, n) => sum + (one - mx) * (y[n] - my), 0); return up / Math.sqrt(total(x, (one) => (one - mx) ** 2) * total(y, (one) => (one - my) ** 2) || 1); };
     // A line and a one-off step also give two years something in common. When the level of the years differs, each year loses its own trend.
-    const pair = runs.slice(-2).map((year) => year.map((one) => one[1])), level = pair.map((year) => total(year) / 12), steady = Math.min(...level) > 0.9 * Math.max(...level);
+    const pair = means.slice(-2), level = usual.slice(-2), steady = Math.min(...level) > 0.9 * Math.max(...level), swing = (year) => Math.max(...year) - Math.min(...year);
     const left = pair.map((year, which) => { const slope = steady ? 0 : year.reduce((sum, value, n) => sum + (n - 5.5) * (value - level[which]), 0) / 143; return year.map((value, n) => (level[which] ? Math.round(1000 * (value - level[which] - slope * (n - 5.5)) / level[which]) : 0)); });
-    const agree = same(ranks(left[1]), ranks(left[0])), usual = left[0].map((value, n) => (value + left[1][n]) / 2), size = (Math.max(...usual) - Math.min(...usual)) / 1000;
-    return { years: runs.map((year) => `${year[0][0]} to ${year[11][0]}`), rows, agree, size, seasonal: agree >= 0.6 && size >= 0.2 };
+    const agree = same(ranks(left[1]), ranks(left[0])), size = swing(left[0].map((value, n) => (value + left[1][n]) / 2)) / 1000, small = left.every((year) => swing(year) < 200), two = runs.slice(-2).map(called);
+    const [state, seasonal, reason] = !level[0] || !level[1] ? ["no clicks", null, `No clicks ${!level[0] && !level[1] ? "in either year" : `from ${two[level[0] ? 1 : 0]}`}. A seasonal comparison needs clicks in both years.`]
+      : pair.every((year, which) => swing(year) < 0.005 * level[which]) ? ["flat", null, "Clicks were flat in both years. No seasonal variation detected."]
+      : small || (agree >= 0.6 && size < 0.2) ? ["little variation", false, "The months differ too little to show a season. It takes a gap of 20% between them, after a steady rise or fall is taken out."]
+      : agree >= 0.6 ? ["repeats", true, "Similar monthly patterns in both years"] : ["differs", false, "Monthly patterns differed across the two years"];
+    return { years: runs.map(called), rows, agree, size, seasonal, state, missing, reason };
   };
 
   // The lines of a map that can be used, and the numbers of the ones that can't.

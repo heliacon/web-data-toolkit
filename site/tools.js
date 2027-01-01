@@ -452,9 +452,11 @@ const TOOLS = {
     const out = place(), names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
     root.append(source("A file with two full years of dates", (files, made) => into(out, () => {
       const got = M.seasons(best(files, "date"));
-      return [el("p", { class: "tool-answer" }, got.seasonal ? "Similar monthly patterns in both years" : "Monthly patterns differed across the two years"), got.seasonal ? el("p", {}, "Repeated campaigns can produce this too.") : null,
-        lines("Clicks a day against the usual month of that year", got.rows[0].levels.map((_one, n, all) => ({ name: got.years[n], values: got.rows.map((row) => row.levels[n]), kind: n === all.length - 1 ? "thick" : n === all.length - 2 ? "thin" : "dash" })), { days: names.map((name) => name.slice(0, 3)), format: (value) => percent(value, 0), across: "month" }),
-        table("Each month", ["month", ...got.years], got.rows.map((row) => [names[Number(row.month) - 1], ...row.levels.map((value) => percent(value, 0))]), { most: 12, note: "100% is an ordinary month of that year." }), limits("Whether it's the season or something you do at the same time every year.", "The next year. Two years can agree by luck. Steady growth or decline is taken out before the years are compared.")];
+      const some = got.rows.some((row) => row.levels.some((value) => value !== null)), year = el("p", {}, `The two years are ${got.years.slice(-2).join(" and ")}.`);
+      if (!some) return [el("p", { class: "tool-answer" }, got.reason), year];
+      return [el("p", { class: "tool-answer" }, got.reason), got.seasonal ? el("p", {}, "Repeated campaigns can produce this too.") : null, got.years.length > 2 ? year : null,
+        lines("Clicks a day against the average of that year", got.rows[0].levels.map((_one, n, all) => ({ name: got.years[n], values: got.rows.map((row) => row.levels[n]), kind: n === all.length - 1 ? "thick" : n === all.length - 2 ? "thin" : "dash" })), { days: names.map((name) => name.slice(0, 3)), format: (value) => percent(value, 0), across: "month" }),
+        table("Each month", ["month", ...got.years], got.rows.map((row) => [names[Number(row.month) - 1], ...row.levels.map((value) => (value === null ? { text: "", view: () => "no clicks to compare" } : percent(value, 0)))]), { most: 12, note: "100% = that year's average daily clicks across the 12 monthly averages." }), limits("Whether it's the season or something you do at the same time every year.", "The next year. Two years can agree by luck. Steady growth or decline is taken out before the years are compared.")];
     }, files, made), "seasons"), out.fold, out);
   },
 

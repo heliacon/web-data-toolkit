@@ -80,8 +80,7 @@ new Function("Measure", fs.readFileSync(tools, "utf8"))(require(measure));
     const seen = (one) => (one.hidden ? "" : one.kids.map((kid) => (kid instanceof Node_ ? seen(kid) : String(kid))).join(" "));
     out.push({ saved, csv, paths: root.all((one) => one.tag === "path").map((one) => one.set.d), all: seen(root), busy: root.querySelector(".tool-out").set["aria-busy"] === "true", drafts: sources.map((one) => one.all((two) => two.tag === "textarea")[0].value), boxes: boxes.map((one) => one.value), says: sources.map((one) => one.all((two) => two.set.class === "tool-say")[0].textContent), live: document.body.kids[0].textContent, shows: root.querySelector(".tool-out").textContent });
   }
-  console.log(JSON.stringify(out));
-  process.exit(0);                                       // a box that waits before it works would keep Node open
+  process.stdout.write(JSON.stringify(out), () => process.exit(0));      // a box that waits before it works would keep Node open, and a long answer needs time to get out
 })();"""
 
 
@@ -453,6 +452,17 @@ class Page(unittest.TestCase):
         self.assertRegex(same["shows"], r"Similar monthly patterns in both years\s+Repeated campaigns can produce this too\."); self.assertIn("Monthly patterns differed across the two years", other["shows"])
         for one in (same, other):
             self.assertNotIn("to be sure", one["shows"])
+
+    def test_years_without_an_answer_say_so(self):
+        flat, none, half, gap = self.use("seasons", {"paste": days(731, lambda n: 10)}, {"paste": days(731, lambda n: 0)}, {"paste": days(731, lambda n: 0 if n < 366 else 10 + n % 31)},
+                                         {"paste": "".join(row for row in days(762, lambda n: 5 + n % 200).splitlines(True) if not row.startswith("2025-01"))})
+        for one in (flat, none, half, gap):
+            self.assertNotIn("Monthly patterns differed", one["shows"])
+        self.assertIn("Clicks were flat in both years. No seasonal variation detected.", flat["shows"]); self.assertIn("Each month", flat["shows"])
+        self.assertIn("No clicks in either year. A seasonal comparison needs clicks in both years.", none["shows"]); self.assertIn("January 2025 has data on 0 of its 31 days", gap["shows"])
+        for one in (none, gap):
+            self.assertNotIn("Each month", one["shows"]); self.assertEqual(one["paths"], [])
+        self.assertIn("No clicks from 2024-01 to 2024-12", half["shows"]); self.assertRegex(half["shows"], r"January\s+no clicks to compare\s+\d+%")
 
     def test_an_address_is_short_unless_the_host_matters(self):
         moves = "https://www.example.com/a/,https://www.example.com/b/"
@@ -998,6 +1008,26 @@ class Sums(unittest.TestCase):
         for name, value in (("step on day 366", lambda n: 100 if n < 366 else 200), ("step on day 355", lambda n: 100 if n < 355 else 200), ("a line", lambda n: round(200 + n)), ("a slow line", lambda n: round(100 + .3 * n))):
             self.assertFalse(self.out("M.seasons(read(given))", days(731, value))["seasonal"], name)
         self.assertTrue(self.out("M.seasons(read(given))", days(731, lambda n: round(wave(n) * (1 if n < 366 else 2))))["seasonal"])
+
+    def test_seasons_say_why_there_is_no_answer(self):
+        """BUG-1375: two flat years, two empty ones and a file without January 2025 all "differed across the two years"."""
+        month = lambda n: (dt.date(2024, 1, 1) + dt.timedelta(n)).month
+        ask = lambda text: (lambda got: (got["state"], got["seasonal"]))(self.out("M.seasons(read(given))", text))
+        for state, seasonal, value in (("flat", None, lambda n: 10), ("no clicks", None, lambda n: 0), ("no clicks", None, lambda n: 0 if n < 366 else 10 * month(n)), ("no clicks", None, lambda n: 10 * month(n) if n < 366 else 0),
+                                       ("repeats", True, lambda n: 10 * month(n)), ("differs", False, lambda n: 10 * month(n) if n < 366 else 130 - 10 * month(n)), ("little variation", False, lambda n: 100 + month(n)), ("little variation", False, lambda n: 200 + n)):
+            self.assertEqual(ask(days(731, value)), (state, seasonal))
+        text = days(762, lambda n: 10 * month(n))
+        without = lambda part: "".join(row for row in text.splitlines(True) if not row.startswith(part))
+        self.assertEqual(ask(text), ("repeats", True))                                        # from February to January
+        gap = self.out("M.seasons(read(given))", without("2025-01"))
+        self.assertEqual((gap["state"], gap["seasonal"], gap["missing"], gap["rows"], gap["years"]), ("missing month", None, [{"month": "2025-01", "days": 0, "of": 31}], [], ["2024-02 to 2025-01", "2025-02 to 2026-01"]))
+        self.assertIn("January 2025 has data on 0 of its 31 days", gap["reason"])
+        self.assertIn("June 2024 has data on 0 of its 30 days", self.out("M.seasons(read(given)).reason", without("2024-06")))
+        self.assertIn("June 2024 has data on 20 of its 30 days", self.out("M.seasons(read(given)).reason", without("2024-06-1")))
+        self.assertEqual(ask(without("2024-06-11")), ("repeats", True))                       # a day or two missing is fine
+        older = days(1096, lambda n: 10 * month(n))
+        self.assertEqual(ask("".join(row for row in older.splitlines(True) if not row.startswith("2024-03"))), ("repeats", True))         # not in the last two years
+        self.refused("two full years", "M.seasons(read(given))", "".join(row for row in days(500, lambda n: 5).splitlines(True) if not row.startswith("2024-06")))
 
     def test_a_migration_with_two_old_pages_to_one_new_one(self):
         before, after = ("page,clicks,impressions\n" + rows for rows in ("https://e.com/a,280,900\nhttps://e.com/b,140,900\nhttps://e.com/lost,28,90\n", "https://e.com/new,105,900\nhttps://e.com/a,14,90\n"))
