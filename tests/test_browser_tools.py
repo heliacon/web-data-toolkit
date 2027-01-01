@@ -447,6 +447,11 @@ class Page(unittest.TestCase):
         self.assertIn('"1.25","0.178571","1.071429","14.29%","100.00%",""', own["csv"]["each-new-page.csv"]); self.assertIn("Download new pages as CSV", own["shows"])
         self.assertIn("example-each-new-page.csv", sample["csv"]); self.assertIn("Download example new pages as CSV", sample["shows"])
 
+    def test_what_to_check_is_seen_without_all_columns(self):
+        moves = "https://www.example.com/a/,https://www.example.com/b/\nhttps://www.example.com/c/,https://www.example.com/new/"
+        got = self.use("migration", {"paste": self.PAGES + "https://www.example.com/c/,9,90,3\n"}, {"paste": self.PAGES, "from": 1}, {"type": [2, moves]})[-1]["shows"]
+        self.assertRegex(got, r"/new/\s+https://www\.example\.com/new/\s+not seen in search yet\s+https://www\.example\.com/c/"); self.assertEqual(got.count("not seen in search yet"), 2)      # under the address and in the last column
+
     def test_more_than_all_the_clicks_is_said_in_words(self):
         file = lambda clicks: "page,clicks,impressions\n" + "".join(f"https://www.example.com/{name}/,{some},900\n" for name, some in clicks.items())
         ask = lambda before, after, length: self.use("migration", {"paste": file(before)}, {"paste": file(after), "from": 1}, {"type": [1, length]}, {"type": [2, "https://www.example.com/a/,https://www.example.com/b/"]})[-1]["shows"]
@@ -495,7 +500,7 @@ class Page(unittest.TestCase):
     def test_rows_without_a_name_are_counted_on_the_page(self):
         rows = "Query,Page,Clicks,Impressions,Position\nboots,https://www.example.com/a,3,90,4\nboots,,1,10,6\n"
         got = self.use("competing", {"paste": rows, "hear": 1}, {"paste": rows.replace(",,", ",https://www.example.com/b,")})
-        self.assertIn("1 row has no search or no page and is left out, with 1 click and 10 impressions.", got[0]["shows"]); self.assertIn("No search with 100 impressions", got[0]["shows"])
+        self.assertIn("1 row has no search or page and is left out, with 1 click and 10 impressions.", got[0]["shows"]); self.assertIn("No search with 100 impressions", got[0]["shows"])
         self.assertNotIn("left out", got[1]["shows"]); self.assertRegex(got[1]["shows"], r"90%\s+/a.*10%\s+/b")
         blank = self.QUERIES + ",7,800,2\n"
         for tool in ("analyser", "curve", "brand", "group"):

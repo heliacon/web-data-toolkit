@@ -1048,6 +1048,8 @@ main summary {
   font-weight: 400;
 }
 .tool-url span { overflow-wrap: anywhere; }
+.tool-warn { display: block; }
+.tool-all .tool-warn { display: none; }
 .tool-split b { white-space: nowrap; }
 .tool-split {
   margin: 0;
