@@ -356,10 +356,12 @@ const Measure = (() => {
     return out;
   };
   // The two periods to compare. A file that has two itself uses those, also when there's an earlier file next to it.
-  const comparison = (main, earlier, part) => {
-    if (main.periods === 2) return { from: "own", rows: main.rows, names: main.names, unsure: main.unsure };
+  // The brand comes out of both of them after they're paired, so a search that was only there before goes too. all is how many there were with it.
+  const comparison = (main, earlier, part, brand = null) => {
+    const without = (rows) => ({ all: rows.length, rows: brand ? rows.filter((row) => !brand.test(row.query || "")) : rows });
+    if (main.periods === 2) return { from: "own", ...without(main.rows), names: main.names, unsure: main.unsure };
     if (!earlier.length) return { from: "none" };
-    try { return { from: "earlier", rows: pair(main.rows, pick(earlier, part).rows, part) }; } catch (error) { return { from: "none", why: error.message }; }
+    try { return { from: "earlier", ...without(pair(main.rows, pick(earlier, part).rows, part)) }; } catch (error) { return { from: "none", why: error.message }; }
   };
   const moved = (rows) => {
     const each = rows.map((row) => ({ ...row, change: row.clicks - row.before.clicks, state: !row.before.impressions ? "only in the later one" : !row.impressions ? "only in the earlier one" : "in both" })).sort((a, b) => a.change - b.change);

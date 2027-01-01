@@ -73,10 +73,12 @@ new Function("Measure", fs.readFileSync(tools, "utf8"))(require(measure));
     if (step.draft) { const text = sources[step.from || 0].all((one) => one.tag === "textarea")[0]; text.value = step.draft; await text.fire("input"); }
     if (step.half) { boxes[step.half[0]].value = step.half[1]; await boxes[step.half[0]].fire("input"); }
     let saved = null;
+    const csv = {};
+    if (step.csv) { let text = ""; globalThis.Blob = class { constructor(parts) { text = parts.join(""); } }; URL.createObjectURL = () => ""; URL.revokeObjectURL = () => {}; Node_.prototype.click = function () { csv[this.set.download] = text; }; for (const button of root.all((one) => one.tag === "button" && one.textContent.startsWith("Download"))) await button.fire("click"); }
     if (step.save) { URL.createObjectURL = () => ""; URL.revokeObjectURL = () => {}; Node_.prototype.click = function () { saved = this.set.download; }; await root.all((one) => one.tag === "button" && one.textContent.startsWith("Download"))[0].fire("click"); }
     if (step.hear) await new Promise((done) => setTimeout(done, 400));
     const seen = (one) => (one.hidden ? "" : one.kids.map((kid) => (kid instanceof Node_ ? seen(kid) : String(kid))).join(" "));
-    out.push({ saved, all: seen(root), busy: root.querySelector(".tool-out").set["aria-busy"] === "true", drafts: sources.map((one) => one.all((two) => two.tag === "textarea")[0].value), boxes: boxes.map((one) => one.value), says: sources.map((one) => one.all((two) => two.set.class === "tool-say")[0].textContent), live: document.body.kids[0].textContent, shows: root.querySelector(".tool-out").textContent });
+    out.push({ saved, csv, all: seen(root), busy: root.querySelector(".tool-out").set["aria-busy"] === "true", drafts: sources.map((one) => one.all((two) => two.tag === "textarea")[0].value), boxes: boxes.map((one) => one.value), says: sources.map((one) => one.all((two) => two.set.class === "tool-say")[0].textContent), live: document.body.kids[0].textContent, shows: root.querySelector(".tool-out").textContent });
   }
   console.log(JSON.stringify(out));
   process.exit(0);                                       // a box that waits before it works would keep Node open
@@ -147,6 +149,26 @@ class Page(unittest.TestCase):
         self.assertEqual(self.use("analyser", {"files": {"two.csv": self.TWO}})[0]["shows"], two["shows"])
         gone = self.use("analyser", *steps[:2], {"click": "Remove your file"})[-1]
         self.assertEqual(gone["shows"], ""); self.assertNotIn("Your file:", gone["all"]); self.assertIn("Earlier file: earlier.csv", gone["all"])
+
+    BOTH = "Top queries,Current clicks,Previous clicks,Current impressions,Previous impressions,Current position,Previous position\nboots,20,10,200,100,4,5\nhats,0,15,100,100,4,5\n"
+
+    def test_the_brand_is_left_out_of_both_periods_too(self):
+        """BUG-1367: the curve left the brand out, and the comparison under it and its downloads had it."""
+        full, brand, every, cleared = self.use("analyser", {"paste": self.BOTH}, {"type": [0, "boots"], "csv": 1}, {"type": [0, "boots|hats"]}, {"click": "Clear the brand", "csv": 1})
+        part = lambda one: one["shows"][one["shows"].index("The two periods"):]
+        self.assertIn("25 clicks before and 20 now", part(full)); self.assertIn("boots", part(full))
+        self.assertIn("15 clicks before and 0 now", part(brand)); self.assertIn("Your brand leaves out 1 of 2 searches here, in both periods", part(brand)); self.assertIn("from 100 to 100", part(brand))
+        self.assertNotIn("boots", part(brand)); self.assertRegex(part(brand), r"Lost most.*hats\s+15\s+0\s+\u221215.*in both\s+1\s+\u221215")
+        self.assertEqual([name for name, text in brand["csv"].items() if "boots" in text], []); self.assertIn("hats", brand["csv"]["lost-most.csv"]); self.assertIn("boots", cleared["csv"]["gained-most.csv"])
+        self.assertIn("Your brand leaves out every search in both periods", part(every)); self.assertNotRegex(part(every), "boots|hats|Lost most"); self.assertEqual(cleared["shows"], full["shows"])
+
+    def test_the_brand_goes_from_an_earlier_file_too(self):
+        now, before = ("Top queries,Clicks,Impressions,Position\n" + rows for rows in ("boots,20,200,4\n", "boots,10,100,5\nacme boots,70,90,1\nhats,15,100,5\n"))
+        full, brand, cleared = self.use("analyser", {"paste": now}, {"paste": before, "from": 1}, {"type": [0, "acme"], "csv": 1}, {"click": "Clear the brand"})[1:]
+        self.assertIn("95 clicks before and 20 now", full["shows"]); self.assertIn("25 clicks before and 20 now", brand["shows"]); self.assertNotIn("acme", brand["shows"] + "".join(brand["csv"].values()))
+        self.assertRegex(brand["shows"], r"only in the earlier one\s+1\s+\u221215"); self.assertEqual(cleared["shows"], full["shows"])
+        only = self.use("analyser", {"paste": now}, {"paste": before, "from": 1}, {"type": [0, "boots"]})[-1]["shows"]
+        self.assertIn("15 clicks before and 0 now", only); self.assertIn("Your brand leaves out 2 of 3 searches here", only)           # every search of the later file is the brand
 
     def test_the_example_is_the_same_as_in_a_new_tab(self):
         given = {"WDT_EXAMPLES": {"queries": self.QUERIES.replace("tent 1,", "fernway,")}, "WDT_BRAND": "fernway"}
