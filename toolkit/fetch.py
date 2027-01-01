@@ -314,7 +314,7 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
     if exclude:
         label += f"; excluded days {', '.join(exclude)}"
     return {"report": report, "label": label, "rows": all_rows, "notes": notes, "sql": "\n;\n".join(queries),
-            "windows": window_records, "bytes_processed": bytes_processed, "search_type": search_type.upper(), "excluded_days": exclude, "filters": filters.chosen(opts)}
+            "windows": window_records, "bytes_processed": bytes_processed, "search_type": search_type.upper(), "excluded_days": exclude, "filters": filters.chosen(opts), "site_url": cfg["site_url"]}
 
 
 def period_totals(cfg, engine, start, end, st):

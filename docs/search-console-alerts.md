@@ -63,6 +63,7 @@ the script once yourself first with `sh check-search.sh`, so you can sign in to 
 ```
 
 `refresh` always uses the latest day you have, and it says NEW beside an alert the first time and ONGOING after that. You get a notification every day until the alert is gone.
+Each site only looks at its own earlier refreshes, so several sites can save to the same folder. Refreshes from before version 1.5 don't say which site they're for, so every alert is NEW once after you update.
 If the pull fails or something can't be checked then the title is "The search check didn't finish". `ModuleNotFoundError` in the file means that
 the packages aren't there, so run `./setup.sh`. Your computer has to be on at that time. If you use BigQuery then leave out the pull.
 

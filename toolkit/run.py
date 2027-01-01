@@ -40,7 +40,7 @@ from .opportunities import start_for
 from .playbooks import PLAYBOOKS, QUESTIONS, STEPS, run_playbook
 from .render import render
 from .reports import REPORTS, periods
-from .saved import new_folder, save, show
+from .saved import REFRESH, about_another_site, new_folder, property_name, refreshes, save, show
 from .serve import serve
 
 STANDARD_SET = ["overview", "contribution", "query_classes", "reach", "outlier_days", "weekly"]
@@ -185,7 +185,18 @@ def make_page(job):
     args = job.args
     if not args.target:
         job.error("render needs a run folder, for example runs/<time>_ask-traffic_change")
-    print(render(args.target, load_config(args.config) if os.path.exists(args.config) else None))
+    print(render(args.target, config_for(args)))
+
+
+def config_for(args):
+    """The config for a saved run, when there is one. Another property's config would put the wrong name and events on the page."""
+    if not os.path.exists(args.config):
+        return None
+    cfg = load_config(args.config)
+    other = about_another_site(args.target, cfg)
+    if other:
+        raise SystemExit(f"{args.target} is about {other} and {args.config} is for {cfg['site_url']}: add --config with the config for {other}")
+    return cfg
 
 
 def add_event(job):
@@ -237,7 +248,7 @@ def watch(job):
     skipped = ([f"page groups: {unchecked}"] if unchecked else []) + [note.removeprefix("CHECK: ") for note in notes if note.startswith("CHECK") and "wasn't checked" in note]
     also = {**({"also": more} if args.also else {}), **({"unchecked": skipped} if args.action == "alerts" else {})}
     res = {"report": args.action, "label": f"{args.action}; search type {search_type}" + (f"; excluded days {', '.join(job.excluded)}" if job.excluded else ""), "rows": rows, "notes": notes, "excluded_days": job.excluded,
-           "sql": "-- daily_segments", "bytes_processed": None, **also}
+           "sql": "-- daily_segments", "bytes_processed": None, "site_url": cfg["site_url"], **also}
     saved_folder = save(res, args.out, args.action, {"engine": engine, **also})
     show(res, saved_folder, args.json)
     if args.action != "alerts":
@@ -293,7 +304,7 @@ def new_test(job):
     except ValueError as error:
         raise SystemExit(str(error))
     res = {"report": "test_new", "label": f"new test {name}; {args.kind}; search type {job.search_type}", "rows": rows, "notes": notes, "sql": sql, "bytes_processed": None, "search_type": job.search_type, "excluded_days": list(job.excluded),
-           "windows": [{"label": "", "current": [str(day) for day in spans["after"]], "comparison": [str(day) for day in spans["before"]]}], "test": entry}
+           "windows": [{"label": "", "current": [str(day) for day in spans["after"]], "comparison": [str(day) for day in spans["before"]]}], "test": entry, "site_url": cfg["site_url"]}
     saved_folder = save(res, args.out, "test_new_" + re.sub(r"\W+", "-", name), {"engine": job.engine})
     write_json(os.path.join(saved_folder, "test.json"), entry)
     show(res, saved_folder, args.json)
@@ -376,7 +387,7 @@ def page_reports(job):
         raise SystemExit(str(error))
     if excluded:
         label += f"; excluded days {', '.join(excluded)}"
-    res = {"report": args.action, "label": label, "rows": rows, "notes": notes, "sql": sql, "windows": [dict(period, label="")], "bytes_processed": None, "search_type": search_type, "excluded_days": list(excluded)}
+    res = {"report": args.action, "label": label, "rows": rows, "notes": notes, "sql": sql, "windows": [dict(period, label="")], "bytes_processed": None, "search_type": search_type, "excluded_days": list(excluded), "site_url": cfg["site_url"]}
     res["notes"] += break_notes(cfg, res)
     saved_folder = save(res, args.out, args.action + ("_" + re.sub(r"\W+", "-", args.target) if args.target and args.action == "test" else ""), {"engine": engine, **({"test_sha256": hashlib.sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()} if plan else {})})
     if plan:                                               # what was analysed, because the config can change later
@@ -398,7 +409,7 @@ def run_sql_file(job):
     rows, bytes_processed = runner_for(engine)(sql, cfg)
     res = {"report": os.path.basename(args.target), "label": f"{args.target}; engine {engine}; replacements {args.set or 'none'}",
            "rows": rows, "notes": ["dates and url patterns are the file's own unless replaced with --set"], "sql": sql,
-           "bytes_processed": bytes_processed}
+           "bytes_processed": bytes_processed, "site_url": cfg["site_url"]}
     show(res, save(res, args.out, "sqlfile_" + os.path.basename(args.target)[:-4], {"engine": engine}), args.json)
 
 
@@ -442,16 +453,21 @@ def refresh(job):
     needs_whole_site(cfg, engine, search_type, "refresh")
     end = latest_day(cfg, engine, search_type)
     start = (dt.date.fromisoformat(end) - dt.timedelta(days=args.days - 1)).isoformat()
-    tag = f"{search_type}-{args.days}d"
-    made = sorted((folder for folder in (os.listdir(args.out) if os.path.isdir(args.out) else [])
-                   if re.fullmatch(rf"refresh-\d{{4}}-\d\d-\d\d-{re.escape(tag)}(-\d{{6}})?(-\d+)?", folder) and folder[8:18] <= end), key=lambda folder: (folder[8:18], os.path.getmtime(os.path.join(args.out, folder)), folder))
-    earlier_refreshes = [folder for folder in made if folder[8:18] < end]
-    # An alert is only new the first time, also when there's no newer data since the last refresh.
-    saved_in = lambda right: next((folder for folder in reversed(made) if any(right(name) for name in os.listdir(os.path.join(args.out, folder)))), None)
-    last_alerts = saved_in(lambda name: name.endswith("_alerts"))
+    # Only refreshes of this property, search type and length say anything about this one. Several properties can share a folder.
+    scope = {"site_url": cfg["site_url"], "search_type": search_type, "days": args.days}
+    groups_now = hashlib.sha256(json.dumps([cfg["segments"], cfg.get("host")], sort_keys=True).encode()).hexdigest()
+    made, unknown = refreshes(args.out, scope, end)
+    earlier = [one for one in made if one["end"] < end]
+    # The figures of an earlier refresh are only comparable when they come from the same engine and leave out the same of its days.
+    left_out_of = lambda days, one: {day for day in days if one["start"] <= day <= one["end"]}
+    comparable = [one for one in earlier if one["engine"] == engine and left_out_of(one["excluded_days"], one) == left_out_of(excluded, one)]
+    name = f"refresh-{end}-{search_type}-{args.days}d-{property_name(cfg['site_url'])}"
     # A second refresh on the same day gets the time added.
-    output_folder = new_folder(args.out, f"refresh-{end}-{tag}" + (dt.datetime.now().strftime("-%H%M%S") if os.path.exists(os.path.join(args.out, f"refresh-{end}-{tag}")) else ""))
-    summary = [f"# Refresh {start}..{end} (search type {search_type}), compared with the previous {args.days} days", ""]
+    output_folder = new_folder(args.out, name + (dt.datetime.now().strftime("-%H%M%S") if os.path.exists(os.path.join(args.out, name)) else ""))
+    write_json(os.path.join(output_folder, REFRESH), {**scope, "start": start, "end": end, "made": dt.datetime.now().isoformat(timespec="microseconds"), "engine": engine, "excluded_days": excluded, "page_groups_sha256": groups_now})
+    summary = [f"# Refresh {start}..{end} (search type {search_type}), compared with the previous {args.days} days", "", f"Property: {cfg['site_url']}", ""]
+    if unknown and not made:
+        summary += [f"- note: {unknown} earlier refresh{' in this folder doesn' if unknown == 1 else 'es in this folder don'}'t say which property {'it is' if unknown == 1 else 'they are'} for, so nothing was compared with {'it' if unknown == 1 else 'them'}"]
     alert_lines, unchecked = [], None
     for name in STANDARD_SET:
         res = run_report(name, cfg, engine, start, end, "previous", search_type, excluded)
@@ -464,21 +480,18 @@ def refresh(job):
         except ValueError as error:
             # The reports are still worth keeping, so the summary says it instead of stopping here.
             alert_rows, alert_notes, unchecked = [], [str(error)], str(error)
-        save({"report": "alerts", "label": "alerts", "rows": alert_rows, "notes": alert_notes, "sql": "-- daily_segments", "bytes_processed": None},
+        save({"report": "alerts", "label": "alerts", "rows": alert_rows, "notes": alert_notes, "sql": "-- daily_segments", "bytes_processed": None, "site_url": cfg["site_url"]},
              output_folder, "alerts", {"engine": engine})
-        # Segments the previous refresh of the same search type and length already alerted on.
-        alerted_before = set()
-        if last_alerts:
-            previous_folder = os.path.join(args.out, last_alerts)
-            for entry in os.listdir(previous_folder):
-                if entry.endswith("_alerts") and os.path.getsize(os.path.join(previous_folder, entry, "result.csv")):
-                    alerted_before |= {row["segment"] for row in read_csv(os.path.join(previous_folder, entry, "result.csv")) if row["alert"] == "True"}
+        # An alert is only new the first time, also when there's no newer data since the last refresh.
+        last_alerts, alerted_before = last_alerts_of(made, groups_now)
         alert_lines = [("ONGOING (also alerted in " + last_alerts + ") " if row["segment"] in alerted_before else "NEW ")
                        + f"{row['segment']}: {row['recent_clicks']} clicks in the last {args.recent_days} days against {row['expected_clicks']} expected "
                        f"({row['deviation_pct']}%, p={row['p']}; seasonal adjustment {row['seasonal_adjustment']})"
                        + (f"; events near: {row['events_near']}" if row["events_near"] else "") for row in alert_rows if row["alert"]]
-    if earlier_refreshes:
-        summary += ["", f"## Changes since {earlier_refreshes[-1]} (same search type and length)", ""] + _diff_overview(os.path.join(args.out, earlier_refreshes[-1]), output_folder)
+    if comparable:
+        summary += ["", f"## Changes since {comparable[-1]['name']} (same property, search type and length)", ""] + _diff_overview(comparable[-1]["folder"], output_folder)
+    elif earlier:
+        summary += ["", f"- note: nothing was compared with {earlier[-1]['name']}, because it used another engine or left out other days"]
     if args.alert_drop is not None:
         summary += ["", f"## Alerts (threshold: a fall of {abs(args.alert_drop):g}% or more, set by you)", ""] + ([f"- ALERT {line}" for line in alert_lines] or [f"- {unchecked or 'none'}"])
     more = []
@@ -486,8 +499,8 @@ def refresh(job):
         more, told = more_checks(job, end, dt.date.today())
         # Each check is held against the last refresh that made it, because --also can differ from one to the next.
         seen, known = set(), set()
-        for folder in reversed(made):
-            path = os.path.join(args.out, folder, "also.json")
+        for one in reversed(made):
+            path = os.path.join(one["folder"], "also.json")
             last = read_json(path) if os.path.exists(path) else {"checks": [], "found": []}
             seen |= {(row["check"], row["subject"]) for row in last["found"] if row["check"] not in known}
             known |= set(last["checks"])
@@ -638,7 +651,7 @@ def ask(job):
     def table(name, rows, notes, start, end):
         """Saves a table that a playbook made itself, next to the reports it came from."""
         res = {"report": name, "label": f"{name}; search type {search_type}; {start}..{end}", "rows": rows, "notes": notes, "sql": "-- made from the other reports in this run", "bytes_processed": None,
-               "windows": [{"label": "", "current": [start, end], "comparison": [start, end], "days_with_data": {}, "error": None}], "search_type": search_type, "excluded_days": excluded}
+               "windows": [{"label": "", "current": [start, end], "comparison": [start, end], "days_with_data": {}, "error": None}], "search_type": search_type, "excluded_days": excluded, "site_url": cfg["site_url"]}
         return os.path.relpath(save(res, output_folder, name, {"engine": engine, "start": start, "end": end}), ROOT)
     if args.file:
         cfg = dict(cfg, _file=args.file)
@@ -679,6 +692,17 @@ def one_report(job):
                                                      "search_type": search_type, "excluded_days": excluded, "options": known_options(opts),
                                                      "seconds": round(time.time() - started, 2)})
     show(res, saved_folder, args.json)
+
+
+def last_alerts_of(made, groups_now):
+    """(the name of the last refresh that checked the page groups, the ones it alerted on). One that couldn't check them has no rows. When
+    the page groups in the config have changed since, a name can be another set of pages, so only the whole site carries on."""
+    for one in reversed(made):
+        for entry in sorted(os.listdir(one["folder"]), reverse=True):
+            path = os.path.join(one["folder"], entry, "result.csv")
+            if entry.endswith("_alerts") and os.path.exists(path) and os.path.getsize(path):
+                return one["name"], {row["segment"] for row in read_csv(path) if row["alert"] == "True" and (row["segment"] == "(all)" or one.get("page_groups_sha256") == groups_now)}
+    return None, set()
 
 
 def _diff_overview(old_root, new_root):
@@ -777,7 +801,7 @@ def main(argv=None):
         given = next((option for option in (*FILTERS, "start", "end") if getattr(args, option)), None)
         if given:
             raise SystemExit(f"a saved run keeps the dates and filters it was made with: leave out the folder to use --{given}")
-        print(dashboard(args.target, load_config(args.config) if os.path.exists(args.config) else None))
+        print(dashboard(args.target, config_for(args)))
         return
     job.read_config()
     actions = {"event": add_event, "events": sync_events, "alerts": watch, "impact": watch, "pages": page_reports, "test": page_reports, "sqlfile": run_sql_file,

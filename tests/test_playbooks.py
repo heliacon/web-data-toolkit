@@ -172,7 +172,7 @@ class RunnerActions(unittest.TestCase):
         db.commit(); db.close()
         r = self.cli("refresh", "--days", "14")
         self.assertIn("Changes since refresh-2026-11-30-WEB-14d", r.stdout)
-        root = pathlib.Path(self.out) / "refresh-2026-12-01-WEB-14d"
+        root = next(pathlib.Path(self.out).glob("refresh-2026-12-01-WEB-14d-example.com-*"))
         self.assertEqual(len([d for d in root.iterdir() if d.is_dir()]), 6)
         summary = (root / "SUMMARY.md").read_text()                       # BUG-1222: one line per report, with and without alerts
         for name in ("overview", "contribution", "query_classes", "reach", "outlier_days", "weekly"):

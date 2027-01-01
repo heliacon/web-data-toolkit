@@ -7,7 +7,7 @@ import os
 import re
 
 from .config import ROOT
-from .files import write_json, write_text
+from .files import read_json, write_json, write_text
 
 
 def new_folder(out_root, name):
@@ -23,6 +23,47 @@ def new_folder(out_root, name):
         except FileExistsError:
             suffix += 1
             folder = f"{base}-{suffix}"
+
+
+def property_name(site_url):
+    """A property as part of a file name, such as example.com-1a2b3c4d. The letters at the end come from the whole property, so
+    sc-domain:example.com, https://example.com/ and https://example.com/shop/ each have a name of their own."""
+    words = re.sub(r"(?:[^a-z0-9.]|\.\.)+", "-", re.sub(r"^(sc-domain:|https?://)", "", site_url.lower())).strip("-.")[:40].strip("-.")
+    return f"{words or 'site'}-{hashlib.sha256(site_url.encode()).hexdigest()[:8]}"
+
+
+def about_another_site(folder, cfg):
+    """The property a saved run is about, when it isn't the one in the config. Nothing for a run from before 1.5, which doesn't say."""
+    inside = [folder, *(os.path.join(folder, name) for name in sorted(os.listdir(folder)))] if os.path.isdir(folder) else []
+    for run in inside:
+        if os.path.exists(os.path.join(run, "manifest.json")):
+            site = read_json(os.path.join(run, "manifest.json")).get("site_url")
+            if site and site != cfg["site_url"]:
+                return site
+    return None
+
+
+REFRESH = "refresh.json"
+
+
+def refreshes(root, scope, end):
+    """(the refreshes in root with this scope up to end, oldest first, how many don't say which property they're for). Each one is its
+    record with its folder. The property is read from the record and never from the name of the folder."""
+    found, unknown = [], 0
+    for name in os.listdir(root) if os.path.isdir(root) else ():
+        folder = os.path.join(root, name)
+        if not re.match(r"refresh-\d{4}-\d\d-\d\d-", name) or not os.path.isdir(folder):
+            continue
+        try:
+            record = read_json(os.path.join(folder, REFRESH))
+            right = all(record[key] == value for key, value in scope.items())
+            dt.date.fromisoformat(record["end"]), record["start"] + record["engine"] + record["made"], list(record["excluded_days"])
+        except (OSError, ValueError, KeyError, TypeError):           # from before 1.5, or not whole
+            unknown += bool(re.match(rf"refresh-\d{{4}}-\d\d-\d\d-{re.escape(scope['search_type'])}-{scope['days']}d(-|$)", name))
+            continue
+        if right and record["end"] <= end:
+            found.append(dict(record, name=name, folder=folder))
+    return sorted(found, key=lambda one: (one["end"], one["made"], one["name"])), unknown
 
 
 def excluded_days(manifest):
@@ -43,7 +84,7 @@ def save(res, out_root, name, extra):
             writer.writeheader()
             writer.writerows(rows)
     write_text(os.path.join(folder, "query.sql"), res["sql"] + "\n")
-    manifest = {key: res[key] for key in ("report", "label", "notes", "windows", "bytes_processed", "search_type", "excluded_days", "filters") if key in res}
+    manifest = {key: res[key] for key in ("report", "label", "notes", "windows", "bytes_processed", "search_type", "excluded_days", "filters", "site_url") if key in res}
     manifest.update(extra)
     manifest["rows"] = len(rows)
     manifest["query_sha256"] = hashlib.sha256(res["sql"].encode()).hexdigest()
