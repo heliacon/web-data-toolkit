@@ -200,11 +200,13 @@
       const calendar = window.WDT_UPDATES;
       if (!calendar?.length) fail("Update calendar unavailable.");
       const updates = calendar.filter(row => row.start <= end && (row.end || row.start) >= start);
+      const unknownEnd = calendar.filter(row => !row.end && row.start < start);
+      const open = unknownEnd.map(row => " The " + row.name + " that began on " + row.start + " has no end date in the calendar, so it may overlap too.").join("");
       return { start, end, calendarEntries:calendar.length, updates,
         summary:updates.length
-          ? "Listed overlaps for " + start + " to " + end + ": " + updates.length + "."
-          : "No confirmed overlaps from " + start + " to " + end + " in the bundled calendar.",
-        unknownEnd: calendar.filter(row => !row.end && row.start < start),
+          ? "Listed overlaps for " + start + " to " + end + ": " + updates.length + "." + open
+          : "No confirmed overlaps from " + start + " to " + end + " in the bundled calendar." + open,
+        unknownEnd,
         latestListedStart: calendar.map(row => row.start).sort().at(-1),
         note: "Bundled snapshot only. Updates with an unknown end that began before this range may overlap. Timing does not establish cause." };
     });
@@ -291,7 +293,13 @@
       for (const dimension of [/^(top )?(query|queries|keywords?)$/, /^((top )?pages?|urls?|address)$/, /^(day|date|data date)$/]) {
         if (heads.filter(name=>dimension.test(name)).length>1) fail("Multiple columns identify the same dimension.");
       }
-      const table = M.readTable(cells), issues = [], warnings = [];
+      let table;
+      try { table = M.readTable(cells); } catch (e) {
+        // The reader quotes the file for a person. An agent only gets the reason, because a cell can hold anything.
+        if (/^None of the/.test(e.message)) fail("None of the rows could be used. Clicks and impressions have to be whole numbers, clicks can't be more than impressions and dates look like 2026-11-30.");
+        fail(e.message.replace(/, and it has .*$/s, "."));
+      }
+      const issues = [], warnings = [];
       const dateColumn = heads.findIndex(name=>["day","date","data date"].includes(name));
       if (dateColumn>=0 && cells.slice(1).some(row=>!/^\d{4}-\d{2}-\d{2}$/.test(row[dateColumn].trim())))
         issues.push("Expected dates in YYYY-MM-DD form.");
@@ -311,8 +319,9 @@
         if (days.size !== table.rows.length && table.parts.length===1) issues.push("Duplicate daily totals.");
         if ((Date.parse(dates.at(-1))-Date.parse(dates[0]))/dayMs+1 !== days.size) warnings.push("Calendar gaps or non-daily rows.");
       }
-      if (heads.some(h=>h.endsWith("position")) && table.rows.some(r=>r.impressions && !(r.position>=1)))
-        issues.push("Missing or invalid position.");
+      if (table.unplaced.rows) issues.push(table.unplaced.rows + (table.unplaced.rows === 1 ? " row has" : " rows have") + " a position that can't be right. It counts as unknown.");
+      const unknown = table.rows.filter(r=>[r, ...(r.before ? [r.before] : [])].some(one=>one.impressions && one.position === null)).length;
+      if (heads.some(h=>h.endsWith("position")) && unknown > table.unplaced.rows) warnings.push("Rows without a position: " + (unknown - table.unplaced.rows) + ".");
       return { valid: !issues.length, dimensions:table.parts, periods:table.periods, parsedRows:table.rows.length,
         skippedRows:table.skipped,
         skippedReasons:table.left.map(({why,rows,first})=>({why,rows,
@@ -347,7 +356,7 @@
           const score = words.reduce((n,w)=>n+(title.includes(w)?3:item.description.toLowerCase().includes(w)?1:0),0);
           return {report,title:item.title,score,engines:["sqlite","bigquery"].filter(e=>item[e]),url:item.url};
         }).filter(r=>r.score).sort((a,b)=>b.score-a.score).slice(0,5);
-        return {matches};
+        return matches.length ? {matches} : {matches, hint:"No report has these words. Try the metric or the thing you compare, such as queries, pages, countries, movers or positions."};
       }
       const {report,engine,property,start,end,previousStart,previousEnd,urlPattern,project,dataset} = input;
       if (!report || !Object.hasOwn(catalog,report)) fail("Find a public report using question first.");
@@ -388,7 +397,8 @@
       if (scenario) {
         const recent = daily.filter(row=>row.date>=traffic.laterStart);
         const total = key=>recent.reduce((sum,row)=>sum+row[key],0);
-        result.scenario = run("traffic_scenario",{...scenario,clicks:total("clicks"),impressions:total("impressions")});
+        if (total("impressions")) result.scenario = run("traffic_scenario",{...scenario,clicks:total("clicks"),impressions:total("impressions")});
+        else Object.assign(result, {scenario:null, scenarioReason:"The later period has no impressions, so a click rate can't be applied to it."});
       }
       return result;
     });

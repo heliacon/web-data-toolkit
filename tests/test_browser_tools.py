@@ -406,7 +406,7 @@ class Page(unittest.TestCase):
         self.assertIn("\u22122 to 0 clicks, so 1 to 3 in total", half)
 
     def test_a_file_without_positions_says_what_is_missing(self):
-        text, words = "Top queries,Clicks,Impressions\nboots,10,100\nhats,0,300\n", "This file has no Position column. Include it to calculate CTR by position."
+        text, words = "Top queries,Clicks,Impressions\nboots,10,100\nhats,0,300\n", "This file has no positions. Include the Position column to calculate CTR by position."
         for tool in ("analyser", "curve"):
             without, fine = self.use(tool, {"paste": text}, {"paste": self.ONE})
             self.assertIn(words, without["shows"]); self.assertNotIn("No search in this file has", without["shows"]); self.assertNotIn(words, fine["shows"]); self.assertIn("click rate by position", fine["shows"])
@@ -420,6 +420,10 @@ class Page(unittest.TestCase):
         self.assertFalse(self.use("analyser", {"open": False, "paste": self.ONE}, {"example": 1}, {"click": "Go back to your own file"}, window=given)[-1]["open"][0])
         move = self.use("migration", {"open": True, "paste": self.PAGES}, {"example": 1}, {"click": "Go back to your own files"}, window=self.MOVE)
         self.assertEqual([one["open"][0] for one in move], [True, False, True])
+
+    def test_no_page_in_decline_is_said_in_words(self):
+        rows = "".join(f"{dt.date(2026, 1, 1) + dt.timedelta(n)},https://example.com/a,20,1000\n" for n in range(168))
+        self.assertIn("No page is far enough below its peak to list.", self.use("decay", {"paste": "Date,Page,Clicks,Impressions\n" + rows})[0]["shows"])
 
     def test_missing_days_stand_above_the_result(self):
         rows = [row for row in days(56, lambda n: 5 + n % 3).splitlines(True) if not "2024-02-05" <= row[:10] <= "2024-02-12" or row.startswith("date")]
@@ -621,6 +625,37 @@ class Sums(unittest.TestCase):
     def test_numbers_as_different_countries_write_them(self):
         texts = ["1,234", "1.234,5", "12.5%", "12,5%", "1 234", "0.1", "-", "", "abc", "1,234,567"]
         self.assertEqual(self.out("given.map(M.number)", texts), [1234, 1234.5, .125, .125, 1234, .1, None, None, None, 1234567])
+
+    def test_the_sum_of_positions_in_the_bulk_export_is_turned_into_an_average(self):
+        for head in ("sum_position", "sum_top_position"):
+            rows = self.out("read(given).rows.map((row) => row.position)", f"data_date,query,impressions,clicks,{head}\n2026-01-01,a,10,5,45\n2026-01-01,b,10,5,0\n2026-01-01,c,10,5,\n2026-01-01,d,10,5,-4\n")
+            self.assertEqual(rows, [5.5, 1, None, None], head)
+        self.assertEqual(self.out("read(given).rows[0].position", "Top queries,Clicks,Impressions,Average position\na,5,10,45\n"), 45)
+
+    def test_a_backslash_with_a_digit_is_text_and_a_backreference_is_still_refused(self):
+        self.assertEqual(self.out(r"['a \\1 b', 'a 1 b'].map((one) => M.toRegex(M.writeRegex(['\\1'], true)).test(one))"), [True, False])
+        self.assertEqual(self.out(r"M.toRegex('\\(?a').test('(a')"), True)
+        for bad in (r"(a)\\1", r"(?=a)", r"\\\\\\1"):
+            self.refused("lookarounds or backreferences", f"M.toRegex('{bad}')")
+
+    def test_a_message_names_the_row_of_the_spreadsheet_after_empty_lines(self):
+        self.assertIn("row 5: ", self.out("read(given).left[0].first", "Top queries,Clicks,Impressions,Position\nboots,1,10,3\n\n,,,\nhats,15,10,4\n"))
+        self.assertIn("row 4: ", self.out("read(given).unplaced.first", "Top queries,Clicks,Impressions,Position\nboots,1,10,3\n\nhats,1,10,-4\n"))
+        self.assertEqual(self.out("M.movesOf(given).left", "https://example.com/a,https://example.com/b\n\nnope/,x\n"), [3])
+
+    def test_the_name_of_a_day_or_a_week_number_next_to_the_date_is_not_a_second_date(self):
+        for head, cell in (("Date,Day", "2026-01-01,Thursday"), ("Week,Date", "1,2026-01-01")):
+            self.assertEqual(self.out("read(given).rows[0].date", f"{head},Clicks,Impressions\n{cell},5,10\n"), "2026-01-01")
+        self.refused("2 columns for the date", "read(given)", "Date,Week start,Clicks,Impressions\n2026-01-01,2025-12-29,5,10\n")
+
+    def test_a_position_column_without_any_values_is_no_position(self):
+        self.assertEqual(self.out("given.map((one) => read(one).positions)", ["Top queries,Clicks,Impressions,Position\na,1,100,\n", "Top queries,Clicks,Impressions,Position\na,1,100,\nb,1,100,4\n"]), [False, True])
+
+    def test_three_blocks_that_run_into_the_latest_ones_are_no_earlier_peak(self):
+        """Weeks 5 to 8 are missing. The only three blocks in a row end in the first of the latest three, so nothing can be compared."""
+        days = [n for n in range(196) if not 28 <= n < 56]
+        rows = "".join(f"2026-{(d := dt.date(2026, 1, 1) + dt.timedelta(n)):%m-%d},https://example.com/a,{100 if n < 112 else 20},1000\n" for n in days)
+        self.refused("before the latest three", "M.decay(read(given))", "Date,Page,Clicks,Impressions\n" + rows)
 
     def test_quotes_semicolons_and_line_breaks_in_a_file(self):
         self.assertEqual(self.out("M.parseCsv(given)", '\ufeffa;b\r\n"x;""y""\nz";2\r\n\r\n'), [["a", "b"], ['x;"y"\nz', "2"]])
@@ -1095,7 +1130,7 @@ class Sums(unittest.TestCase):
         # a gap before the latest three: the peak in front of it still counts, and three blocks across it are no peak
         early = self.out("M.decay(read(given))", table(224, range(84, 112)))
         self.assertEqual((early["rows"][0]["peak"], early["thin"]), (["2026-01-01", "2026-03-25"], [{"from": "2026-03-26", "to": "2026-04-22", "days": 0}]))
-        self.assertEqual(self.out("M.decay(read(given))", table(224, range(56, 84)))["rows"], [])
+        self.refused("before the latest three to compare them with: 2026-02-26 to 2026-03-25 has data on 0", "M.decay(read(given))", table(224, range(56, 84)))
         self.refused("There are no three four-week blocks in a row before the latest three", "M.decay(read(given))", table(224, [*range(28, 56), *range(112, 140)]))
         self.refused("Five complete four-week blocks available. Six required.", "M.decay(read(given))", table(167))
         self.refused("One complete four-week block available.", "M.decay(read(given))", table(30))

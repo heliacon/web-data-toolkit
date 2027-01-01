@@ -33,6 +33,8 @@ const Measure = (() => {
       } else cell += letter;
     }
     if (cell || row.length) { row.push(cell.replace(/\r$/, "")); rows.push(row); }
+    // Empty rows go and the others keep their number, so a message names the row that a spreadsheet shows.
+    rows.forEach((one, n) => { one.number = n + 1; });
     return rows.filter((one) => one.some((value) => value.trim()));
   };
 
@@ -130,6 +132,10 @@ const Measure = (() => {
         if (read[0]?.later) { names.reverse(); for (const name of NUMBERS) at[name].reverse(); }
       }
     }
+    // A day's name or the number of a week next to the date isn't a second date.
+    if (at.date?.length > 1) { const dated = at.date.filter((place) => cells.slice(1, 6).some((row) => isDay((row[place] || "").trim().slice(0, 10)))); if (dated.length === 1) at.date = dated; }
+    // The bulk export has the sum of the positions, counted from 0.
+    const summed = at.position?.length === 1 && /^sum (top )?position$/.test(heads[at.position[0]]);
     // Two columns for the same thing: taking the first would give the clicks to whichever one happens to be on the left.
     for (const [name, word] of Object.entries({ query: "the search", page: "the page", date: "the date", device: "the device", country: "the country" })) if (at[name]?.length > 1) refuse(`This file has ${at[name].length} columns for ${word}: ${at[name].map((place) => `column ${place + 1} (${cells[0][place].trim()})`).join(" and ")}. Which one do you want to keep? Take the other out and try again.`);
     if (at.clicks.length === 1 && at.position?.length > 1) refuse(`This file has ${at.position.length} columns for the position and only one for clicks: ${at.position.map((place) => `column ${place + 1} (${cells[0][place].trim()})`).join(" and ")}. Keep the one that goes with the clicks.`);
@@ -155,6 +161,7 @@ const Measure = (() => {
       const got = Object.fromEntries(NUMBERS.map((name) => [name, at[name] && at[name][turn] !== undefined ? (name === "clicks" || name === "impressions" ? wholeNumber : name === "position" ? spotOf : number)(row[at[name][turn]]) : null]));
       // In a comparison two empty cells or dashes mean that it wasn't shown in that period.
       if (periods === 2 && ["clicks", "impressions"].every((name) => blank(row[at[name][turn]]))) return { clicks: 0, impressions: 0, position: null, empty: true };
+      if (summed) { const sum = blank(row[at.position[0]]) ? null : number(row[at.position[0]]); got.position = sum !== null && sum >= 0 && got.impressions ? sum / got.impressions + 1 : null; }
       return { clicks: got.clicks, impressions: got.impressions, position: got.impressions ? got.position : null };
     };
     // Why a row can't be used and the cell it's about, or nothing. Both periods get the same check.
@@ -166,18 +173,19 @@ const Measure = (() => {
     // A position that's there and can't be right is taken as unknown. The clicks of its row are still good.
     const unplaced = { rows: 0, first: null }, rows = [], left = new Map();
     for (const [n, row] of cells.slice(1).entries()) {
+      const place = row.number ?? n + 2;
       const sides = Array.from({ length: periods }, (_one, turn) => take(row, turn));
       const called = Object.fromEntries(parts.map((part) => [part, (row[at[part][0]] || "").trim()]));
       if (called.date) called.date = called.date.slice(0, 10);
       const name = (row[at[parts[0]]?.[0]] || "").trim(), bad = called.date !== undefined && !isDay(called.date) ? ["a date that can't be read"] : sides.map((one, turn) => wrong(one, turn, row)).find(Boolean);
       // The headings are row 1, as in a spreadsheet.
-      if (bad) { const [why, cell] = bad, old = left.get(why) || { why, rows: 0, first: cell ? `${name ? `${name}, ` : ""}row ${n + 2}: ${cell}` : name }; old.rows += 1; left.set(why, old); continue; }
+      if (bad) { const [why, cell] = bad, old = left.get(why) || { why, rows: 0, first: cell ? `${name ? `${name}, ` : ""}row ${place}: ${cell}` : name }; old.rows += 1; left.set(why, old); continue; }
       const off = sides.findIndex((one, turn) => at.position && one.impressions && one.position === null && !blank(row[at.position[turn]]));
-      if (off >= 0) { unplaced.rows += 1; unplaced.first ??= `${name ? `${name}, ` : ""}row ${n + 2}: ${cells[0][at.position[off]].trim()} is ${row[at.position[off]].trim()}`; }
+      if (off >= 0) { unplaced.rows += 1; unplaced.first ??= `${name ? `${name}, ` : ""}row ${place}: ${cells[0][at.position[off]].trim()} is ${row[at.position[off]].trim()}`; }
       rows.push({ ...called, ...sides[0], ...(periods === 2 ? { before: sides[1] } : {}) });
     }
     if (!rows.length) refuse(`None of the ${cells.length - 1} rows could be used. ${[...left.values()].map((one) => `${one.rows} with ${one.why}${one.first ? `, such as ${one.first}` : ""}`).join("; ")}. Dates have to look like 2026-11-30, and clicks and impressions are whole numbers.`);
-    return { parts, periods, names, unsure, positions: Boolean(at.position), unplaced, rows, skipped: total([...left.values()], (one) => one.rows), left: [...left.values()], guess, cut: rows.length >= 1000 && rows.length % 1000 === 0 };
+    return { parts, periods, names, unsure, positions: Boolean(at.position && cells.slice(1).some((row) => at.position.some((one) => !blank(row[one])))), unplaced, rows, skipped: total([...left.values()], (one) => one.rows), left: [...left.values()], guess, cut: rows.length >= 1000 && rows.length % 1000 === 0 };
   };
 
   // Clicks and impressions can be on rows without a search or a page, such as the searches Google doesn't name. They aren't one search or one page together.
@@ -378,7 +386,7 @@ const Measure = (() => {
   // ---- words
 
   const toRegex = (text) => {
-    if (/\(\?(?!i\)|:|P<)|\\[1-9]/.test(text)) refuse("Search Console's own filter can't use lookarounds or backreferences, so this one wouldn't work there either.");
+    if (/\(\?(?!i\)|:|P<)|\\[1-9]/.test(text.replace(/\\[^1-9]/g, ""))) refuse("Search Console's own filter can't use lookarounds or backreferences, so this one wouldn't work there either.");
     try { return new RegExp(text.replace(/^\(\?i\)/, "").replace(/\(\?P</g, "(?<"), /\\p\{/.test(text) ? "iu" : "i"); } catch { return refuse("This regular expression has a mistake in it, such as a bracket that isn't closed."); }
   };
   // The brand as somebody types it: spaces round the | and an empty part would match nothing, or everything.
@@ -577,7 +585,7 @@ const Measure = (() => {
     const latest = [blocks - 3, blocks - 2, blocks - 1], runs = used.filter((n) => used.includes(n + 1) && used.includes(n + 2)).map((n) => [n, n + 1, n + 2]), late = thin.filter((one) => blocks >= 6 && one.to >= dayOf(latest[0]));
     if (late.length) refuse(`The latest three four-week blocks are ${dayOf(latest[0])} to ${iso(last)}, and they can't be used: ${named(late)}. So there's no verdict. A block needs ${HALF} days with data.`);
     if (used.length < 6) refuse(`${WORDS[used.length]} complete four-week block${used.length === 1 ? "" : "s"} available. Six required.${thin.length ? ` ${named(thin)}, and a block needs ${HALF}.` : ""} Fifteen months is better, because then a seasonal page isn't mistaken for a fading one.`);
-    if (!runs.some((one) => one[2] <= latest[0])) refuse(`There are no three four-week blocks in a row before the latest three to compare them with: ${named(thin)}. So there's no verdict.`);
+    if (!runs.some((one) => one[2] < latest[0])) refuse(`There are no three four-week blocks in a row before the latest three to compare them with: ${named(thin)}. So there's no verdict.`);
     const mean = (cells, which) => total(which, (n) => cells[n]) / total(which, (n) => have[n].size), out = [];
     for (const [page, cells] of pages) {
       const peak = runs.reduce((best, one) => (mean(cells, one) > mean(cells, best) ? one : best));
@@ -619,8 +627,8 @@ const Measure = (() => {
 
   // The lines of a map that can be used, and the numbers of the ones that can't.
   const movesOf = (text) => {
-    const all = parseCsv(text).map((row) => row.map((one) => one.trim())), full = (one) => /^https?:\/\/[^/]/i.test(one || ""), list = [], left = [];
-    all.forEach((row, n) => { if (full(row[0]) && full(row[1])) list.push([row[0], row[1]]); else if (n || row.some((one) => /[/.]/.test(one)) || row.length < 2) left.push(n + 1); });        // a first row such as old,new is a heading
+    const read = parseCsv(text), all = read.map((row) => row.map((one) => one.trim())), full = (one) => /^https?:\/\/[^/]/i.test(one || ""), list = [], left = [];
+    all.forEach((row, n) => { if (full(row[0]) && full(row[1])) list.push([row[0], row[1]]); else if (n || row.some((one) => /[/.]/.test(one)) || row.length < 2) left.push(read[n].number); });        // a first row such as old,new is a heading
     if (!list.length) refuse(left.length ? `Row ${left[0]} needs two full URLs starting with https:// or http://, the old address and the new one.` : "The list of moves has no addresses in it.");
     return { list, left };
   };

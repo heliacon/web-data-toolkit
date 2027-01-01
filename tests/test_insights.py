@@ -537,6 +537,8 @@ class ByHand(unittest.TestCase):
         self.assertEqual([run(fell, **had)[0][0]["biggest_drop"] for had in ({}, {"b10": 0}, {"b9": 0, "b10": 0})], ["2026-06-15", "2026-06-15", "2026-05-18"])
         with self.assertRaisesRegex(ValueError, "no 12 weeks in a row before the latest ones to compare with"):
             run(fell, b2=0, **{f"b{n}": 3 for n in range(5, 13)})
+        with self.assertRaisesRegex(ValueError, "no 12 weeks in a row before the latest ones to compare with: 2025-10-06 to 2025-11-02"):
+            run(fell, **{f"b{n}": 0 for n in range(1, 11)})                                           # the only three in a row end in the latest 12 weeks
         self.assertNotIn("four-week blocks", " ".join(run(fell, b0=0, b1=0)[1]))                       # the data starts later, and that isn't a gap
 
     def test_a_page_that_came_back_is_not_fading(self):

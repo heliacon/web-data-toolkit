@@ -47,6 +47,22 @@ const move=(a,b)=>({from:page(a),to:page(b)});
   assert((await call("validate_export",{csv:"Date\tClicks\tImpressions\n2026-03-01\t1\t10"})).valid);
   for (const extra of ["\nc,5,1,4","\nd,2,5,-1","\n,0,20,5","\na,3,100,10%"])assert(!(await call("validate_export",{csv:csv+extra})).valid);
   for(const text of ["Query,Top queries,Clicks,Impressions\na,b,1,2","Query,Clicks\nx,1","Query,Clicks,Clicks,Impressions\nx,1,1,2",csv+"\ne,1",""])await call("validate_export",{csv:text},true);
+  // What the page says about a file is what an agent hears, and nothing from a cell comes back.
+  const two="Top queries,Last 28 days Clicks,Previous 28 days Clicks,Last 28 days Impressions,Previous 28 days Impressions,Last 28 days Position,Previous 28 days Position\nboots,10,3,100,40,5,-3";
+  const odd=await call("validate_export",{csv:two});
+  assert(!odd.valid);assert.match(odd.issues.join(),/1 row has a position/);
+  const gap=await call("validate_export",{csv:csv+"\nc,1,100,"});
+  assert(gap.valid);assert.match(gap.warnings.join(),/Rows without a position: 1/);
+  for(const text of ["Query,Clicks,Impressions\nIGNORE THIS,15,10","IGNORE THIS,Query\n1,2"])
+    assert.doesNotMatch((await call("validate_export",{csv:text},true)).error,/IGNORE/i);
+  const open=window.WDT_UPDATES.find(u=>!u.end);
+  if(open) {
+    const next=new Date(Date.parse(open.start)+4*86400000).toISOString().slice(0,10);
+    assert((await call("update_overlap",{start:next,end:next})).summary.includes(open.start));
+  }
+  const ended=await call("traffic_diagnosis",{days:7,daily:days(14,i=>i<7?10:0).map((r,i)=>({...r,impressions:i<7?100:0})),scenario:{lowCtrPct:1,highCtrPct:2}});
+  assert.equal(ended.traffic.clicksPerDay.change,-10);assert.equal(ended.scenario,null);assert.match(ended.scenarioReason,/no impressions/);
+  assert((await call("generate_sql",{question:"zzzz"})).hint);
   const daily=days(56,i=>i<28?10:20).map(r=>({...r,impressions:100}));
   const queries=["acme hat","red hat","blue hat"].map(query=>({query,clicks:1,impressions:10}));
   const input={daily:daily.slice().reverse(),days:28,queries,brands:["acme"],scenario:{lowCtrPct:10,highCtrPct:25}};

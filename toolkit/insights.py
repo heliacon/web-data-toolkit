@@ -286,7 +286,7 @@ def derive_fading(raw, cfg, a, b, excluded, ndays, top=50, least_clicks=30, leas
     if short:
         raise ValueError(f"no page gets a verdict, because the latest 12 weeks aren't complete: {' and '.join(map(had, short))}, and each four weeks need half of them")
     windows = [list(range(n, n + 3)) for n in range(len(spans) - 2) if not {n, n + 1, n + 2} & set(thin)]
-    if windows[0][0] > len(spans) - 5:
+    if not any(window[-1] < latest[0] for window in windows):
         raise ValueError(f"no page gets a verdict, because there are no 12 weeks in a row before the latest ones to compare with: {' and '.join(map(had, thin))}, and each four weeks need half of them")
     pages, site, latest_name = {}, {n: [0, 0, 0.0, 0] for n in used}, {}
     for row in raw:
