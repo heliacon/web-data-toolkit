@@ -43,3 +43,7 @@ tasks/
 
 # The built documentation site: python site/build.py
 _site/
+
+# Copies that python3 -m toolkit.update makes, and environments that the setup replaced
+backups/
+.venv.old-*/

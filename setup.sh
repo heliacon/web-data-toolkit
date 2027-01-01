@@ -1,195 +1,143 @@
 #!/usr/bin/env bash
 #
 # Installer for the Web Data Toolkit on macOS and Linux.
-# This script does three tasks:
-#   - It makes sure that Python 3.10 or later is on the system.
-#   - It makes a local Python environment in the .venv folder.
-#   - It installs the Python packages that the pull scripts need.
-# You can run this script again. It examines the system first. It changes only
-# the items that you agree to change.
+# This script finds a Python 3.10 or later that is already on the system. Then
+# toolkit/install.py makes a local environment in the .venv folder, installs the
+# packages there and tries the sample data.
+# It works in this folder and it asks no questions. You can run it again: it
+# repairs what is damaged and keeps the rest.
 #
 # How to use this script:
-#   ./setup.sh         The script asks before it installs or changes software.
-#   ./setup.sh --yes   The script does not ask. It uses yes for each question.
-#                      Use this mode for an agent or an unattended run.
+#   ./setup.sh                     Use a Python that is on the system.
+#   ./setup.sh --python PATH       Use this Python.
+#   ./setup.sh --system-packages   If Python or its venv module is missing, install
+#                                  it with the package manager of the system. Only
+#                                  this option lets the script change the system.
 #
-set -euo pipefail
+set -eu
 
-MINIMUM_PYTHON_MINOR=10                # the script needs Python 3.10 or later
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VENV_DIR="$REPO_ROOT/.venv"
-REQUIREMENTS="$REPO_ROOT/requirements.txt"
 
-assume_yes=0
-for argument in "$@"; do
-  case "$argument" in
-    -y|--yes) assume_yes=1 ;;
-    -h|--help)
-      printf 'Usage: ./setup.sh [--yes]\n'
-      printf '  --yes, -y   Do not ask. Use yes for each question.\n'
-      exit 0 ;;
-    *) printf 'Unknown option: %s\n' "$argument" >&2; exit 2 ;;
-  esac
-done
-[ "${SCS_ASSUME_YES:-0}" = "1" ] && assume_yes=1
+# The script runs this in each Python. Status 0: Python 3.10 or later that can
+# make an environment. Status 3: it is new enough, but venv or ensurepip is
+# missing. All others: this Python is not usable.
+PROBE='import sys
+if sys.version_info[:2] < (3, 10): sys.exit(1)
+try: import ensurepip, venv
+except ImportError: sys.exit(3)'
 
-say()  { printf '\n%s\n' "$*"; }
-step() { printf '\n==> %s\n' "$*"; }
-warn() { printf 'WARNING: %s\n' "$*" >&2; }
-die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
-
-# Ask a yes/no question. The function returns success for yes. With --yes, it
-# returns yes. With an empty answer, it uses the default that the hint shows
-# (Y/n is yes, y/N is no). It reads the terminal even when a shell pipes this
-# script in.
-confirm() {
-  local question="$1" hint="${2:-Y/n}"
-  if [ "$assume_yes" = "1" ]; then return 0; fi
-  local default_yes=1
-  case "$hint" in y/N|Y/N) default_yes=0 ;; esac
-  printf '%s [%s] ' "$question" "$hint"
-  local reply=""
-  { read -r reply </dev/tty; } 2>/dev/null || reply=""
-  case "$reply" in
-    "")              [ "$default_yes" = "1" ] ;;
-    y|Y|yes|YES|Yes) return 0 ;;
-    *)               return 1 ;;
-  esac
-}
-
-detect_platform() {
-  case "$(uname -s)" in
-    Darwin) echo mac ;;
-    Linux)  echo linux ;;
-    *) die "This operating system is not supported: $(uname -s). Use setup.ps1 on Windows." ;;
-  esac
-}
-
-# The function returns success when python3 is on PATH and is new enough.
-python_version_ok() {
-  command -v python3 >/dev/null 2>&1 || return 1
-  python3 - "$MINIMUM_PYTHON_MINOR" <<'PY'
-import sys
-required_minor = int(sys.argv[1])
-sys.exit(0 if sys.version_info[:2] >= (3, required_minor) else 1)
-PY
-}
-
-# The function prints the first supported Linux package manager on PATH.
-linux_package_manager() {
-  local candidate
-  for candidate in apt-get dnf yum pacman zypper; do
-    if command -v "$candidate" >/dev/null 2>&1; then echo "$candidate"; return 0; fi
-  done
-  return 1
-}
-
-install_python_linux() {
-  local manager
-  manager="$(linux_package_manager)" \
-    || die "No supported package manager is on the system (apt, dnf, yum, pacman, zypper). Install Python 3.$MINIMUM_PYTHON_MINOR or later, then run this script again."
-  step "Install Python with $manager. The system can ask for your password."
-  case "$manager" in
-    apt-get) sudo apt-get update && sudo apt-get install -y python3 python3-venv python3-pip ;;
-    dnf)     sudo dnf install -y python3 python3-pip ;;
-    yum)     sudo yum install -y python3 python3-pip ;;
-    pacman)  sudo pacman -Sy --noconfirm python python-pip ;;
-    zypper)  sudo zypper install -y python3 python3-pip ;;
-  esac
-}
-
-install_python_mac() {
-  if command -v brew >/dev/null 2>&1; then
-    step "Install Python with Homebrew."
-    brew install python
-  else
-    step "Install the Apple command line tools. The tools give you Python 3."
-    xcode-select --install || true
-    die "Wait for the command line tools to install. Then run ./setup.sh again. You can also install Homebrew from https://brew.sh and then run this script again."
-  fi
-}
-
-# Make sure that a correct Python 3 is on the system. Install it or upgrade it
-# if you agree.
-ensure_python() {
-  local platform="$1"
-  if python_version_ok; then
-    say "Python is on the system: $(python3 --version)."
-    if confirm "Install a newer Python?" "y/N"; then
-      case "$platform" in
-        mac)   command -v brew >/dev/null 2>&1 && brew upgrade python || warn "Homebrew is not on the system. The script does not upgrade Python." ;;
-        linux) install_python_linux ;;
-      esac
-    fi
-    return
-  fi
-
-  if command -v python3 >/dev/null 2>&1; then
-    say "Python is on the system ($(python3 --version)), but it is older than the required 3.$MINIMUM_PYTHON_MINOR."
-  else
-    say "Python 3 is not on the system."
-  fi
-  confirm "Install Python 3 now?" "Y/n" || die "You must have Python 3.$MINIMUM_PYTHON_MINOR or later. The script did not change anything."
-  case "$platform" in
-    mac)   install_python_mac ;;
-    linux) install_python_linux ;;
-  esac
-  python_version_ok || die "Python 3.$MINIMUM_PYTHON_MINOR or later is still not on the system. Install it manually, then run this script again."
-}
-
-ensure_virtualenv() {
-  if [ -d "$VENV_DIR" ]; then
-    say "The Python environment is already at $VENV_DIR."
-  else
-    step "Make the Python environment at $VENV_DIR."
-    python3 -m venv "$VENV_DIR"
-  fi
-}
-
-install_packages() {
-  local pip_exe="$VENV_DIR/bin/pip"
-  local python_exe="$VENV_DIR/bin/python"
-  step "Upgrade pip in the Python environment."
-  "$python_exe" -m pip install --upgrade pip >/dev/null
-  # The package google-cloud-bigquery is present when a previous run installed
-  # the packages.
-  if "$pip_exe" show google-cloud-bigquery >/dev/null 2>&1; then
-    if confirm "The Python packages are installed. Install the latest versions?" "y/N"; then
-      step "Install the latest versions of the packages."
-      "$pip_exe" install --upgrade -r "$REQUIREMENTS"
-    else
-      say "The script keeps the installed versions."
-    fi
-  else
-    step "Install the Python packages."
-    "$pip_exe" install -r "$REQUIREMENTS"
-  fi
-}
-
-main() {
-  local platform
-  platform="$(detect_platform)"
-  say "Web Data Toolkit installer ($platform)."
-  [ -f "$REQUIREMENTS" ] || die "The file requirements.txt is not next to this script."
-  ensure_python "$platform"
-  ensure_virtualenv
-  install_packages
-  cat <<EOF
-
-The installation is complete.
-
-Do these steps:
-  1. Put your Google credentials in the GSC-setup folder:
-       service_account.json   (service account method), or
-       client_secret.json     (OAuth method)
-  2. Open the script basic_gsc_pull.py or basic_big_query_pull.py in the
-     GSC-setup folder. Set SITE_URL, PROJECT, and the dates at the top.
-  3. Run a pull. Then check the result:
-       source "$VENV_DIR/bin/activate"
-       cd GSC-setup
-       python basic_gsc_pull.py      # the Search Console API backfill
-       python basic_check.py         # the check of the database
+usage() {
+  cat <<'EOF'
+Usage: ./setup.sh [--python PATH] [--system-packages]
+  --python PATH       Use this Python. It must be 3.10 or later.
+  --system-packages   Install Python or its venv module with the package manager
+                      of the system, if one of them is missing.
+  --yes, -y           Has no effect. The script asks no questions.
 EOF
 }
 
-main
+die() {
+  printf '\nERROR %s: %s\nRepair: %s\n' "$1" "$2" "$3" >&2
+  exit 1
+}
+
+named_python=""
+system_packages=0
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --python)
+      [ "$#" -ge 2 ] && [ -n "$2" ] || { printf 'The option --python needs a path.\n' >&2; exit 2; }
+      named_python="$2"; shift ;;
+    --python=?*) named_python="${1#--python=}" ;;
+    --system-packages) system_packages=1 ;;
+    -y|--yes) ;;
+    -h|--help) usage; exit 0 ;;
+    *) printf 'Unknown option: %s\n' "$1" >&2; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+# The function gives the PROBE status of one Python.
+probe() {
+  # Without the command line tools, this macOS file only opens a window.
+  if [ "$1" = /usr/bin/python3 ] && [ "$(uname -s)" = Darwin ] && ! xcode-select -p >/dev/null 2>&1; then
+    return 1
+  fi
+  "$1" -I -c "$PROBE" >/dev/null 2>&1
+}
+
+# The function sets $python to the first Python that can make an environment. If
+# there is none, it takes the first one that is new enough and sets $has_venv
+# to 0. In $too_old it keeps one that is too old, for the message.
+find_python() {
+  local name path status
+  python="" has_venv=0 too_old=""
+  for name in python3 python3.15 python3.14 python3.13 python3.12 python3.11 python3.10 python "$REPO_ROOT/.venv/bin/python"; do
+    path="$(command -v "$name" 2>/dev/null)" || continue
+    status=0
+    probe "$path" || status=$?
+    case "$status" in
+      0) python="$path"; has_venv=1; return ;;
+      3) [ -n "$python" ] || python="$path" ;;
+      1) [ -n "$too_old" ] || too_old="$path" ;;
+    esac
+  done
+}
+
+as_root() {
+  if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi
+}
+
+install_system_packages() {
+  local manager failed="the package manager did not install Python"
+  if [ "$(uname -s)" = Darwin ]; then
+    command -v brew >/dev/null 2>&1 || die WDT103 "Homebrew is not on this system" \
+      "Install Python from https://www.python.org/downloads/ and run ./setup.sh again."
+    printf '\n==> Install Python with Homebrew.\n'
+    brew install python || die WDT103 "$failed" "Read the message above, then run ./setup.sh again."
+    return
+  fi
+  for manager in apt-get dnf yum pacman zypper none; do
+    if command -v "$manager" >/dev/null 2>&1; then break; fi
+  done
+  [ "$manager" != none ] || die WDT103 "no supported package manager is on this system" \
+    "Install Python 3.10 or later, then run ./setup.sh again."
+  printf '\n==> Install Python with %s. The system can ask for your password.\n' "$manager"
+  case "$manager" in
+    apt-get) as_root apt-get update && as_root apt-get install -y python3 python3-venv ;;
+    dnf)     as_root dnf install -y python3 python3-pip ;;
+    yum)     as_root yum install -y python3 python3-pip ;;
+    pacman)  as_root pacman -Sy --noconfirm python ;;
+    zypper)  as_root zypper install -y python3 python3-pip ;;
+  esac || die WDT103 "$failed" "Read the message above, then run ./setup.sh again."
+}
+
+if [ -n "$named_python" ]; then
+  python="$(command -v "$named_python" 2>/dev/null)" || python=""
+  case "$python" in ""|/*) ;; *) python="$PWD/$python" ;; esac
+  status=1
+  if [ -n "$python" ]; then status=0; probe "$python" || status=$?; fi
+  case "$status" in
+    0|3) ;;
+    *) die WDT101 "$named_python is not a Python 3.10 or later that starts" "Name another one with --python, or leave the option out." ;;
+  esac
+else
+  find_python
+  if [ "$has_venv" = 0 ] && [ "$system_packages" = 1 ]; then
+    install_system_packages
+    find_python
+  fi
+  if [ -z "$python" ]; then
+    message="no Python 3.10 or later is on this system"
+    [ -z "$too_old" ] || message="$message. $too_old is $("$too_old" --version 2>&1)"
+    die WDT101 "$message" "Install Python from https://www.python.org/downloads/ and run ./setup.sh again.
+If you have one in another folder: ./setup.sh --python /path/to/python3
+To let this script install one with the package manager of the system: ./setup.sh --system-packages"
+  fi
+fi
+
+cd "$REPO_ROOT"
+if [ -n "$named_python" ]; then
+  exec "$python" -m toolkit.install --this-python
+fi
+exec "$python" -m toolkit.install

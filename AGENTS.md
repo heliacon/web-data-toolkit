@@ -17,11 +17,68 @@ These are the steps to set up the Web Data Toolkit for a user. Follow them in or
 - **Keep the data local.** Do not upload `gsc.db`, query results or exports to any service. `pack` writes a file
   for the user to share with an agent that has no data access: the user decides where it goes, never you. Offer
   `--redact-queries`.
-- **Ask, do not guess,** for the property, the path and the dates.
+- **Ask, do not guess,** for the property, the path and the dates, once the user wants to connect their own data.
+- **Do not change the system.** Work in the toolkit's folder. System packages and another Python are the user's choice.
 
-## Step 1: ask the user
+## Step 1: start with sample data
 
-Ask these questions before you change anything:
+Offer the user this choice first and ask nothing else yet:
+
+- **Try sample data.** It needs no Google account, property, credential or date. This is a complete answer: do step 2, report
+  the result and stop.
+- **Connect my own data.** Do step 2 as well, so that you both know the install works. Then go on to step 3.
+
+If the user already said which one they want, don't ask again. If they only asked you to install the toolkit, it's the sample data.
+
+## Step 2: install and run the sample
+
+Use a Python 3.10 or later that is already on the computer. Do not change system software, and do not add `--system-packages`
+unless the user chose it after you explained it. There is no other question that you can answer for the user with an option.
+
+macOS and Linux:
+
+```
+./setup.sh
+```
+
+Windows (PowerShell 5.1 or 7):
+
+```
+.\setup.ps1
+```
+
+If Windows does not allow scripts, use `powershell -ExecutionPolicy Bypass -File .\setup.ps1`. That is for one run only.
+
+The setup shows the Python it found, makes `.venv`, installs and checks the packages in it, and runs the sample. It is safe to run again.
+It succeeded only when the exit status is 0 **and** it says `The installation is complete.` If it stops, it gives a code such as
+`WDT101` and one step that repairs it. Show the user both. `docs/install.md` has all the codes.
+
+- **`WDT101`**: there is no suitable Python. Explain the options in the message and wait for the user's choice.
+- **`WDT102`**: the message names a system package. The user installs it or tells you to.
+- For the others follow the repair step. `.venv/bin/python -m toolkit.doctor` checks everything again.
+
+Then tell the user this, and label every figure as sample data:
+
+1. The version in the first line of the output.
+2. The diagnosis: clicks fell from 29.3 to 9.0 a day, 10 to 30 November 2026 against the 21 days before. The clearest step is on
+   10 November 2026.
+3. The SQL report for the same dates: 189 clicks from 3,150 impressions. Without `--set` the file is about September 2026, which
+   has 450 clicks from 4,500 impressions. Always give the dates with the figures.
+4. Where the SQL files are: `queries/site/` and `queries/url/`.
+5. The commands that the setup printed to start, stop and open the dashboard again. Do not open a browser.
+
+The sample data is made up. Never report it as the user's. This demo only has a few queries. To show the user topics, CTR by position,
+fading pages, forecasts or page tests on synthetic data, run `python3 site/showcase.py demo/shop`. It prints which config goes with
+which guide.
+
+**If the user chose the sample data, stop here.** Say that they can connect their own data later.
+
+The commands from here on use `python3`. Activate the environment first (`source .venv/bin/activate`, Windows
+`.\.venv\Scripts\Activate.ps1`, where the command is `python`), because the `python3` that comes with macOS is 3.9.
+
+## Step 3: connect the user's own data
+
+Only when the user chose it. First say what your model provider can see, as in the rules above, and ask whether to go on. Then ask:
 
 1. Which Search Console property? For example `sc-domain:example.com` or `https://www.example.com/`.
 2. Which path?
@@ -34,39 +91,6 @@ Ask these questions before you change anything:
    (`service_account.json`) for the API or BigQuery paths.
 4. For BigQuery: the Google Cloud project ID and the export dataset name (`searchconsole` by default).
 5. Which date range for the first pull?
-
-## Step 2: install
-
-macOS and Linux:
-
-```
-./setup.sh --yes
-```
-
-Windows (PowerShell):
-
-```
-.\setup.ps1 -Yes
-```
-
-This makes the `.venv` environment and installs the packages in `requirements.txt`. It is safe to run again.
-Skip this step for the BigQuery-only path.
-
-Then check that the toolkit runs, before you touch the user's data. It needs Python 3.10 or later: activate the
-environment first (`source .venv/bin/activate`, Windows `.\.venv\Scripts\Activate.ps1`), because the `python3`
-that comes with macOS is 3.9.
-
-```
-python3 -m toolkit.demo
-python3 -m toolkit.run ask diagnose --start 2026-11-10 --end 2026-11-30 --config demo/config.json
-```
-
-This demo only has a few queries. To show the user topics, CTR by position, fading pages, forecasts or page tests on synthetic
-data, run `python3 site/showcase.py demo/shop`. It prints which config goes with which guide.
-
-The diagnosis should find a step on 2026-11-10. The demo data is made up. Never report it as the user's.
-
-## Step 3: credentials
 
 Ask the user to put their credential file in `GSC-setup/`:
 

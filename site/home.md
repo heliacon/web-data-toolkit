@@ -23,12 +23,12 @@ Each finding names its report, so you can read the SQL. [Look up a question](doc
 You need Python 3.10 or later and a terminal:
 
 ```
-git clone https://github.com/heliacon/web-data-toolkit.git
+git clone --branch v1.5.1 https://github.com/heliacon/web-data-toolkit.git
 cd web-data-toolkit
 ./setup.sh        # Windows: .\setup.ps1
 ```
 
-Then [connect your property](docs/quick-start.md#connect-with-the-api) or [try the demo data](docs/quick-start.md#try-sample-data).
+It ends with a result on sample data. Then [connect your property](docs/quick-start.md#connect-with-the-api) or [try the demo data](docs/quick-start.md#try-sample-data).
 
 <details markdown="1"><summary>Set it up with an AI agent</summary>
 

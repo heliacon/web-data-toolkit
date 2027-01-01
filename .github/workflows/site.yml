@@ -1,4 +1,4 @@
-name: Tests and documentation site
+name: Tests and documentation site check
 on:
   push:
     branches: [main]
@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: site-${{ github.event_name }}-${{ github.ref }}      # after a merge the pull request's own run has the ref of main, and would cancel the deploy
+  group: site-${{ github.event_name }}-${{ github.ref }}      # a pull request and a push to main never stop each other
   cancel-in-progress: true
 jobs:
   tests:                      # the oldest Python the toolkit supports and the newest. The website is built on 3.12 below
@@ -28,7 +28,7 @@ jobs:
         run: |
           python -m unittest discover tests 2>&1 | tee tests.log
           ! grep ResourceWarning tests.log
-  build:
+  build:                      # only a check. The published website stays as it is
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -40,19 +40,3 @@ jobs:
       - run: python -m pip install -r site/requirements.txt
       - run: python -m unittest discover tests
       - run: python site/build.py _site
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: _site
-  deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [tests, build]
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v5

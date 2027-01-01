@@ -4,21 +4,23 @@ Check Python, clone the repository and choose where your data comes from.
 
 ## Get the toolkit
 
-You need Python 3.10 or later and `python3 --version` tells you what you've got. Clone the repository and go into its folder:
+You need Python 3.10 or later. Clone this release and go into its folder (or [do it without Git](install.md#install-it)):
 
 ```
-git clone https://github.com/heliacon/web-data-toolkit.git
+git clone --branch v1.5.1 https://github.com/heliacon/web-data-toolkit.git
 cd web-data-toolkit
 ```
 
-If yours is older, this gets you a newer one and asks before it installs anything:
+Git's message about a "detached HEAD" is normal for a release. Then run the setup. It finds a Python you already have, installs the packages in the folder and shows you a result on sample data:
 
 | System | Run this in the folder |
 |---|---|
 | macOS or Linux | `./setup.sh` then `source .venv/bin/activate` |
 | Windows | `.\setup.ps1` then `.\.venv\Scripts\Activate.ps1` |
 
-Then choose where your data comes from:
+It changes no system software. If it stops, the message has a code and one step to repair it ([all the codes](install.md#error-codes)).
+
+You can stop there, or choose where your data comes from:
 
 - **[Connect with the API](#connect-with-the-api)** to pull up to about 16 months of history into a local database. Start here if you're not sure. You need a property you can
   read in Search Console.
@@ -29,7 +31,7 @@ Then choose where your data comes from:
 
 Run these in the toolkit's folder:
 
-1. Install the packages for the pull scripts:
+1. If you haven't run the setup yet, do it now. It installs the packages for the pull scripts:
 
    ```
    ./setup.sh        # Windows: .\setup.ps1
@@ -107,7 +109,7 @@ Then ask it something. `python3 -m toolkit.run playbooks` lists the questions it
 
 ## Try sample data
 
-This takes two minutes, with no sign-in and nothing else to install. It makes two years of data for one small site in `demo/`:
+The setup has already done this. To do it without the setup, you only need Python 3.10 or later. It takes two minutes, with no sign-in and nothing else to install. It makes two years of data for one small site in `demo/`:
 
 ```
 python3 -m toolkit.demo

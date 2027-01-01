@@ -214,7 +214,7 @@ class InstallPrompt(unittest.TestCase):
         import re
         readme = (ROOT / "README.md").read_text()
         prompt = re.search(r"Open the agent in the folder you want the toolkit in and paste this:\n\n```\n(.*?)```", readme, re.S).group(1)
-        self.assertIn("dashboard --serve", prompt)
+        self.assertIn("sample dashboard", prompt)
         self.assertIn(prompt, (ROOT / "docs" / "prompts.md").read_text())
 
 
