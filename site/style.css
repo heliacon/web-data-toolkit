@@ -1079,6 +1079,7 @@ main summary {
 .tool-line {
   fill: none;
   stroke: var(--ink);
+  stroke-linecap: round;
   stroke-width: 1.2;
 }
 .tool-line.thick { stroke-width: 3; }

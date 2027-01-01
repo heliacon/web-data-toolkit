@@ -465,6 +465,17 @@ const Measure = (() => {
     for (const row of table.rows.filter((one) => !one.empty)) { const old = days.get(row.date) || { date: row.date, clicks: 0, impressions: 0, sum: 0, placed: 0 }; old.clicks += row.clicks; old.impressions += row.impressions; if (Number.isFinite(row.position)) { old.sum += sumOf(row); old.placed += row.impressions; } days.set(row.date, old); }
     return [...days.values()].map(({ sum, placed, ...row }) => ({ ...row, position: placed ? sum / placed + 1 : null })).sort((a, b) => (a.date < b.date ? -1 : 1));
   };
+  // Every date from the first row to the last, also the ones without data, so a chart leaves room for them.
+  const calendar = (days) => {
+    const [first, last] = [at(days[0].date), at(days.at(-1).date)], many = (last - first) / DAY + 1;
+    if (many > 10000) refuse(`The dates in this file go from ${days[0].date} to ${days.at(-1).date}, so one of them can't be right.`);
+    return Array.from({ length: many }, (_one, n) => iso(first + n * DAY));
+  };
+  // The mean of each date and the six before it, as a list next to dates. A date without data isn't a 0, so with one of them in the seven there's no mean.
+  const weekly = (days, dates = calendar(days)) => {
+    const clicks = new Map(days.map((row) => [row.date, row.clicks]));
+    return dates.map((date) => { const seven = Array.from({ length: 7 }, (_one, n) => clicks.get(iso(at(date) - n * DAY))); return seven.includes(undefined) ? null : total(seven) / 7; });
+  };
   // The latest days against as many before them. The two parts of the change add up to it. The days are chosen once, here, and
   // rows has them as [before, now], so everything that's said about the two periods has to come from the same days.
   // How far apart the two periods of one file are, as {apart, by}. The file has no dates for the earlier one, and headings can have them.
@@ -619,6 +630,6 @@ const Measure = (() => {
     return '"' + (typeof value !== "number" && /^[=+\-@\t\r]/.test(text) ? "'" + text : text).replace(/"/g, '""') + '"';
   }).join(",")).join("\r\n");
 
-  return { parseCsv, number, amount, readTable, unzip, sumBy, pick, brandOf, curve, neverRising, expectedRate, behind, against, lowRate, noClicks, striking, shortlist, pair, comparison, moved, toRegex, writeRegex, brandShare, group, scenario, significance, daily, drop, daysNote, competing, decay, seasons, movesOf, migration, toCsv, normalAt, iso };
+  return { parseCsv, number, amount, readTable, unzip, sumBy, pick, brandOf, curve, neverRising, expectedRate, behind, against, lowRate, noClicks, striking, shortlist, pair, comparison, moved, toRegex, writeRegex, brandShare, group, scenario, significance, daily, calendar, weekly, drop, daysNote, competing, decay, seasons, movesOf, migration, toCsv, normalAt, iso };
 })();
 if (typeof module !== "undefined") module.exports = Measure;

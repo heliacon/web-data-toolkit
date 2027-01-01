@@ -78,7 +78,7 @@ new Function("Measure", fs.readFileSync(tools, "utf8"))(require(measure));
     if (step.save) { URL.createObjectURL = () => ""; URL.revokeObjectURL = () => {}; Node_.prototype.click = function () { saved = this.set.download; }; await root.all((one) => one.tag === "button" && one.textContent.startsWith("Download"))[0].fire("click"); }
     if (step.hear) await new Promise((done) => setTimeout(done, 400));
     const seen = (one) => (one.hidden ? "" : one.kids.map((kid) => (kid instanceof Node_ ? seen(kid) : String(kid))).join(" "));
-    out.push({ saved, csv, all: seen(root), busy: root.querySelector(".tool-out").set["aria-busy"] === "true", drafts: sources.map((one) => one.all((two) => two.tag === "textarea")[0].value), boxes: boxes.map((one) => one.value), says: sources.map((one) => one.all((two) => two.set.class === "tool-say")[0].textContent), live: document.body.kids[0].textContent, shows: root.querySelector(".tool-out").textContent });
+    out.push({ saved, csv, paths: root.all((one) => one.tag === "path").map((one) => one.set.d), all: seen(root), busy: root.querySelector(".tool-out").set["aria-busy"] === "true", drafts: sources.map((one) => one.all((two) => two.tag === "textarea")[0].value), boxes: boxes.map((one) => one.value), says: sources.map((one) => one.all((two) => two.set.class === "tool-say")[0].textContent), live: document.body.kids[0].textContent, shows: root.querySelector(".tool-out").textContent });
   }
   console.log(JSON.stringify(out));
   process.exit(0);                                       // a box that waits before it works would keep Node open
@@ -245,6 +245,27 @@ class Page(unittest.TestCase):
         for tool, name in (("curve", "example-click-rate-by-position.csv"), ("group", "example-groups.csv")):
             self.assertEqual(self.use(tool, {"example": 1, "save": 1}, window=given)[0]["saved"], name)
             self.assertEqual(self.use(tool, {"paste": self.QUERIES, "save": 1}, window=given)[0]["saved"], name.replace("example-", "your-" if tool == "curve" else ""))
+
+    def test_the_average_has_seven_days_in_a_row_or_is_not_there(self):
+        """BUG-1368: it took the last seven rows, so 70 clicks from six weeks before were in the average of 20 November."""
+        head, first = "Date,Clicks,Impressions\n", dt.date(2026, 10, 5)
+        updates = head + "".join(f"{first + dt.timedelta(n) if n < 6 else '2026-11-20'},{0 if n else 70},100\n" for n in range(7))
+        drop = head + "".join(f"{first + dt.timedelta(n)},{80 if n == 39 else 20 if n < 28 else 10},100\n" for n in range(56) if not 40 <= n < 48)
+        for tool, text, date, clicks in (("updates", updates, "2026-11-20", "0.0"), ("drop", drop, "2026-11-22", "10.0")):
+            got = self.use(tool, {"paste": text, "csv": 1})[0]
+            self.assertRegex(got["shows"], rf"{date}\s+{re.escape(clicks)}\s+needs 7 days"); self.assertRegex(got["shows"], r"2026-11-15\s+no data\s+needs 7 days"); self.assertIn("have no data. The average needs all seven days.", got["shows"])
+            chart = next(text for name, text in got["csv"].items() if name.startswith("clicks-by-day"))
+            self.assertIn(f'"{date}","{clicks.replace(".0", "")}",""', chart); self.assertIn('"2026-11-15","",""', chart)          # an empty cell for a spreadsheet, and not a 0
+        self.assertRegex(got["shows"], r"2026-11-27\s+10\.0\s+needs 7 days\s+2026-11-28\s+10\.0\s+10\.0")
+        self.assertEqual([path.count("M") for path in got["paths"]], [2, 2])                          # both lines stop at the gap
+        last = self.use("updates", {"paste": drop.replace("2026-11-29,10,100\n", "")})[0]["paths"][1]
+        self.assertTrue(last.endswith("h0"))                                                          # one day with a full week after the gap is a dot
+        whole = self.use("updates", {"paste": days(30, lambda n: n)})[0]
+        self.assertRegex(whole["shows"], r"2024-01-06\s+5\.0\s+needs 7 days\s+2024-01-07\s+6\.0\s+3\.0\s"); self.assertNotIn("no data", whole["shows"]); self.assertEqual([path.count("M") for path in whole["paths"]], [1, 1])
+
+    def test_the_average_of_the_first_days_uses_the_days_before_them(self):
+        got = self.use("drop", {"paste": days(70, lambda n: 10)})[0]["shows"]                 # 14 days of the file are before the two periods
+        self.assertRegex(got, r"2024-01-15\s+10\.0\s+10\.0"); self.assertNotIn("needs 7 days", got)
 
     def test_an_update_in_a_gap_of_the_file_is_listed(self):
         rows = [row for row in days(60, lambda n: 5, "2026-03-01").splitlines() if not "2026-03-23" <= row[:10] <= "2026-03-26" or row.startswith("date")]
@@ -627,6 +648,12 @@ class Sums(unittest.TestCase):
     def test_a_day_without_a_position_is_not_at_position_one(self):
         rows = "Date,Clicks,Impressions,Position\n2026-11-01,1,100,\n2026-11-02,1,100,5\n"
         self.assertEqual([row["position"] for row in self.out("M.daily(read(given))", rows)], [None, 5])
+
+    def test_the_mean_of_seven_days(self):
+        rows = [{"date": str(dt.date(2026, 2, 25) + dt.timedelta(n)), "clicks": n} for n in range(12) if n != 2]
+        self.assertEqual(self.out("M.weekly(given)", rows), [None] * 9 + [6, 7, 8])                # 3 to 9 are the first seven days in a row
+        self.assertEqual(len(self.out("M.calendar(given)", rows)), 12)
+        self.refused("one of them can't be right", "M.calendar(given)", [{"date": "0202-11-01"}, {"date": "2026-11-01"}])
 
     def test_signs_between_thousands_have_to_be_in_the_right_place(self):
         """BUG-1373: 12,34.00 was 1,234."""

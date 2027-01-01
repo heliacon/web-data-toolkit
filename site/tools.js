@@ -51,7 +51,7 @@ const table = (title, heads, rows, { most = 25, file = null, name = title, note 
     el("p", { class: "caption" }, rows.length > most ? `The first ${most} of ${rows.length.toLocaleString("en-GB")}. ` : "", el("button", { type: "button", class: "small", onclick: save }, `Download ${name[0].toLowerCase() + name.slice(1)} as CSV`)));
 };
 
-const lines = (title, series, { days, bands = [], format = whole, top = null, across = "day" } = {}) => {
+const lines = (title, series, { days, bands = [], format = whole, top = null, across = "day", note = null } = {}) => {
   const small = window.innerWidth < 640, width = small ? 380 : 900, height = small ? 240 : 300, [left, right, high, low] = [small ? 46 : 60, 12, 26, 26], values = series.flatMap((one) => one.values.filter((value) => value !== null)), peak = Math.max(...values, 0) * 1.05;
   const most = top || (format === whole && peak < 40 ? 4 * Math.max(1, Math.ceil(peak / 4)) : peak) || 1;        // whole numbers need whole steps
   const x = (n) => left + (width - left - right) * n / Math.max(1, days.length - 1), y = (value) => height - low - (height - high - low) * value / most, id = `chart${made += 1}`;
@@ -69,11 +69,12 @@ const lines = (title, series, { days, bands = [], format = whole, top = null, ac
   }
   for (const one of series) {
     let path = "", pen = "M";
-    one.values.forEach((value, n) => { if (value === null) pen = "M"; else { path += `${pen}${x(n).toFixed(1)},${y(value).toFixed(1)}`; pen = "L"; } });
+    // A value with none on either side is a dot.
+    one.values.forEach((value, n) => { if (value === null) pen = "M"; else { path += `${pen}${x(n).toFixed(1)},${y(value).toFixed(1)}${pen === "M" && (one.values[n + 1] ?? null) === null ? "h0" : ""}`; pen = "L"; } });
     svg.append(draw("path", { d: path, class: `tool-line ${one.kind || ""}` }));
   }
   for (let n = 0; n < days.length; n += Math.max(1, Math.ceil(days.length / (small ? 3 : 6)))) svg.append(draw("text", { x: x(n), y: height - 6, "text-anchor": n ? "middle" : "start" }, days[n]));
-  const figure = el("figure", { tabindex: -1 }, el("figcaption", {}, title, series.length > 1 ? `. ${series.map((one) => `${one.name}: ${{ thick: "thick line", thin: "thin line", dash: "dashed line" }[one.kind]}`).join(", ")}` : ""), picked, svg, el("details", {}, el("summary", {}, "The figures"), table(title, [across, ...series.map((one) => one.name)], days.map((day, n) => [day, ...series.map((one) => (one.values[n] === null ? "" : format === whole ? tenth(one.values[n]) : format(one.values[n])))]), { most: 400 })));
+  const figure = el("figure", { tabindex: -1 }, el("figcaption", {}, title, series.length > 1 ? `. ${series.map((one) => `${one.name}: ${{ thick: "thick line", thin: "thin line", dash: "dashed line" }[one.kind]}`).join(", ")}` : ""), picked, svg, note ? el("p", { class: "caption" }, note) : null, el("details", {}, el("summary", {}, "The figures"), table(title, [across, ...series.map((one) => one.name)], days.map((day, n) => [day, ...series.map((one) => (one.values[n] === null ? (one.none ? { text: "", view: () => one.none } : "") : format === whole ? tenth(one.values[n]) : format(one.values[n])))]), { most: 400 })));
   // Marks the dates of one band, for a button next to its name in a table.
   figure.mark = (band) => {
     const inside = within(band), from = x(inside[0]);
@@ -84,7 +85,12 @@ const lines = (title, series, { days, bands = [], format = whole, top = null, ac
   };
   return figure;
 };
-const week = (values) => values.map((_value, n) => { const some = values.slice(Math.max(0, n - 6), n + 1).filter((value) => value !== null); return some.length ? some.reduce((a, b) => a + b, 0) / some.length : null; });
+// The clicks of each day with their seven-day average. rows are the days to draw and all the days of the file, because the average of the first ones needs the days before them.
+const byDay = (title, rows, all = rows) => {
+  const dates = M.calendar(rows), clicks = new Map(rows.map((row) => [row.date, row.clicks])), gone = dates.length - rows.length;
+  return lines(title, [{ name: "each day", values: dates.map((date) => clicks.get(date) ?? null), kind: "thin", none: "no data" }, { name: "7-day average", values: M.weekly(all, dates), kind: "thick", none: "needs 7 days" }],
+    { days: dates, bands: UPDATES, note: gone ? `${count(gone, "date")} in between ${gone === 1 ? "has" : "have"} no data. The average needs all seven days.` : null });
+};
 
 const limits = (...items) => el("div", {}, el("h3", {}, "What this file can't tell you"), el("ul", {}, items.flat().filter(Boolean).map((item) => el("li", {}, item))));
 // Two or more ways to go, as buttons of which one is on.
@@ -384,11 +390,12 @@ const TOOLS = {
       used.textContent = M.daysNote(got, Number(length.input.value));
       // With two periods in one file the earlier dates aren't known, so its days are drawn under the later ones they're next to in the file.
       const day = (iso) => M.iso(Date.parse(`${iso}T00:00:00Z`) - got.gap * 86400000), was = new Map(before.map((row) => [row.date, row.clicks]));
-      const drawn = got.paired ? [{ name: "earlier", values: shown.map((row) => was.get(day(row.date)) ?? null), kind: "dash" }, { name: "later", values: shown.map((row) => row.clicks), kind: "thick" }]
-        : [{ name: "each day", values: shown.map((row) => row.clicks), kind: "thin" }, { name: "7-day average", values: week(shown.map((row) => row.clicks)), kind: "thick" }];
+      const dates = M.calendar(shown), later = new Map(now.map((row) => [row.date, row.clicks]));
+      const chart = got.paired ? lines("Clicks by day", [{ name: "earlier", values: dates.map((date) => was.get(day(date)) ?? null), kind: "dash", none: "no data" }, { name: "later", values: dates.map((date) => later.get(date) ?? null), kind: "thick", none: "no data" }], { days: dates, bands: UPDATES })
+        : byDay("Clicks by day", shown, M.daily(best(files, "date")));
       const parts = [compared(got), el("p", { class: "tool-answer" }, `${signed(got.change, tenth)} clicks a day, from ${tenth(got.clicks[0])} to ${tenth(got.clicks[1])}`),
         el("p", {}, `${signed(got.fromImpressions, tenth)} comes from impressions and ${signed(got.fromRate, tenth)} from click rate. The change ${says(got.verdict)}.`),
-        lines("Clicks by day", drawn, { days: shown.map((row) => row.date), bands: UPDATES }),
+        chart,
         el("h3", {}, "Google updates in these dates"), late.length ? el("ul", {}, late.map((one) => el("li", {}, `${one.name}: ${one.start} to ${one.end || "ongoing"}`))) : null,
         el("p", {}, `${late.length ? "That's timing and doesn't show a cause." : `No Google update on the list is in ${got.paired ? "the later dates" : "these dates"}.`} ${listed()}.`),
         el("details", {}, el("summary", {}, "How the days are compared"), el("p", {}, span(got)))];
@@ -405,7 +412,7 @@ const TOOLS = {
     const out = place();
     root.append(source("Chart.csv or Dates.csv from your export", (files, made) => into(out, () => {
       const days = M.daily(best(files, "date")), near = (from, to) => days.filter((row) => row.date >= from && row.date <= to), day = (iso, move) => M.iso(Date.parse(`${iso}T00:00:00Z`) + move * 86400000), mean = (rows) => (rows.length ? rows.reduce((sum, row) => sum + row.clicks, 0) / rows.length : null);
-      const chart = lines("Clicks by day, with Google updates along the top", [{ name: "each day", values: days.map((row) => row.clicks), kind: "thin" }, { name: "7-day average", values: week(days.map((row) => row.clicks)), kind: "thick" }], { days: days.map((row) => row.date), bands: UPDATES });
+      const chart = byDay("Clicks by day, with Google updates along the top", days);
       const rows = UPDATES.filter((one) => one.start <= days.at(-1).date && (one.end || "9999") >= days[0].date).map((one) => {
         const held = days.some((row) => row.date >= one.start && row.date <= (one.end || "9999"));             // the file can miss every day of it, and then there's nothing to mark
         const before = near(day(one.start, -14), day(one.start, -1)), end = one.end || days.at(-1).date, after = near(day(end, 1), day(end, 14)), other = UPDATES.some((two) => two !== one && two.start <= day(end, 14) && (two.end || "9999") >= day(one.start, -14)), full = before.length === 14 && after.length === 14;
