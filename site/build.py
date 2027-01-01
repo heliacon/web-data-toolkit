@@ -383,7 +383,7 @@ class Site:
         # The pages that read your files may only load this site's own files, and may fetch nothing but the search index.
         policy = (f"<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; "
                   f"connect-src {ORIGIN}{BASE}search.json; form-action 'none'; base-uri 'none'\">" if tool else "")
-        more = "".join(f'<script src="{BASE}{name}" defer></script>' for name in ("measure.js", "tool-data.js", "tools.js")) if tool else ""
+        more = "".join(f'<script src="{BASE}{name}" defer></script>' for name in ("measure.js", "tool-data.js", "tools.js", "webmcp.js")) if tool else ""
         frame = self.frame(slug, f'<main id="main"{' class="home wide"' if home else ' class="wide"' if slug == "example-dashboard" else ""}>{heading}{content}\n{"" if home else self.pager(slug)}{foot}</main>' + ("" if home else layout.contents(content)))
         # code and tables can be wider than the screen, so a keyboard has to be able to scroll them
         frame = re.sub(r"<pre(?![^>]*tabindex)", '<pre tabindex="0"', frame)
@@ -741,10 +741,34 @@ class Site:
         text = json.dumps(self.examples).replace("</", "<\\/")
         (self.out / "tool-data.js").write_text(f"window.WDT_UPDATES = {json.dumps(updates)};\nwindow.WDT_EXAMPLES = {text};\nwindow.WDT_BRAND = {json.dumps(self.brand)};\n", encoding="utf-8")
 
+    def webmcp_sql(self):
+        """Parameterise only the public report files, using the site's own BigQuery translator."""
+        cfg = {"site_url": "sc-domain:example.com", "project": "your-project", "dataset": "searchconsole"}
+        catalog = {}
+        for path, (title, description) in self.reports.items():
+            raw = (ROOT / path).read_text(encoding="utf-8")
+            name = pathlib.Path(path).stem
+            entry = {"title": title, "description": description, "url": ORIGIN + url_of(report_slug(path))}
+            for engine in ("sqlite", "bigquery"):
+                if engine == "sqlite" and name == "url_appearance_breakdown":
+                    continue
+                sql = fetch.translate(raw, cfg, engine)
+                dates = sorted(set(re.findall(r"'\d{4}-\d{2}-\d{2}'", sql)))
+                need(len(dates) in (2, 4) and "'sc-domain:example.com'" in sql, f"Check SQL parameters for {name}")
+                fields = ["previousStart", "previousEnd", "start", "end"][-len(dates):]
+                for token, field in zip(dates, fields):
+                    sql = sql.replace(token, "@" + field)
+                sql = sql.replace("'sc-domain:example.com'", "@property").replace("'https://example.com/blog/%'", "@urlPattern")
+                need("example.com" not in sql, f"Check example values in {name}")
+                entry[engine] = sql.strip()
+            catalog[name] = entry
+        (self.out / "webmcp-sql.js").write_text("window.WDT_SQL = " + json.dumps(catalog) + ";\n", encoding="utf-8")
+
     def finish(self):
         (self.out / "search.json").write_text(json.dumps(finder.with_phrases(self.index + finder.commands(self.finder)), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         self.tool_data()
-        for name in ("copy.js", "find.js", "measure.js", "tools.js", "icon.svg"):
+        self.webmcp_sql()
+        for name in ("copy.js", "find.js", "measure.js", "tools.js", "webmcp.js", "icon.svg"):
             shutil.copy(HERE / name, self.out / name)
         style = (HERE / "style.css").read_text(encoding="utf-8")
         (self.out / "style.css").write_text(fill(style), encoding="utf-8")

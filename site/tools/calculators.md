@@ -52,4 +52,6 @@ thousands of times, which is [the same test the toolkit uses](../../skills/searc
 
 ## Where to go next
 
+To run these calculations with a browser agent, see [WebMCP setup and prompts](../../docs/webmcp.md).
+
 To work through a real drop, use the [tutorial](../../docs/tutorial.md).

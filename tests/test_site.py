@@ -577,6 +577,22 @@ class TheSite(unittest.TestCase):
                         self.assertIn(html.escape(feature, quote=False), text)
                     self.assertFalse({"aggregateRating", "review", "offers"} & set(app))
 
+    @unittest.skipUnless(shutil.which("node"), "Node isn't installed")
+    def test_the_tools_for_a_browser_agent_give_the_right_answers(self):
+        """The scripts in tests/webmcp*.cjs, on the site that was built here. check_webmcp_sql.py runs webmcp-analysis.cjs and its queries."""
+        node, out = shutil.which("node"), str(self.out)
+        for command in ([node, "tests/webmcp.cjs", out + "/search.json"], [node, "tests/webmcp-calculators.cjs"], [node, "tests/webmcp-prompts.cjs", out],
+                        [sys.executable, "tests/check_webmcp_sql.py", out]):
+            with self.subTest(script=command[1]):
+                done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=120)
+                self.assertEqual(done.returncode, 0, done.stdout[-1500:] + done.stderr[-3000:])
+
+    def test_the_queries_for_an_agent_are_only_loaded_when_one_asks(self):
+        for slug, text in self.pages.items():
+            self.assertNotIn("webmcp-sql.js", text, slug)
+            self.assertEqual("/webmcp.js" in text, slug.startswith("tools/"), slug)
+        self.assertTrue((self.out / "webmcp-sql.js").read_text(encoding="utf-8").startswith("window.WDT_SQL = {"))
+
     def test_the_counts_come_from_the_list_and_say_what_they_count(self):
         rows = self.pages["reports"].count(" data-about=")
         held = [int(n) for n in re.findall(r"<span>(\d+)</span></a>", re.search(r'<nav class="jump".*?</nav>', self.pages["reports"], re.S)[0])]

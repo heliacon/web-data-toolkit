@@ -3,6 +3,8 @@
 Open [your agent](agents.md) in the toolkit's folder, paste a prompt and replace the text in angle brackets. If there's a command
 below the prompt, check afterwards that the agent used it.
 
+For prompts that run in the active browser tab, see [15 WebMCP examples](webmcp.md).
+
 ## Set up
 
 **Install**

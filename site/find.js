@@ -59,18 +59,69 @@ if (opener && window.HTMLDialogElement) {
     return held && held[0] * 2 >= asked.length ? held[1] : null;
   };
 
+  // The search box and WebMCP share the same public index. Never send the query to the server.
+  let loading;
+  const loadPages = async () => {
+    if (pages) return pages;
+    if (!loading) {
+      loading = fetch(base + "search.json").then((response) => {
+        if (!response.ok) throw new Error("Search index unavailable");
+        return response.json();
+      }).then((rows) => rows.map((page) => ({ ...page, w: words(page.w).join(" ") })));
+    }
+    try {
+      pages = await loading;
+      return pages;
+    } finally {
+      loading = null;
+    }
+  };
+  const matches = (asked, limit) => pages.map((page) => [score(page, asked), page]).filter(([points]) => points)
+    .sort((a, b) => b[0] - a[0]).slice(0, limit);
+  const destination = (page, head) => page.u + (head && !page.u.includes("#") ? "#" + head[0] : "");
+
+  const registerSearch = async () => {
+    if (!document.modelContext?.registerTool) return;
+    await document.modelContext.registerTool({
+      name: "search_web_data_toolkit",
+      description: "Find public Web Data Toolkit guides, reports, playbooks and browser tools. Returns links and descriptions. Cannot inspect uploaded files or Search Console accounts.",
+      annotations: { readOnlyHint: true },
+      inputSchema: {
+        type: "object", additionalProperties: false, required: ["query"],
+        properties: { query: { type: "string", minLength: 1, maxLength: 160, description: "A task or topic, such as comparing CTR by position" } }
+      },
+      async execute({ query } = {}) {
+        if (typeof query !== "string" || query.length > 160 || !terms(query).length) {
+          return { error: "Enter a topic using 1 to 160 characters." };
+        }
+        const asked = terms(query);
+        try {
+          await loadPages();
+          const results = matches(asked, 5).map(([, page]) => {
+            const head = place(page, asked);
+            return { title: page.t, kind: page.k, description: head ? head[1] : page.d,
+              url: new URL(destination(page, head), base).href };
+          });
+          return results.length ? { results } : { results, hint: "Try fewer words." };
+        } catch {
+          return { error: "Search is unavailable. Retry or use the site menu." };
+        }
+      }
+    });
+  };
+  registerSearch().catch(() => { /* Browser policy may disable WebMCP. The search box still works. */ });
+
   const show = () => {
     const asked = terms(input.value);
     list.replaceChildren();
     if (!asked.length || !pages) { status.textContent = ""; return; }
-    const found = pages.map((page) => [score(page, asked), page]).filter(([points]) => points)
-      .sort((a, b) => b[0] - a[0]).slice(0, 12);
+    const found = matches(asked, 12);
     status.textContent = found.length ? `${found.length === 12 ? "The best 12" : found.length} ${found.length === 1 ? "page" : "pages"}` : "Nothing found. Try fewer words.";
     for (const [, page] of found) {
       const head = place(page, asked);
       const item = document.createElement("li"), link = document.createElement("a");
       const title = document.createElement("strong"), kind = document.createElement("small"), about = document.createElement("span");
-      link.href = page.u + (head ? "#" + head[0] : "");
+      link.href = destination(page, head);
       title.textContent = page.t;
       kind.textContent = page.k;
       about.textContent = head ? head[1] : page.d;
@@ -85,7 +136,7 @@ if (opener && window.HTMLDialogElement) {
     input.select();
     if (pages) return;
     try {
-      pages = (await (await fetch(base + "search.json")).json()).map((page) => ({ ...page, w: words(page.w).join(" ") }));
+      await loadPages();
       show();
     } catch {
       status.textContent = "The search list didn't load. The menu has every page.";

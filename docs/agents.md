@@ -1,5 +1,7 @@
 # Connect Google Search Console to Claude, Codex or any agent
 
+For browser tools without a connected property, see [WebMCP setup and example prompts](webmcp.md).
+
 Your agent has to be able to run commands and read files on your computer, or use MCP. It runs reports that are already written, so it doesn't
 make up its own SQL.
 
