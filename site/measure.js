@@ -44,16 +44,22 @@ const Measure = (() => {
     const percent = value.endsWith("%");
     if (percent) value = value.slice(0, -1);
     const comma = value.lastIndexOf(","), dot = value.lastIndexOf(".");
-    if (comma >= 0 && dot >= 0) value = comma > dot ? value.replace(/\./g, "").replace(",", ".") : value.replace(/,/g, "");
-    else if (comma >= 0) value = !percent && /^-?\d{1,3}(,\d{3})+$/.test(value) ? value.replace(/,/g, "") : value.replace(",", ".");
-    if (!/^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(value)) return null;
+    // With both signs in it the last one is for decimals, and the other has to group by three: 1,234.00 and 1.234,00 are numbers and 12,34.00 isn't.
+    if (comma >= 0 && dot >= 0) { if (!(comma > dot ? /^-?[1-9]\d{0,2}(\.\d{3})+,\d/ : /^-?[1-9]\d{0,2}(,\d{3})+\.\d/).test(value)) return null; value = comma > dot ? value.replace(/\./g, "").replace(",", ".") : value.replace(/,/g, ""); }
+    else if (comma >= 0) value = !percent && /^-?[1-9]\d{0,2}(,\d{3})+$/.test(value) ? value.replace(/,/g, "") : value.replace(",", ".");
+    if (!/^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(value) || !Number.isFinite(Number(value))) return null;
     return percent ? Number(value) / 100 : Number(value);
   };
 
   // Clicks and impressions are whole, so in 1.000 the dot can only be for thousands. 5.0 is 5, as a spreadsheet can write it. 1.5 and 10% aren't counts.
   const wholeNumber = (text) => {
-    const written = String(text ?? "").trim(), value = /%/.test(written) ? null : number(/^\d{1,3}(\.\d{3})+$/.test(written) ? written.replace(/\./g, "") : written);
+    const written = String(text ?? "").trim(), value = /%/.test(written) ? null : number(/^[1-9]\d{0,2}(\.\d{3})+$/.test(written) ? written.replace(/\./g, "") : written);
     return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  };
+  // An average position is 1 or more, and 10% isn't one. No position is in the thousands, so in 3,125 the comma is for decimals.
+  const spotOf = (text) => {
+    const written = String(text ?? "").trim(), value = /%/.test(written) ? null : number(written.replace(/^(\d+),(\d{3})$/, "$1.$2"));
+    return value >= 1 ? value : null;
   };
   // A number from a box on the page. An empty box isn't 0.
   const amount = (text, name, { whole = true, least = 0, most = Infinity } = {}) => {
@@ -124,6 +130,9 @@ const Measure = (() => {
         if (read[0]?.later) { names.reverse(); for (const name of NUMBERS) at[name].reverse(); }
       }
     }
+    // Two columns for the same thing: taking the first would give the clicks to whichever one happens to be on the left.
+    for (const [name, word] of Object.entries({ query: "the search", page: "the page", date: "the date", device: "the device", country: "the country" })) if (at[name]?.length > 1) refuse(`This file has ${at[name].length} columns for ${word}: ${at[name].map((place) => `column ${place + 1} (${cells[0][place].trim()})`).join(" and ")}. Which one do you want to keep? Take the other out and try again.`);
+    if (at.clicks.length === 1 && at.position?.length > 1) refuse(`This file has ${at.position.length} columns for the position and only one for clicks: ${at.position.map((place) => `column ${place + 1} (${cells[0][place].trim()})`).join(" and ")}. Keep the one that goes with the clicks.`);
     const periods = at.clicks.length > 1 ? 2 : 1;
     if (at.clicks.length > 2) refuse("This file has more than two columns of clicks, so I can't tell which periods they are.");
     if (at.clicks.length !== at.impressions.length) refuse("This file has two periods for clicks or for impressions and only one for the other. Export both for the two periods.");
@@ -143,7 +152,7 @@ const Measure = (() => {
     }
     const parts = PARTS.filter((name) => at[name]);
     const take = (row, turn) => {
-      const got = Object.fromEntries(NUMBERS.map((name) => [name, at[name] && at[name][turn] !== undefined ? (name === "clicks" || name === "impressions" ? wholeNumber : number)(row[at[name][turn]]) : null]));
+      const got = Object.fromEntries(NUMBERS.map((name) => [name, at[name] && at[name][turn] !== undefined ? (name === "clicks" || name === "impressions" ? wholeNumber : name === "position" ? spotOf : number)(row[at[name][turn]]) : null]));
       // In a comparison two empty cells or dashes mean that it wasn't shown in that period.
       if (periods === 2 && ["clicks", "impressions"].every((name) => blank(row[at[name][turn]]))) return { clicks: 0, impressions: 0, position: null, empty: true };
       return { clicks: got.clicks, impressions: got.impressions, position: got.impressions ? got.position : null };
@@ -154,7 +163,8 @@ const Measure = (() => {
       if (bad) return ["a number that can't be read", `${cells[0][at[bad][turn]].trim()} is ${(row[at[bad][turn]] || "").trim() || "empty"}`];
       return one.impressions < one.clicks ? ["more clicks than impressions", `${one.clicks} clicks and ${one.impressions} impressions`] : null;
     };
-    const rows = [], left = new Map();
+    // A position that's there and can't be right is taken as unknown. The clicks of its row are still good.
+    const unplaced = { rows: 0, first: null }, rows = [], left = new Map();
     for (const [n, row] of cells.slice(1).entries()) {
       const sides = Array.from({ length: periods }, (_one, turn) => take(row, turn));
       const called = Object.fromEntries(parts.map((part) => [part, (row[at[part][0]] || "").trim()]));
@@ -162,10 +172,12 @@ const Measure = (() => {
       const name = (row[at[parts[0]]?.[0]] || "").trim(), bad = called.date !== undefined && !isDay(called.date) ? ["a date that can't be read"] : sides.map((one, turn) => wrong(one, turn, row)).find(Boolean);
       // The headings are row 1, as in a spreadsheet.
       if (bad) { const [why, cell] = bad, old = left.get(why) || { why, rows: 0, first: cell ? `${name ? `${name}, ` : ""}row ${n + 2}: ${cell}` : name }; old.rows += 1; left.set(why, old); continue; }
+      const off = sides.findIndex((one, turn) => at.position && one.impressions && one.position === null && !blank(row[at.position[turn]]));
+      if (off >= 0) { unplaced.rows += 1; unplaced.first ??= `${name ? `${name}, ` : ""}row ${n + 2}: ${cells[0][at.position[off]].trim()} is ${row[at.position[off]].trim()}`; }
       rows.push({ ...called, ...sides[0], ...(periods === 2 ? { before: sides[1] } : {}) });
     }
     if (!rows.length) refuse(`None of the ${cells.length - 1} rows could be used. ${[...left.values()].map((one) => `${one.rows} with ${one.why}${one.first ? `, such as ${one.first}` : ""}`).join("; ")}. Dates have to look like 2026-11-30, and clicks and impressions are whole numbers.`);
-    return { parts, periods, names, unsure, rows, skipped: total([...left.values()], (one) => one.rows), left: [...left.values()], guess, cut: rows.length >= 1000 && rows.length % 1000 === 0 };
+    return { parts, periods, names, unsure, positions: Boolean(at.position), unplaced, rows, skipped: total([...left.values()], (one) => one.rows), left: [...left.values()], guess, cut: rows.length >= 1000 && rows.length % 1000 === 0 };
   };
 
   // One row for each search or page. A file with dates or devices in it has several.
@@ -448,8 +460,8 @@ const Measure = (() => {
     onlyDays(table);
     if (table.rows.every((one) => one.empty)) refuse(`None of the days in ${which} have data. ${which === "this period" ? "Export the file again a few days later." : "Choose other dates to compare with."}`);
     const days = new Map();
-    for (const row of table.rows.filter((one) => !one.empty)) { const old = days.get(row.date) || { date: row.date, clicks: 0, impressions: 0, sum: 0 }; old.clicks += row.clicks; old.impressions += row.impressions; old.sum += row.position === null ? 0 : sumOf(row); days.set(row.date, old); }
-    return [...days.values()].map(({ sum, ...row }) => ({ ...row, position: row.impressions ? sum / row.impressions + 1 : null })).sort((a, b) => (a.date < b.date ? -1 : 1));
+    for (const row of table.rows.filter((one) => !one.empty)) { const old = days.get(row.date) || { date: row.date, clicks: 0, impressions: 0, sum: 0, placed: 0 }; old.clicks += row.clicks; old.impressions += row.impressions; if (Number.isFinite(row.position)) { old.sum += sumOf(row); old.placed += row.impressions; } days.set(row.date, old); }
+    return [...days.values()].map(({ sum, placed, ...row }) => ({ ...row, position: placed ? sum / placed + 1 : null })).sort((a, b) => (a.date < b.date ? -1 : 1));
   };
   // The latest days against as many before them. The two parts of the change add up to it. The days are chosen once, here, and
   // rows has them as [before, now], so everything that's said about the two periods has to come from the same days.

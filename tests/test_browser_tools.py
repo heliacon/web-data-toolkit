@@ -259,6 +259,11 @@ class Page(unittest.TestCase):
         self.assertEqual(bad["shows"], ""); self.assertIn("None of the 3 rows could be used", bad["says"][0]); self.assertIn("boots, row 2: Clicks is 10%", bad["says"][0])
         self.assertIn("50.0%", good["shows"]); self.assertNotIn("10%", good["says"][0])
 
+    def test_a_position_that_cannot_be_right_is_named(self):
+        bad, good = self.use("analyser", {"paste": "Top queries,Clicks,Impressions,Position\nboots,20,100,10%\nhats,2,100,5\n"}, {"paste": self.ONE})
+        self.assertIn("1 row of the pasted rows has a position that can't be right, such as boots, row 2: Position is 10%.", bad["says"][0]); self.assertIn("The clicks are used", bad["says"][0])
+        self.assertNotIn("can't be right", good["says"][0])
+
     def test_a_draft_that_is_not_used_says_so(self):
         given, note = {"WDT_EXAMPLES": {"queries": self.QUERIES}}, "These rows aren't in use"
         typed, used, other, example = self.use("analyser", {"draft": "Product,Revenue\nboots,100\n"}, {"paste": self.ONE}, {"files": {"two.csv": self.TWO}}, {"example": 1}, window=given)
@@ -571,6 +576,46 @@ class Sums(unittest.TestCase):
             self.assertEqual(([row["query"] for row in got["rows"]], got["left"]), (["socks"], [{"why": "a number that can't be read", "rows": 1, "first": f"boots, row 2: Clicks is {bad}"}]), bad)
         self.refused("boots, row 2: Clicks is 10%", "read(given)", "Top queries,Clicks,Impressions,Position\nboots,10%,100,4\nsocks,1.5,100,6\nhats,12 34,2000,8\n")
         self.assertEqual(self.out("['12 34', '1 234.5', '12 %', '1 2'].map(M.number)"), [None, 1234.5, .12, None])
+
+    def test_two_columns_for_the_same_thing_are_refused(self):
+        """BUG-1371: the first one was taken without a word, so the clicks depended on the order of the columns."""
+        for heads, row, words in (("Top queries,Top queries", "boots,shoes", "2 columns for the search: column 1 (Top queries) and column 2 (Top queries)"), ("Query,Keyword", "boots,shoes", "column 1 (Query) and column 2 (Keyword)"),
+                                  ("Page,Query,URL", "https://www.example.com/a,boots,https://www.example.com/b", "2 columns for the page: column 1 (Page) and column 3 (URL)"), ("Date,Day", "2026-11-01,2026-11-02", "for the date"), ("Device,Devices", "MOBILE,DESKTOP", "for the device"), ("Country,Countries", "fra,gbr", "for the country")):
+            self.refused(words, "read(given)", f"{heads},Clicks,Impressions,Position\n{row},20,100,1\n")
+        self.refused("2 columns for the position and only one for clicks", "read(given)", "Query,Clicks,Impressions,Position,Average position\nboots,20,100,1,9\n")
+        got = self.out("read(given)", "Query,Page,Date,Device,Country,Clicks,Impressions,Position\nboots,https://www.example.com/a,2026-11-01,MOBILE,gbr,20,100,1\n")
+        self.assertEqual((got["parts"], got["rows"][0]["query"], got["rows"][0]["page"]), (["query", "page", "date", "device", "country"], "boots", "https://www.example.com/a"))
+
+    def test_a_position_that_cannot_be_right_is_unknown(self):
+        """BUG-1372: 10% was position 0.1, and -2 and infinity were fine too."""
+        head = "Top queries,Clicks,Impressions,Position\n"
+        for bad in ("10%", "-2", "0", "0.9", "1e309", "abc", "1,2,3"):
+            got = self.out("read(given)", f'{head}boots,20,100,"{bad}"\nsocks,3,100,6\n')
+            self.assertEqual([(row["query"], row["clicks"], row["position"]) for row in got["rows"]], [("boots", 20, None), ("socks", 3, 6)], bad)
+            self.assertEqual((got["skipped"], got["unplaced"]), (0, {"rows": 1, "first": f"boots, row 2: Position is {bad}"}))
+            self.assertEqual([row["position"] for row in self.out("M.curve(read(given).rows)", f'{head}boots,20,100,"{bad}"\nsocks,3,100,6\n')], [6], bad)
+        for good, value in (("1", 1), ("1.0", 1), ("3.2", 3.2), ("3,2", 3.2), ("3,125", 3.125), ("1.000", 1), ("47.35", 47.35), ("", None), ("-", None)):
+            got = self.out("read(given)", f'{head}boots,20,100,"{good}"\n')
+            self.assertEqual((got["rows"][0]["position"], got["unplaced"]["rows"]), (value, 0), good)
+        self.assertEqual(self.out("read(given).unplaced.rows", head + "boots,0,0,0\n"), 0)              # it wasn't shown, so there's no position to have
+        both = "Query,Current clicks,Previous clicks,Current impressions,Previous impressions,Current position,Previous position\nboots,20,10,200,100,4,-5\n"
+        got = self.out("read(given)", both)
+        self.assertEqual((got["rows"][0]["position"], got["rows"][0]["before"]["position"], got["unplaced"]["first"]), (4, None, "boots, row 2: Previous position is -5"))
+
+    def test_a_day_without_a_position_is_not_at_position_one(self):
+        rows = "Date,Clicks,Impressions,Position\n2026-11-01,1,100,\n2026-11-02,1,100,5\n"
+        self.assertEqual([row["position"] for row in self.out("M.daily(read(given))", rows)], [None, 5])
+
+    def test_signs_between_thousands_have_to_be_in_the_right_place(self):
+        """BUG-1373: 12,34.00 was 1,234."""
+        for text, value in (("1,234.00", 1234), ("1.234,00", 1234), ("1,234,567.5", 1234567.5), ("1.234.567,5", 1234567.5), ("-1,234.5", -1234.5), ("1,234.5%", 12.345), ("0,123", .123), ("1,000", 1000),
+                            ("12,34.00", None), ("12.34,00", None), ("1,2345.0", None), ("1.234,567.8", None), ("1,234.567,8", None), ("0,123.5", None), ("1234,567.8", None), ("1,234.", None), ("1e309", None)):
+            self.assertEqual(self.out("M.number(given)", text), value, text)
+        head = "Top queries,Clicks,Impressions,Position\n"
+        for text, clicks in (("1,234.00", 1234), ("1.234,00", 1234), ("1.000", 1000), ("1,000", 1000)):
+            self.assertEqual(self.out("read(given).rows[0].clicks", f'{head}boots,"{text}",2000,5\n'), clicks, text)
+        for text in ("12,34.00", "12.34,00", "0.123"):
+            self.refused(f"boots, row 2: Clicks is {text}", "read(given)", f'{head}boots,"{text}",2000,5\n')
 
     def test_a_week_is_a_date(self):
         for head in ("week_start", "Week start", "Week", "data_date", "date"):
