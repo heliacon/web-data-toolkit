@@ -207,7 +207,6 @@ class Parts(Case):
         self.assertIn("\\' OR", filters.conditions(self.cfg, F.Dialect("bigquery", "p", "d"), {"query": "x' OR 1"})[0][0].replace("or", "OR"))
 
     def test_the_mcp_server_knows_the_same_filters(self):
-        self.assertEqual(mcp_server.FILTERS, filters.NAMES)
         tool = next(tool for tool in mcp_server.TOOLS if tool["name"] == "run_report")
         self.assertLessEqual(set(filters.NAMES), set(tool["inputSchema"]["properties"]))
 

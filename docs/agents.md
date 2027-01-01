@@ -127,4 +127,4 @@ their own and one of those was wrong, so keep `FINDINGS.md` open next to the ans
 ## Check the answer
 
 Every finding names the report it came from. Before you use a figure, run that report yourself or ask the agent for the SQL and see that you get
-the same number.
+the same number. On the MCP server `get_sql` takes the same arguments as `run_report`, such as `device`, `country` and `search_type`, so the SQL is for the same part of your site.

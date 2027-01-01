@@ -21,7 +21,6 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILTERS = ("device", "country", "brand", "group", "page", "query")       # the same as filters.NAMES, because this file runs without the package
 VERSION = "1.4.8"                                         # the release this code belongs to
 PROTOCOL = "2025-06-18"
 SUPPORTED = ("2025-06-18", "2025-03-26", "2024-11-05")
@@ -33,6 +32,23 @@ INSTRUCTIONS = ("Search Console analysis with fixed, tested reports. For a quest
 DATES = {"start": {"type": "string", "description": "first day, YYYY-MM-DD"},
          "end": {"type": "string", "description": "last day, YYYY-MM-DD"},
          "compare": {"type": "string", "enum": ["previous", "yoy"], "description": "previous period (default) or the same weekdays last year"}}
+# What run_report and get_sql both take, so the SQL is always for the same part of the site as the rows. A file of the user's own isn't in
+# here: it goes in the config, under files.
+REPORT = {"report": {"type": "string"}, **DATES,
+          "search_type": {"type": "string", "description": "WEB, IMAGE, VIDEO, NEWS, DISCOVER or GOOGLE_NEWS. Without it, the one in the config"},
+          "exclude": {"type": "string", "description": "days to leave out, YYYY-MM-DD with commas between them"},
+          "device": {"type": "string", "description": "only MOBILE, DESKTOP or TABLET"},
+          "country": {"type": "string", "description": "only one country, by its three letter code such as gbr"},
+          "brand": {"type": "string", "description": "only brand or non-brand searches"},
+          "group": {"type": "string", "description": "only one page group from the config's segments"},
+          "page": {"type": "string", "description": "only this page, by its whole address"},
+          "query": {"type": "string", "description": "only this search"},
+          "grouping": {"type": "string", "description": "a named page grouping from the config's groupings"},
+          "day": {"type": "string", "description": "only for outlier_drivers: the day, YYYY-MM-DD"},
+          "segment": {"type": "string", "description": "only for segment_drill: the segment"},
+          "query_grouping": {"type": "string", "description": "only for query_groups: one of the config's query_groups"},
+          "years": {"type": "integer", "description": "only for seasonality: how many years"},
+          "days": {"type": "integer", "description": "only for forecast: how many days ahead"}}
 TOOLS = [
     {"name": "list_playbooks", "description": "The analysis playbooks and the questions each one answers.",
      "inputSchema": {"type": "object", "properties": {}}},
@@ -43,18 +59,10 @@ TOOLS = [
                      "properties": {"playbook": {"type": "string"}, **DATES}}},
     {"name": "run_report", "description": "Run one named report. Returns its label, notes and rows (up to 200).",
      "inputSchema": {"type": "object", "required": ["report", "start", "end"],
-                     "properties": {"report": {"type": "string"}, **DATES,
-                                    "day": {"type": "string", "description": "outlier_drivers: the day, YYYY-MM-DD"},
-                                    "segment": {"type": "string", "description": "segment_drill: the segment"},
-                                    "device": {"type": "string", "description": "only MOBILE, DESKTOP or TABLET"},
-                                    "country": {"type": "string", "description": "only one country, by its three letter code such as gbr"},
-                                    "brand": {"type": "string", "description": "only brand or non-brand searches"},
-                                    "group": {"type": "string", "description": "only one page group from the config's segments"},
-                                    "page": {"type": "string", "description": "only this page, by its whole address"},
-                                    "query": {"type": "string", "description": "only this search"}}}},
-    {"name": "get_sql", "description": "The SQL a report runs, and the days-with-data query to divide by.",
+                     "properties": REPORT}},
+    {"name": "get_sql", "description": "The SQL that run_report runs for the same arguments, and the days-with-data query to divide by. It runs nothing.",
      "inputSchema": {"type": "object", "required": ["report", "start", "end"],
-                     "properties": {"report": {"type": "string"}, **DATES}}},
+                     "properties": REPORT}},
     {"name": "check", "description": "Re-run the recorded known periods. CHANGED means the data moved: stop and say so. NOT MEASURED means there was nothing to compare, which isn't an ok.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "render", "description": "Make report.html (charts and tables) from a run folder. Returns its path.",
@@ -95,6 +103,8 @@ def _plain(tool, a):
             raise ToolError(f"{tool} has no argument {name!r}; it takes {', '.join(known) or 'none'}")
         if isinstance(value, str) and value.startswith("-"):
             raise ToolError(f"{name}: a value cannot start with '-'")
+        if name in ("years", "days") and type(value) is int:
+            continue
         if name != "redact_queries" and (not isinstance(value, str) or "\0" in value):
             raise ToolError(f"{name}: the value must be plain text")
 
@@ -104,6 +114,23 @@ def _dates(a):
     if a.get("compare"):
         out += ["--compare", a["compare"]]
     return out
+
+
+def _report(a):
+    """The report, its dates and every option that was given, for run and for sql."""
+    options = [name for name in REPORT if name not in ("report", *DATES)]
+    return [str(a.get("report", "")), *_dates(a), *(part for name in options if a.get(name) not in (None, "") for part in (f"--{name.replace('_', '-')}", str(a[name])))]
+
+
+def _sql(result):
+    """What sql --json gives, as text: first which part of the site it's for."""
+    lines = ["-- " + " ".join(result["label"].split()), *(f"-- {note}" for note in result["notes"])]
+    for query in result.get("queries", []):
+        lines += [f"-- {query['window']}"] if query["window"] else []
+        lines += ["-- the report: sums for each period", query["sql"] + ";", "", "-- days with data in each period and table: divide the sums by these for per-day values", query["days_sql"] + ";", ""]
+        if "every_day_sql" in query:
+            lines += ["-- the days or weeks with data on the whole site: one without a row above had nothing", query["every_day_sql"] + ";", ""]
+    return "\n".join(lines)
 
 
 def call(cfg, name, a):
@@ -120,12 +147,11 @@ def call(cfg, name, a):
                                          for number, (text, source) in enumerate(result["findings"], 1)]
         return "\n".join(lines + ["", "Limits:"] + [f"- {limit}" for limit in result["limits"]] + ["", f"Saved: {result['saved']} (findings.json in there has the main figures by name)"])
     if name == "run_report":
-        extra = [part for option in ("day", "segment", *FILTERS) if a.get(option) for part in (f"--{option}", a[option])]
-        result = json.loads(cli(cfg, "run", str(a.get("report", "")), *_dates(a), *extra).strip().splitlines()[-1])
+        result = json.loads(cli(cfg, "run", *_report(a)).strip().splitlines()[-1])
         return json.dumps({"label": result["label"], "notes": result["notes"], "rows": result["rows"][:200],
                            "rows_total": len(result["rows"]), "saved": result["saved"]}, default=str)
     if name == "get_sql":
-        return cli(cfg, "sql", str(a.get("report", "")), *_dates(a), json_out=False)
+        return _sql(json.loads(cli(cfg, "sql", *_report(a)).strip().splitlines()[-1]))
     if name == "check":
         return cli(cfg, "check", json_out=False, everything=True)
     if name == "dashboard":

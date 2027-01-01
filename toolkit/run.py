@@ -794,8 +794,11 @@ def print_sql(job):
               "-- days with data in each period and table: divide the sums by these for per-day values\n" + strip_comments(days_query) + ";\n"
               + (f"\n-- the days or weeks with data on the whole site: one without a row above had nothing\n{every_day};\n" if every_day else ""))
     if args.json:
-        print(json.dumps({"report": args.target, "site_url": cfg["site_url"], "engine": "sqlite" if REPORTS[args.target].local else engine, "search_type": search_type, "start": args.start, "end": args.end, "compare": args.compare,
-                          "excluded_days": excluded, "options": {name: value for name, value in known_options(opts).items() if value and (name != "days" or args.target == "forecast")}, "queries": queries}))
+        asked = {name: value for name, value in known_options(opts).items() if value and (name != "days" or args.target == "forecast")}
+        label = f"{args.target}; {cfg['site_url']}; search type {search_type}; {args.start}..{args.end} ({args.compare})" + "".join(f"; {name.replace('_', ' ')} {value}" for name, value in asked.items())
+        in_python = any("(?i)" in query["sql"] for query in queries) and (engine == "sqlite" or REPORTS[args.target].local)
+        print(json.dumps({"label": label + (f"; excluded days {', '.join(excluded)}" if excluded else ""), "queries": queries,
+                          "notes": [f"the sqlite3 shell doesn't know (?i): `python3 -m toolkit.run sql {args.target}` without --json writes it another way"] if in_python else []}))
 
 
 def one_report(job):

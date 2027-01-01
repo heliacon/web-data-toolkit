@@ -495,5 +495,66 @@ class Preview(Saved):
         self.assertIn("`p.d.searchdata_site_impression`", self.preview("overview", *NOVEMBER, "--engine", "bigquery", config=config)["queries"][0]["sql"])
 
 
+class McpScope(Saved):
+    """BUG-1382: get_sql had no device, country or other filter, so it showed the SQL for the whole site next to rows for a part of it."""
+    DATES = {"start": "2026-10-01", "end": "2026-11-30"}
+
+    def setUp(self):
+        super().setUp()
+        from toolkit import mcp_server
+        self.mcp, command = mcp_server, mcp_server.subprocess.run
+        quick = mock.patch.object(mcp_server.subprocess, "run", lambda words, **more: command([*words, "--out", str(self.out)], **more))          # not in the checkout
+        quick.start(); self.addCleanup(quick.stop)
+
+    def both(self, config, **asked):
+        """(the rows, the saved SQL, what get_sql says) for the same arguments."""
+        given = {**self.DATES, **asked}
+        found = json.loads(self.mcp.call(config, "run_report", given))
+        return found, (pathlib.Path(found["saved"]) / "query.sql").read_text().strip(), self.mcp.call(config, "get_sql", given)
+
+    def test_the_sql_is_for_the_same_part_as_the_rows(self):
+        config = self.site("a", default_search_type="WEB"); self.sql("a", "UPDATE searchdata_site_impression SET device = 'MOBILE' WHERE query = 'acme shoes'")
+        cases = [{"device": "MOBILE"}, {"country": "gbr"}, {"brand": "brand"}, {"group": "depth1"}, {"page": "https://example.com/a"}, {"query": "red shoes"}, {"exclude": "2026-11-05"}, {"search_type": "web", "device": "mobile"}, {"compare": "yoy"}]
+        whole = self.both(config, report="overview")[1]
+        for asked in cases:
+            with self.subTest(asked=asked):
+                found, ran, said = self.both(config, report="overview", **asked)
+                self.assertTrue(found["rows"]); self.assertIn(ran, said); self.assertNotEqual(ran, whole)
+                self.assertIn(str(list(asked.values())[-1]), said.splitlines()[0])
+        for report, more in (("outlier_drivers", {"day": "2026-10-20"}), ("segment_drill", {"segment": "depth1"}), ("seasonality", {"years": 2}), ("weekly", {"device": "MOBILE"})):
+            with self.subTest(report=report):
+                _found, ran, said = self.both(config, report=report, **more)
+                for query in ran.split("\n;\n"):
+                    self.assertIn(query, said)
+        self.assertIn("the days or weeks with data on the whole site", said)
+
+    def test_an_option_that_does_not_fit_is_refused_by_both(self):
+        config = self.site("a")
+        for tool in ("run_report", "get_sql"):
+            for asked, said in (({"report": "overview", "day": "2026-11-10"}, "overview doesn't use --day: it's for outlier_drivers"), ({"report": "weekly", "compare": "yoy"}, "weekly doesn't use --compare"),
+                                ({"report": "overview", "device": "PHONE"}, "no device 'PHONE'"), ({"report": "overview", "limit": "5"}, "has no argument 'limit'"), ({"report": "overview", "years": [1]}, "years: the value must be plain text"),
+                                ({"report": "overview", "start": "3 November"}, "'3 November' is not a YYYY-MM-DD date"), ({"report": "overview", "days": -5}, "--days needs to be 1 or more")):
+                with self.subTest(tool=tool, asked=asked), self.assertRaises(self.mcp.ToolError) as error:
+                    self.mcp.call(config, tool, {**self.DATES, **asked})
+                self.assertIn(said, str(error.exception))
+        self.assertTrue(self.both(config, report="overview")[0]["rows"])
+
+    def test_both_tools_take_the_same_arguments_and_all_of_them_reach_the_command(self):
+        takes = {tool["name"]: tool["inputSchema"]["properties"] for tool in self.mcp.TOOLS}
+        self.assertEqual(takes["run_report"], takes["get_sql"])
+        everything = {name: 3 if kind["type"] == "integer" else "x" for name, kind in takes["get_sql"].items()}
+        with mock.patch.object(self.mcp, "cli", return_value='{"label": "", "notes": [], "rows": [], "saved": ""}') as sent:
+            for tool in ("run_report", "get_sql"):
+                self.mcp.call("c", tool, everything)
+        run_words, sql_words = (call.args[1:] for call in sent.call_args_list)
+        self.assertEqual((run_words[0], sql_words[0], run_words[1:]), ("run", "sql", sql_words[1:])); self.assertEqual(len([word for word in sql_words if word.startswith("--")]), len(everything) - 1)
+        self.assertEqual({name.replace("-", "_") for name in (word[2:] for word in sql_words if word.startswith("--"))} | {"file"}, {"start", "end", "compare", "search_type", "exclude", *run.CHOICES})
+
+    def test_all_rows_are_counted_when_200_are_given(self):
+        config = self.site("a"); self.sql("a", "".join(f"INSERT INTO searchdata_url_impression VALUES ('2026-11-05','{demo.SITE}','https://example.com/p{n}','q',0,0,'gbr','WEB','DESKTOP',10,1,30.0);" for n in range(250)))
+        found = json.loads(self.mcp.call(config, "run_report", {"report": "page_list", **self.DATES}))
+        self.assertEqual((len(found["rows"]), found["rows_total"]), (200, 253))
+
+
 if __name__ == "__main__":
     unittest.main()
