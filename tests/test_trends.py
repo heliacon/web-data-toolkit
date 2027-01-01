@@ -550,9 +550,20 @@ class Parts(unittest.TestCase):
             under = ",80\nGrand total,80\n(not set),\n# end of file\n# -----\nNth day,Sessions\n0,5\n"
             write("Landing page,Sessions\n/a,50\n/z,30\n" + under)
             self.assertEqual({key: one[1] for key, one in next(one for one in outside.analytics(cfg) if isinstance(one, dict)).items()}, {"example.com/a": 50, "example.com/z": 30})
-            for heading in ("Landing page,28-day active users", "Nth day,30 days", "Nth week,Sessions"):           # a heading can have a number in it
-                write("Landing page,Sessions\n/a,50\n/z,30\n" + under.replace("Nth day,Sessions", heading))
-                self.assertEqual({key: one[1] for key, one in next(one for one in outside.analytics(cfg) if isinstance(one, dict)).items()}, {"example.com/a": 50, "example.com/z": 30}, heading)
+            for heading in ("Landing page,28-day active users", "Nth day,30 days", "Nth week,Sessions", "Nth day,/home,/shop", "Country,GA4 sessions", "Country,Revenue 2026", "Event,Week 1", "Event,Top 10 events", "Country,,Users", "Country,7 day", "Country,Q4"):           # a heading can have a number in it
+                write("Landing page,Sessions\n/a,50\n/z,30\n" + under.replace("Nth day,Sessions\n0,5", heading + "\nUK,4,5"))
+                _path, _count, found, unnamed, *_rest = outside.analytics(cfg)
+                self.assertEqual(({key: one[1] for key, one in found.items()}, unnamed), ({"example.com/a": 50, "example.com/z": 30}, 0), heading)
+            write("Landing page,Sessions\n/a,50\n/z,30\n# Start date: 20261101\nCountry,2025\nUK,5\n")
+            self.assertEqual({key: one[1] for key, one in next(one for one in outside.analytics(cfg) if isinstance(one, dict)).items()}, {"example.com/a": 50, "example.com/z": 30})
+            write("Landing page,Sessions\n/a,50\n# my note\n/z,30\n")
+            self.assertEqual({key: one[1] for key, one in next(one for one in outside.analytics(cfg) if isinstance(one, dict)).items()}, {"example.com/a": 50, "example.com/z": 30})
+            write("Landing page,Sessions\n/a,50\n# my note\n(other),12x\n")
+            with self.assertRaisesRegex(ValueError, "'12x' isn't a number"):
+                outside.analytics(cfg)
+            write(",,\n,,\n")
+            with self.assertRaisesRegex(ValueError, "is empty"):
+                outside.analytics(cfg)
             write("Session source,Sessions\nchatgpt.com,10\ngoogle,20\n" + under.replace(",80\n", "", 1))
             self.assertEqual(outside.derive_visits([{"clicks": 100}], cfg, both, both, [], {})[0][0]["share_of_visits_pct"], 33.33)
             write("Session source,Sessions\nchatgpt.com,5\ngoogle,\nbing,10\n")

@@ -92,26 +92,44 @@ def number(text, path, what, whole=False, comma=False, percent=False):
     return -value if hit["open"] or hit["sign"] == "-" or hit["within"] or hit["inner"] else value
 
 
-def like_heading(cell):
-    """Whether this can be the name of a column. One can have a number in it, such as 28-day active users or 30 days, and an amount or an address can't be one."""
-    return bool(cell) and not lists.is_address(cell) and (not re.search(r"\d", cell) or bool(re.search(r"\d+[\s-]days?\b", cell, re.I)) or len(re.findall(r"[^\W\d_]{2,}", cell)) > 2)
+def is_amount(cell):
+    """Whether a cell has an amount in it or looks like somebody meant one, such as 12x. The name of a column can have a number in it too: GA4 sessions, Week 1, 30 days."""
+    try:
+        number(cell, "", "")
+        return True
+    except ValueError:
+        return bool(re.match(r"[-+(]?\d", cell)) and len(re.findall(r"[^\W\d_]", cell)) < 4 and not re.search(r"\d[\s-]?d(ay)?s?\b", cell, re.I)
+
+
+def is_day(cell):
+    try:
+        return bool(cell and day_in(cell, ""))
+    except ValueError:
+        return False
+
+
+def starts_a_table(cells):
+    """Whether a row after a note has headings: no amount, no day and no address in front. A row that can't be read isn't a heading, or the rest of the file would go without a word."""
+    filled = [cell for cell in cells[1:] if cell]
+    return bool(cells[0] and filled) and not lists.is_address(cells[0]) and not any(map(is_day, cells)) and not any(map(is_amount, filled))
 
 
 def first_table(rows):
     """The rows of the first table, without the lines of text that start with #. Google Analytics puts those between its tables, and the next table
-    isn't about the same thing. It starts with headings, so after a note of your own the rows go on."""
+    isn't about the same thing. Its lines have the dates of the next table in them, or headings follow. After a note of your own the rows go on."""
     cells = [[cell or "" for cell in row.values() if isinstance(cell, str)] for row in rows]
-    out, ruled, n = [], False, 0
+    out, n = [], 0
     while n < len(rows):
         if not re.match(r"#(\s|-|$)", cells[n][0]) or any(cells[n][1:]):               # "# 1002" can also be the number of an order
             out.append(rows[n])
             n += 1
             continue
+        ruled = dated = False
         while n < len(rows) and (re.match(r"#(\s|-|$)", cells[n][0]) and (ruled or not any(cells[n][1:]))):
             ruled = ruled or bool(re.match(r"#\s*-{3}", cells[n][0]))
+            dated = dated or bool(re.match(r"#\s*(start|end) date\b", cells[n][0], re.I))
             n += 1
-        ruled = False
-        if n < len(rows) and len(cells[n]) > 1 and cells[n][0] and not lists.is_address(cells[n][0]) and all(map(like_heading, cells[n][1:])):
+        if dated or n < len(rows) and starts_a_table([*cells[n], *rows[n].get(None, ())]):
             break
     return out
 

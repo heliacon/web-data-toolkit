@@ -606,12 +606,22 @@ class PageTestRules(Site):
     def test_sales_next_to_an_amount_that_cannot_be_read_are_never_dropped(self):
         file = self.folder / "orders.csv"; self.cfg["files"] = {"outcomes": str(file)}; page = self.urls[0]
         for more, says in ((",,7,soon", "row 3 has no date and no address and an amount that can't be read ('soon' for revenue)"), (f"2026-06-01,{page},2,12,50", "row 3 has more cells than there are headings"),
-                           (f"2026-06-01,{page},1,234,99.50", "row 3 has more cells than there are headings"), (f"2026-06-01,{page},0,0,50", "row 3 has more cells than there are headings")):
+                           (f"2026-06-01,{page},1,234,99.50", "row 3 has more cells than there are headings"), (f"2026-06-01,{page},0,0,50", "row 3 has more cells than there are headings"),
+                           (f"2026-06-01,{page},1,1,234.50 EUR", "row 3 has more cells than there are headings"), (f"2026-06-01,{page},1,12,50 €", "row 3 has more cells than there are headings")):
             with self.subTest(more=more):
                 file.write_text(f"date,url,conversions,revenue\n2026-06-01,{page},3,10\n{more}\n")
                 with self.assertRaises(P.Unusable) as said:
                     P.outcomes(self.cfg)
                 self.assertIn(says, str(said.exception))
+
+    def test_a_column_without_a_heading_is_no_split_amount(self):
+        file = self.folder / "orders.csv"; self.cfg["files"] = {"outcomes": str(file)}; page = self.urls[0]
+        for extra in (("1001", "1002"), ("0", "0"), ("7", "123")):
+            file.write_text("date,url,conversions,revenue\n" + "".join(f"2026-06-0{n},{page},{n},{n}0,{one}\n" for n, one in enumerate(extra, 1)))
+            _columns, rows, _told = P.outcomes(self.cfg); self.assertEqual([row[2:] for row in rows], [(1, 10), (2, 20)], extra)
+        file.write_text(f"date,url,conversions,revenue\n2026-06-01,{page},1,12,50\n2026-06-02,{page},1,8,25\n")          # every amount is split, so it isn't a column
+        with self.assertRaisesRegex(P.Unusable, "needs quotes, or the last column needs a heading"):
+            P.outcomes(self.cfg)
 
     def test_the_number_of_a_row_and_the_sum_of_the_file_are_right(self):
         file = self.folder / "orders.csv"; self.cfg["files"] = {"outcomes": str(file)}; page = self.urls[0]

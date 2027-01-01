@@ -110,6 +110,8 @@ def table(path):
     mark = told[1] if told else max(",;\t", key=lines[0].count)
     # An empty line is a row in a spreadsheet and a line break inside quotes isn't, and the reader sees both the same way.
     found = [(place, [cell.strip() for cell in row]) for place, row in enumerate(csv.reader(lines, delimiter=mark if mark in lines[0] else ","), first) if any(cell.strip() for cell in row)]
+    if not found:
+        raise ValueError(f"{path} is empty")
     places, rows = [place for place, _row in found], [row for _place, row in found]
     if any(is_address(cell) for cell in rows[0]):
         heads = [str(n) for n in range(len(rows[0]))]
