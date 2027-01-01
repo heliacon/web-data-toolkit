@@ -39,6 +39,21 @@ ONE_PERIOD = ("brand_helper", "outlier_days", "weekly", "segment_helper", "ai_sh
 NO_BREAK_NOTE = ("forecast", "weekly", "index_status", "index_changes", "sitemap_gaps", "segment_helper", "brand_helper", "outlier_days", "outlier_drivers")
 
 
+# The options that only some reports read, and the reports that set the dates they compare themselves.
+ONLY_FOR = {"day": ("outlier_drivers",), "segment": ("segment_drill",), "years": ("seasonality",), "query_grouping": ("query_groups",), "days": ("forecast",),
+            "file": ("page_list", "internal_links", "orphan_pages", "moved_pages", "moved_weeks", "moved_index", "analytics_compare", "wrong_page", "page_value", "ai_visits")}
+OWN_COMPARISON = ("outlier_drivers", "update_windows", "update_drivers", "yoy_monthly", "seasonality")
+
+
+def refuse_options(report, asked):
+    """Stops on an option that this report would accept and do nothing with. asked has the options that somebody gave."""
+    for name, reports in ONLY_FOR.items():
+        if name in asked and report not in reports:
+            raise SystemExit(f"{report} doesn't use --{name.replace('_', '-')}: it's for {' and '.join([', '.join(reports[:-1]), reports[-1]] if reports[1:] else reports)}")
+    if asked.get("compare") == "yoy" and (report in ONE_PERIOD or report in OWN_COMPARISON):
+        raise SystemExit(f"{report} doesn't use --compare: it {'has its own dates to compare with' if report in OWN_COMPARISON else 'is about one period'}")
+
+
 def break_notes(cfg, result):
     """A CHECK note for each known break in Google's data that the report's dates touch. The playbooks list these as limits."""
     if result["report"] in NO_BREAK_NOTE:
@@ -165,11 +180,14 @@ def translate(sql, cfg, engine, sets=()):
     turns SQLite date functions into BigQuery ones."""
     dialect = Dialect(engine, cfg.get("project"), cfg.get("dataset"))
     sql = strip_comments(sql)
+    swaps = {}
     for pair in sets:
         old, equals, new = pair.partition("=")
         if not old or not equals:
             raise SystemExit(f"--set {pair!r} needs the form OLD=NEW")
-        sql = sql.replace(old, new)
+        swaps.setdefault(old, new)
+    if swaps:                                              # all at once, so a new date that is also an old one isn't replaced again
+        sql = re.sub("|".join(re.escape(old) for old in sorted(swaps, key=len, reverse=True)), lambda match: swaps[match.group(0)], sql)
     sql = sql.replace("'sc-domain:example.com'", dialect.string(cfg["site_url"]))
     # Table names with a project and dataset in front, then bare table names.
     sql = re.sub(r"`?[\w-]+\.[\w-]+\.(searchdata_(?:site|url)_impression)`?", lambda match: dialect.table(match.group(1)), sql)
@@ -183,6 +201,27 @@ def translate(sql, cfg, engine, sets=()):
         if leftover:
             raise SystemExit(f"SQLite date functions left after translation: {leftover}")
     return sql
+
+
+def search_types_in(sql):
+    """The search types that a query names, and whether it's a list of the ones to leave out."""
+    named = re.search(r"\bsearch_type\s*(=|IN|NOT\s+IN)\s*\(?\s*('\w+'(?:\s*,\s*'\w+')*)", strip_comments(sql), re.I)
+    return (re.findall(r"\w+", named.group(2)), named.group(1).upper().startswith("NOT")) if named else ([], False)
+
+
+def instead(sql, start=None, end=None, search_type=None):
+    """The --set options that do for this file what --start, --end and --search-type do for a report."""
+    sql, out = strip_comments(sql), []
+    days = sorted(set(re.findall(r"'(\d{4}-\d{2}-\d{2})'", sql)))
+    if start or end:
+        if len(days) == 2:
+            out += [f"--set {old}={new}" for old, new in zip(days, (start, end)) if new and new != old]
+        elif days:
+            out += [f"--set {day}=YYYY-MM-DD" for day in days]
+    types, leaves_out = search_types_in(sql)
+    if search_type and len(types) == 1 and not leaves_out:
+        out.append(f"--set \"'{types[0]}'='{search_type.upper()}'\"")
+    return out
 
 
 def run_sqlite(sql, cfg):

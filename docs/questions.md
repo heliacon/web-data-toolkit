@@ -202,7 +202,7 @@ If you can't decide, run `ask diagnose` or `ask traffic_change` first and then `
 | What can I see from a Search Console export, without installing anything? | The [CSV analyser](../site/tools/csv-analyser.md) on the website |
 | Is the brand pattern right? | `run brand_helper` lists queries that might be your brand spelt differently |
 | Which URL patterns should the segments use? | `run segment_helper` shows how your URLs group together |
-| I want one of the SQL reports | `sqlfile <file in queries> [--set OLD=NEW]` (fills in your property and the BigQuery date functions) |
+| I want one of the SQL reports | `sqlfile <file in queries> [--set OLD=NEW]` (fills in your property and the BigQuery date functions. The dates are in the file, so `--set` changes them and `--start` is refused) |
 
 `python3 -m toolkit.run playbooks` lists the playbooks and `python3 -m toolkit.run list` lists every report.
 

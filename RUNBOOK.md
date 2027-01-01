@@ -306,6 +306,11 @@ per-day values and shares. For the reports in `queries/`, use `sqlfile`, which f
 ```
 python3 -m toolkit.run sqlfile queries/site/site_overview.sql
 ```
+The file has its own dates and search type, so `--start`, `--exclude` and the other report options don't work here. Replace the dates with `--set`:
+```
+python3 -m toolkit.run sqlfile queries/site/site_overview.sql \
+  --set 2026-09-01=2026-11-01 --set 2026-09-30=2026-11-30
+```
 
 ## History
 

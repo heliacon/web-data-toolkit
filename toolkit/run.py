@@ -31,8 +31,8 @@ from . import events, monitor, newtest, pages, sites, watching
 from .config import HERE, ROOT, did_you_mean, load_config, write_config
 from .dashboard import LONG, REPORTS_USED, dashboard, reports_for
 from .events import events_sync
-from .fetch import (break_notes, check_date, check_dates, dry_run_bytes, engine_of, known_report, latest_day, needs_whole_site, only_pages, period_totals, run_report, runner_for,
-                    strip_comments, translate, windows)
+from .fetch import (break_notes, check_date, check_dates, dry_run_bytes, engine_of, known_report, latest_day, instead, needs_whole_site, only_pages, period_totals, refuse_options, run_report, runner_for,
+                    search_types_in, strip_comments, translate, windows)
 from .filters import BRANDS, NAMES as FILTERS, check as check_filters
 from .files import read_csv, read_json, read_text, write_json, write_text
 from .pack import pack
@@ -347,6 +347,43 @@ def only_used(job, command):
         raise SystemExit(f"{command} doesn't use {' or '.join(given)}" + (". The file with conversions goes in the config, as outcomes in files" if "--file" in given else ""))
 
 
+# What each command uses. All of them share one parser, so without this an option would be accepted and do nothing. The test commands have
+# a list of their own, and a command that says more about an option it refuses has it here.
+PERIOD, CHOICES = ("start", "end", "compare", "search_type", "exclude"), ("day", "years", "grouping", "query_grouping", "segment", "days", "file", *FILTERS)
+ALERTS = ("search_type", "exclude", "recent_days", "baseline_weeks", "alert_drop", "alert_min_clicks", "also", "notify")
+USES = {"list": (), "playbooks": (), "render": (), "pack": ("redact_queries",), "sqlfile": ("set",), "check": (), "record": ("start", "end", "search_type", "label"),
+        "ask": (*PERIOD, "month", "estimate", "grouping", "query_grouping", "years", "file"), "run": (*PERIOD, *CHOICES), "sql": (*PERIOD, *CHOICES), "portfolio": (*PERIOD, *CHOICES, "configs"),
+        "refresh": (*ALERTS, "start", "end", "days"), "alerts": (*ALERTS, "end", "grouping"), "impact": ("start", "end", "search_type", "exclude", "grouping", "impact_days"),
+        "dashboard": (*PERIOD, *FILTERS, "grouping", "serve", "port", "max_age"), "pages": (*PERIOD, "by"), "sites": (*PERIOD, "days", "configs"),
+        "event": ("date", "what", "kind", "confidence"), "events": ("write",)}
+
+
+def refuse_unused(args, given, defaults, error):
+    """Stops on an option that this command doesn't use, before anything runs. given has the options that were typed. One with the value
+    it has anyway changes nothing, except for a .sql file, which has dates and a search type of its own."""
+    command = args.action
+    if command not in USES:
+        return
+    unused = [name for name in vars(given) if name not in ("action", "target", "more", "name", "config", "engine", "out", "json", *USES[command]) and (command == "sqlfile" or getattr(args, name) != defaults[name])]
+    if not unused:
+        if command in ("run", "sql", "portfolio") and args.target in REPORTS:
+            refuse_options(args.target, {name: getattr(args, name) for name in vars(given) if name in defaults and getattr(args, name) != defaults[name]})
+        return
+    said = f"{command} doesn't use {' or '.join('--' + name.replace('_', '-') for name in unused)}"
+    if command != "sqlfile":
+        raise SystemExit(said)
+    if not args.target or not os.path.isfile(args.target):
+        error("sqlfile needs a path to a .sql report")
+    for name in ("start", "end"):
+        if name in unused:
+            check_date(getattr(args, name), f"--{name}")
+    wanted = {name: getattr(args, name) for name in ("start", "end", "search_type") if name in unused}
+    swaps = instead(read_text(args.target), **wanted) if wanted else []
+    raise SystemExit(said + ", because the file has its own dates and filters" + (f". Use {' '.join(swaps)}" if swaps else "")
+                     + (". Each YYYY-MM-DD is a date of yours" if any(swap.endswith("YYYY-MM-DD") for swap in swaps) else "")
+                     + (f". {'For the rest, change' if swaps else 'Change'} a copy of the file" if len(unused) > len(wanted) or not swaps and not wanted else ""))
+
+
 def page_reports(job):
     """pages and test: one row for each page, or a page test."""
     if job.args.action == "test":
@@ -406,10 +443,24 @@ def run_sql_file(job):
     args, cfg, engine = job.args, job.cfg, job.engine
     if not args.target or not os.path.isfile(args.target):
         job.error("sqlfile needs a path to a .sql report")
-    sql = translate(read_text(args.target), cfg, engine, args.set)
+    text = read_text(args.target)
+    for pair in args.set:
+        old, equals, _new = pair.partition("=")
+        if old and equals and old not in strip_comments(text):
+            raise SystemExit(f"--set {pair!r}: the file doesn't have {old!r}, so nothing would change")
+    sql = translate(text, cfg, engine, args.set)
+    types, leaves_out = search_types_in(sql)
+    usual = (cfg.get("default_search_type") or "WEB").upper()
+    notes = ["dates and url patterns are the file's own unless replaced with --set"]
+    if types:
+        notes.append(f"the file is about {'every search type except ' if leaves_out else ''}{' and '.join(types)}")
+        if (usual in types) == leaves_out:
+            notes.append(f"CHECK: your config is about {usual} and the file isn't")
+    if job.excluded:
+        notes.append("CHECK: the days in exclude_days in your config are counted here, because the file doesn't leave them out")
     rows, bytes_processed = runner_for(engine)(sql, cfg)
-    res = {"report": os.path.basename(args.target), "label": f"{args.target}; engine {engine}; replacements {args.set or 'none'}",
-           "rows": rows, "notes": ["dates and url patterns are the file's own unless replaced with --set"], "sql": sql,
+    res = {"report": os.path.basename(args.target), "label": f"{args.target}; engine {engine}" + (f"; search type {types[0]}" if len(types) == 1 and not leaves_out else "") + f"; replacements {args.set or 'none'}",
+           "rows": rows, "notes": notes, "sql": sql,
            "bytes_processed": bytes_processed, "site_url": cfg["site_url"]}
     show(res, save(res, args.out, "sqlfile_" + os.path.basename(args.target)[:-4], {"engine": engine}), args.json)
 
@@ -812,6 +863,10 @@ def main(argv=None):
     parser.add_argument("--alert-min-clicks", type=float, default=0, help="refresh: only alert on segments with at least this many clicks per day before (your floor)")
     parser.add_argument("--out", default=os.path.join(ROOT, "runs"))
     args = parser.parse_args(argv)
+    defaults = vars(parser.parse_args([args.action]))
+    for option in parser._actions:                         # read once more without the defaults, for the options that were typed
+        option.default = argparse.SUPPRESS
+    given = parser.parse_args(argv)
     for option in ("days", "years", "recent_days", "baseline_weeks", "impact_days"):
         if getattr(args, option) is not None and getattr(args, option) < 1:
             raise SystemExit(f"--{option.replace('_', '-')} needs to be 1 or more")
@@ -829,7 +884,8 @@ def main(argv=None):
 
     # These work on a saved run or on several configs, so they come before the config is read.
     before_config = {"list": list_reports, "playbooks": list_playbooks, "pack": make_pack, "render": make_page, "portfolio": portfolio, "sites": several_sites}
-    job = Job(args, parser.error, vars(parser.parse_args([args.action])))
+    refuse_unused(args, given, defaults, parser.error)
+    job = Job(args, parser.error, defaults)
     if args.action in before_config:
         return before_config[args.action](job)
     if args.action == "dashboard" and args.target:

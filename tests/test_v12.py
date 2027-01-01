@@ -372,7 +372,7 @@ class CommandHints(unittest.TestCase):
     def says(self, message, *command, dates=("2026-11-03", "2026-11-30")):
         """The command stops with this message, not with a traceback, and saves nothing."""
         with tempfile.TemporaryDirectory() as out:
-            r = subprocess.run([sys.executable, "-m", "toolkit.run", *command, "--start", dates[0], "--end", dates[1], "--out", out,
+            r = subprocess.run([sys.executable, "-m", "toolkit.run", *command, *(() if command[0] == "alerts" else ("--start", dates[0])), "--end", dates[1], "--out", out,
                                 "--config", str(pathlib.Path(self.tmp.name) / "config.json")], cwd=ROOT, capture_output=True, text=True)
             self.assertNotEqual(r.returncode, 0); self.assertIn(message, r.stderr); self.assertNotIn("Traceback", r.stderr)
             self.assertEqual(list(pathlib.Path(out).iterdir()), [])

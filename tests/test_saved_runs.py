@@ -276,5 +276,119 @@ class KnownPeriods(Saved):
         self.assertIn("ok      2026-10-01", text); self.assertIn("NOT MEASURED old", text); self.assertIn("1 known period(s) not measured", text)
 
 
+class UsedOptions(Saved):
+    """BUG-1379: sqlfile took --start, --exclude and --search-type and gave the same numbers as without them."""
+    FILE = "queries/site/site_overview.sql"
+
+    def stopped(self, *words, config=None):
+        saved = lambda: sorted(self.out.iterdir()) if self.out.exists() else []
+        before = saved(); code, said, error = self.go(*words, config=config)
+        self.assertEqual((code, said, saved()), (1, "", before), words)
+        return error
+
+    def clicks(self, *words, config):
+        code, said, error = self.go("sqlfile", self.FILE, *words, "--json", config=config)
+        self.assertEqual(code, 0, error); return json.loads(said)["rows"][0]["clicks"]
+
+    def test_a_sql_file_refuses_what_it_cannot_do_and_says_how(self):
+        config = self.site("a")
+        said = self.stopped("sqlfile", self.FILE, "--start", "2026-11-01", "--end", "2026-11-30", config=config)
+        self.assertIn("sqlfile doesn't use --start or --end, because the file has its own dates and filters. Use --set 2026-09-01=2026-11-01 --set 2026-09-30=2026-11-30", said)
+        self.assertEqual(self.clicks("--set", "2026-09-01=2026-11-01", "--set", "2026-09-30=2026-11-30", config=config), 15 * 9 + 9 * 21)         # what it says to use
+        self.assertEqual(self.clicks(config=config), 450)
+        self.assertIn("""Use --set "'WEB'='IMAGE'\"""", self.stopped("sqlfile", self.FILE, "--search-type", "image", config=config))
+        self.assertIsNone(self.clicks("--set", "'WEB'='IMAGE'", config=config))
+        self.assertIn("doesn't use --exclude, because the file has its own dates and filters. Change a copy of the file", self.stopped("sqlfile", self.FILE, "--exclude", "2026-09-01", config=config))
+        self.assertIn("doesn't use --compare", self.stopped("sqlfile", self.FILE, "--compare", "previous", config=config))          # also the value it has anyway
+        self.assertIn("'today' is not a YYYY-MM-DD date", self.stopped("sqlfile", self.FILE, "--end", "today", config=config))
+
+    def test_a_file_with_two_periods_names_every_date(self):
+        said = self.stopped("sqlfile", "queries/site/comparisons/site_compare_mom.sql", "--start", "2026-11-01", config=self.site("a"))
+        self.assertIn("Use --set 2026-08-01=YYYY-MM-DD --set 2026-08-31=YYYY-MM-DD --set 2026-09-01=YYYY-MM-DD --set 2026-09-30=YYYY-MM-DD. Each YYYY-MM-DD is a date of yours", said)
+
+    def test_dates_are_replaced_all_at_once(self):
+        config = self.site("a")
+        code, said, error = self.go("sqlfile", "queries/site/comparisons/site_compare_mom.sql", "--json", "--set", "2026-08-01=2026-09-01", "--set", "2026-08-31=2026-09-30",
+                                    "--set", "2026-09-01=2026-10-01", "--set", "2026-09-30=2026-10-31", config=config)
+        row = json.loads(said)["rows"][0]
+        self.assertEqual((code, row["clicks_now"], row["clicks_prev"]), (0, 31 * 15 + 300, 450))          # one after the other made both of them October
+
+    def test_a_replacement_that_finds_nothing_is_refused(self):
+        self.assertIn("the file doesn't have '2026-09-31'", self.stopped("sqlfile", self.FILE, "--set", "2026-09-31=2026-11-30", config=self.site("a")))
+
+    def test_the_result_says_which_search_type_it_is_about(self):
+        config = self.site("a", default_search_type="IMAGE", exclude_days=["2026-09-02"])
+        said = json.loads(self.go("sqlfile", self.FILE, "--json", config=config)[1])
+        self.assertIn("; search type WEB;", said["label"]); self.assertIn("CHECK: your config is about IMAGE and the file isn't", said["notes"]); self.assertIn("exclude_days in your config are counted here", str(said["notes"]))
+        fine = json.loads(self.go("sqlfile", self.FILE, "--json", config=self.site("b"))[1])
+        self.assertNotIn("CHECK", str(fine["notes"]))
+        self.assertEqual([fetch.search_types_in(text) for text in ("WHERE search_type NOT IN ('DISCOVER', 'GOOGLE_NEWS')", "WHERE search_type IN ('DISCOVER')", "-- search_type = 'WEB'")],
+                         [(["DISCOVER", "GOOGLE_NEWS"], True), (["DISCOVER"], False), ([], False)])
+
+    def test_every_sql_file_runs_with_what_it_is_told_to_use(self):
+        config, tried = self.site("a"), 0
+        cfg = json.loads(pathlib.Path(config).read_text())
+        for path in sorted((ROOT / "queries").glob("[su]*/**/*.sql")):
+            text = path.read_text(encoding="utf-8")
+            days = [swap.replace("--set ", "").strip('"') for swap in fetch.instead(text, "2026-10-01", "2026-10-31", "image")]
+            self.assertTrue(days, path); fetch.translate(text, cfg, "sqlite", [day for day in days if "YYYY" not in day]); tried += 1
+        self.assertGreater(tried, 30)
+
+    def test_the_other_commands_refuse_too(self):
+        config = self.site("a")
+        for words, option in ((("refresh", "--compare", "yoy"), "--compare"), (("refresh", "--grouping", "x"), "--grouping"), (("alerts", "--start", "2026-11-01"), "--start"), (("check", "--search-type", "IMAGE"), "--search-type"),
+                              (("record", "--start", "2026-10-01", "--end", "2026-10-31", "--exclude", "2026-10-20"), "--exclude"), (("dashboard", "--days", "90"), "--days"), (("ask", "diagnose", *NOVEMBER, "--day", "2026-11-10"), "--day"),
+                              (("pages", *NOVEMBER, "--grouping", "x"), "--grouping"), (("list", "--search-type", "IMAGE"), "--search-type")):
+            with self.subTest(words=words):
+                self.assertIn(f"{words[0]} doesn't use {option}", self.stopped(*words, config=config))
+        self.assertEqual(self.go("refresh", "--compare", "previous", config=config)[0], 0)          # what it does anyway
+
+    def test_a_report_refuses_an_option_of_another_report(self):
+        config = self.site("a")
+        for action in ("run", "sql", "portfolio"):
+            more = ("--configs", config) if action == "portfolio" else ()
+            self.assertIn("overview doesn't use --day: it's for outlier_drivers", self.stopped(action, "overview", *NOVEMBER, "--day", "2026-11-10", *more, config=config))
+            self.assertIn("weekly doesn't use --compare: it is about one period", self.stopped(action, "weekly", *NOVEMBER, "--compare", "yoy", *more, config=config))
+        self.assertEqual(self.go("run", "outlier_drivers", *NOVEMBER, "--day", "2026-11-10", config=config)[0], 0)
+        self.assertEqual(self.go("run", "overview", *NOVEMBER, "--compare", "yoy", config=config)[0], 0)
+
+    def test_the_lists_of_options_are_what_the_reports_read(self):
+        """Every report is built with and without each option. Only the ones in the list may differ."""
+        cfg = json.loads(pathlib.Path(self.site("a")).read_text()); cfg["query_groups"] = {"one": {"order": ["a"], "patterns": {"a": "red"}}, "two": {"order": ["b"], "patterns": {"b": "shoes"}}}
+        nowhere, base = str(self.folder / "nowhere.csv"), {"day": "2026-11-10", "segment": "depth1"}
+        differs = {name: set() for name in (*fetch.ONLY_FOR, "compare")}
+
+        def made(report, compare="previous", **more):
+            needs = fetch.REPORTS[report].needs
+            opts = {**base, **({needs: {"page": "https://example.com/a", "query": "red shoes"}[needs]} if needs else {}), **more}
+            try:
+                return [[str(part) for part in window] for window in fetch.windows(report, cfg, "bigquery" if report == "appearance" else "sqlite", "2026-06-01", "2026-11-30", compare, "WEB", [], opts)]
+            except SystemExit as error:
+                return str(error)
+        for report in fetch.REPORTS:
+            plain = made(report)
+            for name, value in (("day", "2026-11-12"), ("segment", "home"), ("years", 1), ("query_grouping", "two")):
+                if made(report, **{name: value}) != plain:
+                    differs[name].add(report)
+            if report not in fetch.ONE_PERIOD and not isinstance(plain, str) and made(report, "yoy") == plain:
+                differs["compare"].add(report)
+        for name in ("day", "segment", "years", "query_grouping"):
+            self.assertEqual(differs[name], set(fetch.ONLY_FOR[name]), name)
+        self.assertEqual(differs["compare"], set(fetch.OWN_COMPARISON))
+        reads = set()
+        for report in fetch.REPORTS:                                          # a report that reads a file fails when it isn't there
+            needs = fetch.REPORTS[report].needs
+            with contextlib.suppress(SystemExit, ValueError, sqlite3.Error):
+                try:
+                    fetch.run_report(report, dict(cfg, files={}), "sqlite", "2024-12-01", "2026-11-30", "previous", "WEB", [], {**base, **({needs: {"page": "https://example.com/a", "query": "red shoes"}[needs]} if needs else {}), "file": nowhere})
+                except FileNotFoundError:
+                    reads.add(report)
+                except (SystemExit, ValueError) as error:
+                    if "nowhere.csv" in str(error):
+                        reads.add(report)
+        self.assertLessEqual(reads, set(fetch.ONLY_FOR["file"])); self.assertGreaterEqual(len(reads), 8)
+        self.assertEqual(set(fetch.ONLY_FOR["file"]) - reads, {"moved_index"} - reads)          # it needs an index check in the data
+
+
 if __name__ == "__main__":
     unittest.main()
