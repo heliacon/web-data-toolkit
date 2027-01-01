@@ -540,9 +540,6 @@ def amounts_of(sums, columns):
     return " and ".join(f"{round(value, 2):,g} {name}" for name, column, value in zip(OUTCOMES, columns, sums) if column)
 
 
-SURPLUS = re.compile(r"\d+([.,]\d+)?\s*[^\W\d_]{0,3}[^\w\s]?")           # a number past the last heading: the rest of 1,234 or 12,50 without quotes, or a column without a name
-
-
 def outcomes(cfg, periods=()):
     """(the columns for conversions and revenue, [(day, url_key, conversions, revenue)], what to say about the file) from the file in the config, or None without one.
     A row that's left out looks like a day without a sale. So each one is checked before anything is added up, and a row with an amount and no day or address that can be read
@@ -573,8 +570,8 @@ def outcomes(cfg, periods=()):
         if outside.total_line(row, where, when):
             stated = stated if day or text else cells                       # with a date it's the total of one day
             continue
-        if not text and any(map(SURPLUS.fullmatch, row.get(None, ()))):
-            text = "more cells than there are headings, so an amount with a comma in it needs quotes, or the last column needs a heading"
+        if not text and outside.too_long(row, heads):
+            text = outside.SPLIT
         if not lists.is_address(row.get(where)):
             why = (f"{why} and " if why else "") + (f"an address that can't be read ({row[where]!r})" if row.get(where) else "no address")
         why = " and ".join(filter(None, (why, text)))

@@ -109,11 +109,11 @@ def is_day(cell):
 
 
 def starts_a_table(cells):
-    """Whether a row after a note has headings: no amount, no day and no address in front. A row that can't be read isn't a heading, or the rest of the file would go without a word."""
-    filled = [cell for cell in cells[1:] if cell]
-    if len(set(filled)) > 1 and all(re.fullmatch(r"20\d\d", cell) for cell in filled) and not lists.is_address(cells[0]):           # Country,2026,2025
-        return True
-    return bool(cells[0] and filled) and not lists.is_address(cells[0]) and not any(map(is_day, cells)) and not any(map(is_amount, filled))
+    """Whether a row after a note has headings: every cell filled, no amount, no day, no whole address and no path in front. A row that can't be read isn't a heading, or the rest of the file would go without a word."""
+    if len(cells) < 2 or not all(cells) or lists.is_address(cells[0]) or any("://" in cell or is_day(cell) for cell in cells):
+        return False
+    years = len(set(cells[1:])) > 1 and all(re.fullmatch(r"20\d\d", cell) for cell in cells[1:])                       # Country,2026,2025
+    return years or not any(map(is_amount, cells[1:]))
 
 
 def first_table(rows, goes_on=None):
@@ -135,6 +135,20 @@ def first_table(rows, goes_on=None):
         if (dated or n < len(rows) and starts_a_table([*cells[n], *rows[n].get(None, ())])) and not (goes_on and any(map(goes_on, rows[n:]))):
             break
     return out
+
+
+SPLIT = "more cells than there are headings, so an amount with a comma in it needs quotes, or the last column needs a heading"
+
+
+def too_long(row, heads):
+    """Whether a row goes on past the last heading. 1,234.50 without quotes does that, and then it's read as 1 and every cell after it has moved."""
+    return any(row.get(None, ())) or not heads[-1] and bool(row.get(""))
+
+
+def refuse_too_long(rows, heads, path):
+    row = next((row for row in rows if too_long(row, heads)), None)
+    if row:
+        raise ValueError(f"{path}: row {row.place} has {SPLIT}")
 
 
 def visits_of(row, count, path, name):
@@ -239,8 +253,9 @@ def analytics(cfg):
     path = lists.path_of(cfg, "analytics", "a landing page export from Google Analytics")
     heads, rows = lists.table(path)
     where, count = lists.column(heads, lists.ADDRESS, path, "the landing page"), lists.column(heads, SESSIONS, path, "the sessions")
-    host, out, unknown, blank = cfg.get("host", ""), {}, 0, []
-    for row in first_table(rows):
+    host, out, unknown, blank, rows = cfg.get("host", ""), {}, 0, [], first_table(rows)
+    refuse_too_long([row for row in rows if row.get(where) and not total_line(row, where)], heads, path)
+    for row in rows:
         if total_line(row, where) or not lists.is_address(row.get(where)) and not (row.get(count) or "").strip():
             continue
         visits = visits_of(row, count, path, row.get(where) or "a row without a page")
@@ -373,6 +388,7 @@ def worth(cfg, left=None):
     if not columns["cost"] and not columns["revenue"] and not columns["conversions"]:
         raise ValueError(f"{path} needs a column called cost, revenue or conversions (it has {', '.join(heads)})")
     rows = [row for row in first_table(rows) if not total_line(row, where)]
+    refuse_too_long([row for row in rows if row.get(where)], heads, path)
     if left is not None:
         left += [(row.get(where), {name: row[columns[name]] for name in ("cost", "revenue", "conversions") if columns[name] and re.search("[1-9]", row.get(columns[name]) or "")}) for row in rows if not lists.is_address(row.get(where))]
     rows = [row for row in rows if lists.is_address(row.get(where))]
@@ -540,6 +556,7 @@ def visits_in(path, first, last, own=(), skip=(), inside=None):
     source, count = lists.column(heads, SOURCE, path, "the source"), lists.column(heads, SESSIONS, path, "the sessions")
     where, sold, when, total, others = find(heads, lists.ADDRESS), find(heads, EVENTS), find(heads, ("date", "day")), 0, 0
     rows = first_table(rows)
+    refuse_too_long([row for row in rows if row.get(source) and not total_line(row, source, *([when] if when else []))], heads, path)
     comma, undated, unnamed = with_commas(rows, [sold]), 0, 0
     thousands_or_not(rows, [sold], path)
     for row in rows:

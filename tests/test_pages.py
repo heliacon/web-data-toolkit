@@ -617,7 +617,8 @@ class PageTestRules(Site):
     def test_a_number_without_a_heading_is_always_named(self):
         """It can be the rest of an amount, and then every figure in the row is wrong."""
         file = self.folder / "orders.csv"; self.cfg["files"] = {"outcomes": str(file)}; page = self.urls[0]
-        for heads, rows in (("conversions,revenue", ("1,10,1001", "2,20,1002")), ("conversions,revenue", ("1,12,50", "1,8,25")), ("revenue,conversions", ("1,234.50,4", "2,345.50,3"))):
+        for heads, rows in (("conversions,revenue", ("1,10,1001", "2,20,1002")), ("conversions,revenue", ("1,12,50", "1,8,25")), ("revenue,conversions", ("1,234.50,4", "2,345.50,3")),
+                            ("revenue,currency", ("1,234.50,EUR", "12,50,EUR")), ("revenue,note", ("1,234.50,gift", "1,234.50 euro,gift")), ("revenue,", ("1,234.50", "12,50"))):
             file.write_text(f"date,url,{heads}\n" + "".join(f"2026-06-0{n},{page},{row}\n" for n, row in enumerate(rows, 1)))
             with self.assertRaisesRegex(P.Unusable, "2 of its 2 rows can't be used.*needs quotes, or the last column needs a heading"):
                 P.outcomes(self.cfg)

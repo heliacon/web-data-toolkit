@@ -550,12 +550,23 @@ class Parts(unittest.TestCase):
             under = ",80\nGrand total,80\n(not set),\n# end of file\n# -----\nNth day,Sessions\n0,5\n"
             write("Landing page,Sessions\n/a,50\n/z,30\n" + under)
             self.assertEqual({key: one[1] for key, one in next(one for one in outside.analytics(cfg) if isinstance(one, dict)).items()}, {"example.com/a": 50, "example.com/z": 30})
-            for heading in ("Landing page,28-day active users", "Nth day,30 days", "Nth week,Sessions", "Nth day,/home,/shop", "Country,GA4 sessions", "Country,Revenue 2026", "Event,Week 1", "Event,Top 10 events", "Country,,Users", "Country,7 day", "Country,Q4", "Country,2026,2025"):           # a heading can have a number in it
+            for heading in ("Landing page,28-day active users", "Nth day,30 days", "Nth week,Sessions", "Nth day,/home,/shop", "Country,GA4 sessions", "Country,Revenue 2026", "Event,Week 1", "Event,Top 10 events", "Country,7 day", "Country,Q4", "Country,2026,2025"):           # a heading can have a number in it
                 write("Landing page,Sessions\n/a,50\n/z,30\n" + under.replace("Nth day,Sessions\n0,5", heading + "\nUK,4,5"))
                 _path, _count, found, unnamed, *_rest = outside.analytics(cfg)
                 self.assertEqual(({key: one[1] for key, one in found.items()}, unnamed), ({"example.com/a": 50, "example.com/z": 30}, 0), heading)
             write("Landing page,Sessions\n/a,50\n/z,30\n# Start date: 20261101\nCountry,2025\nUK,5\n")
             self.assertEqual({key: one[1] for key, one in next(one for one in outside.analytics(cfg) if isinstance(one, dict)).items()}, {"example.com/a": 50, "example.com/z": 30})
+            write("Landing page,Sessions\n/a,50\n/z,30\n# Start date: 20261101\nCountry,,Users\nUK,4,5\n")
+            self.assertEqual(outside.analytics(cfg)[3], 0)
+            write("Landing page,Sessions,Note\n/a,50,\n# my note\n(other),,text\n/z,30,\n")
+            self.assertEqual({key: one[1] for key, one in outside.analytics(cfg)[2].items()}, {"example.com/a": 50, "example.com/z": 30})
+            for read, text in ((lambda: outside.analytics(cfg), "Landing page,Sessions\n/a,50\n/z,1,234\n"), (lambda: outside.derive_worth(raw, cfg, both, both, [], {}), "url,cost,revenue\n/a,10,100\n/z,1,1,234.50\n"),
+                               (lambda: outside.derive_visits([{"clicks": 100}], cfg, both, both, [], {}), "Session source,Sessions\ngoogle,50\nchatgpt.com,1,234\n"), (lambda: outside.derive_worth(raw, cfg, both, both, [], {}), "url,cost,currency\n/a,10,EUR\n/z,1,234,EUR\n")):
+                write(text)
+                with self.assertRaisesRegex(ValueError, "row 3 has more cells than there are headings"):
+                    read()
+            write("name,url,cost,revenue\nA,/a,10,100\n# my note\nTent,https://example.com/c,,\nZ,/z,1,50\n")
+            self.assertEqual(sum(row["revenue"] or 0 for row in outside.derive_worth(raw, cfg, both, both, [], {})[0] if row["level"] == "page"), 150)
             write("Landing page,Sessions\n/a,50\n# my note\n/z,30\n")
             self.assertEqual({key: one[1] for key, one in next(one for one in outside.analytics(cfg) if isinstance(one, dict)).items()}, {"example.com/a": 50, "example.com/z": 30})
             write("Landing page,Sessions\n/a,50\n# my note\n(other),12x\n")
