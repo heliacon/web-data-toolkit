@@ -2,7 +2,7 @@
 
 The live site is at **[heliacon.github.io/web-data-toolkit](https://heliacon.github.io/web-data-toolkit/)**.
 
-Each push to `main` runs the tests, then builds and publishes the site. To build it on your own computer:
+It stays as it was published with v1.5.0. Each push to `main` runs the tests and builds the site as a check, and doesn't publish it. To build it on your own computer:
 
 ```
 python3 -m pip install -r site/requirements.txt
