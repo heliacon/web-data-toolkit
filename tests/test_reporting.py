@@ -427,7 +427,9 @@ class Outcomes(Examples):
         half = self.out / "half.csv"; half.write_text("\n".join([lines[0], *(line for line in lines[1:] if "2026-10-05" <= line[:10])]))
         path = self.copy("titles", files={"outcomes": str(half)})
         said = self.go("test", self.name(path), "--config", path)
-        self.assertNotIn("\tconversions\t", said); self.assertIn("CHECK: conversions aren't compared, because the file with them doesn't go from", said)
+        sold = [line.split("\t") for line in said.splitlines() if "\tconversions\t" in line]                   # in the table without a figure, so nobody takes it for no sales
+        self.assertEqual([(row[4:12], row[13]) for row in sold], [([""] * 8, "not compared")] * 2)
+        self.assertIn("CHECK: conversions aren't compared, because the file with them doesn't go from", said)
 
 
 class Alerts(Examples):
