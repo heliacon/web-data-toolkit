@@ -156,5 +156,50 @@ class AlertHistory(Saved):
         self.assertEqual([self.go("dashboard", str(made), config=config)[0] for config in (mine, other)], [0, 1])
 
 
+class KnownBreaks(Saved):
+    """BUG-1370: a portfolio left out a known break in Google's data that the report for one site mentions."""
+    BREAK = [{"date": "2026-11-18", "what": "the reporting changed"}]
+
+    def notes(self, *words, config=None):
+        code, said, error = self.go(*words, "--json", config=config)
+        self.assertIn(code, (0, 3), error); return json.loads(said)
+
+    def test_each_site_keeps_its_own_break(self):
+        broken, fine = self.site("broken", known_breaks=self.BREAK), self.site("fine", "https://example.com/", known_breaks=[])
+        one = self.notes("run", "overview", *NOVEMBER, config=broken)["notes"]
+        many = self.notes("portfolio", "overview", "--configs", f"{broken},{fine}", *NOVEMBER)
+        line = "CHECK: known break 2026-11-18: the reporting changed"
+        self.assertIn(line, one); self.assertEqual([note for note in many["notes"] if "known break" in note], [f"{demo.SITE}: {line}"])
+        self.assertIn(f"{demo.SITE}: {line}", json.loads((pathlib.Path(many["saved"]) / "manifest.json").read_text())["notes"])
+        before = self.notes("portfolio", "overview", "--configs", f"{broken},{fine}", "--start", "2026-10-01", "--end", "2026-10-28")
+        self.assertNotIn("known break", str(before["notes"]))                       # the dates don't touch it
+
+    def test_the_note_has_the_dates_and_the_numbers(self):
+        said = lambda **more: self.notes("portfolio", "overview", "--configs", self.site("a", known_breaks=[dict(self.BREAK[0], **more)]), *NOVEMBER)["notes"]
+        self.assertIn(f"{demo.SITE}: CHECK: known break 2026-11-18..2026-11-20: the reporting changed [affects impressions, CTR and position]", said(end="2026-11-20", affects=["impressions", "ctr", "position"]))
+        self.assertIn(f"{demo.SITE}: CHECK: known break 2026-11-18: the reporting changed [affects clicks]", said(affects=["clicks"]))
+
+    def test_the_other_commands_that_compare_periods_say_it_too(self):
+        event = [{"date": "2026-11-17", "what": "Launch", "kind": "site"}]
+        for affects, found in ((None, True), (["clicks"], True), (["impressions"], False)):           # these are only about clicks
+            config = self.site("a", site_events=event, known_breaks=[dict(self.BREAK[0], **({"affects": affects} if affects else {}))])
+            with self.subTest(affects=affects):
+                for words in (("alerts", "--end", "2026-11-21"), ("impact", "--start", "2026-11-17", "--end", "2026-11-17")):
+                    self.assertEqual("known break 2026-11-18" in str(self.notes(*words, config=config)["notes"]), found, words)
+                site = self.notes("sites", "--configs", config, "--end", "2026-11-30")["rows"][0]
+                self.assertEqual("known break 2026-11-18" in site["look_at"], found)
+        self.assertNotIn("known break", str(self.notes("alerts", "--end", "2026-09-30", config=self.site("b", known_breaks=self.BREAK))["notes"]))
+
+    def test_a_refresh_says_it_once_and_saves_it_with_each_report(self):
+        said = self.go("refresh", config=self.site("a", known_breaks=self.BREAK))[1]
+        self.assertEqual(said.count("CHECK: known break 2026-11-18"), 1)
+        said = self.go("refresh", "--alert-drop", "90", config=str(self.folder / "a.json"))[1]; self.assertEqual(said.count("CHECK: known break 2026-11-18"), 1)
+        shutil.rmtree(self.out); self.go("refresh", config=str(self.folder / "a.json"))
+        folder = next(self.out.glob("refresh-*"))
+        self.assertEqual({name.parent.name.split("_", 1)[1]: "CHECK: known break" in name.read_text() for name in folder.glob("*/manifest.json")},
+                         {"overview": True, "contribution": True, "query_classes": True, "reach": True, "outlier_days": False, "weekly": False})
+        shutil.rmtree(self.out); self.assertNotIn("CHECK: known break", self.go("refresh", config=self.site("b", known_breaks=[]))[1])
+
+
 if __name__ == "__main__":
     unittest.main()

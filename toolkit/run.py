@@ -146,6 +146,7 @@ def portfolio(job):
             engine = engine_of(cfg, a.engine)
             search_type = (a.search_type or cfg.get("default_search_type") or "WEB").upper()
             res = run_report(a.target, cfg, engine, a.start, a.end, a.compare, search_type, left_out(cfg, a), opts)
+            res["notes"] += break_notes(cfg, res)
         except (SystemExit, Exception) as error:
             # One bad site never stops the others.
             notes.append(f"{path}: not measured ({error})")
@@ -468,11 +469,13 @@ def refresh(job):
     summary = [f"# Refresh {start}..{end} (search type {search_type}), compared with the previous {args.days} days", "", f"Property: {cfg['site_url']}", ""]
     if unknown and not made:
         summary += [f"- note: {unknown} earlier refresh{' in this folder doesn' if unknown == 1 else 'es in this folder don'}'t say which property {'it is' if unknown == 1 else 'they are'} for, so nothing was compared with {'it' if unknown == 1 else 'them'}"]
-    alert_lines, unchecked = [], None
+    alert_lines, unchecked, told = [], None, []
     for name in STANDARD_SET:
         res = run_report(name, cfg, engine, start, end, "previous", search_type, excluded)
-        saved_folder = save(res, output_folder, name, {"engine": engine, "start": start, "end": end})
-        summary.append(f"- {name}: {len(res['rows'])} rows ({os.path.basename(saved_folder)})" + "".join(f"\n  - note: {note}" for note in res["notes"]))
+        breaks = break_notes(cfg, res)
+        saved_folder = save(dict(res, notes=res["notes"] + breaks), output_folder, name, {"engine": engine, "start": start, "end": end})
+        summary.append(f"- {name}: {len(res['rows'])} rows ({os.path.basename(saved_folder)})" + "".join(f"\n  - note: {note}" for note in res["notes"] + [note for note in breaks if note not in told]))
+        told += breaks                                         # the same break touches most of these reports, and the summary says it once
     if args.alert_drop is not None:
         fetch = lambda range_start, range_end: run_report("daily_segments", cfg, engine, range_start, range_end, "previous", search_type, excluded)["rows"]
         try:
@@ -482,6 +485,7 @@ def refresh(job):
             alert_rows, alert_notes, unchecked = [], [str(error)], str(error)
         save({"report": "alerts", "label": "alerts", "rows": alert_rows, "notes": alert_notes, "sql": "-- daily_segments", "bytes_processed": None, "site_url": cfg["site_url"]},
              output_folder, "alerts", {"engine": engine})
+        alert_breaks = [note for note in alert_notes if note.startswith("CHECK: known break") and note not in told]
         # An alert is only new the first time, also when there's no newer data since the last refresh.
         last_alerts, alerted_before = last_alerts_of(made, groups_now)
         alert_lines = [("ONGOING (also alerted in " + last_alerts + ") " if row["segment"] in alerted_before else "NEW ")
@@ -493,7 +497,7 @@ def refresh(job):
     elif earlier:
         summary += ["", f"- note: nothing was compared with {earlier[-1]['name']}, because it used another engine or left out other days"]
     if args.alert_drop is not None:
-        summary += ["", f"## Alerts (threshold: a fall of {abs(args.alert_drop):g}% or more, set by you)", ""] + ([f"- ALERT {line}" for line in alert_lines] or [f"- {unchecked or 'none'}"])
+        summary += ["", f"## Alerts (threshold: a fall of {abs(args.alert_drop):g}% or more, set by you)", ""] + ([f"- ALERT {line}" for line in alert_lines] or [f"- {unchecked or 'none'}"]) + [f"- {note}" for note in alert_breaks]
     more = []
     if args.also:
         more, told = more_checks(job, end, dt.date.today())

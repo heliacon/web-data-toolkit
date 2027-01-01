@@ -11,6 +11,7 @@ weekday-matched, overall and per segment. Other events that overlap are flagged,
 separated."""
 import datetime as dt
 from . import stats as S
+from .fetch import click_breaks
 from .reports import events_between, all_events
 
 D = dt.date.fromisoformat
@@ -110,6 +111,8 @@ def alerts(fetch, cfg, end, recent_days=7, baseline_weeks=8, drop_pct=None, min_
     notes.append(f"recent {recent_start}..{recent_end} against the same weekdays over {baseline_start}..{baseline_end}, scaled by last year's same weeks where available; "
                  f"an alert needs a fall of at least your threshold ({drop_pct if drop_pct is not None else 'none set'}%), "
                  f"p < {alpha} (weekday-stratified rank test: robust to spike days) and at least {min_clicks or 0} baseline clicks per day")
+    current, before = (recent_start, recent_end), (baseline_start, baseline_end)
+    notes += click_breaks(cfg, [(current, before), *([tuple(tuple(day - year_back for day in pair) for pair in (current, before))] if any(row["seasonal_adjustment"].startswith("x") for row in rows) else [])])
     notes.append("data is daily: the bulk export and these pulls have no hours (the Search Console API offers hourly data for recent days with dataState=hourly_all; not pulled here)")
     return rows, notes
 
@@ -118,7 +121,7 @@ def event_impact(fetch, cfg, start, end, days=14, alpha=None):
     """For each event in start..end: `days` after, from the event day, against `days` before, weekday-matched."""
     alpha = alpha if alpha is not None else cfg.get("stats", {}).get("alpha", 0.05)
     events = [event for event in all_events(cfg) if D(start) <= event[0] <= D(end)]
-    rows, notes = [], []
+    rows, notes, compared = [], [], []
     for event_start, event_end, label in events:
         before_start = event_start - dt.timedelta(days=days)
         before_end = event_start - dt.timedelta(days=1)
@@ -137,6 +140,7 @@ def event_impact(fetch, cfg, start, end, days=14, alpha=None):
         if S.smallest_p(after_dates, before_dates) >= alpha:
             notes.append(f"{own}: not tested, {len(after_dates)} days after and {len(before_dates)} before are too few to tell a change from chance")
             continue
+        compared.append(((after_start, after_end), (before_start, before_end)))
         for segment, clicks_by_day in sorted(clicks_by_segment.items()):
             before_values = [clicks_by_day.get(day, 0) for day in before_dates]
             after_values = [clicks_by_day.get(day, 0) for day in after_dates]
@@ -155,6 +159,7 @@ def event_impact(fetch, cfg, start, end, days=14, alpha=None):
                          "overlapping_events": "; ".join(other)})
     if not events:
         notes.append("no events in this range: add releases, tests and migrations with `event add`")
+    notes += click_breaks(cfg, compared)
     notes.append(f"each event: up to {days} days from the event day against the {days} days before, days with data only, weekday-matched; "
                  "an overlapping event means the two cannot be separated; a change after an event is timing, not proof of cause")
     return rows, notes

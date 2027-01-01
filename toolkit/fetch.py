@@ -11,7 +11,7 @@ from contextlib import closing
 from . import content, explore, filters, indexing, insights, moves, outside, rankings, trends
 from .config import ROOT, check_patterns, did_you_mean
 from .dialect import Dialect
-from .events import breaks_in
+from .events import affects, breaks_in
 from .playbooks import PLAYBOOKS
 from .reports import NO_QUERIES, AI, REPORTS, SITE, URL, days_sql, page_days
 
@@ -51,7 +51,22 @@ def break_notes(cfg, result):
                     found.append(known_break)
             except ValueError:
                 continue                    # a date that cannot be read; the playbooks name it
-    return [f"CHECK: known break {known_break['date']}{'..' + known_break['end'] if known_break.get('end') else ''}: {known_break['what']}" for known_break in found]
+    return [break_line(known_break) for known_break in found]
+
+
+def break_line(known_break):
+    """One known break as a note: its dates, what happened and the numbers it makes hard to compare, when that's known."""
+    numbers = ["CTR" if name == "ctr" else name for name in affects(known_break) or ()]
+    return (f"CHECK: known break {known_break['date']}{'..' + known_break['end'] if known_break.get('end') else ''}: {known_break['what']}"
+            + (f" [affects {' and '.join([', '.join(numbers[:-1]), numbers[-1]] if numbers[1:] else numbers)}]" if numbers else ""))
+
+
+def click_breaks(cfg, pairs):
+    """The same notes for figures that are only about clicks. pairs holds the (current, comparison) dates. A break that's known to leave
+    clicks alone isn't one of them."""
+    about_clicks = [known_break for known_break in cfg.get("known_breaks", []) if (lambda numbers: numbers is None or "clicks" in numbers)(affects(known_break))]
+    windows = [{"current": [str(day) for day in current], "comparison": [str(day) for day in comparison]} for current, comparison in pairs]
+    return break_notes({"known_breaks": about_clicks}, {"report": "clicks", "windows": windows})
 
 
 def check_dates(cfg, engine, start, end, search_type):

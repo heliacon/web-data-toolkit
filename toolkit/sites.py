@@ -4,7 +4,7 @@ import os
 
 from . import stats
 from .charts import day_label, esc
-from .fetch import engine_of, latest_day, needs_whole_site, run_report
+from .fetch import click_breaks, engine_of, latest_day, needs_whole_site, run_report
 from .files import write_text
 from .render import CSS
 
@@ -17,7 +17,8 @@ def one_site(cfg, engine, days, search_type, end=None, today=None, exclude=()):
     end = min(end or last, last)
     start = str(dt.date.fromisoformat(end) - dt.timedelta(days=days - 1))
     excluded = sorted(set(cfg.get("exclude_days") or []) | set(exclude))
-    rows = run_report("daily_both", cfg, engine, start, end, "previous", search_type, excluded)["rows"]
+    found = run_report("daily_both", cfg, engine, start, end, "previous", search_type, excluded)
+    rows = found["rows"]
     clicks = {period: {str(row["day"])[:10]: row["clicks"] or 0 for row in rows if row["period"] == period} for period in ("now", "prev")}
     now, before = ((sum(one.values()) / len(one) if one else None) for one in (clicks["now"], clicks["prev"]))
     span = [str(dt.date.fromisoformat(start) + dt.timedelta(days=n)) for n in range(days)]
@@ -42,6 +43,7 @@ def one_site(cfg, engine, days, search_type, end=None, today=None, exclude=()):
         look_at.append(f"only {len(clicks['prev'])} of the {days} days before have data, so the change says little")
     elif matched and matched["diff"] < 0 and matched["p"] < alpha and stats.smallest_p(a, b) < alpha:       # the direction is the test's own: the plain averages can go the other way when one period has more weekends
         look_at.append("clicks fell more than normal" + ("" if now < before else " with the same weekdays compared"))
+    look_at += [note[len("CHECK: "):] for note in click_breaks(cfg, [(window["current"], window["comparison"]) for window in found["windows"]])]
     return {"site": cfg["site_url"], "look_at": "; ".join(look_at), "last_day": last, "days_behind": behind, "late": "yes" if behind > LATE else "no", "start": start, "end": end, "missing_days": gaps,
             "clicks_per_day_now": None if now is None else round(now, 1), "clicks_per_day_prev": None if before is None else round(before, 1), "clicks_change_pct": round(100 * (now - before) / before, 1) if before and now is not None else None,
             "clicks_change_matched_pct": round(100 * matched["diff"] / matched["before"], 1) if matched and matched["before"] else None,
