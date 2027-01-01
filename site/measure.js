@@ -550,24 +550,30 @@ const Measure = (() => {
     return out.sort((a, b) => b.impressions - a.impressions);
   };
 
-  // Down for months: four-week blocks back from the last day, the best three in a row against the last three. The rules are the ones of fading_pages.
+  // Four-week blocks back from the last day, the best three in a row against the last three. The rules are the ones of fading_pages. A block counts when half
+  // of its days have data. Three blocks with a gap between them aren't 12 weeks, so they're never taken together.
+  const WORDS = ["No", "One", "Two", "Three", "Four", "Five"], HALF = 14;
   const decay = (table) => {
     if (!table.parts.includes("page") || !table.parts.includes("date")) refuse("This needs a file with the page and the date on the same row. The Search Console download has them in separate files, so export them with the toolkit, the API or a spreadsheet add-on.");
     onlyDays(table);
     const times = table.rows.map((row) => at(row.date)), last = Math.max(...new Set(times)), blocks = Math.floor((last - Math.min(...new Set(times))) / DAY / 28 + 1 / 28);
     const have = Array.from({ length: Math.max(blocks, 0) }, () => new Set()), pages = new Map(), block = (time) => blocks - 1 - Math.floor((last - time) / DAY / 28), dayOf = (n, move = 0) => iso(last - ((blocks - n) * 28 - 1 - move) * DAY);
     table.rows.forEach((row, index) => { const n = block(times[index]); if (n < 0) return; have[n].add(times[index]); const name = row.page.split("#")[0]; if (!pages.has(name)) pages.set(name, new Array(blocks).fill(0)); pages.get(name)[n] += row.clicks; });
-    const used = have.map((days, n) => [days.size, n]).filter(([size]) => size >= 14).map(([, n]) => n);
-    if (used.length < 6 || used.at(-1) !== blocks - 1) refuse(`This needs 24 weeks or more with data, and the file has ${used.length * 4}. Fifteen months is better, because then a seasonal page isn't mistaken for a fading one.`);
-    const mean = (cells, which) => total(which, (n) => cells[n]) / total(which, (n) => have[n].size), latest = used.slice(-3), out = [];
+    const used = have.map((days, n) => [days.size, n]).filter(([size]) => size >= HALF).map(([, n]) => n);
+    const thin = have.map((days, n) => ({ from: dayOf(n), to: dayOf(n + 1, -1), days: days.size })).filter((one) => one.days < HALF), named = (some) => some.map((one) => `${one.from} to ${one.to} has data on ${one.days} of its 28 days`).join(", and ");
+    const latest = [blocks - 3, blocks - 2, blocks - 1], runs = used.filter((n) => used.includes(n + 1) && used.includes(n + 2)).map((n) => [n, n + 1, n + 2]), late = thin.filter((one) => blocks >= 6 && one.to >= dayOf(latest[0]));
+    if (late.length) refuse(`The latest three four-week blocks are ${dayOf(latest[0])} to ${iso(last)}, and they can't be used: ${named(late)}. So there's no verdict. A block needs ${HALF} days with data.`);
+    if (used.length < 6) refuse(`${WORDS[used.length]} complete four-week block${used.length === 1 ? "" : "s"} available. Six required.${thin.length ? ` ${named(thin)}, and a block needs ${HALF}.` : ""} Fifteen months is better, because then a seasonal page isn't mistaken for a fading one.`);
+    if (!runs.some((one) => one[2] <= latest[0])) refuse(`There are no three four-week blocks in a row before the latest three to compare them with: ${named(thin)}. So there's no verdict.`);
+    const mean = (cells, which) => total(which, (n) => cells[n]) / total(which, (n) => have[n].size), out = [];
     for (const [page, cells] of pages) {
-      const windows = used.slice(0, -2).map((_n, start) => used.slice(start, start + 3)), peak = windows.reduce((best, one) => (mean(cells, one) > mean(cells, best) ? one : best));
+      const peak = runs.reduce((best, one) => (mean(cells, one) > mean(cells, best) ? one : best));
       const counts = [peak, latest].map((which) => total(which, (n) => cells[n])), since = used.slice(used.indexOf(peak[1])), [before, now] = [mean(cells, peak), mean(cells, latest)];
       if (counts[0] < 30 || since.length < 4 || now > before * 0.7 || Math.max(...since.slice(-3).map((n) => mean(cells, [n]))) >= Math.min(...peak.map((n) => mean(cells, [n]))) || counts[0] - counts[1] < 3.5 * Math.sqrt(counts[0] + counts[1])) continue;
       const year = latest.map((n) => n - 13), ago = year.every((n) => used.includes(n)) ? mean(cells, year) : null;
       out.push({ page, peak: [dayOf(peak[0]), dayOf(peak[2] + 1, -1)], before, now, change: now / before - 1, ago, seasonal: Boolean(ago) && now / ago - 1 > -0.15 });
     }
-    return { rows: out.sort((a, b) => a.seasonal - b.seasonal || (a.now - a.before) - (b.now - b.before)), latest: [dayOf(latest[0]), iso(last)], year: latest.every((n) => used.includes(n - 13)) };
+    return { rows: out.sort((a, b) => a.seasonal - b.seasonal || (a.now - a.before) - (b.now - b.before)), latest: [dayOf(latest[0]), iso(last)], days: total(latest, (n) => have[n].size), thin, year: latest.every((n) => used.includes(n - 13)) };
   };
 
   // Months against their own year. Steady growth gives every year the same shape too, so the trend over both years is taken out before they're compared.

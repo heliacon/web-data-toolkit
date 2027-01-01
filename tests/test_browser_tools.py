@@ -427,6 +427,13 @@ class Page(unittest.TestCase):
         for first, last in peak:
             self.assertEqual((dt.date.fromisoformat(last) - dt.date.fromisoformat(first)).days, 83)
 
+    def test_a_gap_in_the_blocks_is_named(self):
+        rows = lambda gone: "page,date,clicks,impressions\n" + "".join(f"https://www.example.com/a,{dt.date(2026, 1, 1) + dt.timedelta(n)},{100 if n < 84 else 20},1000\n" for n in range(224) if n not in gone)
+        late, early, full = self.use("decay", {"paste": rows(range(140, 168))}, {"paste": rows([*range(84, 112), 200])}, {"paste": rows(())})
+        self.assertIn("there's no verdict", late["shows"]); self.assertNotIn("80%", late["shows"])
+        self.assertIn("2026-03-26 to 2026-04-22 has data on 0 of its 28 days", early["shows"]); self.assertIn("83 of 84 days available", early["shows"]); self.assertIn("\u221280%", early["shows"])
+        self.assertNotIn("of its 28 days", full["shows"]); self.assertNotIn("days available", full["shows"]); self.assertIn("\u221280%", full["shows"])
+
     def test_the_text_about_seasons_claims_no_certainty(self):
         wave = lambda n: 50 + 40 * ((dt.date(2024, 1, 1) + dt.timedelta(n)).month in (5, 6, 7))
         same, other = self.use("seasons", {"paste": days(731, wave)}, {"paste": days(731, lambda n: wave(n) if n < 366 else 140 - wave(n))})
@@ -924,8 +931,27 @@ class Sums(unittest.TestCase):
         self.assertEqual(self.out("M.decay(read(given))", table(560, {"quarter": lambda n: 40 if n < 300 else 30, "tiny": lambda n: int(n < 300 and n % 4 == 0), "chance": lambda n: int(n % 2 == 0) if n < 300 else int(n % 3 == 0)}))["rows"], [])
         season = self.out("M.decay(read(given))", table(728, {"winter": winter}))["rows"]
         self.assertTrue(all(row["seasonal"] for row in season)); self.assertTrue(season)
-        self.refused("24 weeks", "M.decay(read(given))", table(100, {"a": lambda n: 5}))
+        self.refused("Three complete four-week blocks available. Six required.", "M.decay(read(given))", table(100, {"a": lambda n: 5}))
         self.refused("separate files", "M.decay(read(given))", days(60, lambda n: 5))
+
+    def test_decay_never_joins_blocks_with_a_gap_between_them(self):
+        """BUG-1369: with one block missing, 112 days were called the latest 12 weeks."""
+        table = lambda count, gone=range(0), fall=84: "page,date,clicks,impressions\n" + "".join(f"https://www.example.com/a,{dt.date(2026, 1, 1) + dt.timedelta(n)},{100 if n < fall else 20},1000\n" for n in range(count) if n not in gone)
+        for count in (168, 196):
+            got = self.out("M.decay(read(given))", table(count))
+            self.assertEqual((round(got["rows"][0]["change"], 6), got["rows"][0]["peak"], got["days"], got["thin"]), (-.8, ["2026-01-01", "2026-03-25"], 84, []))
+            self.assertEqual((dt.date.fromisoformat(got["latest"][1]) - dt.date.fromisoformat(got["latest"][0])).days, 83)
+        self.refused("2026-04-23 to 2026-05-20 has data on 0 of its 28 days. So there's no verdict", "M.decay(read(given))", table(196, range(112, 140)))
+        self.refused("2026-04-23 to 2026-05-20 has data on 13 of its 28 days", "M.decay(read(given))", table(196, range(112, 127)))
+        self.assertEqual([self.out("M.decay(read(given))", table(196, range(112, 126)))[name] for name in ("days", "thin")], [70, []])      # 14 days are enough
+        # a gap before the latest three: the peak in front of it still counts, and three blocks across it are no peak
+        early = self.out("M.decay(read(given))", table(224, range(84, 112)))
+        self.assertEqual((early["rows"][0]["peak"], early["thin"]), (["2026-01-01", "2026-03-25"], [{"from": "2026-03-26", "to": "2026-04-22", "days": 0}]))
+        self.assertEqual(self.out("M.decay(read(given))", table(224, range(56, 84)))["rows"], [])
+        self.refused("There are no three four-week blocks in a row before the latest three", "M.decay(read(given))", table(224, [*range(28, 56), *range(112, 140)]))
+        self.refused("Five complete four-week blocks available. Six required.", "M.decay(read(given))", table(167))
+        self.refused("One complete four-week block available.", "M.decay(read(given))", table(30))
+        self.refused("No complete four-week blocks available.", "M.decay(read(given))", table(20))
 
     def test_seasons_need_two_full_years(self):
         wave = lambda n: round(100 + n / 20 + 60 * math.sin(n / 365.25 * 2 * math.pi))
