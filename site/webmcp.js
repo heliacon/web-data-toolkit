@@ -86,7 +86,7 @@
     object({ impressions: { ...count, minimum: 1 }, clicks: count, lowCtrPct: percent, highCtrPct: percent }),
     ({ impressions, clicks, lowCtrPct, highCtrPct }) => {
       const result = M.scenario({ impressions, clicks, low: lowCtrPct / 100, high: highCtrPct / 100 });
-      const estimate = delta => ({ totalClicks: Math.round(clicks + delta), changeClicks: Math.round(clicks + delta) - clicks });
+      const estimate = delta => { const { total, change } = M.estimate(clicks, delta); return { totalClicks: total, changeClicks: change }; };
       return { impressions, clicks, currentCtrPct: result.now * 100, low: estimate(result.low), high: estimate(result.high) };
     });
 
@@ -117,8 +117,9 @@
     ({ terms, wholeWords = true, examples = [] }) => {
       const pattern = M.writeRegex(terms, wholeWords), re = M.toRegex(pattern);
       return { pattern, matches: examples.map(example => re.test(example.trim())),
-        boundaries: !wholeWords ? "substring" : pattern.includes("\\p{") ? "Unicode" : "ASCII",
-        note: "The site uses ASCII word boundaries for ASCII-only lists and Unicode boundaries for mixed lists. Check multilingual examples after editing." };
+        boundaries: wholeWords ? "whole words" : "substring",
+        note: wholeWords ? "A word ends where a letter, a number or an underscore of any language ends. Adding a term never removes a match."
+          : "The terms match inside longer words too." };
     });
 
   register("group_queries", "Group searches by words shared by at least three rows. Provide either text searches or query totals.",
@@ -267,11 +268,8 @@
       if (series[0].date > start) fail("Two complete, consecutive years are required.");
       const selected = series.filter(r => r.date >= start);
       const result = M.seasons({ parts:["date"], rows:selected.map(r=>({...r, impressions:0, position:null})) });
-      const flat = [0,1].some(i => new Set(result.rows.map(r=>r.levels[i])).size <= 1);
       const method = "Descriptive comparison of monthly levels. No statistical significance test was performed.";
-      if (flat) return { method, years:result.years, rows:result.rows, seasonal:null, reason:"At least one year has no monthly variation or no clicks." };
-      return { method, ...result, reason: result.seasonal ? "Repeated pattern across both years." :
-        result.agree < 0.6 ? "The two years do not agree closely enough." : "The variation is too small." };
+      return { method, ...result };
     });
 
   register("validate_export", "Check supplied CSV or TSV text for Search Console headers, valid metrics and usable dimensions. No file access.",

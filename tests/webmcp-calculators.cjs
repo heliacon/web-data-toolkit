@@ -68,7 +68,7 @@ const dates = n => Array.from({length:n}, (_,i) => ({
   await invalid("brand_share",{rows:Array(501).fill(rows[0]),brands:["a"]});
   const pattern=await invoke("query_regex",{terms:["boots","C++","boots"],examples:["boots","bootstraps","C++"]});
   assert.deepEqual(pattern.matches,[true,false,true]);
-  assert.equal(pattern.boundaries,"ASCII");
+  assert.equal(pattern.boundaries,"whole words");
   assert.deepEqual((await invoke("query_regex",{terms:["東京"],examples:["東京","東京都"]})).matches,[true,false]);
   assert.deepEqual((await invoke("query_regex",{terms:["cat"],wholeWords:false,examples:["cats"]})).matches,[true]);
   await invalid("query_regex",{terms:Array.from({length:20},(_,i)=>"a".repeat(220)+i)});

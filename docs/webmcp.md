@@ -63,7 +63,7 @@ List the three match results, then show the decoded pattern
 exactly as it would be pasted into Search Console.
 ```
 
-The first and third examples should match. For this example, the pattern is `(^|\W)(boots|c\+\+)(\W|$)`. If your agent doubles the backslashes, copy the pattern from the [regex tool](../site/tools/calculators.md#regex-for-search-console). Check multilingual examples again if you add non-ASCII terms, which change how the builder detects word boundaries.
+The first and third examples should match. The pattern is `(^|[^\p{L}\p{M}\p{N}_])(boots|c\+\+)([^\p{L}\p{M}\p{N}_]|$)`. If your agent doubles the backslashes, copy the pattern from the [regex tool](../site/tools/calculators.md#regex-for-search-console).
 
 ### 5. Group searches
 
