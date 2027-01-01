@@ -435,5 +435,65 @@ class SavedSql(Saved):
             self.assertTrue(all(fetch.run_sqlite(sql, cfg)[0] for sql in queries[:1]), path)
 
 
+class Preview(Saved):
+    """BUG-1381: sql asked for the file that --file gave, and could show another query than the one that runs."""
+    def setUp(self):
+        super().setUp()
+        self.near, self.far = self.folder / "links.csv", self.folder / "other.csv"
+        self.near.write_text("source,target\nhttps://example.com/a,https://example.com/a/b\n"); self.far.write_text("source,target\nhttps://example.com/a/b,https://example.com/a\n")
+
+    def preview(self, *words, config):
+        code, said, error = self.go("sql", *words, "--json", config=config)
+        self.assertEqual(code, 0, error); return json.loads(said)
+
+    def test_the_file_on_the_command_line_counts_in_both(self):
+        config = self.site("a"); words = ("orphan_pages", *NOVEMBER)
+        for action in ("run", "sql"):
+            self.assertIn("add --file", self.go(action, *words, config=config)[2])
+            self.assertEqual(self.go(action, *words, "--file", str(self.near), config=config)[0], 0)
+        self.change(config, files={"links": str(self.near)})
+        pages = lambda *more: [row["page"] for row in json.loads(self.go("run", *words, *more, "--json", config=config)[1])["rows"]]
+        self.assertEqual((pages(), pages("--file", str(self.far))), (["https://example.com/a"], ["https://example.com/a/b"]))          # --file wins over the config
+
+    def test_moved_pages_shows_the_query_for_the_file_it_was_given(self):
+        """The addresses are in this SQL, so the wrong file would show."""
+        in_config, given = self.folder / "one.csv", self.folder / "two.csv"
+        in_config.write_text("old,new\nhttps://example.com/configured,https://example.com/a\n"); given.write_text("old,new\nhttps://example.com/spike,https://example.com/a/b\n")
+        config = self.site("a", files={"moves": str(in_config)})
+        words = ("moved_pages", *NOVEMBER, "--file", str(given))
+        ran = json.loads(self.go("run", *words, "--json", config=config)[1])
+        self.assertEqual(self.preview(*words, config=config)["queries"][0]["sql"], (pathlib.Path(ran["saved"]) / "query.sql").read_text().strip())
+
+    def test_every_report_shows_the_query_that_it_runs(self):
+        config, ran = self.site("a", files={"links": str(self.near), "pages": str(self.near)}), 0
+        cfg = json.loads(pathlib.Path(config).read_text())
+        needs = {"page": ("--page", "https://example.com/a"), "query": ("--query", "red shoes")}
+        only = {"outlier_drivers": ("--day", "2026-10-20"), "segment_drill": ("--segment", "depth1"), "forecast": ("--days", "9"), "seasonality": ("--years", "2")}
+        for report, spec in fetch.REPORTS.items():
+            dates = ("--start", "2025-10-01", "--end", "2026-11-30") if report in ("forecast", "fading_pages", "rising_topics") else ("--start", "2026-10-01", "--end", "2026-11-30")
+            words = (report, *dates, *needs.get(spec.needs, ()), *only.get(report, ()))
+            for more in ((), ("--device", "DESKTOP", "--brand", "non-brand", "--exclude", "2026-11-05")):
+                asked, runner = [], fetch.run_sqlite
+                with mock.patch.object(fetch, "run_sqlite", lambda sql, cfg: asked.append(sql) or runner(sql, cfg)):
+                    if self.go("run", *words, *more, config=config)[0]:
+                        continue
+                with self.subTest(report=report, more=more):
+                    shown = [query[name] for query in self.preview(*words, *more, config=config)["queries"] for name in ("sql", "every_day_sql", "days_sql") if name in query]
+                    self.assertEqual(shown, asked); ran += 1
+        self.assertGreater(ran, 60); self.assertEqual(cfg["site_url"], demo.SITE)
+
+    def test_the_text_for_the_shell_gives_the_same_rows(self):
+        config = self.site("a"); cfg = json.loads(pathlib.Path(config).read_text()); words = ("query_classes", *NOVEMBER)
+        said = self.go("sql", *words, config=config)[1]; exact = self.preview(*words, config=config)["queries"][0]["sql"]
+        self.assertIn("(?i)", exact); self.assertNotIn("(?i)", said)
+        shell = said.split("each period\n")[1].split(";\n")[0]
+        self.assertEqual(fetch.run_sqlite(shell, cfg), fetch.run_sqlite(exact, cfg))
+
+    def test_the_engine_on_the_command_line_counts_in_both(self):
+        config = self.site("a", project="p", dataset="d")
+        self.assertEqual(fetch.with_options("overview", json.loads(pathlib.Path(config).read_text()), "bigquery", "web")["engine"], "bigquery")
+        self.assertIn("`p.d.searchdata_site_impression`", self.preview("overview", *NOVEMBER, "--engine", "bigquery", config=config)["queries"][0]["sql"])
+
+
 if __name__ == "__main__":
     unittest.main()

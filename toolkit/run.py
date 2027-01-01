@@ -31,7 +31,7 @@ from . import events, monitor, newtest, pages, sites, watching
 from .config import HERE, ROOT, did_you_mean, load_config, write_config
 from .dashboard import LONG, REPORTS_USED, dashboard, reports_for
 from .events import events_sync
-from .fetch import (break_notes, check_date, check_dates, dry_run_bytes, engine_of, known_report, latest_day, instead, needs_whole_site, only_pages, period_totals, refuse_options, run_report, runner_for,
+from .fetch import (break_notes, check_date, check_dates, dry_run_bytes, engine_of, every_day_sql, known_report, latest_day, instead, needs_whole_site, only_pages, period_totals, refuse_options, run_report, runner_for,
                     search_types_in, strip_comments, translate, windows)
 from .filters import BRANDS, NAMES as FILTERS, check as check_filters
 from .files import read_csv, read_json, read_text, write_json, write_text
@@ -779,13 +779,23 @@ def ask(job):
 
 
 def print_sql(job):
-    """Prints the SQL of a report and runs nothing."""
+    """Prints the SQL of a report and runs nothing. With --json it's exactly what run sends to the database. Without it, a pattern that ignores
+    case is written for the sqlite3 shell, which doesn't know (?i)."""
     args, cfg, engine, search_type, excluded, opts = job.args, job.cfg, job.engine, job.search_type, job.excluded, job.opts
     if not (args.target and args.start and args.end):
         job.error("report, --start and --end are required")
-    for label, sql, days_query, _current, _comparison in windows(args.target, cfg, engine, args.start, args.end, args.compare, search_type, excluded, opts, shell=True):
+    queries = []
+    for label, sql, days_query, current, comparison in windows(args.target, cfg, engine, args.start, args.end, args.compare, search_type, excluded, opts, shell=not args.json):
+        every_day = every_day_sql(args.target, cfg, engine, current, comparison, excluded, search_type, opts)
+        queries.append({"window": label, "sql": strip_comments(sql), "days_sql": strip_comments(days_query), **({"every_day_sql": every_day} if every_day else {})})
+        if args.json:
+            continue
         print((f"-- {label}\n" if label else "") + "-- the report: sums for each period\n" + strip_comments(sql) + ";\n\n"
-              "-- days with data in each period and table: divide the sums by these for per-day values\n" + strip_comments(days_query) + ";\n")
+              "-- days with data in each period and table: divide the sums by these for per-day values\n" + strip_comments(days_query) + ";\n"
+              + (f"\n-- the days or weeks with data on the whole site: one without a row above had nothing\n{every_day};\n" if every_day else ""))
+    if args.json:
+        print(json.dumps({"report": args.target, "site_url": cfg["site_url"], "engine": "sqlite" if REPORTS[args.target].local else engine, "search_type": search_type, "start": args.start, "end": args.end, "compare": args.compare,
+                          "excluded_days": excluded, "options": {name: value for name, value in known_options(opts).items() if value and (name != "days" or args.target == "forecast")}, "queries": queries}))
 
 
 def one_report(job):

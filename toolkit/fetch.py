@@ -122,6 +122,19 @@ def known_report(report):
                          else f"unknown report {report!r}{did_you_mean(report, REPORTS)}; see `list`")
 
 
+def with_options(report, cfg, engine, search_type, opts=None):
+    """The config with what somebody asked for in it. The report and the preview of its SQL both get it from here, so they read the same
+    file and the same part of the site."""
+    opts, grouping = opts or {}, (opts or {}).get("grouping")
+    if grouping:
+        if grouping.startswith("_") or grouping not in cfg.get("groupings", {}):
+            raise SystemExit(f"no grouping {grouping!r} in the config (groupings: {', '.join(name for name in cfg.get('groupings', {}) if not name.startswith('_')) or 'none'})")
+        cfg = dict(cfg, segments=cfg["groupings"][grouping])
+    # Notes such as approximate counts describe the engine that ran. The BigQuery export doesn't have the local tables.
+    return dict(cfg, engine="sqlite" if REPORTS[report].local else engine, _ahead=opts.get("days"), _search_type=search_type.upper(), _part=filters.chosen(opts),
+                _file=opts.get("file") or cfg.get("_file"), _query_grouping=opts.get("query_grouping"), _segment=opts.get("segment"))
+
+
 def windows(report, cfg, engine, start, end, compare, search_type, exclude, opts=None, shell=False):
     """Returns a list of (label, report sql, days sql, current, comparison). Ambiguous input is refused up front."""
     known_report(report)
@@ -131,13 +144,9 @@ def windows(report, cfg, engine, start, end, compare, search_type, exclude, opts
     check_date(end, "--end")
     for day in exclude:
         check_date(day, "excluded day")
-    grouping = (opts or {}).get("grouping")
-    if grouping:
-        if grouping.startswith("_") or grouping not in cfg.get("groupings", {}):
-            raise SystemExit(f"no grouping {grouping!r} in the config (groupings: {', '.join(name for name in cfg.get('groupings', {}) if not name.startswith('_')) or 'none'})")
-        cfg = dict(cfg, segments=cfg["groupings"][grouping])
-    spec, dialect, search_type_upper = REPORTS[report], Dialect(engine, cfg.get("project"), cfg.get("dataset"), shell), search_type.upper()
-    wanted = filters.chosen(opts)
+    cfg = with_options(report, cfg, engine, search_type, opts)
+    spec, dialect, search_type_upper = REPORTS[report], Dialect(cfg["engine"], cfg.get("project"), cfg.get("dataset"), shell), search_type.upper()
+    wanted = cfg["_part"]
     others = {name: value for name, value in wanted.items() if name != spec.needs}
     if others and spec.local:
         raise SystemExit(f"{report} has no --{next(iter(others))}: its table doesn't have that")
@@ -147,18 +156,10 @@ def windows(report, cfg, engine, start, end, compare, search_type, exclude, opts
         raise SystemExit(str(error))
     if spec.needs and spec.needs not in wanted:
         raise SystemExit(f"{report} needs --{spec.needs}")
-    cfg = dict(cfg, _part=wanted)
-    if spec.local:
-        # The BigQuery export does not have these tables, so the report always reads the local copy.
-        dialect = Dialect("sqlite", shell=shell)
     try:
         plan = spec.plan(cfg, start, end, compare, dict(opts or {}, search_type=search_type_upper))
     except ValueError as error:
         raise SystemExit(str(error))
-    if (opts or {}).get("query_grouping"):
-        cfg = dict(cfg, _query_grouping=opts["query_grouping"])
-    if (opts or {}).get("segment"):
-        cfg = dict(cfg, _segment=opts["segment"])
     part = filters.Part(dialect, cfg, others) if others else dialect
     return [(label, spec.build(cfg, part, current, comparison, exclude, search_type_upper),
              spec.days(cfg, filters.days_of(dialect, others), current, comparison, exclude, search_type_upper), current, comparison)
@@ -169,6 +170,15 @@ def build(report, cfg, engine, start, end, compare, search_type, exclude, opts=N
     """The single-window form, kept for callers and tests. Returns (sql, days sql, current, comparison)."""
     _label, sql, days_query, current, comparison = windows(report, cfg, engine, start, end, compare, search_type, exclude, opts)[0]
     return sql, days_query, current, comparison
+
+
+def every_day_sql(report, cfg, engine, current, comparison, exclude, search_type, opts=None):
+    """With a filter, a report by day or week also asks which days have data for the whole site, because a day when nobody saw that part has
+    no row of its own. Nothing for the other reports."""
+    grain, wanted = REPORTS[report].grain, filters.chosen(opts)
+    if not grain or not wanted:
+        return None
+    return filters.days_sql(cfg, filters.days_of(Dialect(engine, cfg.get("project"), cfg.get("dataset")), wanted), current, comparison, exclude, search_type.upper(), grain)
 
 
 def strip_comments(sql):
@@ -301,8 +311,7 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
     spec = REPORTS[report]
     engine = "sqlite" if spec.local else engine
     runner = runner_for(engine)
-    # Notes such as approximate counts describe the engine that ran.
-    cfg = dict(cfg, engine=engine, _ahead=(opts or {}).get("days"), _search_type=search_type.upper(), _part=filters.chosen(opts), _file=(opts or {}).get("file"))
+    cfg = with_options(report, cfg, engine, search_type, opts)
     by_window, all_rows, notes, queries, window_records, bytes_processed = [], [], [], [], [], 0
     for label, sql, days_query, current, comparison in windows(report, cfg, engine, start, end, compare, search_type, exclude, opts):
         sql, days_query = strip_comments(sql), strip_comments(days_query)
@@ -318,8 +327,9 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
                 raise SystemExit(f"{report} also needs your queries in the local database: run GSC-setup/basic_gsc_pull.py first")
             raise
         raw = in_order(raw, sql)
-        if spec.grain and filters.chosen(opts):
-            on_days, more = runner(filters.days_sql(cfg, filters.days_of(Dialect(engine, cfg.get("project"), cfg.get("dataset")), filters.chosen(opts)), current, comparison, exclude, search_type.upper(), spec.grain), cfg)
+        every_day = every_day_sql(report, cfg, engine, current, comparison, exclude, search_type, opts)
+        if every_day:
+            on_days, more = runner(every_day, cfg)
             raw, report_bytes = filters.with_empty_days(raw, on_days, spec.grain), None if report_bytes is None else report_bytes + (more or 0)
         days_rows, days_bytes = runner(days_query, cfg)
         bytes_processed = None if report_bytes is None else bytes_processed + report_bytes + (days_bytes or 0)
