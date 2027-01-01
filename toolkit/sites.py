@@ -11,19 +11,23 @@ from .render import CSS
 LATE = 5
 
 
-def one_site(cfg, engine, days, search_type, end=None, today=None, exclude=()):
-    """What the page says about one site. The dates end on its own last day with data, unless --end is given."""
+def one_site(cfg, engine, days, search_type, end=None, today=None, exclude=(), queries=None):
+    """What the page says about one site. The dates end on its own last day with data, unless --end is given.
+    The SQL it ran is added to queries."""
     last = latest_day(cfg, engine, search_type)
     end = min(end or last, last)
     start = str(dt.date.fromisoformat(end) - dt.timedelta(days=days - 1))
     excluded = sorted(set(cfg.get("exclude_days") or []) | set(exclude))
     found = run_report("daily_both", cfg, engine, start, end, "previous", search_type, excluded)
-    rows = found["rows"]
+    rows, queries = found["rows"], queries if queries is not None else []
+    queries.append(found["sql"])
     clicks = {period: {str(row["day"])[:10]: row["clicks"] or 0 for row in rows if row["period"] == period} for period in ("now", "prev")}
     now, before = ((sum(one.values()) / len(one) if one else None) for one in (clicks["now"], clicks["prev"]))
     span = [str(dt.date.fromisoformat(start) + dt.timedelta(days=n)) for n in range(days)]
     try:
-        odd = [str(row["day"])[:10] for row in run_report("outlier_days", cfg, engine, start, end, "previous", search_type, excluded)["rows"] if row["outlier"]]
+        usual = run_report("outlier_days", cfg, engine, start, end, "previous", search_type, excluded)
+        queries.append(usual["sql"])
+        odd = [str(row["day"])[:10] for row in usual["rows"] if row["outlier"]]
     except (SystemExit, ValueError):                       # too few days to know what's usual
         odd = None
     gaps = sum(day not in clicks["now"] and day not in excluded for day in span)
@@ -96,8 +100,8 @@ def page(found, folder):
     return out
 
 
-def look(cfg, engine_name, days, search_type, end, exclude=()):
+def look(cfg, engine_name, days, search_type, end, exclude=(), queries=None):
     engine = engine_of(cfg, engine_name)
     kind = (search_type or cfg.get("default_search_type") or "WEB").upper()
     needs_whole_site(cfg, engine, kind, "sites")
-    return one_site(cfg, engine, days, kind, end, exclude=exclude)
+    return one_site(cfg, engine, days, kind, end, exclude=exclude, queries=queries)

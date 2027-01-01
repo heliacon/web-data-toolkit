@@ -390,5 +390,50 @@ class UsedOptions(Saved):
         self.assertEqual(set(fetch.ONLY_FOR["file"]) - reads, {"moved_index"} - reads)          # it needs an index check in the data
 
 
+class SavedSql(Saved):
+    """BUG-1380: the SQL file of a portfolio only said "see each site's run", and a site that failed was still counted."""
+    def portfolio(self, *configs, report="overview"):
+        code, said, error = self.go("portfolio", report, "--configs", ",".join(configs), *NOVEMBER, "--json")
+        self.assertEqual(code, 0, error); said = json.loads(said)
+        return said, pathlib.Path(said["saved"]), json.loads((pathlib.Path(said["saved"]) / "manifest.json").read_text())
+
+    def test_the_sql_of_each_site_gives_its_rows(self):
+        mine, other = self.site("mine"), self.site("other", "https://example.com/", times=3)
+        said, folder, manifest = self.portfolio(mine, other)
+        self.assertEqual([one["site_url"] for one in manifest["sites"]], [demo.SITE, "https://example.com/"]); self.assertEqual([one["config"] for one in manifest["sites"]], [mine, other])
+        for one in manifest["sites"]:
+            sql, cfg = (folder / one["sql"]).read_text(), json.loads(pathlib.Path(one["config"]).read_text())
+            clicks = sum(row["clicks"] for row in fetch.run_sqlite(sql, cfg)[0] if row["period"] == "now" and row["source_table"].startswith("searchdata_site"))
+            shown = next(row for row in said["rows"] if row["site"] == one["site_url"] and row["source_table"].startswith("searchdata_site"))
+            days = one["windows"][0]["days_with_data"]["searchdata_site_impression"]["now"]
+            self.assertEqual(round(clicks / days, 2), shown["clicks_per_day_now"]); self.assertIn(one["site_url"], sql); self.assertIn(sql.strip(), (folder / "query.sql").read_text())
+        self.assertEqual({path.name for path in folder.glob("query-*")}, {one["sql"] for one in manifest["sites"]}); self.assertEqual([path.name for path in self.out.iterdir()], [folder.name])
+        self.assertIn("; 2 of 2 sites measured;", said["label"]); self.assertEqual((said["unchecked"], manifest["not_measured"]), ([], []))
+
+    def test_two_configs_for_one_property_have_a_file_each(self):
+        config = self.site("mine"); again = str(self.folder / "again.json"); shutil.copy(config, again); self.change(again, default_search_type="IMAGE")
+        _said, folder, manifest = self.portfolio(config, again, config, report="daily_both")
+        names = [one["sql"] for one in manifest["sites"]]
+        self.assertEqual(len(set(names)), 3); self.assertEqual(["'IMAGE'" in (folder / name).read_text() for name in names], [False, True, False])
+
+    def test_a_site_that_failed_is_not_counted(self):
+        said, _folder, manifest = self.portfolio(self.site("mine"), str(self.folder / "gone.json"))
+        self.assertIn("portfolio overview; 1 of 2 sites measured;", said["label"])
+        self.assertRegex(said["notes"][0], r"^CHECK: .*gone\.json: not measured \(no config at"); self.assertRegex(said["unchecked"][0], r"gone\.json")
+        self.assertEqual([one["config"] for one in manifest["not_measured"]], [str(self.folder / "gone.json")]); self.assertEqual(len(manifest["sites"]), 1)
+
+    def test_the_other_tables_over_sites_and_days_save_their_sql_too(self):
+        config = self.site("mine", site_events=[{"date": "2026-11-10", "what": "Launch", "kind": "site"}]); cfg = json.loads(pathlib.Path(config).read_text())
+        self.go("alerts", config=config); self.go("impact", *NOVEMBER, config=config); self.go("refresh", "--alert-drop", "90", config=config)
+        found = [*self.out.glob("*_alerts/query.sql"), *self.out.glob("*_impact/query.sql"), *self.out.glob("refresh-*/*_alerts/query.sql")]
+        code, said, error = self.go("sites", "--configs", f"{config},{self.folder / 'gone.json'}", "--json")
+        self.assertEqual(code, 0, error); said = json.loads(said); folder = pathlib.Path(said["saved"])
+        self.assertIn("1 of 2 sites measured", said["label"]); found += [folder / one["sql"] for one in json.loads((folder / "manifest.json").read_text())["sites"]]
+        self.assertEqual(len(found), 4)
+        for path in found:
+            queries = path.read_text().split("\n;\n"); self.assertGreaterEqual(len(queries), 1 if "impact" in str(path) else 2, path)
+            self.assertTrue(all(fetch.run_sqlite(sql, cfg)[0] for sql in queries[:1]), path)
+
+
 if __name__ == "__main__":
     unittest.main()

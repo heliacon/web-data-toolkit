@@ -92,6 +92,26 @@ def save(res, out_root, name, extra):
     return folder
 
 
+def sql_files(sites):
+    """(what goes in query.sql, {file name: SQL}) for a table over several sites. Each site gets its name in "sql", and a hash. A property can
+    be in two configs, so a second one gets a number."""
+    files, every = {}, []
+    for one in sites:
+        name = base = f"query-{property_name(one['site_url'])}"
+        while name + ".sql" in files:
+            name = f"{base}-{sum(other.startswith(base) for other in files) + 1}"
+        sql = one.pop("queries")
+        one.update(sql=name + ".sql", query_sha256=hashlib.sha256(sql.encode()).hexdigest())
+        files[one["sql"]] = sql
+        every.append(f"-- {one['site_url']}, also in {one['sql']}\n{sql}")
+    return "\n;\n".join(every), files
+
+
+def save_sql(folder, files):
+    for name, sql in files.items():
+        write_text(os.path.join(folder, name), sql + "\n")
+
+
 def show(res, out, as_json):
     if as_json:
         print(json.dumps({"label": res["label"], "notes": res["notes"], "rows": res["rows"], **{key: res[key] for key in ("also", "unchecked") if key in res}, "saved": out}, default=str))

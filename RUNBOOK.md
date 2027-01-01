@@ -283,6 +283,8 @@ python3 -m toolkit.run portfolio overview \
   --configs configs \
   --start 2026-11-03 --end 2026-11-30
 ```
+The first line says how many of the sites were measured, and a `CHECK` note names each config that failed. The folder has the SQL of each
+site in its own file, and `sites` in `manifest.json` says which file is whose.
 
 ## BigQuery
 

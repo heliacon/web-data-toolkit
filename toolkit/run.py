@@ -40,7 +40,7 @@ from .opportunities import start_for
 from .playbooks import PLAYBOOKS, QUESTIONS, STEPS, run_playbook
 from .render import render
 from .reports import REPORTS, periods
-from .saved import REFRESH, about_another_site, new_folder, property_name, refreshes, save, show
+from .saved import REFRESH, about_another_site, new_folder, property_name, refreshes, save, save_sql, show, sql_files
 from .serve import serve
 
 STANDARD_SET = ["overview", "contribution", "query_classes", "reach", "outlier_days", "weekly"]
@@ -104,15 +104,17 @@ def several_sites(job):
     if args.end:
         check_date(args.end, "--end")
     folder, found = new_folder(args.out, dt.datetime.now().strftime("%Y%m%d-%H%M%S") + "_sites"), []
+    measured = []
     for path in config_paths(args.configs):
-        inside = None
+        inside, queries = None, []
         try:
             cfg = load_config(path)
-            row, series, odd = sites.look(cfg, args.engine, args.days, args.search_type, args.end, left_out(cfg, args))
+            row, series, odd = sites.look(cfg, args.engine, args.days, args.search_type, args.end, left_out(cfg, args), queries)
             row["config"] = os.path.basename(path)
             one = Job(argparse.Namespace(**{**vars(args), "config": path, "start": row["start"], "end": row["end"], "out": os.path.join(folder, "dashboards"), "serve": False}), job.error)
             one.read_config()
             inside = build_dashboard(one)
+            measured.append({"config": path, "site_url": cfg["site_url"], "engine": one.engine, "search_type": one.search_type, "excluded_days": one.excluded, "queries": "\n;\n".join(queries)})
         except (SystemExit, Exception) as error:              # one bad site never stops the others
             row, series, odd = {"config": os.path.basename(path), "site": path if inside is None else row["site"], "late": "", "clicks_change_pct": None, "problem": str(error)}, [], []
         found.append((row, series, odd, inside))
@@ -120,11 +122,15 @@ def several_sites(job):
     if all(row["problem"] for row, *_rest in found):
         raise SystemExit("no site could be measured:\n" + "\n".join(f"{row['site']}: {row['problem']}" for row, *_rest in found))
     columns = ["config", *(name for name in next(list(row) for row, *_rest in found if not row["problem"]) if name != "config")]
-    res = {"report": "sites", "label": f"sites; the latest {args.days} days of each", "rows": [{name: row.get(name) for name in columns} for row, *_rest in found], "sql": "-- daily_both and outlier_days for each site", "bytes_processed": None,
+    sql, files = sql_files(measured)
+    problems = sum(bool(row["problem"]) for row, *_rest in found)
+    res = {"report": "sites", "label": f"sites; the latest {args.days} days of each" + (f"; {len(found) - problems} of {len(found)} sites measured" if problems else ""), "rows": [{name: row.get(name) for name in columns} for row, *_rest in found], "sql": sql, "bytes_processed": None,
            "notes": ["each site is compared with the same number of days before its own dates", "clicks_change_pct is from the plain averages. clicks_change_matched_pct compares each weekday with itself, so a period with an extra weekend doesn't look like a fall, and look_at goes by that one",
                      f"late is yes when the last day with data is more than {sites.LATE} days ago",
                      "sites that couldn't be measured come first, then late ones, then the ones that fell most with the same weekdays compared (clicks_change_matched_pct). look_at says what to look at, and it's empty when nothing stands out"]}
-    show(res, save(res, folder, "sites", {"days": args.days}), args.json)
+    saved_folder = save(res, folder, "sites", {"days": args.days, "sites": measured})
+    save_sql(saved_folder, files)
+    show(res, saved_folder, args.json)
     if not args.json:
         print(f"open this in a browser: {sites.page(found, folder)}")
     else:
@@ -138,7 +144,7 @@ def portfolio(job):
         raise SystemExit("portfolio <report> --configs ... --start ... --end ...")
     paths = config_paths(a.configs)
     known_report(a.target)
-    rows, notes, measured = [], [], 0
+    rows, notes, measured, missing = [], [], [], []
     opts = options_of(a)
     for path in paths:
         try:
@@ -149,16 +155,21 @@ def portfolio(job):
             res["notes"] += break_notes(cfg, res)
         except (SystemExit, Exception) as error:
             # One bad site never stops the others.
-            notes.append(f"{path}: not measured ({error})")
+            missing.append({"config": path, "error": str(error)})
             continue
-        measured += 1
+        measured.append({"config": path, "site_url": cfg["site_url"], "engine": "sqlite" if REPORTS[a.target].local else engine, "search_type": search_type, "excluded_days": res["excluded_days"],
+                         "windows": res["windows"], "bytes_processed": res["bytes_processed"], "rows": len(res["rows"]), "queries": res["sql"]})
         rows += [dict(site=cfg["site_url"], search_type=search_type, **row) for row in res["rows"]]
         notes += [f"{cfg['site_url']}: {note}" for note in res["notes"]]
+    left_over = [f"{one['config']}: not measured ({one['error']})" for one in missing]
     if not measured:
-        raise SystemExit("no site could be measured:\n" + "\n".join(notes))
-    res = {"report": f"portfolio_{a.target}", "label": f"portfolio {a.target}; {len(paths)} sites; {a.start}..{a.end} ({a.compare})" + (f"; {a.days} days ahead" if a.target == "forecast" else "") + "".join(f"; {name} {opts[name]}" for name in FILTERS if opts[name]),
-           "rows": rows, "notes": notes, "sql": "-- see each site's run", "bytes_processed": None, "filters": {name: opts[name] for name in FILTERS if opts[name]}}
-    show(res, save(res, a.out, f"portfolio_{a.target}", {"configs": paths, "options": known_options(opts)}), a.json)
+        raise SystemExit("no site could be measured:\n" + "\n".join(left_over))
+    sql, files = sql_files(measured)
+    res = {"report": f"portfolio_{a.target}", "label": f"portfolio {a.target}; {len(measured)} of {len(paths)} sites measured; {a.start}..{a.end} ({a.compare})" + (f"; {a.days} days ahead" if a.target == "forecast" else "") + "".join(f"; {name} {opts[name]}" for name in FILTERS if opts[name]),
+           "rows": rows, "notes": [f"CHECK: {one}" for one in left_over] + notes, "sql": sql, "bytes_processed": None, "unchecked": left_over, "filters": {name: opts[name] for name in FILTERS if opts[name]}}
+    saved_folder = save(res, a.out, f"portfolio_{a.target}", {"configs": paths, "start": a.start, "end": a.end, "compare": a.compare, "options": known_options(opts), "sites": measured, "not_measured": missing})
+    save_sql(saved_folder, files)
+    show(res, saved_folder, a.json)
 
 
 def list_reports(job):
@@ -221,7 +232,7 @@ def sync_events(job):
 def watch(job):
     """alerts and impact: recent days or the days after each event against what was expected."""
     args, cfg, engine, search_type, unchecked = job.args, job.cfg, job.engine, job.search_type, None
-    fetch = lambda range_start, range_end: run_report("daily_segments", cfg, engine, range_start, range_end, "previous", search_type, job.excluded, {"grouping": args.grouping})["rows"]
+    fetch, queries = segments_by_day(job, args.grouping)
     if args.action == "alerts":
         if args.end:
             check_date(args.end, "--end")
@@ -249,7 +260,7 @@ def watch(job):
     skipped = ([f"page groups: {unchecked}"] if unchecked else []) + [note.removeprefix("CHECK: ") for note in notes if note.startswith("CHECK") and "wasn't checked" in note]
     also = {**({"also": more} if args.also else {}), **({"unchecked": skipped} if args.action == "alerts" else {})}
     res = {"report": args.action, "label": f"{args.action}; search type {search_type}" + (f"; excluded days {', '.join(job.excluded)}" if job.excluded else ""), "rows": rows, "notes": notes, "excluded_days": job.excluded,
-           "sql": "-- daily_segments", "bytes_processed": None, "site_url": cfg["site_url"], **also}
+           "sql": "\n;\n".join(queries), "bytes_processed": None, "site_url": cfg["site_url"], **also}
     saved_folder = save(res, args.out, args.action, {"engine": engine, **also})
     show(res, saved_folder, args.json)
     if args.action != "alerts":
@@ -266,6 +277,17 @@ def watch(job):
     # Not checked isn't the same as nothing found, so a scheduler gets another exit code for it.
     if unchecked:
         raise SystemExit(unchecked)
+
+
+def segments_by_day(job, grouping=None):
+    """(a function that gives the rows of daily_segments for some dates, the list that its SQL is added to)."""
+    queries = []
+
+    def fetch(start, end):
+        found = run_report("daily_segments", job.cfg, job.engine, start, end, "previous", job.search_type, job.excluded, {"grouping": grouping})
+        queries.append(found["sql"])
+        return found["rows"]
+    return fetch, queries
 
 
 def fallen(rows):
@@ -561,13 +583,13 @@ def refresh(job):
         summary.append(f"- {name}: {len(res['rows'])} rows ({os.path.basename(saved_folder)})" + "".join(f"\n  - note: {note}" for note in res["notes"] + [note for note in breaks if note not in told]))
         told += breaks                                         # the same break touches most of these reports, and the summary says it once
     if args.alert_drop is not None:
-        fetch = lambda range_start, range_end: run_report("daily_segments", cfg, engine, range_start, range_end, "previous", search_type, excluded)["rows"]
+        fetch, queries = segments_by_day(job)
         try:
             alert_rows, alert_notes = monitor.alerts(fetch, cfg, end, args.recent_days, args.baseline_weeks, args.alert_drop, args.alert_min_clicks)
         except ValueError as error:
             # The reports are still worth keeping, so the summary says it instead of stopping here.
             alert_rows, alert_notes, unchecked = [], [str(error)], str(error)
-        save({"report": "alerts", "label": "alerts", "rows": alert_rows, "notes": alert_notes, "sql": "-- daily_segments", "bytes_processed": None, "site_url": cfg["site_url"]},
+        save({"report": "alerts", "label": "alerts", "rows": alert_rows, "notes": alert_notes, "sql": "\n;\n".join(queries), "bytes_processed": None, "site_url": cfg["site_url"]},
              output_folder, "alerts", {"engine": engine})
         alert_breaks = [note for note in alert_notes if note.startswith("CHECK: known break") and note not in told]
         # An alert is only new the first time, also when there's no newer data since the last refresh.
