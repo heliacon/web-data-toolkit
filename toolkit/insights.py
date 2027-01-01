@@ -276,8 +276,17 @@ def derive_fading(raw, cfg, a, b, excluded, ndays, top=50, least_clicks=30, leas
     spans, days = blocks(a), ndays.get(URL, {})
     names = [f"b{n:03d}" for n in range(len(spans))]
     used = [n for n, name in enumerate(names) if days.get(name, 0) >= BLOCK / 2]
-    if len(used) < 6 or used[-1] != len(spans) - 1:
-        raise ValueError(f"only {len(used)} of the {len(spans)} four-week blocks have data on half of their days, and it needs 6 with the last one among them")
+    had = lambda n: f"{spans[n][0]} to {spans[n][1]} has data on {days.get(names[n], 0)} of its {BLOCK} days"
+    if len(used) < 6:
+        raise ValueError(f"only {len(used)} of the {len(spans)} four-week blocks have data on half of their days, and it needs 6 with the last three among them")
+    # 12 weeks are three blocks in a row. With a block missing, June, July and August would be June, July and November.
+    latest, thin = list(range(len(spans) - 3, len(spans))), [n for n in range(len(spans)) if n not in used]
+    short = [n for n in latest if n in thin]
+    if short:
+        raise ValueError(f"no page gets a verdict, because the latest 12 weeks aren't complete: {' and '.join(map(had, short))}, and each four weeks need half of them")
+    windows = [list(range(n, n + 3)) for n in range(len(spans) - 2) if not {n, n + 1, n + 2} & set(thin)]
+    if windows[0][0] > len(spans) - 5:
+        raise ValueError(f"no page gets a verdict, because there are no 12 weeks in a row before the latest ones to compare with: {' and '.join(map(had, thin))}, and each four weeks need half of them")
     pages, site, latest_name = {}, {n: [0, 0, 0.0, 0] for n in used}, {}
     for row in raw:
         n = int(row["period"][1:])
@@ -292,10 +301,9 @@ def derive_fading(raw, cfg, a, b, excluded, ndays, top=50, least_clicks=30, leas
 
     def mean(cells, which, index):
         return sum(cells.get(n, (0, 0, 0))[index] for n in which) / sum(days[names[n]] for n in which)
-    latest, out, watched = used[-3:], [], 0
+    out, watched = [], 0
     for key, cells in pages.items():
         url = latest_name[key][2]
-        windows = [used[n:n + 3] for n in range(len(used) - 2)]
         peak = max(windows, key=lambda which: mean(cells, which, 0))
         if sum(cells.get(n, (0,))[0] for n in peak) < least_clicks:
             continue
@@ -309,6 +317,7 @@ def derive_fading(raw, cfg, a, b, excluded, ndays, top=50, least_clicks=30, leas
             continue
         drops = [(earlier - later, n) for earlier, later, n in zip(series, series[1:], since[1:])]
         biggest, when = max(drops)
+        when = since[since.index(when) - 1] + 1          # the clicks can have gone in the weeks without data, so the fall starts there at the earliest
         impressions = (mean(cells, peak, 1), mean(cells, latest, 1))
         placed = [[sum(cells.get(n, (0, 0, 0, 0))[index] for n in which) for index in (2, 3)] for which in (peak, latest)]
         places = [round(total / count + 1, 1) if count else None for total, count in placed]          # Discover has no positions
@@ -322,12 +331,19 @@ def derive_fading(raw, cfg, a, b, excluded, ndays, top=50, least_clicks=30, leas
                     "shape": "one drop" if biggest >= .6 * (max(series) - series[-1]) else "gradual", "biggest_drop": str(spans[when][0]),
                     "impressions_change_pct": change(impressions[1], impressions[0]), "position_peak": places[0], "position_now": places[1],
                     "shown_last_4_weeks": cells.get(used[-1], (0, 0))[1], "shown_last_4_weeks_pct": round(100 * mean(cells, used[-1:], 1) / impressions[0], 1),
-                    "mostly": "fewer impressions" if from_impressions >= .5 else "lower position" if None not in places and round(places[1] - places[0], 2) >= 1 else "lower CTR"})
+                    "mostly": "fewer impressions" if from_impressions >= .5 else "lower position" if None not in places and round(places[1] - places[0], 2) >= 1 else "lower CTR",
+                    "days_peak": sum(days[names[n]] for n in peak), "days_now": sum(days[names[n]] for n in latest)})
     out.sort(key=lambda row: (row["kind"] == "seasonal", -row["lost_per_day"]))
     seasonal = sum(row["kind"] == "seasonal" for row in out)
     notes = [f"{len(out) - seasonal} of the {watched} pages with at least {least_clicks} clicks in their best 12 weeks are fading: down {least_fall:.0%} or more from that peak and still down in each of the last three months"
              + (f". Also down, but close to the same weeks last year and so marked seasonal: {seasonal}" if seasonal else ""),
              "peak and now are 12 weeks each, in clicks per day; biggest_drop is the first day of the four weeks with the largest fall"]
+    thin = [n for n in thin if n > used[0]]              # the weeks before the data starts aren't a gap
+    if thin:
+        notes.append(f"CHECK: {len(thin)} of the {len(spans)} four-week blocks {'has' if len(thin) == 1 else 'have'} data on less than half of {'its' if len(thin) == 1 else 'their'} days, so no best 12 weeks are taken from {'it' if len(thin) == 1 else 'them'} and a page can have been better then: "
+                     + " and ".join(f"{spans[n][0]} to {spans[n][1]}" for n in thin[:3]) + (f" and {len(thin) - 3} more" if len(thin) > 3 else "") + ". A fall across such weeks has the first day without data as its biggest_drop")
+    if any(days[names[n]] < BLOCK for n in used):
+        notes.append(f"days_peak and days_now are the days with data, out of {3 * BLOCK}")
     if not all(n - 13 in site for n in latest):
         notes.append("CHECK: there is no data for the same weeks last year, so a seasonal page looks the same as a fading one")
     if len(out) > top:

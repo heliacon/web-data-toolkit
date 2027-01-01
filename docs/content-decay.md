@@ -33,6 +33,9 @@ are left out.
 Google hardly shows the page any more, which is what you'd expect after a redirect. [`ask opportunities`](pages-to-work-on.md) leaves
 those pages out of its list, unless the index check found a problem with them.
 
+Each 12 weeks are three blocks of 28 days in a row, and the latest three end on your `--end`. A block needs data on at least half of its days. If one of the latest three
+has less then no page gets a verdict. If it's an older one then it can't be in a page's best 12 weeks. `days_peak` and `days_now` say how many of the 84 days have data.
+
 ## Work out why
 
 | What you see | What it usually means | What to look at |
@@ -69,7 +72,10 @@ python3 -m toolkit.run run fading_pages \
 | What it says | What to do |
 |---|---|
 | `fading_pages needs at least` | Start from your first day. If you only have a few months, [pull more](quick-start.md) because Search Console keeps 16 |
-| `four-week blocks have data on half of their days` | There are gaps in your data, it stops well before `--end` or you don't have 6 months yet. Pull the missing days or use an earlier end |
+| `four-week blocks have data on half of their days` | There are gaps in your data or you don't have 6 months yet. Pull the missing days |
+| `the latest 12 weeks aren't complete` | The message names the four weeks that are short of data. Pull them, or use an earlier `--end` if your data stops before it |
+| `no 12 weeks in a row before the latest ones` | There's a gap in each older part of your data, so there's no peak to compare with. Pull the missing days |
+| `no best 12 weeks are taken from` | The message names the four weeks with a gap. The pages it lists did fall, and they may have been even better in those weeks |
 | `there is no data for the same weeks last year` | It still works, but a seasonal page looks the same as a fading one. Check anything seasonal yourself |
 
 ## What this can't tell you

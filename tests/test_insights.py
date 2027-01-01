@@ -479,6 +479,33 @@ class ByHand(unittest.TestCase):
         rows = I.derive_fading(raw, CFG, a, a, [], {"searchdata_url_impression": {f"b{n:03d}": 28 for n in range(16)}})[0]
         self.assertEqual([(r["page"], r["shown_last_4_weeks_pct"]) for r in rows], [("https://a.com/x", .5)])
 
+    def test_twelve_weeks_are_three_blocks_in_a_row(self):
+        """BUG-1369: with a block missing, the best or the latest 12 weeks were three blocks that aren't next to each other."""
+        a = (day("2025-09-08"), day("2026-11-29"))
+
+        def run(clicks, **had):
+            days = {f"b{n:03d}": had.get(f"b{n}", 28) for n in range(len(clicks))}
+            raw = [{"url": "https://a.com/x", "period": f"b{n:03d}", "clicks": round(count * days[f"b{n:03d}"] / 28), "impressions": 9000, "position_sum": 0, "placed": 0} for n, count in enumerate(clicks)]
+            return I.derive_fading(raw, CFG, a, a, [], {"searchdata_url_impression": days})
+        fell = [300] * 10 + [100] * 6
+        row, notes = run(fell)[0][0], " ".join(run(fell)[1])
+        self.assertEqual((row["change_pct"], row["days_peak"], row["days_now"]), (-66.7, 84, 84)); self.assertNotIn("four-week blocks", notes); self.assertNotIn("days_peak", notes)
+        for block, when in (("b13", "2026-09-07 to 2026-10-04"), ("b14", "2026-10-05 to 2026-11-01"), ("b15", "2026-11-02 to 2026-11-29")):
+            for had in (0, 1, 13):
+                with self.assertRaisesRegex(ValueError, f"no page gets a verdict, because the latest 12 weeks aren't complete: {when} has data on {had} of its 28 days"):
+                    run(fell, **{block: had})
+        self.assertEqual(run(fell, b14=14)[0][0]["days_now"], 70); self.assertIn("the days with data, out of 84", " ".join(run(fell, b14=14)[1]))
+        # Three good blocks with a gap between them aren't a best 12 weeks: 900 clicks in 20 weeks, and never more than 400 in 12.
+        apart = [300, 50, 300, 50, 300] + [40] * 11
+        self.assertEqual((run(apart)[0][0]["peak"], run(apart)[0][0]["clicks_per_day_peak"]), ("2025-09-08..2025-11-30", 7.74))
+        gaps, notes = run(apart, b1=0, b3=0)
+        self.assertEqual(gaps, []); self.assertIn("CHECK: 2 of the 16 four-week blocks have data on less than half of their days", " ".join(notes)); self.assertIn("2025-10-06 to 2025-11-02 and", " ".join(notes))
+        # The fall can have been in the weeks without data.
+        self.assertEqual([run(fell, **had)[0][0]["biggest_drop"] for had in ({}, {"b10": 0}, {"b9": 0, "b10": 0})], ["2026-06-15", "2026-06-15", "2026-05-18"])
+        with self.assertRaisesRegex(ValueError, "no 12 weeks in a row before the latest ones to compare with"):
+            run(fell, b2=0, **{f"b{n}": 3 for n in range(5, 13)})
+        self.assertNotIn("four-week blocks", " ".join(run(fell, b0=0, b1=0)[1]))                       # the data starts later, and that isn't a gap
+
     def test_a_page_that_came_back_is_not_fading(self):
         a, clicks = (day("2025-09-08"), day("2026-11-29")), [300] * 10 + [60, 60, 60, 90, 90, 280]          # the last 12 weeks are half of the best, but it is back
         raw = [{"url": "https://a.com/x", "period": f"b{n:03d}", "clicks": count, "impressions": 9000, "position_sum": 0, "placed": 0} for n, count in enumerate(clicks)]
