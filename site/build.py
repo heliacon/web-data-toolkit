@@ -186,6 +186,60 @@ def need(true, problem):
         raise SystemExit(f"site/build.py: {problem}")
 
 
+def structured_data(slug, title, description, date, content, trail, items=None):
+    """Build one graph from the same titles, links and headings as the visible page."""
+    address = ORIGIN + url_of(slug)
+    site = {"@type": "WebSite", **SITE, "name": NAME, "url": ORIGIN + BASE,
+            "inLanguage": "en-GB", "publisher": {"@id": PUBLISHER["@id"]},
+            # only the home page describes the project in full, so the other pages say what it is
+            "about": {"@type": "SoftwareSourceCode", **SOFTWARE, "name": NAME, "url": PROJECT} if slug else SOFTWARE}
+    page = {"@type": "WebPage", "@id": address + "#webpage", "url": address, "name": title,
+            "description": description, "dateModified": date, "inLanguage": "en-GB",
+            "isPartOf": SITE, "author": AUTHOR, "publisher": PUBLISHER}
+    page_id = {"@id": page["@id"]}
+    if not slug:
+        page["mainEntity"] = SOFTWARE
+        project = {"@type": "SoftwareSourceCode", **SOFTWARE, "name": NAME, "version": VERSION,
+                   "description": description, "image": f"{ORIGIN}{BASE}img/share.png", "url": PROJECT,
+                   "codeRepository": REPO, "programmingLanguage": ["Python", "SQL", "JavaScript"],
+                   "license": "https://opensource.org/license/mit", "author": AUTHOR, "publisher": PUBLISHER,
+                   "subjectOf": SITE, "mainEntityOfPage": page_id, "isAccessibleForFree": True}
+        return [project, site, page]
+
+    breadcrumbs = {"@type": "BreadcrumbList", "@id": address + "#breadcrumbs", "itemListElement": [
+        {"@type": "ListItem", "position": i, "name": label, "item": ORIGIN + url_of(path)}
+        for i, (path, label) in enumerate(trail, 1)]}
+    page["breadcrumb"] = {"@id": breadcrumbs["@id"]}
+    graph = [page, site, breadcrumbs]
+    if items is not None:
+        page["@type"] = "CollectionPage"
+        entity = {"@type": "ItemList", "@id": address + "#items", "numberOfItems": len(items),
+                  "itemListElement": [{"@type": "ListItem", "position": i, "name": label, "url": ORIGIN + path}
+                                      for i, (path, label) in enumerate(items, 1)]}
+    elif "data-tool=" in content:
+        # The analyser has one widget under the page title. Suites have one per section.
+        features = [html.unescape(re.sub("<[^>]+>", "", section.split("</h2>", 1)[0]))
+                    for section in re.split(r"<h2\b[^>]*>", content)[1:] if "data-tool=" in section]
+        if not features:
+            features = [title]
+        need(len(features) == content.count("data-tool="), f"{slug}: check the heading for each tool")
+        entity = {"@type": "WebApplication", "@id": address + "#app", "name": title, "url": address,
+                  "description": description, "applicationCategory": "BusinessApplication", "featureList": features,
+                  "operatingSystem": "Any", "browserRequirements": "Needs JavaScript", "isAccessibleForFree": True,
+                  "inLanguage": "en-GB", "author": {"@id": AUTHOR["@id"]}, "publisher": {"@id": PUBLISHER["@id"]},
+                  "isPartOf": SOFTWARE, "mainEntityOfPage": page_id}
+    elif slug == "example-dashboard":
+        page["about"] = SOFTWARE
+        return graph
+    else:
+        # Preserve the existing article ID. The enclosing page has its own fragment.
+        entity = {"@type": "TechArticle", "@id": address, "headline": title, "description": description,
+                  "url": address, "dateModified": date, "inLanguage": "en-GB", "author": AUTHOR,
+                  "publisher": PUBLISHER, "isPartOf": SITE, "about": SOFTWARE, "mainEntityOfPage": page_id}
+    page["mainEntity"] = {"@id": entity["@id"]}
+    return [*graph, entity]
+
+
 class Site:
     def __init__(self, out):
         self.out = pathlib.Path(out)
@@ -303,7 +357,7 @@ class Site:
         return '<nav class="pager" aria-label="Previous and next page">' + "".join(
             f'<a class="{rel}" rel="{rel}" href="{url_of(slug)}"><small>{word}</small>{esc(label)}</a>' for word, rel, (slug, label) in near) + "</nav>"
 
-    def page(self, slug, title, description, content, sources, crumbs=(), home=False, source=None, schema=None, search_title=None,
+    def page(self, slug, title, description, content, sources, crumbs=(), home=False, source=None, items=None, search_title=None,
              short=None, since=FIRST_PUBLISHED):
         """title is the h1. search_title replaces it in the <title>, short replaces it in the breadcrumb data."""
         need(len(search_title or title) <= 72, f"/{slug}: the title has {len(search_title or title)} characters and the most is 72: {search_title or title}")
@@ -319,16 +373,7 @@ class Site:
             full = f"{full} | {NAME}"
         crumbs = [("", NAME), *crumbs]
         tool = "data-tool=" in content
-        graph = schema or [{"@type": "TechArticle", "@id": address, "headline": title, "description": description, "url": address, "dateModified": date,
-                            "inLanguage": "en-GB", "author": AUTHOR, "publisher": PUBLISHER, "isPartOf": SITE, **({"mainEntity": {"@id": f"{address}#app"}} if tool else {})}]
-        if tool:
-            graph.append({"@type": "WebApplication", "@id": f"{address}#app", "name": title, "description": description, "url": address, "applicationCategory": "BusinessApplication",
-                          "operatingSystem": "Any", "browserRequirements": "Needs JavaScript", "isAccessibleForFree": True, "author": {"@id": AUTHOR["@id"]},
-                          "publisher": {"@id": PUBLISHER["@id"]}, "isPartOf": SOFTWARE})
-        if not home:
-            graph.append({"@type": "BreadcrumbList", "itemListElement": [
-                {"@type": "ListItem", "position": i, "name": n, "item": ORIGIN + url_of(s)}
-                for i, (s, n) in enumerate([*crumbs, (slug, short or title)], 1)]})
+        graph = structured_data(slug, title, description, date, content, [*crumbs, (slug, short or title)], items)
         ld = json.dumps({"@context": "https://schema.org", "@graph": graph}, ensure_ascii=False).replace("</", "<\\/")
         verify = f'<meta name="google-site-verification" content="{esc(VERIFY.read_text().strip())}">' if VERIFY.exists() else ""
         trail = "" if home else ('<nav class="crumbs" aria-label="Breadcrumb">' + " / ".join(
@@ -436,7 +481,8 @@ class Site:
         self.page("reports", "Find a Search Console report",
                   f"Search Console reports by question: {finder.counts(self.finder)}, for a local SQLite database or BigQuery.",
                   "<p>Search or filter the whole list. A playbook runs several reports and explains the result. An SQL report has a page with the query to copy.</p>" + finder.jump(self.finder) + finder.table(self.finder) + finder.tools(url_of) + '<h2 id="run-a-report">Run a report</h2><p>Put <code>python3 -m toolkit.run</code> in front of a command that starts with <code>ask</code> or <code>run</code> and your dates after it:</p>'
-                  "<pre><code>python3 -m toolkit.run run overview --start 2026-11-01 --end 2026-11-28</code></pre>", ["queries", "site/finder.json"], search_title="Search Console reports in SQL, by question")
+                  "<pre><code>python3 -m toolkit.run run overview --start 2026-11-01 --end 2026-11-28</code></pre>", ["queries", "site/finder.json"], search_title="Search Console reports in SQL, by question",
+                  items=[(row["url"], row["question"]) for row in self.finder])
 
     def sql_report(self, path, title, description, cfg):
         raw = (ROOT / path).read_text(encoding="utf-8")
@@ -587,7 +633,7 @@ class Site:
         ]
 
     def playbooks(self, demo_config, examples, tmp):
-        listing = ""
+        listing, items = "", []
         for name in PLAYBOOKS:
             title, description = PLAYBOOK_TITLES[name]
             start, end = PLAYBOOK_DATES[name]
@@ -619,11 +665,12 @@ class Site:
             self.page(slug, title, description, content, PLAYBOOK_CODE, crumbs=[("playbooks", "Playbooks")], source="toolkit/playbooks.py",
                       search_title=PLAYBOOK_SEARCH_TITLES[name], since=GENERATED_TEXT)
             extra = {"content_audit": "A list of your pages", "migration": "A file of old and new addresses"}.get(name, "Just your data")
+            items.append((url_of(slug), title))
             listing += f'<tr><td><a href="{url_of(slug)}">{esc(title)}</a></td><td>{esc(description)}</td><td>{extra}</td><td><code>ask {name}</code></td></tr>'
         self.page("playbooks", "Playbooks for Search Console analysis",
                   f"{len(PLAYBOOK_TITLES)} ready made analyses for the questions people ask most about their search traffic. Each one runs several reports for you.",
                   '<p>A playbook puts several reports together into one explanation. Choose the question closest to yours.</p><div class="scroll"><table><thead><tr><th>Question</th>'
-                  f"<th>What it does</th><th>Needs</th><th>Command</th></tr></thead><tbody>{listing}</tbody></table></div>", PLAYBOOK_CODE)
+                  f"<th>What it does</th><th>Needs</th><th>Command</th></tr></thead><tbody>{listing}</tbody></table></div>", PLAYBOOK_CODE, items=items)
 
     def example_shop(self, tmp):
         """The dashboard of the made-up shop as a page of its own, with what the toolkit found in the same run."""
@@ -685,12 +732,7 @@ class Site:
         text = re.sub(r"\{\{(.+?)\}\}", lambda m: str(facts[m[1]]), (HERE / "home.md").read_text(encoding="utf-8"))
         description = ("Free SEO dashboard and reports for your Google organic traffic. Find out why it dropped or grew, "
                        "from your own Search Console data, with or without an AI agent.")
-        self.page("", "Web Data Toolkit: open source SEO analytics and dashboard", description, layout.shape(self.body(text, "README.md")), ["README.md", "site"], home=True, schema=[{
-            "image": f"{ORIGIN}{BASE}img/share.png",
-            "@type": "SoftwareSourceCode", **SOFTWARE, "name": NAME, "version": VERSION, "description": description,
-            "url": PROJECT, "codeRepository": REPO, "programmingLanguage": ["Python", "SQL"], "license": "https://opensource.org/license/mit",
-            "author": AUTHOR, "publisher": PUBLISHER, "subjectOf": SITE},
-            {"@type": "WebSite", **SITE, "name": NAME, "url": ORIGIN + BASE, "inLanguage": "en-GB", "about": SOFTWARE, "publisher": {"@id": PUBLISHER["@id"]}}])
+        self.page("", "Web Data Toolkit: open source SEO analytics and dashboard", description, layout.shape(self.body(text, "README.md")), ["README.md", "site"], home=True)
 
     def tool_data(self):
         """Google's updates from the example config and the example files, for the tools that run in the browser."""

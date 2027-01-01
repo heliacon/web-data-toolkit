@@ -504,8 +504,52 @@ class TheSite(unittest.TestCase):
 
     def test_the_structured_data_is_valid_and_names_the_page(self):
         for slug, text in self.pages.items():
-            page = next(node for node in self.graph(slug) if node["@type"] == ("WebSite" if slug == "." else "TechArticle"))
-            self.assertEqual(page["url"], re.search(r'canonical" href="(.*?)"', text)[1], slug)
+            with self.subTest(page=slug):
+                graph = self.graph(slug)
+                nodes = {node["@id"]: node for node in graph}
+                self.assertEqual(len(nodes), len(graph))
+                self.assertEqual(text.count('type="application/ld+json"'), 1)
+                url = re.search(r'canonical" href="(.*?)"', text)[1]
+                page = nodes[url + "#webpage"]
+                self.assertEqual(page["url"], url)
+                self.assertEqual(nodes[page["isPartOf"]["@id"]]["@type"], "WebSite")
+                if slug == ".":
+                    self.assertEqual(nodes[page["mainEntity"]["@id"]]["@type"], "SoftwareSourceCode")
+                    self.assertNotIn("breadcrumb", page)
+                    continue
+                trail = nodes[page["breadcrumb"]["@id"]]["itemListElement"]
+                self.assertEqual(trail[-1]["item"], url)
+                self.assertEqual([item["position"] for item in trail], list(range(1, len(trail) + 1)))
+                if slug == "example-dashboard":
+                    self.assertNotIn("mainEntity", page)
+                    continue
+                entity = nodes[page["mainEntity"]["@id"]]
+                if slug in ("reports", "playbooks"):
+                    self.assertEqual(page["@type"], "CollectionPage")
+                    self.assertEqual(entity["@type"], "ItemList")
+                    links = re.findall(r'<tr[^>]*><td[^>]*><a href="([^"]+)">([^<]+)</a>', text.split("<main", 1)[1])
+                    self.assertGreater(len(links), 0)
+                    self.assertEqual(entity["numberOfItems"], len(links))
+                    self.assertEqual([(item["position"], item["url"], item["name"]) for item in entity["itemListElement"]],
+                                     [(i, self.build.ORIGIN + href, html.unescape(name)) for i, (href, name) in enumerate(links, 1)])
+                else:
+                    self.assertEqual(entity["@type"], "WebApplication" if slug.startswith("tools/") else "TechArticle")
+                    self.assertEqual(entity["mainEntityOfPage"]["@id"], page["@id"])
+
+    def test_every_id_that_the_structured_data_refers_to_is_described_on_the_same_page(self):
+        def look(node, described, referred):
+            if isinstance(node, dict):
+                if "@id" in node:
+                    (referred if set(node) == {"@id"} else described).add(node["@id"])
+                node = list(node.values())
+            if isinstance(node, list):
+                for one in node:
+                    look(one, described, referred)
+        for slug in self.pages:
+            described, referred = set(), set()
+            look(self.graph(slug), described, referred)
+            self.assertTrue(referred, slug)
+            self.assertEqual(referred - described, set(), slug)
 
     def test_the_author_the_publisher_and_the_software_have_the_ids_of_heliacon_com(self):
         home, profile, project = "https://heliacon.com/", "https://heliacon.com/pete-dainty/", "https://heliacon.com/work/web-data-toolkit/"
@@ -517,7 +561,7 @@ class TheSite(unittest.TestCase):
                 footer = text[text.index("<footer>"):]
                 self.assertIn(f'<a rel="author" href="{profile}">', footer); self.assertIn(f'<a href="{project}">', footer)
                 self.assertNotIn("zenodo", text)                              # that DOI is for the first version, under its old name
-        software, site = self.graph(".")
+        software, site, page = self.graph(".")
         self.assertEqual((software["@id"], software["url"], software["subjectOf"]["@id"]), (f"{project}#project", project, site["@id"]))
         self.assertEqual((site["url"], site["about"]["@id"]), ("https://heliacon.github.io/web-data-toolkit/", software["@id"]))
 
@@ -528,6 +572,9 @@ class TheSite(unittest.TestCase):
                 self.assertEqual(len(apps), slug.startswith("tools/"))
                 for app in apps:
                     self.assertEqual(self.graph(slug)[0]["mainEntity"]["@id"], app["@id"])
+                    self.assertEqual(len(app["featureList"]), text.count("data-tool="))
+                    for feature in app["featureList"]:
+                        self.assertIn(html.escape(feature, quote=False), text)
                     self.assertFalse({"aggregateRating", "review", "offers"} & set(app))
 
     def test_the_counts_come_from_the_list_and_say_what_they_count(self):
