@@ -3,7 +3,7 @@ first day after the move, and everything is compared with the days before it. Th
 import datetime as dt
 
 from . import insights as I
-from . import lists
+from . import lists, outside
 from . import reports as R
 from .reports import URL, Report, named
 
@@ -26,8 +26,10 @@ class Moves:
     """Which side of the move an address is on."""
     def __init__(self, cfg):
         self.cfg, self.host = cfg, cfg.get("host", "")
-        self.same, self.old_of = [], {}
-        self.moves = lists.moves_in(lists.path_of(cfg, "moves", "a file with the old and new addresses"), self.host, self.same)
+        self.same, self.old_of, left = [], {}, []
+        self.moves = lists.moves_in(lists.path_of(cfg, "moves", "a file with the old and new addresses"), self.host, self.same, left)
+        self.left_out = [f"CHECK: {len(left)} row{' of your file has' if len(left) == 1 else 's of your file have'} no old or no new address that can be read and {'is' if len(left) == 1 else 'are'} left out: "
+                         + outside.and_more([" to ".join(pair) for pair in left])] if left else []
         for old, target, new in self.moves.values():
             self.old_of.setdefault(target, (new, []))[1].append(old)
 
@@ -94,7 +96,7 @@ def derive_moved(raw, cfg, a, b, excluded, ndays):
     out += sorted((line("group", name, parts, old_pages=sum(len(old) for target, (_new, old) in moved.old_of.items() if moved.group(target) == name)) for name, parts in groups.items()), key=lambda row: (-row["clicks_per_day_before"], row["key"]))
     out.append(dict(line("rest", REST, [rest]), old_address_pct=None, moved_to_new_pct=None))
     unseen = sum(not one["prev"] and not one["shown"] for one in cells.values())
-    return out + pages, R.day_notes(ndays, a, b, excluded, URL) + [
+    return out + pages, moved.left_out + R.day_notes(ndays, a, b, excluded, URL) + [
         "an old page and its new one are counted together, before and after, so clicks the new page already had are in both",
         "kept_pct is what was kept at both addresses. moved_to_new_pct is the part of it that has moved to the new address, and the rest still goes to the old one. Both are out of the clicks before the move",
         "a search is kept when the new or the old address still shows for it. searches_elsewhere are now shown with another page of yours, and shown_instead is the one with most of them",
@@ -131,7 +133,7 @@ def derive_weeks(raw, cfg, a, b, excluded, ndays):
             clicks, new = sums[name].get(week, [0, 0])
             out.append({"group": name, "week": week + 1, "week_start": str(a[0] + R.dt.timedelta(days=7 * week)), "days": days[week], "clicks_per_day": round(clicks / days[week], 2), "clicks_per_day_before": round(before, 2),
                         "pct_of_before": share(clicks / days[week], before), "from_new_address_pct": R.pct(new, clicks, 1) if name != REST else None})
-    return out, R.day_notes(ndays, a, b, excluded, URL) + ["week 1 starts on the first day after the move, and pct_of_before is against the average day before it", "a week with fewer than 7 days can be high or low only because of its weekdays"]
+    return out, moved.left_out + R.day_notes(ndays, a, b, excluded, URL) + ["week 1 starts on the first day after the move, and pct_of_before is against the average day before it", "a week with fewer than 7 days can be high or low only because of its weekdays"]
 
 
 def derive_checked(raw, cfg, a, b, excluded, ndays):
@@ -163,7 +165,7 @@ def derive_checked(raw, cfg, a, b, excluded, ndays):
     order = ("Google chose another page", "no redirect", "redirect, Google named no page", "not checked", "Google chose the page you meant")
     out.sort(key=lambda row: (order.index(row["what"]), -(row["clicks"] or 0), row["old_page"]))
     waiting = sum(row["what"] == "not checked" for row in out)
-    return out, [*([f"CHECK: {waiting} of the {len(out)} old addresses haven't been checked. Put the file in EXTRA_PAGES_FILE in GSC-setup/basic_index_check.py and run it"] if waiting else []),
+    return out, [*moved.left_out, *([f"CHECK: {waiting} of the {len(out)} old addresses haven't been checked. Put the file in EXTRA_PAGES_FILE in GSC-setup/basic_index_check.py and run it"] if waiting else []),
                  *([f"CHECK: {len(circles)} of them {'was' if len(circles) == 1 else 'were'} only checked at an address that redirects to another spelling of the same old page, such as {min(row['google_canonical'] for row in circles.values())}. Check that one, because it says whether the page redirects"] if circles else []),
                  "it's what Google saw when it last read each address, which can be from before the redirect was made. It isn't a live test, and it gives the page Google chose and not where the redirect goes"]
 

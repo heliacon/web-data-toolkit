@@ -548,6 +548,63 @@ class PageTestRules(Site):
         with self.assertRaisesRegex(ValueError, "can be 1234 or"):
             P.outcomes(self.cfg)
 
+    def withheld(self, result, metric="conversions"):
+        """An outcome that isn't compared has an empty row, and the figures from search stay."""
+        row = self.row(result, metric)
+        self.assertEqual([row[name] for name in ("before", "after", "against_control", "p", "beyond_chance", "status")], [None, None, None, None, "", "not compared"])
+        self.assertEqual((self.clicks(result)["before"], self.clicks(result)["after"], self.clicks(result)["beyond_chance"], self.clicks(result)["status"]), (100.0, 200.0, True, "ready"))
+        return " ".join(result["notes"])
+
+    def test_a_short_date_is_read_and_a_row_that_cannot_be_read_gives_no_verdict_on_sales(self):
+        """BUG-1364: 60 of 280 conversions were left out without a word, and sales that hadn't changed fell by 85.7% with p 0.002."""
+        self.pair_up(kind="titles", weeks=1, main_metric="ctr")
+        file = self.folder / "orders.csv"; self.cfg["files"] = {"outcomes": str(file)}
+
+        def changed(date=lambda day: f"2026-06-{day:02d}", address=lambda url: url, amount="1", more=""):
+            wrong = lambda day, n: n < 10 and 8 <= day <= 13
+            file.write_text("date,url,conversions\n" + "".join(f"{date(day) if wrong(day, n) else f'2026-06-{day:02d}'},{address(url) if wrong(day, n) else url},{amount if wrong(day, n) else 1}\n"
+                                                               for day in range(1, 15) for n, url in enumerate(self.urls[:20])) + more)
+            return self.run_it("test", "t")
+        plain = changed()
+        for same in (plain, changed(lambda day: f"2026-6-{day:02d}"), changed(lambda day: f"2026-06-{day}"), changed(lambda day: f"2026/6/{day} 09:30:00.123456"), changed(more=",,280,Grand total\n"), changed(more=",,280\n")):
+            self.assertEqual(self.row(same, "conversions"), self.row(plain, "conversions"))
+            self.assertIn("all 280 rows of your file with a date and an address are used, with 280 conversions", " ".join(same["notes"]))
+        self.assertEqual([self.row(plain, "conversions")[name] for name in ("before", "after", "against_control", "p", "beyond_chance")], [10.0, 10.0, 0.0, 1.0, False])
+        for written, how in (("row 142 has a date that can't be read ('invalid')", {"date": lambda day: "invalid"}), ("('8/6/2026')", {"date": lambda day: f"{day}/6/2026"}), ("('2026-06-08 to 2026-06-09')", {"date": lambda day: f"2026-06-{day:02d} to 2026-06-{day + 1:02d}"}),
+                             ("row 142 has no date", {"date": lambda day: ""}), ("row 142 has no address", {"address": lambda url: ""}), ("an address that can't be read ('(not set)')", {"address": lambda url: "(not set)"})):
+            result = changed(**how)
+            said = self.withheld(result)
+            self.assertIn(written, said); self.assertIn("60 of its 280 rows can't be used. They have 60 conversions, and the whole file has 280 conversions", said)
+            self.assertIn("60 of its 280", json.loads((ROOT / result["saved"] / "test.json").read_text())["conversions_not_compared"])
+        quiet = changed(address=lambda url: "", amount="0")                                       # nothing was sold in those rows, so nothing is lost
+        self.assertEqual(self.row(quiet, "conversions")["status"], "ready"); self.assertIn("Another 60 have no date or no address and no amount", " ".join(quiet["notes"]))
+
+    def test_a_day_without_a_sale_is_still_a_day(self):
+        self.pair_up(weeks=1); self.orders(lambda day, n: "1")
+        file = self.folder / "orders.csv"
+        file.write_text("\n".join(line for line in file.read_text().splitlines() if not line.startswith("2026-06-10")) + "\n")
+        row = self.row(self.run_it("test", "t"), "conversions")
+        self.assertEqual((row["before"], row["after"], row["against_control"], row["status"]), (10.0, 8.57, 0.0, "ready"))
+
+    def test_a_total_that_is_not_the_sum_of_the_rows_is_said(self):
+        self.pair_up(); self.orders(); file = self.folder / "orders.csv"; rows = file.read_text()
+        for total, said in ((280, False), (900, True)):
+            file.write_text(rows + f"Total,,{total}\n")
+            self.assertEqual("the line with the total in your file says 900 conversions and its rows add up to 280 conversions" in " ".join(self.run_it("test", "t")["notes"]), said)
+
+    def test_a_main_metric_that_is_not_compared_has_no_result(self):
+        self.pair_up(weeks=1, main_metric="conversions"); self.orders()
+        self.assertIn("conversions is the metric to read, and", " ".join(self.run_it("test", "t")["notes"]))
+        file = self.folder / "orders.csv"; file.write_text(file.read_text() + "soon,/new/0,1\n")
+        said = self.withheld(self.run_it("test", "t"))
+        self.assertIn("conversions is the metric to read and it couldn't be compared, so this test has no result yet", said); self.assertNotIn("the metric to read, and", said)
+
+    def test_page_data_without_an_address_is_said(self):
+        self.file(["url,words", f"{self.urls[0]},120", ",900", ","])
+        self.assertIn("CHECK: crawl: 1 row has no address, so it is on no page", self.table()["notes"])
+        self.file(["url,words", f"{self.urls[0]},120"])
+        self.assertNotIn("has no address", " ".join(self.table()["notes"]))
+
     def test_a_count_below_zero_is_refused(self):
         self.pair_up(); self.orders(lambda day, n: "-1" if (day, n) == (9, 3) else "1")
         with self.assertRaisesRegex(SystemExit, "row 165: conversions is below zero"):

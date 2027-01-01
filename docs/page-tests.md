@@ -189,6 +189,9 @@ Orders are much rarer than clicks, so they take far more pages or weeks to say a
 the test says 15.5%, with a range of 4.8% to 27.4%.
 
 - All the amounts have to be in one currency. It stops at the first row in another one, because the amounts are added up.
+- Every row with an amount needs a date and an address that can be read. Write the year first. `2026-6-08` is fine, and `8/6/2026` isn't because it can be two dates. If one row
+  can't be used then conversions and revenue get no verdict, because a row that's left out would look like a day without a sale. Clicks, CTR and position stay as they were.
+- The result says how many rows were used and what they add up to, so you can compare it with your shop. If your file has a line with the total, it's checked against the rows.
 - If refunds take a total to zero or below then there's no percentage for it. You still get the other metrics.
 - When every group is a list of URLs, a page counts for its orders even if Google didn't show it in these dates. With a pattern or a column it can't be put in a group, so
   the result says how many orders that leaves out.
@@ -228,6 +231,9 @@ GA4.
 | `have more than one row with different values` | Your file has the same page twice with different values. Keep one row for each page |
 | `it needs a full week or more` | The test hasn't run for a week yet or your data stops too early. Wait, or pull the latest days. Don't move the start to before your change, because that counts days when nothing had changed |
 | `more are in a test that hasn't ended` | The message names the test. [Close it](#close-a-test) if it's over |
+| `can't be compared` | Some rows in your orders file have no date or no address that can be read. The message has the first three rows and how much they're worth. Correct them, or take out the ones that belong to no page |
+| `couldn't be compared, so this test has no result yet` | The metric you chose before the start is in your orders file, and the file can't be used yet. Look at the other CHECK note |
+| `and its rows add up to` | The total in your file isn't the sum of its rows, so part of the export may be missing |
 | `the rows before it are in` | Your orders are in two currencies. Change them to one |
 | `to group by (columns:` | The column name is wrong. The message lists the ones you can use |
 

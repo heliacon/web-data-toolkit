@@ -112,7 +112,8 @@ def table(path):
             if len(at) > 1:
                 places, names = (" and ".join([", ".join(parts[:-1]), parts[-1]]) for parts in ([str(n + 1) for n in at], [repr(written[n]) for n in at]))
                 raise ValueError(f"{path}: columns {places} have the same heading {name!r} (written {names}), so it isn't clear which one to use. Rename or delete the ones you don't need")
-    return heads, [dict(zip(heads, row)) for row in rows]
+    # Cells past the last heading are under None, as in csv.DictReader. Google Analytics writes "Grand total" there.
+    return heads, [{**dict(zip(heads, row)), **({None: row[len(heads):]} if any(row[len(heads):]) else {})} for row in rows]
 
 
 def words_above(path):
@@ -163,15 +164,16 @@ def pages_in(path, host="", left=None):
     return out
 
 
-def moves_in(path, host="", same=None):
+def moves_in(path, host="", same=None, left=None):
     """{old key: (old address, new key, new address)}. An old page that goes to one that moved again gets the last address. same is a list that
-    gets the old addresses that are the new one apart from http, https or a slash."""
-    same = [] if same is None else same
+    gets the old addresses that are the new one apart from http, https or a slash, and left one that gets the rows without two addresses."""
+    same, left = [] if same is None else same, [] if left is None else left
     heads, rows = table(path)
     old, new = ("0", "1") if heads[0] == "0" else (column(heads, OLD, path, "the old address"), column(heads, NEW, path, "the new address"))
     out = {}
     for row in rows:
         if not (is_address(row.get(old)) and is_address(row.get(new))):
+            left.append((row.get(old) or "", row.get(new) or ""))
             continue
         key, target = url_key(row[old], host), url_key(row[new], host)
         if out.get(key, (None, target))[1] != target:

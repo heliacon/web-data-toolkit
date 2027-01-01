@@ -92,6 +92,8 @@ python3 -m toolkit.run run ai_visits \
 | `have the same heading` | Two columns have the same name, so delete or rename the one you don't need |
 | `that's money and not a count` | The key events column has amounts in it. Export it again with the count |
 | `isn't a date this can read` | Write the dates in the file as 2026-11-02 |
+| `has no date and is left out` | Nobody knows which dates those visits are for. Export it again with a date in every row, or without the date column |
+| `has no source and is left out` | Those visits aren't in the count or in the share. Export it again with the source in every row |
 | `can't be used here` | Your file has the whole site in it, so leave out `--group`, `--device` and the other filters |
 | `lines weren't in the usual log format` | Those lines are left out. If it's most of them, export from GA4 |
 

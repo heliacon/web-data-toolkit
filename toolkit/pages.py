@@ -76,16 +76,17 @@ def load_page_data(cfg):
             twice = [wanted for wanted in dict.fromkeys([column, *columns]) if header.count(wanted) > 1]
             if twice:
                 raise ValueError(f"page_data {name}: {path} has more than one column called {', '.join(twice)}, so it isn't clear which one to use. Rename or delete the ones you don't need")
-            rows, clash = {}, set()
+            rows, clash, left = {}, set(), 0
             for row in reader:
                 if not (row[column] or "").strip():
+                    left += any((row[wanted] or "").strip() for wanted in columns)
                     continue
                 key, values = url_key(row[column], cfg.get("host", "")), {wanted: (row[wanted] or "").strip() for wanted in columns}
                 if rows.setdefault(key, values) != values:
                     clash.add(key)
         if clash:
             raise ValueError(f"page_data {name}: {len(clash)} pages have more than one row with different values, so the join is not clear: {some(clash)}")
-        sources.append({"name": name, "columns": columns, "rows": rows})
+        sources.append({"name": name, "columns": columns, "rows": rows, "left": left})
     return sources
 
 
@@ -265,6 +266,8 @@ def page_table(cfg, engine, current, previous, search_type, excluded, by=None):
         table.append((url, windows, tags))
     for source in sources:
         matched = len(keys & source["rows"].keys())
+        if source["left"]:
+            notes.append(f"CHECK: {source['name']}: {source['left']} row{' has' if source['left'] == 1 else 's have'} no address, so {'it is' if source['left'] == 1 else 'they are'} on no page")
         notes.append(f"{source['name']}: {matched} of its {len(source['rows'])} pages are in this Search Console data; {len(keys) - matched} of {len(keys)} Search Console pages have no row in it")
     if merged:
         notes.append(f"{merged} other addresses of the same pages, such as http or a #fragment, are added to the page they belong to")
@@ -523,8 +526,22 @@ def shown_p(p, alpha):
     return None if p is None else round(p, digits)
 
 
+class Unusable(ValueError):
+    """Rows of the file with conversions that can't be used. What was sold isn't known then, and the figures from search still are. columns are the ones the file has."""
+    def __init__(self, text, columns):
+        super().__init__(text)
+        self.columns = columns
+
+
+def amounts_of(sums, columns):
+    """12 conversions and 340.5 revenue, for the columns that the file has."""
+    return " and ".join(f"{round(value, 2):,g} {name}" for name, column, value in zip(OUTCOMES, columns, sums) if column)
+
+
 def outcomes(cfg):
-    """(the columns for conversions and revenue, [(day, url_key, conversions, revenue)]) from the file in the config, or None without one."""
+    """(the columns for conversions and revenue, [(day, url_key, conversions, revenue)], what to say about the file) from the file in the config, or None without one.
+    A row that's left out looks like a day without a sale. So each one is checked before anything is added up, and a row with an amount and no day or address that can be read
+    stops here. The rows that are used and the ones that aren't add up to the file."""
     path = (cfg.get("files") or {}).get("outcomes")
     if not path:
         return None
@@ -533,17 +550,31 @@ def outcomes(cfg):
     columns = [next((name for name in names if name in heads), None) for names in (outside.EVENTS, outside.REVENUE)]
     if not any(columns):
         raise ValueError(f"{path} needs a column called conversions or revenue (it has {', '.join(heads)})")
+    rows = outside.first_table(rows)
     outside.thousands_or_not(rows, columns, path)
     out, money, comma = [], None, outside.with_commas(rows, columns)              # 1.234 is 1,234 in a file that writes 0,5 for a half
+    wrong, lost, nothing, stated, bare = [], [0, 0], 0, None, 0
     for place, row in enumerate(rows, 2):
-        written = re.sub(r"\D", "", row.get(when) or "")[:8]
-        if not lists.is_address(row.get(where)) or len(written) != 8:
+        cells = [(outside.number(row.get(column), f"{path}, row {place}", column, comma=comma) or 0) if column else 0 for column in columns]           # an empty cell on a day is no sale
+        if outside.total_line(row, where, when):
+            stated = cells
             continue
+        day = None
         try:
-            day = dt.date(int(written[:4]), int(written[4:6]), int(written[6:]))
+            day = outside.day_in(row[when], path) if row.get(when) else None
+            why = "" if day else "no date"
         except ValueError:
-            raise ValueError(f"{path}: {row[when]!r} isn't a date like 2026-11-30")
-        cells = [(outside.number(row.get(column), path, column, comma=comma) or 0) if column else 0 for column in columns]           # an empty cell on a day is no sale
+            why = f"a date that can't be read ({row[when]!r})"
+        if not lists.is_address(row.get(where)) and (any(cells) or why):
+            why = (f"{why} and " if why else "") + (f"an address that can't be read ({row[where]!r})" if row.get(where) else "no address")
+        if why and (any(cells) or row.get(when) and not day):
+            wrong.append(f"row {place} has {why}")
+            bare += not row.get(when) and not row.get(where)
+            lost = [one + cell for one, cell in zip(lost, cells)]
+            continue
+        if not day or not lists.is_address(row.get(where)):
+            nothing += 1
+            continue
         if columns[0] and outside.currency(row.get(columns[0])):
             raise ValueError(f"{path}, row {place}: {columns[0]} is {row[columns[0]]!r}, and that's money and not a count. See whether the columns have shifted")
         if cells[0] < 0:
@@ -553,9 +584,19 @@ def outcomes(cfg):
             raise ValueError(f"{path}, row {place}: {columns[1]} is {row[columns[1]]!r} in {unit}, and the rows before it are in {money}. Change them to one currency first, because the amounts are added up")
         money = money or unit
         out.append((day, url_key(row[where], cfg.get("host", "")), *cells))
+    used = [sum(record[index] for record in out) for index in (2, 3)]
+    if len(wrong) == bare == 1 and all(abs(one - other) < .01 for one, other in zip(used, lost)):           # the line with the total, without its name
+        wrong, lost, stated = [], [0, 0], lost
+    whole = [one + other for one, other in zip(used, lost)]
+    if wrong:
+        raise Unusable(f"{path}: {len(wrong)} of its {len(out) + len(wrong) + nothing} rows can't be used. They have {amounts_of(lost, columns)}, and the whole file has {amounts_of(whole, columns)}: "
+                       + "; ".join(wrong[:3]) + (f"; and {len(wrong) - 3} more" if len(wrong) > 3 else "") + ". Write each date as 2026-11-30 and each address as it is on your site, or take out a row that belongs to no page", columns)
     if not out:
         raise ValueError(f"{path} has no rows with an address and a date")
-    return columns, out
+    told = [f"all {len(out):,} rows of your file with a date and an address are used, with {amounts_of(used, columns)} over all its days and pages" + (f". Another {nothing} {'has' if nothing == 1 else 'have'} no date or no address and no amount" if nothing else "")]
+    if stated and any(abs(one - other) > max(.01, .001 * abs(one)) for one, other, column in zip(stated, used, columns) if column):
+        told.append(f"CHECK: the line with the total in your file says {amounts_of(stated, columns)} and its rows add up to {amounts_of(used, columns)}, so see whether the file has every row")
+    return columns, out, told
 
 
 def sales(records, windows, excluded):
@@ -698,7 +739,12 @@ def page_test(cfg, engine, name, end, search_type, excluded, asked=False):
                 notes.append(f"the check of the days before the start uses {early_used} of {length} days")
 
     # What was sold, for every page in the test and not only the ones that search shows.
-    sold, metrics, bought, early_bought, listed = outcomes(cfg), METRICS, {}, {}, {}
+    metrics, bought, early_bought, listed, unsold, withheld = METRICS, {}, {}, {}, None, ()
+    try:
+        sold = outcomes(cfg)
+    except Unusable as error:
+        sold, unsold, withheld = None, str(error), error.columns
+        notes.append(f"CHECK: {' and '.join(name for name, column in zip(OUTCOMES, withheld) if column)} can't be compared. {error}. The figures from search don't use the file")
     for group, rule in ((group, rule) for group, rule in written["groups"].items() if group in test["groups"] and isinstance(rule, list)):
         for url in rule:
             if listed.setdefault(url_key(url, cfg.get("host", "")), (group, url))[0] != group:
@@ -706,7 +752,8 @@ def page_test(cfg, engine, name, end, search_type, excluded, asked=False):
     # A page that search doesn't show can only count for orders when every group is a list. Otherwise one group would have more of its pages than the other.
     all_listed = all(isinstance(written["groups"][group], list) for group in test["groups"])
     if sold:
-        columns, records = sold
+        columns, records, told = sold
+        notes += told
         first, final = min(record[0] for record in records), max(record[0] for record in records)
         if first <= windows["before"][0] and final >= windows["after"][1]:
             metrics += OUTCOMES
@@ -720,7 +767,8 @@ def page_test(cfg, engine, name, end, search_type, excluded, asked=False):
                 amounts = [f"{round(sum(sum(cell[index] for cell in cells.values()) for cells in others.values()), 2):,g} {word}" for index, word in enumerate(OUTCOMES) if columns[index]]
                 notes.append(f"{len(others)} page{'' if len(others) == 1 else 's'} in your file with {' and '.join(amounts)} {'has' if len(others) == 1 else 'have'} no impressions in these dates, so {'it is' if len(others) == 1 else 'they are'} in no group. A list of URLs for every group counts them")
         else:
-            notes.append(f"CHECK: conversions aren't compared, because the file with them doesn't go from {windows['before'][0]} to {windows['after'][1]}")
+            unsold, withheld = f"the file with them doesn't go from {windows['before'][0]} to {windows['after'][1]}", columns
+            notes.append(f"CHECK: conversions aren't compared, because {unsold}")
     unseen = sum(key not in seen for key in listed)
     if unseen:
         notes.append(f"{len(listed) - unseen} of its {len(listed)} pages have impressions in these dates" + (". The others only count for conversions and revenue" if sold and all_listed else ""))
@@ -785,6 +833,9 @@ def page_test(cfg, engine, name, end, search_type, excluded, asked=False):
                          "beyond_chance": "" if p is None or not decided else p < alpha and low is not None and low * high > 0,
                          "earlier_gap": size(metric, earlier_gap), "earlier_p": shown_p(earlier_p, alpha),
                          "status": status, "days": used, "read_as": "" if not main else "main metric" if metric == main else "exploratory"})
+        # An empty row says that it was asked for and isn't known, which a missing one doesn't.
+        rows += [{**dict.fromkeys(rows[-1]), "group": group, "role": rows[-1]["role"], "pages": len(members[group]), "metric": metric, "unit": "", "interval_95": "", "beyond_chance": "", "status": "not compared", "days": used, "read_as": "" if not main else "main metric" if metric == main else "exploratory"}
+                 for metric, column in zip(OUTCOMES, withheld) if column]
     if moving:
         notes.insert(0, f"CHECK: before the start the groups were already moving apart on {', '.join(moving)}, so a gap after the start is not clearly from the test")
     small = [f"{group} ({len(found)})" for group, found in members.items() if len(found) < LEAST_PAGES]
@@ -814,7 +865,9 @@ def page_test(cfg, engine, name, end, search_type, excluded, asked=False):
             "separate analysis": f"CHECK: this test was picked on {picked_on} and this is {search_type}, so it's a separate analysis without a verdict"}.get(status)
     if told:
         notes.insert(0, told)
-    if main:
+    if main in OUTCOMES and not any(row["metric"] == main and row["status"] != "not compared" for row in rows):
+        notes.insert(0, f"CHECK: {main} is the metric to read and it couldn't be compared, so this test has no result yet. The others are exploratory")
+    elif main:
         notes.append(f"{main} is the metric to read, and the others are exploratory")
     few = lambda who: bool(pairs) and sum(any(key in found for found in who.values() for key in pair) for pair in pairs) <= EXACT_PAIRS
     exact = few(members)
@@ -832,5 +885,5 @@ def page_test(cfg, engine, name, end, search_type, excluded, asked=False):
     plan = {"name": name, "start": test["start"], "end": test["end"], "control": test["control"], "search_type": search_type, "picked_on": picked_on or None, "main_metric": main, "weeks": weeks,
             "planned_end": planned_end and str(planned_end), "status": status, "alpha": alpha, "source": "full page figures" if complete else "BigQuery export" if engine == "bigquery" else "named queries",
             "periods": {window: span(windows[window]) for window in ("before", "after")}, "earlier_period": span(early["earlier"]) if earlier_ok else None, "days_compared": used, "days_left_out": [list(pair) for pair in gone],
-            "groups": {group: sellers[group] for group in members}, "pairs": [list(pair) for pair in pairs], "p_from": "every swap" if exact else "random draws", "p_from_sales": None if exact_sales is None else "every swap" if exact_sales else "random draws", "draws": DRAWS, "more_draws": MORE_DRAWS, "seed": SEED, "toolkit_version": VERSION}
+            "groups": {group: sellers[group] for group in members}, "pairs": [list(pair) for pair in pairs], "p_from": "every swap" if exact else "random draws", "p_from_sales": None if exact_sales is None else "every swap" if exact_sales else "random draws", "draws": DRAWS, "more_draws": MORE_DRAWS, "seed": SEED, "conversions_not_compared": unsold, "toolkit_version": VERSION}
     return rows, notes, listing, label, sql, {**windows, "earlier": early["earlier"]}, plan

@@ -74,6 +74,7 @@ python3 -m toolkit.run run page_value \
 |---|---|
 | `needs a column called cost, revenue or conversions` | Rename the column in your file |
 | `a margin is a percentage from 0 to 100` | Write 40 for 40% |
+| `has an amount and no address that can be read` | That row isn't in any figure. Put the address of the page in it, or leave it if it's for no page |
 | `isn't a number for` | The cell can't be read as an amount. Write 12000 and not 12k |
 | `have the same heading` | Two columns have the same name, so delete or rename the one you don't need |
 | `that's money and not a count` | The conversions column has amounts in it. Call it `revenue` |

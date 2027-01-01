@@ -398,6 +398,28 @@ class Small(unittest.TestCase):
         got = self.fetch("ai_visits", "2026-11-01", "2026-11-28", file=self.file("Source,Date,Sessions\nchatgpt.com,20261105,5\nchatgpt.com,,500\n"))
         self.assertEqual(got["rows"][0]["visits"], 5); self.assertIn("1 row has no date and is left out", got["notes"])
 
+    def test_rows_of_a_file_that_are_left_out_are_said(self):
+        """BUG-1364: an amount in a row without an address went missing without a word."""
+        self.put("2026-10-04", HOME + "/a/", "a thing", 100, 10, 3, days=56)
+        def notes(report, text):
+            return " ".join(self.fetch(report, "2026-11-01", "2026-11-28", file=self.file(text))["notes"])
+        for report, good, bad, said in (
+                ("page_value", "url,cost,revenue\n/a/,10,100\n,110,1100,Grand total\nTotal,110,1100\n", "(not set),100,1000\n", "1 row has an amount and no address that can be read, so it isn't in any figure here: '(not set)' with cost 100 and revenue 1000"),
+                ("ai_visits", "source,sessions\nchatgpt.com,10\n,10,Grand total\n", ",7\n", "CHECK: 1 row has no source and is left out"),
+                ("wrong_page", "query,page\na thing,/a/\n", "b thing,a page\n", "CHECK: 1 row of your file has no search or no page that can be read, and is left out: 'b thing'"),
+                ("moved_pages", "old,new\n/old/,/a/\n", "/older/,home\n", "CHECK: 1 row of your file has no old or no new address that can be read and is left out: '/older/ to home'"),
+                ("analytics_compare", "landing page,sessions\n/a/,10\n,10,Grand total\n", ",7\n", "and 7 of them had no landing page")):
+            self.assertNotIn(said[-40:], notes(report, good), report); self.assertIn(said, notes(report, good + bad), report)
+        self.assertNotIn("had no landing page", notes("analytics_compare", "landing page,sessions\n,30\n/a/,10\n/b/,20\n"))          # the sum of the others, so it's the total without its name
+
+    def test_dates_with_one_digit(self):
+        day = lambda text: str(outside.day_in(text, "a file"))
+        for text in ("2026-6-8", "2026-06-08", "20260608", "2026060809", "2026/6/08", "2026.6.8 10:00", "2026-06-08T10:00:00.123456+01:00"):
+            self.assertEqual(day(text), "2026-06-08", text)
+        for text in ("8/6/2026", "2026-13-01", "2026-6", "202668", "2026-06-08 - 2026-06-14", "2026-06-08 20260614", "2026-06/08", "2026-06-081"):
+            with self.assertRaisesRegex(ValueError, "isn't a date", msg=text):
+                day(text)
+
     def test_a_visit_in_a_log_starts_outside_the_site(self):
         self.site("2026-11-01", [10] * 28)
         line = lambda path, came="-", how="GET", day="02/Nov/2026", agent="Mozilla/5.0": f'1.2.3.4 - - [{day}:10:00:00 +0000] "{how} {path} HTTP/1.1" 200 10 "{came}" "{agent}"\n'
