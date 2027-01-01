@@ -180,6 +180,9 @@ const Measure = (() => {
     return { parts, periods, names, unsure, positions: Boolean(at.position), unplaced, rows, skipped: total([...left.values()], (one) => one.rows), left: [...left.values()], guess, cut: rows.length >= 1000 && rows.length % 1000 === 0 };
   };
 
+  // Clicks and impressions can be on rows without a search or a page, such as the searches Google doesn't name. They aren't one search or one page together.
+  const nameless = (row, parts) => parts.some((part) => blank(part === "page" ? String(row.page ?? "").split("#")[0] : row[part]));
+  const unnamed = (rows, parts) => { const some = rows.filter((row) => nameless(row, parts)); return { rows: some.length, clicks: total(some, (row) => row.clicks), impressions: total(some, (row) => row.impressions || 0) }; };
   // One row for each search or page. A file with dates or devices in it has several.
   const sumBy = (rows, part) => {
     const groups = new Map();
@@ -199,7 +202,10 @@ const Measure = (() => {
     const some = (sure.length ? sure : having).filter((one) => one.table.parts.length === least || !sure.length);
     if (sure.length && some.length > 1) refuse(`More than one of these files has a column for the ${part}: ${some.map((one) => one.name).join(", ")}. Choose one at a time.`);
     const found = (some.length ? some : sure).sort((a, b) => b.table.rows.length - a.table.rows.length)[0].table;
-    return part === "date" ? found : { ...found, rows: sumBy(found.rows, part) };
+    if (part === "date") return found;
+    const rows = found.rows.filter((row) => !nameless(row, [part]));
+    if (!rows.length) refuse(`The column for the ${part} is empty on every row of this file.`);
+    return { ...found, rows: sumBy(rows, part), unnamed: unnamed(found.rows, [part]) };
   };
 
   // The files in a ZIP, as {name: text}. The Search Console download is one, with a CSV file for each tab.
@@ -358,10 +364,10 @@ const Measure = (() => {
   // The two periods to compare. A file that has two itself uses those, also when there's an earlier file next to it.
   // The brand comes out of both of them after they're paired, so a search that was only there before goes too. all is how many there were with it.
   const comparison = (main, earlier, part, brand = null) => {
-    const without = (rows) => ({ all: rows.length, rows: brand ? rows.filter((row) => !brand.test(row.query || "")) : rows });
+    const without = (rows, unnamed = null) => ({ unnamed, all: rows.length, rows: brand ? rows.filter((row) => !brand.test(row.query || "")) : rows });
     if (main.periods === 2) return { from: "own", ...without(main.rows), names: main.names, unsure: main.unsure };
     if (!earlier.length) return { from: "none" };
-    try { return { from: "earlier", ...without(pair(main.rows, pick(earlier, part).rows, part)) }; } catch (error) { return { from: "none", why: error.message }; }
+    try { const before = pick(earlier, part); return { from: "earlier", ...without(pair(main.rows, before.rows, part), before.unnamed) }; } catch (error) { return { from: "none", why: error.message }; }
   };
   const moved = (rows) => {
     const each = rows.map((row) => ({ ...row, change: row.clicks - row.before.clicks, state: !row.before.impressions ? "only in the later one" : !row.impressions ? "only in the earlier one" : "in both" })).sort((a, b) => a.change - b.change);
@@ -541,7 +547,7 @@ const Measure = (() => {
   const competing = (table) => {
     if (!table.parts.includes("query") || !table.parts.includes("page")) refuse("This needs a file with the query and the page on the same row. The Search Console download has them in separate files, so export them with the toolkit, the API or a spreadsheet add-on.");
     const queries = new Map();
-    for (const row of table.rows) { const pages = queries.get(row.query) || new Map(), name = row.page.split("#")[0], old = pages.get(name) || { page: name, clicks: 0, impressions: 0, sum: 0, placed: 0 }; old.clicks += row.clicks; old.impressions += row.impressions; if (row.position !== null) { old.sum += sumOf(row); old.placed += row.impressions; } pages.set(name, old); queries.set(row.query, pages); }
+    for (const row of table.rows) { if (nameless(row, ["query", "page"])) continue; const pages = queries.get(row.query) || new Map(), name = row.page.split("#")[0], old = pages.get(name) || { page: name, clicks: 0, impressions: 0, sum: 0, placed: 0 }; old.clicks += row.clicks; old.impressions += row.impressions; if (row.position !== null) { old.sum += sumOf(row); old.placed += row.impressions; } pages.set(name, old); queries.set(row.query, pages); }
     const out = [];
     for (const [query, pages] of queries) {
       const shown = total([...pages.values()], (one) => one.impressions), some = [...pages.values()].filter((one) => one.impressions >= 0.1 * shown).sort((a, b) => b.impressions - a.impressions);
@@ -558,7 +564,7 @@ const Measure = (() => {
     onlyDays(table);
     const times = table.rows.map((row) => at(row.date)), last = Math.max(...new Set(times)), blocks = Math.floor((last - Math.min(...new Set(times))) / DAY / 28 + 1 / 28);
     const have = Array.from({ length: Math.max(blocks, 0) }, () => new Set()), pages = new Map(), block = (time) => blocks - 1 - Math.floor((last - time) / DAY / 28), dayOf = (n, move = 0) => iso(last - ((blocks - n) * 28 - 1 - move) * DAY);
-    table.rows.forEach((row, index) => { const n = block(times[index]); if (n < 0) return; have[n].add(times[index]); const name = row.page.split("#")[0]; if (!pages.has(name)) pages.set(name, new Array(blocks).fill(0)); pages.get(name)[n] += row.clicks; });
+    table.rows.forEach((row, index) => { const n = block(times[index]); if (n < 0) return; have[n].add(times[index]); if (nameless(row, ["page"])) return; const name = row.page.split("#")[0]; if (!pages.has(name)) pages.set(name, new Array(blocks).fill(0)); pages.get(name)[n] += row.clicks; });
     const used = have.map((days, n) => [days.size, n]).filter(([size]) => size >= HALF).map(([, n]) => n);
     const thin = have.map((days, n) => ({ from: dayOf(n), to: dayOf(n + 1, -1), days: days.size })).filter((one) => one.days < HALF), named = (some) => some.map((one) => `${one.from} to ${one.to} has data on ${one.days} of its 28 days`).join(", and ");
     const latest = [blocks - 3, blocks - 2, blocks - 1], runs = used.filter((n) => used.includes(n + 1) && used.includes(n + 2)).map((n) => [n, n + 1, n + 2]), late = thin.filter((one) => blocks >= 6 && one.to >= dayOf(latest[0]));
@@ -573,7 +579,7 @@ const Measure = (() => {
       const year = latest.map((n) => n - 13), ago = year.every((n) => used.includes(n)) ? mean(cells, year) : null;
       out.push({ page, peak: [dayOf(peak[0]), dayOf(peak[2] + 1, -1)], before, now, change: now / before - 1, ago, seasonal: Boolean(ago) && now / ago - 1 > -0.15 });
     }
-    return { rows: out.sort((a, b) => a.seasonal - b.seasonal || (a.now - a.before) - (b.now - b.before)), latest: [dayOf(latest[0]), iso(last)], days: total(latest, (n) => have[n].size), thin, year: latest.every((n) => used.includes(n - 13)) };
+    return { rows: out.sort((a, b) => a.seasonal - b.seasonal || (a.now - a.before) - (b.now - b.before)), latest: [dayOf(latest[0]), iso(last)], days: total(latest, (n) => have[n].size), thin, unnamed: unnamed(table.rows, ["page"]), year: latest.every((n) => used.includes(n - 13)) };
   };
 
   // Months against their own year. Steady growth gives every year the same shape too, so the trend over both years is taken out before they're compared.
@@ -613,7 +619,7 @@ const Measure = (() => {
     if (!(days[0] > 0) || !(days[1] > 0)) refuse("Give the number of days in each file.");
     // http or https, capitals in the host, a usual port and a slash at the end make no difference. An escaped slash, ?, & or another sign with a meaning isn't the same as the sign itself, and decodeURI leaves those alone. The name shown is the one from the list or the file.
     const shown = new Map(), key = (address) => { const name = address.split("#")[0].replace(/^https?:\/\/([^/?]*)/i, (_all, host) => host.toLowerCase().replace(/:(80|443)$/, "")).replace(/^([^?]*?)\/*(\?.+)?\??$/, (_all, path, query) => path + (query || "")).replace(/(%[0-9a-f]{2})+/gi, (code) => { try { return code.toUpperCase().split(/(%25)/).map((part) => (part === "%25" ? part : decodeURI(part))).join(""); } catch { return code.toUpperCase(); } }); if (!shown.has(name)) shown.set(name, address.split("#")[0]); return name; };
-    const sums = (table) => { const out = new Map(); for (const row of table.rows) { const name = key(row.page), old = out.get(name) || { clicks: 0, impressions: 0 }; out.set(name, { clicks: old.clicks + row.clicks, impressions: old.impressions + row.impressions }); } return out; };
+    const sums = (table) => { const out = new Map(); for (const row of table.rows) { if (nameless(row, ["page"])) continue; const name = key(row.page), old = out.get(name) || { clicks: 0, impressions: 0 }; out.set(name, { clicks: old.clicks + row.clicks, impressions: old.impressions + row.impressions }); } return out; };
     const [old, fresh] = [sums(before), sums(after)], targets = new Map(), given = new Map(); let same = 0;
     for (const [first, second] of moves) { if (!first || !second) continue; const [from, to] = [key(first), key(second)]; if (given.has(from) && given.get(from) !== to) refuse(`${first} goes to two addresses in your list, so I can't tell where its clicks went.`); if (from !== to) given.set(from, to); else same += 1; }
     // A page that moved twice goes to its last address, so its clicks count once.
@@ -636,6 +642,6 @@ const Measure = (() => {
     return '"' + (typeof value !== "number" && /^[=+\-@\t\r]/.test(text) ? "'" + text : text).replace(/"/g, '""') + '"';
   }).join(",")).join("\r\n");
 
-  return { parseCsv, number, amount, readTable, unzip, sumBy, pick, brandOf, curve, neverRising, expectedRate, behind, against, lowRate, noClicks, striking, shortlist, pair, comparison, moved, toRegex, writeRegex, brandShare, group, scenario, significance, daily, calendar, weekly, drop, daysNote, competing, decay, seasons, movesOf, migration, toCsv, normalAt, iso };
+  return { parseCsv, number, amount, readTable, unzip, sumBy, unnamed, pick, brandOf, curve, neverRising, expectedRate, behind, against, lowRate, noClicks, striking, shortlist, pair, comparison, moved, toRegex, writeRegex, brandShare, group, scenario, significance, daily, calendar, weekly, drop, daysNote, competing, decay, seasons, movesOf, migration, toCsv, normalAt, iso };
 })();
 if (typeof module !== "undefined") module.exports = Measure;

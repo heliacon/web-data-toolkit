@@ -419,6 +419,19 @@ class Page(unittest.TestCase):
         got = self.use("competing", {"paste": self.TOOLS["competing"][0]})[0]["shows"]
         self.assertIn("Searches to review", got); self.assertIn("Two pages in the results don't prove any harm", got); self.assertRegex(got, r"60%\s+/a/\s+https://www\.example\.com/a/.*40%\s+/b/")
 
+    def test_rows_without_a_name_are_counted_on_the_page(self):
+        rows = "Query,Page,Clicks,Impressions,Position\nboots,https://www.example.com/a,3,90,4\nboots,,1,10,6\n"
+        got = self.use("competing", {"paste": rows, "hear": 1}, {"paste": rows.replace(",,", ",https://www.example.com/b,")})
+        self.assertIn("1 row has no search or no page and is left out, with 1 click and 10 impressions.", got[0]["shows"]); self.assertIn("No search with 100 impressions", got[0]["shows"])
+        self.assertNotIn("left out", got[1]["shows"]); self.assertRegex(got[1]["shows"], r"90%\s+/a.*10%\s+/b")
+        blank = self.QUERIES + ",7,800,2\n"
+        for tool in ("analyser", "curve", "brand", "group"):
+            first = self.TOOLS[tool][1]
+            self.assertIn("1 row has no search and is left out, with 7 clicks and 800 impressions.", self.use(tool, *first, {"paste": blank})[-1]["shows"], tool)
+            self.assertNotIn("has no search and", self.use(tool, *first, {"paste": self.QUERIES})[-1]["shows"], tool)
+        move = self.use("migration", {"paste": self.PAGES}, {"paste": self.PAGES + ",5,50,3\n", "from": 1}, {"type": [2, "https://www.example.com/a/,https://www.example.com/b/"]})[-1]["shows"]
+        self.assertIn("1 row of the later file has no page and is left out, with 5 clicks", move)
+
     def test_a_fading_page_has_its_periods_and_a_status(self):
         rows = "page,date,clicks,impressions\n" + "".join(f"https://www.example.com/a/,{dt.date(2024, 1, 1) + dt.timedelta(n)},{20 if n < 200 else 5},100\n" for n in range(420))
         got = self.use("decay", {"paste": rows})[0]["shows"]
@@ -919,6 +932,26 @@ class Sums(unittest.TestCase):
         got = self.out("M.competing(read(given))", text)
         self.assertEqual([(one["query"], [page["page"] for page in one["pages"]]) for one in got], [("a", ["https://e.com/1", "https://e.com/2"])])
         self.refused("separate files", "M.competing(read(given))", "query,clicks,impressions\na,1,2\n")
+
+    def test_rows_without_a_page_are_no_competitor(self):
+        """BUG-1374: a row without a URL was the second page of a search."""
+        code, head = "M.competing(read(given)).map((one) => [one.query, one.impressions, one.pages.map((page) => page.page)])", "Query,Page,Clicks,Impressions,Position\nboots,https://www.example.com/a,3,90,4\n"
+        for page in ("", " ", "-", "#top"):
+            self.assertEqual(self.out(code, head + f"boots,{page},1,10,6\n"), [], page)
+            self.assertEqual(self.out("M.unnamed(read(given).rows, ['query', 'page'])", head + f"boots,{page},1,10,6\n"), {"rows": 1, "clicks": 1, "impressions": 10})
+        self.assertEqual(self.out(code, head + "boots,https://www.example.com/b,1,10,6\nboots,,1,500,6\n"), [["boots", 100, ["https://www.example.com/a", "https://www.example.com/b"]]])       # exactly 10%
+        self.assertEqual(self.out(code, head.replace("\nboots", "\n") + ",https://www.example.com/b,9,90,6\n"), [])                   # the searches Google doesn't name aren't one search
+
+    def test_rows_without_a_name_are_left_out_of_every_list(self):
+        got = self.out("M.pick([{ name: 'q.csv', table: read(given) }], 'query')", "Query,Clicks,Impressions,Position\n,50,900,3\nboots,5,100,4\n,1,100,5\n")
+        self.assertEqual(([row["query"] for row in got["rows"]], got["unnamed"]), (["boots"], {"rows": 2, "clicks": 51, "impressions": 1000}))
+        self.refused("empty on every row", "M.pick([{ name: 'q.csv', table: read(given) }], 'query')", "Query,Clicks,Impressions\n,50,900\n")
+        pages = "page,clicks,impressions\n,70,900\nhttps://www.example.com/a,10,900\n"
+        move = self.out("M.migration(read(given), read(given), [['https://www.example.com/a', 'https://www.example.com/b']], [1, 1])", pages)
+        self.assertEqual((move["missing"], move["was"]), ([], 10))
+        falls = "page,date,clicks,impressions\n" + "".join(f"{page},{dt.date(2026, 1, 1) + dt.timedelta(n)},{100 if n < 84 else 20},1000\n" for n in range(168) for page in ("", "https://www.example.com/a"))
+        got = self.out("M.decay(read(given))", falls)
+        self.assertEqual(([row["page"] for row in got["rows"]], got["unnamed"]["rows"]), (["https://www.example.com/a"], 168))
 
     def test_decay(self):
         first = dt.date(2025, 1, 1)
