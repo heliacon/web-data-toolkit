@@ -406,20 +406,24 @@ const Measure = (() => {
   };
   const PLAIN = new Set("a an and are as at be by can do does for from how i in is it me my near of on or that the this to vs what when where which who why will with you your best top".split(" "));
   const wordsOf = (query) => (query.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || []);
-  // Groups by the word that most searches share. Each search is in one group, so the groups add up.
+  // Groups by the word that most searches share. Each search is in one group, so the groups add up. The same search on several rows is one search, and the
+  // clicks of all its rows count.
   const group = (rows, least = 3) => {
-    const seen = new Map();
-    for (const row of rows) for (const word of new Set(wordsOf(row.query))) if (!PLAIN.has(word) && word.length > 1) seen.set(word, (seen.get(word) || 0) + 1);
+    const seen = new Map(), same = (query) => query.trim().toLowerCase().replace(/\s+/g, " "), counted = new Set();
+    for (const query of new Set(rows.map((row) => same(row.query)))) for (const word of new Set(wordsOf(query))) if (!PLAIN.has(word) && word.length > 1) seen.set(word, (seen.get(word) || 0) + 1);
     const groups = new Map();
     for (const row of rows) {
       const word = [...new Set(wordsOf(row.query))].filter((one) => (seen.get(one) || 0) >= least).sort((a, b) => seen.get(b) - seen.get(a) || (a < b ? -1 : 1))[0] || "(no shared word)";
       const old = groups.get(word) || { group: word, searches: 0, clicks: 0, impressions: 0, examples: [] };
-      old.searches += 1; old.clicks += row.clicks || 0; old.impressions += row.impressions || 0;
-      if (old.examples.length < 3) old.examples.push(row.query);
+      old.clicks += row.clicks || 0; old.impressions += row.impressions || 0;
+      if (!counted.has(same(row.query))) { counted.add(same(row.query)); old.searches += 1; if (old.examples.length < 3) old.examples.push(row.query); }
       groups.set(word, old);
     }
     return [...groups.values()].sort((a, b) => b.clicks - a.clicks || b.searches - a.searches);
   };
+  // Whole clicks for a page: the total is rounded, and the change is that total minus what there is now. Rounded by themselves, 3 clicks and a change of -2.5
+  // gave "-3, so 1 in total". The small number is for 3.4999999999999996, which is 3.5 in a computer.
+  const estimate = (clicks, change) => { const sum = Math.round(clicks + change + 1e-9); return { total: sum, change: sum - clicks }; };
   const scenario = ({ impressions, clicks, low, high }) => {
     if (!(impressions > 0) || !(clicks >= 0) || clicks > impressions) refuse("Impressions have to be more than 0, and clicks can't be more than impressions.");
     if (!(low >= 0) || !(high >= low) || high > 1) refuse("The low click rate has to be 0% or more and the high one the same or more, up to 100%.");
@@ -519,6 +523,7 @@ const Measure = (() => {
 
   const drop = (table, asked = 28) => {
     if (!(asked >= 7)) refuse("Each period needs 7 days or more. Choose a larger number of days.");
+    if (!Number.isInteger(asked)) refuse("Days in each period has to be a whole number.");
     const paired = table.periods === 2, reach = (rows) => (rows.length ? (at(rows.at(-1).date) - at(rows[0].date)) / DAY + 1 : 0);
     // 27 days is nearly always 28 with the first or last one missing. Taken as 27, each Monday would be set against a Tuesday.
     const whole = (days) => ([6, 13, 27].includes(days) ? days + 1 : days);
@@ -649,6 +654,6 @@ const Measure = (() => {
     return '"' + (typeof value !== "number" && /^[=+\-@\t\r]/.test(text) ? "'" + text : text).replace(/"/g, '""') + '"';
   }).join(",")).join("\r\n");
 
-  return { parseCsv, number, amount, readTable, unzip, sumBy, unnamed, pick, brandOf, curve, neverRising, expectedRate, behind, against, lowRate, noClicks, striking, shortlist, pair, comparison, moved, toRegex, writeRegex, brandShare, group, scenario, significance, daily, calendar, weekly, drop, daysNote, competing, decay, seasons, movesOf, migration, toCsv, normalAt, iso };
+  return { parseCsv, number, amount, readTable, unzip, sumBy, unnamed, pick, brandOf, curve, neverRising, expectedRate, behind, against, lowRate, noClicks, striking, shortlist, pair, comparison, moved, toRegex, writeRegex, brandShare, group, scenario, estimate, significance, daily, calendar, weekly, drop, daysNote, competing, decay, seasons, movesOf, migration, toCsv, normalAt, iso };
 })();
 if (typeof module !== "undefined") module.exports = Measure;

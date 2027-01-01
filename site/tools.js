@@ -358,9 +358,10 @@ const TOOLS = {
       const typed = mode === "text", file = !typed && files.length ? best(files, "query") : null, rows = typed ? paste.input.value.split("\n").map((one) => one.trim()).filter(Boolean).map((query) => ({ query, clicks: 0, impressions: 0 })) : file ? file.rows : [];
       if (!rows.length) return [];
       const groups = M.group(rows);
-      const shared = groups.filter((one) => one.group !== "(no shared word)").length;
-      out.tell = `${shared ? count(shared, "group") : "No groups"} from ${typed ? count(rows.length, "typed search", "typed searches") : count(rows.length, "search", "searches")}.`;
-      return [unnamed(file?.unnamed, "search"), table("Groups", ["group", "searches", ...(typed ? [] : ["clicks", "impressions"]), "for example"], groups.map((one) => [one.group, whole(one.searches), ...(typed ? [] : [whole(one.clicks), whole(one.impressions)]), one.examples.join(", ")]), { key: typed ? null : [0, 1, 2], note: `From ${typed ? count(rows.length, "typed search", "typed searches") : `${count(rows.length, "search", "searches")} in the file`}. Each search is in one group, the word it shares with the most others, and a word counts when 3 searches have it. It goes by words and doesn't know that tent and shelter mean the same.` })];
+      const shared = groups.filter((one) => one.group !== "(no shared word)").length, each = groups.reduce((sum, one) => sum + one.searches, 0);
+      const from = typed ? `${count(each, "typed search", "typed searches")}${each < rows.length ? ` on ${whole(rows.length)} lines` : ""}` : count(each, "search", "searches");
+      out.tell = `${shared ? count(shared, "group") : "No groups"} from ${from}.`;
+      return [unnamed(file?.unnamed, "search"), table("Groups", ["group", "searches", ...(typed ? [] : ["clicks", "impressions"]), "for example"], groups.map((one) => [one.group, whole(one.searches), ...(typed ? [] : [whole(one.clicks), whole(one.impressions)]), one.examples.join(", ")]), { key: typed ? null : [0, 1, 2], note: `From ${from}${typed ? "" : " in the file"}.${typed && each < rows.length ? " A line that's there twice counts once." : ""} Each search is in one group, the word it shares with the most others, and a word counts when 3 searches have it. It goes by words and doesn't know that tent and shelter mean the same.` })];
     }, null, sample && mode === "file");
     paste.input.addEventListener("input", show);
     const from = source("Queries.csv from your export", (some, made) => { files = some; sample = made; show(); }, "queries"), swap = (to) => { mode = to; from.hidden = to !== "file"; paste.view.hidden = to !== "text"; };
@@ -374,8 +375,8 @@ const TOOLS = {
     let files = [], sample = false;
     const show = () => { used.textContent = ""; into(out, make, files, sample); };
     const make = () => {
-      const got = M.drop(best(files, "date"), Number(length.input.value));
-      used.textContent = M.daysNote(got, Number(length.input.value));
+      const asked = M.amount(length.input.value, "Days in each period"), got = M.drop(best(files, "date"), asked);
+      used.textContent = M.daysNote(got, asked);
       const line = (name, one) => [name, tenth(one.before), tenth(one.now), signed(one.change, tenth), one.verdict];
       return [compared(got), el("p", { class: "tool-answer" }, `The change in clicks ${says(got.verdict)}`), table("A day on average", ["what", "before", "now", "change", "result"], [line("clicks", got), line("impressions", got.impressionsTest)], { name: "daily averages", note: span(got), key: [0, 3, 4] })];
     };
@@ -388,8 +389,8 @@ const TOOLS = {
     let files = [], sample = false;
     const show = () => { used.textContent = ""; into(out, make, files, sample); };
     const make = () => {
-      const got = M.drop(best(files, "date"), Number(length.input.value)), [before, now] = got.rows, shown = got.paired ? now : [...before, ...now], since = shown[0].date, late = UPDATES.filter((one) => one.start <= got.to && (one.end || "9999") >= since);
-      used.textContent = M.daysNote(got, Number(length.input.value));
+      const asked = M.amount(length.input.value, "Days in each period"), got = M.drop(best(files, "date"), asked), [before, now] = got.rows, shown = got.paired ? now : [...before, ...now], since = shown[0].date, late = UPDATES.filter((one) => one.start <= got.to && (one.end || "9999") >= since);
+      used.textContent = M.daysNote(got, asked);
       // With two periods in one file the earlier dates aren't known, so its days are drawn under the later ones they're next to in the file.
       const day = (iso) => M.iso(Date.parse(`${iso}T00:00:00Z`) - got.gap * 86400000), was = new Map(before.map((row) => [row.date, row.clicks]));
       const dates = M.calendar(shown), later = new Map(now.map((row) => [row.date, row.clicks]));

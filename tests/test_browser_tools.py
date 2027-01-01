@@ -280,6 +280,22 @@ class Page(unittest.TestCase):
         ask = lambda text: self.use("group", {"click": "Type them in"}, {"type": [0, text], "hear": 1})[-1]["live"]
         self.assertEqual(ask("red kite\nblue boat"), "No groups from 2 typed searches."); self.assertEqual(ask("red kite\nred boat\nred sea\nblue sky"), "1 group from 4 typed searches.")
 
+    def test_a_line_that_is_there_twice_is_one_search(self):
+        """BUG-1383: red boots three times and red jacket once were a group of four."""
+        typed = lambda text: self.use("group", {"click": "Type them in"}, {"type": [0, text], "hear": 1})[-1]
+        twice = typed("red boots\nred boots\nRed  boots\nred jacket")
+        self.assertEqual(twice["live"], "No groups from 2 typed searches on 4 lines."); self.assertIn("A line that's there twice counts once.", twice["shows"]); self.assertEqual(twice["shows"].count("red boots"), 1)
+        three = typed("red boots\nred boots\nred hat\nred jacket")
+        self.assertRegex(three["shows"], r"red\s+3\s+red boots, red hat, red jacket"); self.assertEqual(three["live"], "1 group from 3 typed searches on 4 lines.")
+        self.assertNotIn("counts once", typed("red boots\nred hat\nred jacket")["shows"])
+
+    def test_part_of_a_day_is_refused(self):
+        """BUG-1384: 7.5 was taken as 7."""
+        for tool in ("significance", "drop"):
+            half, empty, fine = self.use(tool, {"paste": days(483, lambda n: 5 + n % 3)}, {"type": [0, "7.5"]}, {"type": [0, ""]}, {"type": [0, "30"]})[1:]
+            self.assertIn("Days in each period has to be a whole number.", half["shows"]); self.assertNotIn("Using", half["all"]); self.assertNotIn("impressions", half["shows"])
+            self.assertIn("Fill in Days in each period", empty["shows"]); self.assertIn("Using 28 days in each period and not 30", fine["all"])
+
     def test_the_example_gives_back_what_was_typed(self):
         given = {"WDT_EXAMPLES": {"before": self.PAGES, "after": self.PAGES, "moves": "https://www.example.com/a/,https://www.example.com/b/"}}
         mine = "https://www.example.com/x/,https://www.example.com/y/"
@@ -910,6 +926,11 @@ class Sums(unittest.TestCase):
     def test_the_groups_add_up(self):
         got = self.out("M.group(given)", [{"query": q, "clicks": 2, "impressions": 10} for q in ("red tent", "blue tent", "tent for two", "rope")])
         self.assertEqual([(one["group"], one["searches"], one["clicks"]) for one in got], [("tent", 3, 6), ("(no shared word)", 1, 2)])
+
+    def test_a_search_on_several_rows_is_one_search_with_all_its_clicks(self):
+        got = self.out("M.group(given)", [{"query": q, "clicks": 2, "impressions": 10} for q in ("red tent", "Red tent", "blue tent", "tent for two", "rope", "rope", "rope ")])
+        self.assertEqual([(one["group"], one["searches"], one["clicks"], one["examples"]) for one in got], [("tent", 3, 8, ["red tent", "blue tent", "tent for two"]), ("(no shared word)", 1, 6, ["rope"])])
+        self.refused("whole number", "M.drop(read(given), 7.5)", days(60, lambda n: 5))
 
     def test_a_scenario(self):
         got = self.out("M.scenario({impressions: 10000, clicks: 150, low: 0.02, high: 0.04})")
