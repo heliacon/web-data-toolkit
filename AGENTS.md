@@ -245,7 +245,8 @@ update is part of the question.
   the user to upload to a chat app or cloud agent. `--redact-queries` writes `PACK-redacted.md` instead: query text
   replaced by labels and no SQL.
 - Before reporting new numbers for a site you have reported on before, run `python3 -m toolkit.run check`. If a known
-  period changed, stop and find out why (a re-import, a revised export, a broken pull).
+  period changed (exit code 3), stop and find out why (a re-import, a revised export, a broken pull). `NOT MEASURED`
+  (exit code 1) means there was nothing to compare: say so and do not call the data checked.
 - For a regular routine, `python3 -m toolkit.run refresh` runs the standard set on the latest data and lists the
   changes since the last refresh. `--alert-drop N` alerts at the user's threshold N. Never pick N yourself.
 - Before relying on Google update dates, run `events sync` (read-only) and tell the user about differences. Write

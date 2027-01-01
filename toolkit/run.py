@@ -414,36 +414,69 @@ def run_sql_file(job):
     show(res, save(res, args.out, "sqlfile_" + os.path.basename(args.target)[:-4], {"engine": engine}), args.json)
 
 
-def check_periods(job):
-    """check and record: totals that must stay the same."""
+def record_period(job):
+    """Puts the totals of a period in the config, for check to hold the data against later."""
     args, cfg, engine, search_type = job.args, job.cfg, job.engine, job.search_type
-    if args.action == "record":
-        if not (args.start and args.end):
-            job.error("record needs --start and --end")
-        check_date(args.start, "--start")
-        check_date(args.end, "--end")
-        if args.end < args.start:
-            raise SystemExit("--end is before --start")
-        totals = period_totals(cfg, engine, args.start, args.end, search_type)
-        cfg.setdefault("known_periods", []).append({"label": args.label or f"{args.start}..{args.end}", "start": args.start, "end": args.end,
-                                                    "search_type": search_type, "engine": engine, "totals": totals,
-                                                    "recorded": dt.date.today().isoformat()})
-        write_config(cfg, args.config)
-        print(f"recorded {args.start}..{args.end} ({search_type}): {totals}")
-        return
+    if not (args.start and args.end):
+        job.error("record needs --start and --end")
+    check_dates(cfg, engine, args.start, args.end, search_type)
+    totals, days = period_totals(cfg, engine, args.start, args.end, search_type)
+    length = (dt.date.fromisoformat(args.end) - dt.date.fromisoformat(args.start)).days + 1
+    if not any(days.values()):
+        raise SystemExit(f"nothing was recorded: there's no {search_type} data for {cfg['site_url']} from {args.start} to {args.end}, so a later check would have nothing to compare")
+    cfg.setdefault("known_periods", []).append({"label": args.label or f"{args.start}..{args.end}", "site_url": cfg["site_url"], "start": args.start, "end": args.end,
+                                                "search_type": search_type, "engine": engine, "totals": totals, "days": days,
+                                                "recorded": dt.date.today().isoformat()})
+    write_config(cfg, args.config)
+    print(f"recorded {args.start}..{args.end} ({search_type}): {totals}")
+    for table, count in days.items():
+        if not count:
+            print(f"CHECK: {table} has no rows for these dates, so only the other table is checked")
+        elif count < length:
+            print(f"CHECK: {table} has data on {count} of these {length} days")
+
+
+def held_against(known, cfg, totals, days):
+    """(ok, changed or not measured, why) for one recorded period. Days with data are only in records from 1.5 on. A day whose rows are all
+    zero has data, and a day without rows hasn't."""
+    if known.get("site_url", cfg["site_url"]) != cfg["site_url"]:
+        return "not measured", f"it was recorded for {known['site_url']} and the config is for {cfg['site_url']}"
+    if totals != known["totals"]:
+        return "changed", "" if any(days.values()) else "there's no data for these dates now"
+    if known.get("days", days) != days:
+        return "changed", f"the totals are the same and the days with data aren't: recorded {known['days']} now {days}"
+    if not any(days.values()):
+        return "not measured", "there's no data for these dates, so there's nothing to compare. Take it out of known_periods and record a period with data"
+    return "ok", ""
+
+
+SHOWN = {"ok": "ok     ", "changed": "CHANGED", "not measured": "NOT MEASURED"}
+
+
+def check_periods(job):
+    """Whether the recorded periods still have the same totals. A changed one ends with code 3, and one that proves nothing with code 1."""
+    args, cfg, engine = job.args, job.cfg, job.engine
     known_periods = cfg.get("known_periods", [])
     if not known_periods:
         raise SystemExit("no known_periods in the config: add one with `record`")
-    changed_count = 0
+    found = []
     for known in known_periods:
-        current_totals = period_totals(cfg, engine, known["start"], known["end"], known["search_type"])
-        unchanged = current_totals == known["totals"]
-        changed_count += not unchanged
-        same_engine = known.get("engine", engine) == engine
-        print(f"{'ok     ' if unchanged else 'CHANGED'} {known['label']} ({known['search_type']}): recorded {known['totals']} now {current_totals}"
-              + ("" if same_engine else f" [recorded on {known.get('engine')}, checked on {engine}: a difference may be the copy, not the data]"))
-    if changed_count:
-        raise SystemExit(f"{changed_count} known period(s) changed: find out why before reporting new numbers")
+        totals, days = period_totals(cfg, engine, known["start"], known["end"], known["search_type"])
+        status, why = held_against(known, cfg, totals, days)
+        found.append({"label": known["label"], "start": known["start"], "end": known["end"], "search_type": known["search_type"], "status": status, "why": why,
+                      "recorded": known["totals"], "now": totals, "days_recorded": known.get("days"), "days_now": days})
+        if not args.json:
+            print(f"{SHOWN[status]} {known['label']} ({known['search_type']}): recorded {known['totals']} now {totals}" + (f" [{why}]" if why else "")
+                  + ("" if known.get("engine", engine) == engine else f" [recorded on {known.get('engine')}, checked on {engine}: a difference may be the copy, not the data]"))
+    count = {status: sum(one["status"] == status for one in found) for status in SHOWN}
+    if args.json:
+        print(json.dumps({"status": next((status for status in ("changed", "not measured") if count[status]), "ok"), "periods": found}))
+    unmeasured = f"{count['not measured']} known period(s) not measured, so they say nothing about the data" if count["not measured"] else ""
+    if count["changed"]:
+        print(f"{count['changed']} known period(s) changed: find out why before reporting new numbers" + (f". {unmeasured}" if unmeasured else ""), file=sys.stderr)
+        raise SystemExit(3)
+    if unmeasured:
+        raise SystemExit(unmeasured)
 
 
 def refresh(job):
@@ -809,7 +842,7 @@ def main(argv=None):
         return
     job.read_config()
     actions = {"event": add_event, "events": sync_events, "alerts": watch, "impact": watch, "pages": page_reports, "test": page_reports, "sqlfile": run_sql_file,
-               "check": check_periods, "record": check_periods, "refresh": refresh, "dashboard": make_dashboard, "ask": ask, "sql": print_sql, "run": one_report}
+               "check": check_periods, "record": record_period, "refresh": refresh, "dashboard": make_dashboard, "ask": ask, "sql": print_sql, "run": one_report}
     if args.action not in ("event", "events", "alerts", "impact"):
         for excluded_day in job.excluded:
             check_date(excluded_day, "excluded day")

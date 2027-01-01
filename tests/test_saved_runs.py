@@ -201,5 +201,80 @@ class KnownBreaks(Saved):
         shutil.rmtree(self.out); self.assertNotIn("CHECK: known break", self.go("refresh", config=self.site("b", known_breaks=[]))[1])
 
 
+class KnownPeriods(Saved):
+    """BUG-1377: two periods without data had the same totals, and check called that ok."""
+    ZERO = {"clicks": 0, "impressions": 0}
+    OCTOBER = ("--start", "2026-10-01", "--end", "2026-10-31")
+
+    def recorded(self, config):
+        return json.loads(pathlib.Path(config).read_text()).get("known_periods", [])
+
+    def status(self, config):
+        code, said, _error = self.go("check", "--json", config=config)
+        said = json.loads(said); self.assertEqual(code, {"ok": 0, "changed": 3, "not measured": 1}[said["status"]])
+        return [one["status"] for one in said["periods"]]
+
+    def test_a_period_without_data_is_not_recorded(self):
+        config = self.site("a")
+        code, _said, error = self.go("record", "--start", "2020-01-01", "--end", "2020-01-31", config=config)
+        self.assertEqual(code, 1); self.assertIn("the local copy has 2024-11-01 to 2026-11-30", error); self.assertEqual(self.recorded(config), [])
+        self.sql("a", "".join(f"DELETE FROM {table} WHERE data_date LIKE '2026-10%';" for table in TABLES))          # a hole in the middle
+        code, _said, error = self.go("record", *self.OCTOBER, config=config)
+        self.assertEqual(code, 1); self.assertIn("nothing was recorded: there's no WEB data", error); self.assertEqual(self.recorded(config), [])
+        self.sql("a", "".join(f"DELETE FROM {table};" for table in TABLES))                                           # an empty database
+        code, _said, error = self.go("record", *self.OCTOBER, config=config)
+        self.assertEqual(code, 1); self.assertIn("nothing was recorded", error); self.assertEqual(self.recorded(config), [])
+
+    def test_a_period_with_data_is_ok_until_it_changes(self):
+        config = self.site("a"); self.assertEqual(self.go("record", *self.OCTOBER, config=config)[0], 0)
+        self.assertEqual(self.recorded(config)[0]["days"], {"searchdata_site_impression": 31, "searchdata_url_impression": 31}); self.assertEqual(self.recorded(config)[0]["site_url"], demo.SITE)
+        self.assertEqual(self.status(config), ["ok"])
+        self.sql("a", "DELETE FROM searchdata_url_impression WHERE data_date LIKE '2026-10%'; DELETE FROM searchdata_site_impression WHERE data_date LIKE '2026-10%'")
+        self.assertEqual(self.status(config), ["changed"])
+        code, said, error = self.go("check", config=config)
+        self.assertEqual(code, 3); self.assertIn("CHANGED", said); self.assertIn("there's no data for these dates now", said); self.assertIn("1 known period(s) changed", error)
+
+    def test_an_empty_record_from_before_proves_nothing(self):
+        config = self.site("a"); self.go("record", *self.OCTOBER, config=config); good = self.recorded(config)[0]
+        empty = {"label": "old", "start": "2020-01-01", "end": "2020-01-31", "search_type": "WEB", "engine": "sqlite", "totals": {table: self.ZERO for table in TABLES}}
+        self.change(config, known_periods=[empty])
+        code, said, error = self.go("check", config=config)
+        self.assertEqual(code, 1); self.assertRegex(said, "^NOT MEASURED old"); self.assertNotIn("ok  ", said); self.assertIn("1 known period(s) not measured", error)
+        older = {name: value for name, value in good.items() if name not in ("days", "site_url")}
+        self.change(config, known_periods=[older]); self.assertEqual(self.status(config), ["ok"])                    # without day counts
+        self.change(config, known_periods=[older, empty]); self.assertEqual(self.status(config), ["ok", "not measured"])
+        older = json.loads(json.dumps(older)); older["totals"]["searchdata_site_impression"]["clicks"] += 1
+        self.change(config, known_periods=[older, empty]); self.assertEqual(self.status(config), ["changed", "not measured"])
+
+    def test_measured_zeros_are_a_baseline(self):
+        config = self.site("a"); self.sql("a", "".join(f"UPDATE {table} SET clicks = 0, impressions = 0;" for table in TABLES))
+        self.go("record", *self.OCTOBER, config=config); self.assertEqual(self.recorded(config)[0]["totals"]["searchdata_url_impression"], self.ZERO)
+        self.assertEqual(self.status(config), ["ok"])
+        without = [{name: value for name, value in self.recorded(config)[0].items() if name != "days"}]
+        self.sql("a", "DELETE FROM searchdata_url_impression WHERE data_date = '2026-10-05'")
+        self.assertEqual(self.status(config), ["changed"])                                                             # the sums are still 0
+        self.change(config, known_periods=without); self.assertEqual(self.status(config), ["ok"])                     # an old record can't know
+
+    def test_a_source_with_only_pages_is_measured(self):
+        config = self.site("a"); self.sql("a", "DELETE FROM searchdata_site_impression")
+        code, said, _error = self.go("record", *self.OCTOBER, config=config)
+        self.assertEqual(code, 0); self.assertIn("CHECK: searchdata_site_impression has no rows for these dates", said)
+        self.assertEqual(self.status(config), ["ok"])
+        self.sql("a", "UPDATE searchdata_url_impression SET clicks = clicks + 1 WHERE data_date = '2026-10-05'"); self.assertEqual(self.status(config), ["changed"])
+
+    def test_a_record_for_another_property_is_not_this_ones(self):
+        config = self.site("a"); self.go("record", *self.OCTOBER, config=config); other = self.site("b", "https://example.com/", known_periods=self.recorded(config))
+        self.assertEqual((self.status(config), self.status(other)), (["ok"], ["not measured"]))
+
+    def test_mcp_passes_it_on(self):
+        from toolkit import mcp_server
+        config = self.site("a"); self.go("record", *self.OCTOBER, config=config)
+        self.assertRegex(mcp_server.call(config, "check", {}), "^ok ")
+        self.change(config, known_periods=self.recorded(config) + [{"label": "old", "start": "2020-01-01", "end": "2020-01-31", "search_type": "WEB", "totals": {table: self.ZERO for table in TABLES}}])
+        answer = mcp_server.handle(config, {"id": 1, "method": "tools/call", "params": {"name": "check", "arguments": {}}})["result"]
+        self.assertTrue(answer["isError"]); text = answer["content"][0]["text"]
+        self.assertIn("ok      2026-10-01", text); self.assertIn("NOT MEASURED old", text); self.assertIn("1 known period(s) not measured", text)
+
+
 if __name__ == "__main__":
     unittest.main()

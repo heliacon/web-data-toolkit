@@ -333,14 +333,16 @@ def run_report(report, cfg, engine, start, end, compare="previous", search_type=
 
 
 def period_totals(cfg, engine, start, end, st):
-    """Raw clicks and impressions in both tables, not per day, for the known-period checks."""
+    """(raw clicks and impressions, days with data) in both tables, not per day, for the known-period checks. Without the days, a period
+    with no data looks like one with no clicks."""
     dialect = Dialect(engine, cfg.get("project"), cfg.get("dataset"))
     sql = "\n UNION ALL \n".join(
-        f"SELECT '{table}' AS source_table, SUM(clicks) AS clicks, SUM(impressions) AS impressions FROM {dialect.table(table)} "
+        f"SELECT '{table}' AS source_table, SUM(clicks) AS clicks, SUM(impressions) AS impressions, COUNT(DISTINCT data_date) AS days FROM {dialect.table(table)} "
         f"WHERE site_url = {dialect.string(cfg['site_url'])} AND search_type = {dialect.string(st)} "
         f"AND data_date BETWEEN {dialect.date(start)} AND {dialect.date(end)}" for table in (SITE, URL))
     rows, _ = runner_for(engine)(sql, cfg)
-    return {row["source_table"]: {"clicks": row["clicks"] or 0, "impressions": row["impressions"] or 0} for row in rows}
+    rows = sorted(rows, key=lambda row: row["source_table"])
+    return {row["source_table"]: {"clicks": row["clicks"] or 0, "impressions": row["impressions"] or 0} for row in rows}, {row["source_table"]: int(row["days"] or 0) for row in rows}
 
 
 def only_pages(cfg, engine, search_type):

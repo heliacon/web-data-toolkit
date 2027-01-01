@@ -238,6 +238,8 @@ python3 -m toolkit.run record \
 python3 -m toolkit.run check
 ```
 
+It exits with code 3 when a period changed. `NOT MEASURED` and code 1 mean that there was no data to compare, so it isn't an all clear.
+
 Keep a note of releases, migrations and template changes:
 ```
 python3 -m toolkit.run event add \

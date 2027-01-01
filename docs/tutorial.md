@@ -156,6 +156,9 @@ ok      October 2026 (WEB): recorded {... 'clicks': 765, 'impressions': 5250 ...
 That's 31 days of 15 clicks plus the 300 from the spike. If October ever comes back with a different number, `check` will
 tell you before someone in a meeting does.
 
+`check` exits with code 0 when every period is the same, 3 when one changed and 1 when one couldn't be measured. A period without any data isn't
+recorded, because a later check of it would always pass.
+
 ## What the steps found
 
 | Question | Answer | From |

@@ -55,7 +55,7 @@ TOOLS = [
     {"name": "get_sql", "description": "The SQL a report runs, and the days-with-data query to divide by.",
      "inputSchema": {"type": "object", "required": ["report", "start", "end"],
                      "properties": {"report": {"type": "string"}, **DATES}}},
-    {"name": "check", "description": "Re-run the recorded known periods. Any change means the data moved: stop and say so.",
+    {"name": "check", "description": "Re-run the recorded known periods. CHANGED means the data moved: stop and say so. NOT MEASURED means there was nothing to compare, which isn't an ok.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "render", "description": "Make report.html (charts and tables) from a run folder. Returns its path.",
      "inputSchema": {"type": "object", "required": ["folder"], "properties": {"folder": {"type": "string"}}}},
@@ -72,9 +72,12 @@ class ToolError(Exception):
     pass
 
 
-def cli(cfg, *args, json_out=True):
+def cli(cfg, *args, json_out=True, everything=False):
+    """What a command prints. everything keeps all its lines when it ends with an error, and otherwise only the last one is passed on."""
     command = [sys.executable, "-m", "toolkit.run", *args, "--config", cfg] + (["--json"] if json_out else [])
     process = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+    if process.returncode and everything and process.stdout.strip():
+        raise ToolError(f"{process.stdout.strip()}\n{process.stderr.strip()}".strip())
     if process.returncode:
         message = ((process.stderr or process.stdout).strip().splitlines() or ["failed"])[-1].removeprefix("toolkit.run: error: ")
         message = message.replace("see `playbooks`", "see the list_playbooks tool").replace("see `list`", "see the list_reports tool")
@@ -124,7 +127,7 @@ def call(cfg, name, a):
     if name == "get_sql":
         return cli(cfg, "sql", str(a.get("report", "")), *_dates(a), json_out=False)
     if name == "check":
-        return cli(cfg, "check", json_out=False)
+        return cli(cfg, "check", json_out=False, everything=True)
     if name == "dashboard":
         if bool(a.get("start")) != bool(a.get("end")):
             raise ToolError("give both start and end, or neither for the latest 28 days")
