@@ -15,6 +15,8 @@ import pathlib
 import sqlite3
 import sys
 
+from .environment import python_command, quoted
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SITE = "sc-domain:example.com"
 FIRST, LAST = dt.date(2024, 11, 1), dt.date(2026, 11, 30)
@@ -74,9 +76,11 @@ def main(folder="demo"):
     if db_path.exists():
         db_path.unlink()
     make_history(str(db_path))
-    (out / "config.json").write_text(json.dumps(demo_config(db_path), indent=2) + "\n")
+    # In the toolkit's folder the paths are relative, so the demo still works when that folder moves and the command has no spaces to quote.
+    inside = lambda path: path.relative_to(ROOT).as_posix() if ROOT in path.parents else path
+    (out / "config.json").write_text(json.dumps(demo_config(inside(db_path)), indent=2) + "\n")
     print(f"wrote {db_path}\nwrote {out / 'config.json'}\n"
-          f"next: python3 -m toolkit.run ask diagnose --start {SINCE_DROP[0]} --end {SINCE_DROP[1]} --config {out / 'config.json'}")
+          f"next: {python_command()} -m toolkit.run ask diagnose --start {SINCE_DROP[0]} --end {SINCE_DROP[1]} --config {quoted(inside(out / 'config.json'))}")
 
 
 if __name__ == "__main__":

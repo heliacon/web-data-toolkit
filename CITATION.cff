@@ -2,8 +2,8 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 title: "Web Data Toolkit"
 type: software
-version: "1.5.0"
-date-released: "2026-12-31"
+version: "1.5.1"
+date-released: "2027-01-01"
 authors:
   - family-names: Dainty
     given-names: Pete

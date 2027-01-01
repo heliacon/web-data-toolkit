@@ -8,6 +8,7 @@ What was decided, why and what it costs. What's still owed is under [Known debt]
 | v1.3 | D13 to D17 |
 | v1.4 | D18 to D31 |
 | v1.4.2 | D32 |
+| v1.5.1 | D33 and D34 |
 
 | ID | Decision | Why | Cost |
 |---|---|---|---|
@@ -19,7 +20,7 @@ What was decided, why and what it costs. What's still owed is under [Known debt]
 | D6 | Search appearance is read from each row's `is_*` columns, not from a list | Google adds and retires appearance types; a list would drift | Not yet run on a real export (ROADMAP Next) |
 | D7 | The MCP server wraps the command line in read-only tools | One code path for agents, MCP clients and people; the same checks and refusals | A subprocess per call |
 | D8 | `pack` writes a file and the user decides where it goes. `--redact-queries` labels query cells, keeps page URLs and leaves the SQL out | Agents must not upload data. Queries can be personal; page URLs are the site's own | A page URL that is exactly a query's text is labelled in free-text findings |
-| D9 | The demo data is the test fixture (`toolkit/demo.py`) | The tutorial's numbers are the tests' numbers, so docs cannot drift | The demo config stores an absolute path: moving the folder needs `python3 -m toolkit.demo` again |
+| D9 | The demo data is the test fixture (`toolkit/demo.py`) | The tutorial's numbers are the tests' numbers, so docs cannot drift | In another folder than the toolkit's, the demo config stores an absolute path: moving that folder needs `python3 -m toolkit.demo` again |
 | D10 | Docs live in the repository, not a wiki | They change with the code; `tests/test_docs.py` checks the quoted output | None found |
 | D11 | Known breaks are listed per comparison: ranged breaks by overlap, step changes when they fall between the windows compared | A step between two windows a year apart makes that comparison invalid | Breaks need correct dates in the config |
 | D12 | The dashboard runs its own fixed set of reports and is served on 127.0.0.1 only, rebuilt when opened (at most hourly on BigQuery). It answers only requests addressed to 127.0.0.1 or localhost, and refreshes only through a same-origin POST, at most every 5 minutes on BigQuery | Every panel has data whatever a playbook would decide; a local page needs no hosting and sends nothing anywhere; the age limit stops an open tab running up a BigQuery bill; the Host and origin checks stop another website reading the data (DNS rebinding) or forcing billed rebuilds | A rebuild per view on SQLite; BigQuery numbers can be up to an hour old |
@@ -43,13 +44,14 @@ What was decided, why and what it costs. What's still owed is under [Known debt]
 | D30 | The served dashboard can write one thing, a note on the timeline, and reads the config again first | A release is only useful on the chart if adding it takes seconds | One more form to protect: it needs the page's own session and origin |
 | D31 | Pages for a test are paired by clicks and one of each pair is picked at random, before the change | People pick the pages they care about, and those move differently | Nothing for a change that's live already. `test` still compares groups you made yourself |
 | D32 | The home page starts with the reader's own data: analyse an export or connect a property. The example shop, its findings and its commands are on the example dashboard page. Guides show the reader's own command first and keep the sample data in one block after it. This replaces S31 | An outside review of every page found that people had to learn a made-up business before they could use their own data | The home page has no picture of the dashboard |
+| D33 | The setup never changes the system. `setup.sh` and `setup.ps1` only find a Python, and one Python module makes the environment on all three systems. Package managers are behind `--system-packages`, which `--yes` doesn't include | An agent with `--yes` upgraded the system's Python for a demo. Two long scripts also had different faults | Somebody without Python gets a message first and has to choose |
+| D34 | The setup says it's complete only after every package imports, `pip check` passes and the sample gives the known answer. Each problem has a code that stays the same | One installed package was the sign for all of them, so a damaged install passed | A repeat takes a few seconds longer |
 
 ## Known debt
 
 | Debt | Repayment |
 |---|---|
 | `appearance` has not run on a real BigQuery export | ROADMAP Next |
-| The demo config holds an absolute database path | D9 above |
 | The v1.3 reports have not run on a real BigQuery export | ROADMAP Next |
 | `opportunities`, `near_page_one`, `page_queries`, `explain_metrics` and its three reports and the three ranking reports, `traffic_scenarios`, the filters, the reports on one page or search, the content, migration and season reports, `update_recovery`, `rising_topics`, `where_it_changed`, `query_type_searches`, `wrong_page`, `page_value`, `analytics_compare`, `ai_visits` and `monthly_report` have not run on a real BigQuery export | ROADMAP Next |
 | `where_it_changed` limits what one search can add by its total clicks and not its clicks a day. With half the days of a period missing and several searches that went from one click to none, it can name the wrong cause | Count the days in the query when somebody meets it |

@@ -1,6 +1,7 @@
 [
 ["Get started", [
  ["docs/quick-start.md", "quick-start", "Quick start", "Connect Search Console data to SQLite or BigQuery", "Set up the toolkit and connect your own Google Search Console data, through the API or a BigQuery export, or try the demo data first."],
+ ["docs/install.md", "install", "Install and update", "Install, check, update and remove Web Data Toolkit", "Install the toolkit on macOS, Linux or Windows, check and repair it, update it, remove it and look up an error code.", ["quick-start", "credentials"]],
  ["docs/tutorial.md", "diagnose-a-traffic-drop", "Tutorial: diagnose a drop", "How to investigate a Google organic traffic drop", "A step by step tutorial on demo data: check the data, find the outliers, split the change and find where and when it started."],
  ["docs/credentials.md", "credentials", "Credentials", "Search Console API and BigQuery credentials", "Set up OAuth or a service account for the Search Console API and the BigQuery bulk export, step by step.", ["quick-start", "ways-to-run"]],
  ["docs/ways-to-run.md", "ways-to-run", "Ways to run it", "Search Console data with SQLite, BigQuery or MCP", "Compare the ways to analyse Search Console data: a local database, BigQuery, an MCP server or a local model."],

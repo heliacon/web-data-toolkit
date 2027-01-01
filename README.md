@@ -9,7 +9,7 @@ Collect, store and analyse your Google Search Console data with Python, SQLite, 
 To see what it does on demo data, you need Python 3.10 or later:
 
 ```
-git clone https://github.com/heliacon/web-data-toolkit.git
+git clone --branch v1.5.1 https://github.com/heliacon/web-data-toolkit.git
 cd web-data-toolkit
 python3 -m toolkit.demo
 python3 -m toolkit.run dashboard --serve --config demo/config.json
@@ -24,10 +24,9 @@ The dashboard on sample data. [Open the example](https://heliacon.github.io/web-
 
 ## Requirements
 
-- A Google Search Console property you can read.
+- A Google Search Console property you can read. The sample data doesn't need one.
 - For the BigQuery path: the Search Console [bulk data export](https://support.google.com/webmasters/answer/12919192) set up for that property.
-- Python 3.10 or later. The installer adds it if you don't have it. The one that comes with macOS is 3.9, so
-  run `./setup.sh` and then `source .venv/bin/activate` to get the newer one.
+- Python 3.10 or later. The one that comes with macOS is 3.9. If you have a newer one as well then `./setup.sh` finds it, and `source .venv/bin/activate` makes it the one you use here.
 
 ## Install
 
@@ -43,8 +42,8 @@ Windows (PowerShell):
 .\setup.ps1
 ```
 
-This sorts out Python, makes a local environment in `.venv` and installs the packages. You can run it again safely. Add `--yes`
-(`-Yes` on Windows) if you don't want to be asked anything.
+This finds a Python you already have, makes a local environment in `.venv`, installs the packages there and shows you a result on sample data. It changes
+no system software. You can run it again to repair it. [Install, check, update and remove](docs/install.md) has the details, the steps without Git and the error codes.
 
 ## Install with your coding agent
 
@@ -57,24 +56,28 @@ needs your browser anyway. If the agent uses a hosted model then whatever it rea
 Open the agent in the folder you want the toolkit in and paste this:
 
 ```
-Install the Web Data Toolkit from https://github.com/heliacon/web-data-toolkit.
-Clone it, read AGENTS.md and follow its steps in order. They start by asking
-me for my Search Console property, the data path, the credential method and
-the dates, then check the install on demo data. Do not guess my answers.
-Do not create Google credentials or projects for me. Tell me where the
-credential file goes and wait for me to put it there.
-Keep my data on this machine. Never commit credentials or data.
-When my data is in, run the overview report for the last 28 days and
-show me the cross-check note. Then start the dashboard with
-python3 -m toolkit.run dashboard --serve and give me its address.
-Do not open a browser.
+Install Web Data Toolkit v1.5.1 in a new folder and start with sample data only:
+git clone --branch v1.5.1 https://github.com/heliacon/web-data-toolkit.git
+Read AGENTS.md and follow steps 1 and 2. I choose the sample data, so ask me
+nothing about my Google account, property or credentials.
+Use a Python 3.10 or later that is already on this computer. Do not change
+system software. If there is no suitable Python, explain the options and wait
+for my choice.
+When the setup ends, tell me the version, the sample result for 10 to 30
+November 2026, the clicks and impressions of queries/site/site_overview.sql
+for the same dates, where the SQL files are and how to start, stop and reopen
+the sample dashboard. Label every figure as sample data. Do not open a browser.
+Stop there. Before you connect real data, explain what your model provider can
+see and ask me whether to continue. Never ask me to paste a secret or upload
+an export.
 ```
 
-The agent follows [AGENTS.md](AGENTS.md) to set it all up. The [prompt library](docs/prompts.md) has plenty to ask it afterwards.
+The agent follows [AGENTS.md](AGENTS.md) and stops when the sample works. The [prompt to connect your own data](docs/prompts.md#set-up) comes after that. The [prompt library](docs/prompts.md) has plenty to ask it afterwards.
 
 ## Docs
 
 - [Quick start](docs/quick-start.md): connect your own property or try the demo data.
+- [Install, check, update and remove](docs/install.md): the setup, `doctor`, `repair`, `update` and the error codes.
 - [Tutorial](docs/tutorial.md): diagnose a drop step by step.
 - [Prompt library](docs/prompts.md): prompts to paste into your agent.
 - [Use it with an AI agent](docs/agents.md): any coding agent, agent skills, the MCP server or a local agent.
@@ -418,6 +421,8 @@ Other commands:
   `--alert-drop`, it alerts at your threshold.
 - `portfolio` runs one report across several sites' configs.
 - `event add` keeps the site timeline.
+- `python3 -m toolkit.doctor` checks the installation, `toolkit.repair` repairs it and `toolkit.update` brings it up to date. See
+  [the install guide](docs/install.md#check-it).
 - `events sync` checks Google update dates against the Search Status Dashboard.
 - `ask --estimate` gives a playbook's BigQuery size before it runs.
 

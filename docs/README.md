@@ -5,6 +5,7 @@
 ## Start here
 
 - [Quick start](quick-start.md): connect your own property or try the demo.
+- [Install, check, update and remove](install.md): the setup, its checks and the error codes.
 - [Questions it answers](questions.md): look up a question and get the command for it.
 - [Use it with an AI agent](agents.md): any coding agent, agent skills, the MCP server or a local agent.
 - [Tutorial](tutorial.md): work through a traffic drop on data you can check by hand.

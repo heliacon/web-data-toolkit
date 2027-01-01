@@ -1,0 +1,84 @@
+name: Installer
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: installer-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+# tests/test_install.py runs the setup in a folder with a space: fresh, again, with a damaged environment and without a network. Each test looks at the
+# exit status and at the message apart from each other. The package managers on its PATH are fakes that fail.
+jobs:
+  setup:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: Linux, os: ubuntu-latest, python: "3.x"}
+          - {name: "Linux, oldest Python", os: ubuntu-latest, python: "3.10"}
+          - {name: macOS, os: macos-latest, python: "3.x"}
+          - {name: Windows PowerShell 5.1, os: windows-latest, python: "3.x", shell: powershell}
+          - {name: PowerShell 7, os: windows-latest, python: "3.x", shell: pwsh}
+    env:
+      WDT_SHELL: ${{ matrix.shell }}
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: The versions in this run
+        run: python -c "import platform; print(platform.platform(), platform.python_version())"
+      - name: The version of PowerShell
+        if: matrix.shell
+        run: ${{ matrix.shell }} -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
+      - name: With stand-ins for the packages
+        run: python -m unittest -v tests.test_install tests.test_doctor
+      - name: With the real packages
+        env:
+          WDT_REAL_PACKAGES: "1"
+        run: >-
+          python -m unittest -v
+          tests.test_install.Setup.test_the_end_shows_the_sample_and_its_commands_work
+          tests.test_install.Setup.test_a_missing_package_is_found_and_installed
+          tests.test_install.Setup.test_pip_without_a_network_is_a_failure
+  windows-as-it-is:
+    name: Windows with its own PATH, ${{ matrix.shell }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: new user/toolkit
+      - name: The commands in the guide, twice
+        shell: bash
+        working-directory: new user/toolkit
+        run: |
+          for run in first second; do
+            status=0
+            ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File ./setup.ps1 > said.txt 2>&1 || status=$?
+            cat said.txt
+            echo "$run run: exit status $status"
+            test "$status" = 0
+            grep -F "The installation is complete" said.txt
+            grep -F "Clicks fell from 29.3 to 9.0 a day." said.txt
+            grep -F "189 clicks from 3,150 impressions" said.txt
+          done
+          ./.venv/Scripts/python.exe -m toolkit.doctor
+  debian:
+    name: Debian without python3-venv or sudo
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker run --rm -v "$PWD:/source:ro" debian:bookworm-slim bash /source/tests/installer_debian.sh

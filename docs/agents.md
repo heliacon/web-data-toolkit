@@ -30,13 +30,23 @@ analysis yourself and give the agent the file from `pack --redact-queries`, whic
 folder you want the toolkit in and paste this:
 
 ```
-Install the Web Data Toolkit from https://github.com/heliacon/web-data-toolkit.
-Clone it, read AGENTS.md and follow its steps in order. They start by asking
-me for my Search Console property, the data path, the credential method and
-the dates, then check the install on demo data. Do not guess my answers.
-Do not create Google credentials or projects for me. Tell me where the
-credential file goes and wait for me to put it there.
+Install Web Data Toolkit v1.5.1 in a new folder and start with sample data only:
+git clone --branch v1.5.1 https://github.com/heliacon/web-data-toolkit.git
+Read AGENTS.md and follow steps 1 and 2. I choose the sample data, so ask me
+nothing about my Google account, property or credentials.
+Use a Python 3.10 or later that is already on this computer. Do not change
+system software. If there is no suitable Python, explain the options and wait
+for my choice.
+When the setup ends, tell me the version, the sample result for 10 to 30
+November 2026, the clicks and impressions of queries/site/site_overview.sql
+for the same dates, where the SQL files are and how to start, stop and reopen
+the sample dashboard. Label every figure as sample data. Do not open a browser.
+Stop there. Before you connect real data, explain what your model provider can
+see and ask me whether to continue. Never ask me to paste a secret or upload
+an export.
 ```
+
+That ends with a result on sample data. To go on with your own, use the [prompt to connect your data](prompts.md#set-up).
 
 Then ask it whatever you like, such as:
 

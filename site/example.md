@@ -20,7 +20,7 @@ The sample is a camping shop with made-up data. It lost {{fall}} of its Google c
 You need Python 3.10 or later. This makes the same sample data and gives you the numbers above:
 
 ```
-git clone https://github.com/heliacon/web-data-toolkit.git
+git clone --branch v1.5.1 https://github.com/heliacon/web-data-toolkit.git
 cd web-data-toolkit
 python3 site/showcase.py demo/shop
 python3 -m toolkit.run ask traffic_change \

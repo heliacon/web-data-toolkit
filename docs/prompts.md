@@ -10,17 +10,51 @@ For prompts that run in the active browser tab, see [15 WebMCP examples](webmcp.
 **Install**
 
 ```
-Install the Web Data Toolkit from https://github.com/heliacon/web-data-toolkit.
-Clone it, read AGENTS.md and follow its steps in order. They start by asking
-me for my Search Console property, the data path, the credential method and
-the dates, then check the install on demo data. Do not guess my answers.
-Do not create Google credentials or projects for me. Tell me where the
-credential file goes and wait for me to put it there.
+Install Web Data Toolkit v1.5.1 in a new folder and start with sample data only:
+git clone --branch v1.5.1 https://github.com/heliacon/web-data-toolkit.git
+Read AGENTS.md and follow steps 1 and 2. I choose the sample data, so ask me
+nothing about my Google account, property or credentials.
+Use a Python 3.10 or later that is already on this computer. Do not change
+system software. If there is no suitable Python, explain the options and wait
+for my choice.
+When the setup ends, tell me the version, the sample result for 10 to 30
+November 2026, the clicks and impressions of queries/site/site_overview.sql
+for the same dates, where the SQL files are and how to start, stop and reopen
+the sample dashboard. Label every figure as sample data. Do not open a browser.
+Stop there. Before you connect real data, explain what your model provider can
+see and ask me whether to continue. Never ask me to paste a secret or upload
+an export.
+```
+
+**Connect your own data**
+
+```
+Connect my own Search Console data to the toolkit in this folder. Follow
+AGENTS.md from step 3. First tell me what your model provider can see. Ask me
+for my property, the data path, the credential method and the dates. Do not
+guess my answers. Do not create Google credentials or projects for me. Tell me
+where the credential file goes and wait for me to put it there.
 Keep my data on this machine. Never commit credentials or data.
 When my data is in, run the overview report for the last 28 days and
 show me the cross-check note. Then start the dashboard with
 python3 -m toolkit.run dashboard --serve and give me its address.
 Do not open a browser.
+```
+
+**Check the installation**
+
+```
+Run python -m toolkit.doctor in this folder with the Python in .venv. Show me
+each problem with its code and its repair step. Do not repair anything before
+I agree. Never open a credential file.
+```
+
+**Update**
+
+```
+Update the toolkit in this folder to <v1.5.1>. Follow "Update it" in
+docs/install.md. Make the backup first and show me the preview of the update.
+Wait for me to agree before you add --write.
 ```
 
 **Start a session on an installed toolkit**
