@@ -264,8 +264,8 @@ class Page(unittest.TestCase):
         self.assertRegex(whole["shows"], r"2024-01-06\s+5\.0\s+needs 7 days\s+2024-01-07\s+6\.0\s+3\.0\s"); self.assertNotIn("no data", whole["shows"]); self.assertEqual([path.count("M") for path in whole["paths"]], [1, 1])
 
     def test_the_average_of_the_first_days_uses_the_days_before_them(self):
-        got = self.use("drop", {"paste": days(70, lambda n: 10)})[0]["shows"]                 # 14 days of the file are before the two periods
-        self.assertRegex(got, r"2024-01-15\s+10\.0\s+10\.0"); self.assertNotIn("needs 7 days", got)
+        got = self.use("drop", {"paste": days(70, lambda n: 80 if n < 14 else 10)})[0]["shows"]                 # 14 days of the file are before the two periods
+        self.assertRegex(got, r"2024-01-15\s+10\.0\s+70\.0"); self.assertNotIn("needs 7 days", got)
 
     def test_an_update_in_a_gap_of_the_file_is_listed(self):
         rows = [row for row in days(60, lambda n: 5, "2026-03-01").splitlines() if not "2026-03-23" <= row[:10] <= "2026-03-26" or row.startswith("date")]
