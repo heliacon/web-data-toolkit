@@ -2,7 +2,9 @@
 -- see in one of them.
 -- Use the same number of days in each period because these are totals.
 -- Anonymised queries aren't in here, so this adds up to less than your total.
--- Edit the two date ranges.
+-- days_now and days_prev are the days that have data. If a period has none, you get one row with a note and no list,
+-- because nothing can be compared. If it has fewer than you asked for, its totals are too low.
+-- Edit the two date ranges, which each appear twice.
 -- Implementation: two LEFT JOINs and a UNION ALL make a full outer join, so you also get the ones that only appear
 -- in one period. The second part only keeps the rows missing from the current period, so nothing gets counted
 -- twice.
@@ -30,6 +32,20 @@ previous_period AS (
     AND is_anonymized_query = FALSE
   GROUP BY query
 ),
+-- The days of each period that have data for this property and search type.
+coverage AS (
+  SELECT
+    (SELECT COUNT(DISTINCT data_date)
+     FROM searchdata_site_impression
+     WHERE site_url = 'sc-domain:example.com'
+       AND data_date BETWEEN '2026-09-01' AND '2026-09-30'
+       AND search_type = 'WEB') AS days_now,
+    (SELECT COUNT(DISTINCT data_date)
+     FROM searchdata_site_impression
+     WHERE site_url = 'sc-domain:example.com'
+       AND data_date BETWEEN '2026-08-02' AND '2026-08-31'
+       AND search_type = 'WEB') AS days_prev
+),
 -- The second part only keeps the rows missing from the current period, so nothing gets counted twice.
 movers AS (
   SELECT COALESCE(current_period.query, previous_period.query) AS query,
@@ -48,7 +64,19 @@ movers AS (
          ROUND(previous_period.avg_position, 2)
   FROM previous_period LEFT JOIN current_period ON current_period.query = previous_period.query
   WHERE current_period.query IS NULL
+),
+compared AS (
+  SELECT movers.*, days_now, days_prev, '' AS note
+  FROM movers CROSS JOIN coverage
+  WHERE days_now > 0 AND days_prev > 0
+  UNION ALL
+  SELECT NULL, NULL, NULL, NULL, NULL, NULL, days_now, days_prev,
+         CASE WHEN days_now = 0 AND days_prev = 0 THEN 'no data in either period'
+              WHEN days_now = 0 THEN 'no data in the current period'
+              ELSE 'no data in the previous period' END
+  FROM coverage
+  WHERE days_now = 0 OR days_prev = 0
 )
-SELECT * FROM movers
+SELECT * FROM compared
 ORDER BY ABS(clicks_change) DESC
 LIMIT 100;

@@ -288,6 +288,8 @@ Site-level reports read `searchdata_site_impression`. Page-level reports read
 | `comparisons/url_compare_yoy` | Year over year totals for a page or a folder, for equal-length periods. |
 | `comparisons/url_new_lost_pages` | The pages that went from no clicks to clicks (new), or from clicks to no clicks (lost), between two periods. |
 
+The reports that compare two periods have `days_now` and `days_prev`, the days with data in each one. A period without any gives no ranking, and `note` says which one it is.
+
 ## Things to know about the data
 
 - You won't get everything from the API because it leaves out anonymised queries and only returns the top rows.

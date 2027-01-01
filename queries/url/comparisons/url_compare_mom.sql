@@ -1,7 +1,9 @@
 -- Clicks, impressions and position for one page or folder in two months that you choose.
--- Clicks and impressions are totals, so divide them by the days with data when the months have different lengths.
+-- Clicks and impressions are totals, so divide them by days_now and days_prev when the months have different lengths.
 -- Average position is an average already.
--- Edit the url pattern and the two date ranges.
+-- days_now and days_prev are the days that have data for the property. If a period has fewer than you asked for, its
+-- totals are too low.
+-- Edit the url pattern and the two date ranges, which each appear twice.
 WITH current_period AS (
   SELECT SUM(clicks) AS clicks,
          SUM(impressions) AS impressions,
@@ -21,6 +23,20 @@ previous_period AS (
     AND search_type = 'WEB'
     AND url LIKE 'https://example.com/blog/%'
     AND data_date BETWEEN '2026-08-01' AND '2026-08-31'
+),
+-- The days of each period that have data for this property and search type.
+coverage AS (
+  SELECT
+    (SELECT COUNT(DISTINCT data_date)
+     FROM searchdata_url_impression
+     WHERE site_url = 'sc-domain:example.com'
+       AND data_date BETWEEN '2026-09-01' AND '2026-09-30'
+       AND search_type = 'WEB') AS days_now,
+    (SELECT COUNT(DISTINCT data_date)
+     FROM searchdata_url_impression
+     WHERE site_url = 'sc-domain:example.com'
+       AND data_date BETWEEN '2026-08-01' AND '2026-08-31'
+       AND search_type = 'WEB') AS days_prev
 )
 SELECT current_period.clicks AS clicks_now,
        previous_period.clicks AS clicks_prev,
@@ -30,5 +46,7 @@ SELECT current_period.clicks AS clicks_now,
        previous_period.impressions AS impressions_prev,
        ROUND(100.0*(current_period.impressions - previous_period.impressions)/NULLIF(previous_period.impressions,0), 1) AS impressions_pct,
        ROUND(current_period.position_sum/NULLIF(current_period.impressions,0)+1, 2) AS position_now,
-       ROUND(previous_period.position_sum/NULLIF(previous_period.impressions,0)+1, 2) AS position_prev
-FROM current_period, previous_period;
+       ROUND(previous_period.position_sum/NULLIF(previous_period.impressions,0)+1, 2) AS position_prev,
+       coverage.days_now AS days_now,
+       coverage.days_prev AS days_prev
+FROM current_period, previous_period, coverage;

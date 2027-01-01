@@ -102,6 +102,73 @@ class NewLost(unittest.TestCase):
                 self.assertEqual([r[2] for r in rows[100:]], list(range(250, 150, -1)))
 
 
+class Coverage(unittest.TestCase):
+    """BUG-1365: with no page data in September, 341 pages with clicks in August were all listed as lost."""
+    LISTS = ("site/comparisons/site_new_lost_queries.sql", "url/comparisons/url_new_lost_pages.sql", "site/site_query_movers.sql", "url/url_page_movers.sql")
+    COMPARE = [f"{kind}/comparisons/{kind}_compare_{span}.sql" for kind in ("site", "url") for span in ("wow", "mom", "yoy")]
+
+    def site(self, *months, gone=(), search_type="WEB", site=SITE):
+        """Ten days of two queries and two pages in each month. The ones in gone aren't there in September."""
+        db = new_db(self)
+        for month in months:
+            for day in range(10, 20):
+                for name in ("kept", "other"):
+                    if month == 9 and name in gone:
+                        continue
+                    site_row(db, f"2026-{month:02d}-{day}", name, 3, 100)
+                    url_row(db, f"2026-{month:02d}-{day}", f"https://example.com/blog/{name}", "x", 3, 100)
+        for table in ("site", "url"):
+            db.execute(f"UPDATE searchdata_{table}_impression SET search_type = ?, site_url = ?", (search_type, site))
+        return db
+
+    def rows(self, db, report):
+        db.row_factory = sqlite3.Row
+        return [dict(row) for row in run(db, report)]
+
+    def test_a_period_without_data_gives_one_row_that_says_so(self):
+        for months, days, note in (((8,), (0, 10), "no data in the current period"), ((9,), (10, 0), "no data in the previous period"), ((), (0, 0), "no data in either period")):
+            db = self.site(*months)
+            for report in self.LISTS:
+                with self.subTest(report=report, months=months):
+                    row, = self.rows(db, report)
+                    self.assertEqual((row.pop("days_now"), row.pop("days_prev"), row.pop("note"), row.pop("status", "no data")), (*days, note, "no data"))
+                    self.assertEqual(set(row.values()), {None})
+
+    def test_other_data_does_not_fill_a_period(self):
+        """Another property or search type with data in September says nothing about this one."""
+        for other in ({"search_type": "IMAGE"}, {"site": "sc-domain:example.org"}):
+            db = self.site(8)
+            for table in ("site", "url"):
+                db.executemany(f"INSERT INTO searchdata_{table}_impression VALUES ({','.join('?' * (10 if table == 'site' else 12))})", self.site(9, **other).execute(f"SELECT * FROM searchdata_{table}_impression").fetchall())
+            for report in self.LISTS:
+                self.assertEqual([row["note"] for row in self.rows(db, report)], ["no data in the current period"], report)
+
+    def test_a_page_that_really_disappeared_is_still_listed(self):
+        db = self.site(8, 9, gone=("other",))
+        for report in self.LISTS:
+            with self.subTest(report=report):
+                rows = [row for row in self.rows(db, report) if "other" in (row.get("query") or row.get("url"))]
+                self.assertEqual([(row["clicks_now"], row["clicks_prev"], row["days_now"], row["days_prev"], row["note"]) for row in rows], [(0, 30, 10, 10, "")])
+
+    def test_nothing_changed_is_an_empty_list(self):
+        for report in self.LISTS[:2]:
+            self.assertEqual(self.rows(self.site(8, 9), report), [])
+
+    def test_a_day_with_only_anonymised_queries_is_a_day_with_data(self):
+        db = self.site(8)
+        site_row(db, "2026-09-10", "", 1, 10, anonymised=1)
+        self.assertEqual([(row["days_now"], row["note"]) for row in self.rows(db, self.LISTS[0])], [(1, "")] * 2)
+
+    def test_the_comparisons_give_the_days_with_data(self):
+        db = new_db(self)
+        for day, url in (("2026-09-23", "/blog/a"), ("2026-09-24", "/blog/a"), ("2026-09-25", "/shop/a"), ("2026-09-20", "/blog/a"), ("2026-08-20", "/blog/a"), ("2025-08-20", "/blog/a")):
+            site_row(db, day, "q", 1, 10); url_row(db, day, f"https://example.com{url}", "q", 1, 10)
+        for report, days in zip(self.COMPARE, [(3, 1), (4, 1), (5, 1)] * 2):
+            row, = self.rows(db, report)
+            self.assertEqual((row["days_now"], row["days_prev"]), days, report)
+            self.assertEqual(row["clicks_now"], days[0] - report.startswith("url"), report)                  # a day without the folder is still a day with data
+
+
 class Weekly(unittest.TestCase):
     def test_a_week_across_the_year_end_is_one_week_that_starts_on_monday(self):
         db = new_db(self)
@@ -242,7 +309,7 @@ class YearOverYear(unittest.TestCase):
         for path in (ROOT / "queries").rglob("*yoy*.sql"):
             with self.subTest(report=path.name):
                 (a, b), (c, d) = [tuple(dt.date.fromisoformat(x) for x in m)
-                                  for m in re.findall(r"BETWEEN '([0-9-]+)' AND '([0-9-]+)'", path.read_text())]
+                                  for m in dict.fromkeys(re.findall(r"BETWEEN '([0-9-]+)' AND '([0-9-]+)'", path.read_text()))]
                 self.assertEqual((a - c).days, 364)
                 self.assertEqual((b - d).days, 364)
                 self.assertEqual(a.weekday(), c.weekday())
@@ -252,7 +319,7 @@ class Movers(unittest.TestCase):
     def test_the_two_default_periods_have_the_same_number_of_days(self):
         import datetime as dt, re
         for report in ("site/site_query_movers.sql", "url/url_page_movers.sql"):
-            periods = re.findall(r"BETWEEN '([\d-]+)' AND '([\d-]+)'", (ROOT / "queries" / report).read_text())
+            periods = list(dict.fromkeys(re.findall(r"BETWEEN '([\d-]+)' AND '([\d-]+)'", (ROOT / "queries" / report).read_text())))
             days = [(dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days for a, b in periods]
             with self.subTest(report=report):
                 self.assertEqual((len(days), len(set(days))), (2, 1), periods)

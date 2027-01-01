@@ -559,7 +559,7 @@ class Site:
         try:
             return [[clicks for clicks, in db.execute(f"SELECT SUM(clicks) FROM {table} WHERE site_url = ? AND search_type = 'WEB' AND data_date BETWEEN ? AND ?{where} "
                                                       "GROUP BY data_date ORDER BY data_date", (cfg["site_url"], *period, *([EXAMPLE_PATTERN[1]] if where else [])))]
-                    for period in re.findall(r"data_date BETWEEN '([\d-]+)' AND '([\d-]+)'", raw)]
+                    for period in dict.fromkeys(re.findall(r"data_date BETWEEN '([\d-]+)' AND '([\d-]+)'", raw))]           # a file that counts its days has each twice
         finally:
             db.close()
 

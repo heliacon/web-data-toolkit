@@ -1,9 +1,11 @@
 -- Clicks, impressions and position for two weeks that you choose.
+-- days_now and days_prev are the days that have data. If a period has fewer than you asked for, its totals are too low.
 -- Edit the two date ranges.
 WITH current_period AS (
   SELECT SUM(clicks) AS clicks,
          SUM(impressions) AS impressions,
-         SUM(sum_top_position) AS position_sum
+         SUM(sum_top_position) AS position_sum,
+         COUNT(DISTINCT data_date) AS days
   FROM searchdata_site_impression
   WHERE site_url = 'sc-domain:example.com'
     AND data_date BETWEEN '2026-09-23' AND '2026-09-29'
@@ -12,7 +14,8 @@ WITH current_period AS (
 previous_period AS (
   SELECT SUM(clicks) AS clicks,
          SUM(impressions) AS impressions,
-         SUM(sum_top_position) AS position_sum
+         SUM(sum_top_position) AS position_sum,
+         COUNT(DISTINCT data_date) AS days
   FROM searchdata_site_impression
   WHERE site_url = 'sc-domain:example.com'
     AND data_date BETWEEN '2026-09-16' AND '2026-09-22'
@@ -26,5 +29,7 @@ SELECT current_period.clicks AS clicks_now,
        previous_period.impressions AS impressions_prev,
        ROUND(100.0*(current_period.impressions - previous_period.impressions)/NULLIF(previous_period.impressions,0), 1) AS impressions_pct,
        ROUND(current_period.position_sum/NULLIF(current_period.impressions,0)+1, 2) AS position_now,
-       ROUND(previous_period.position_sum/NULLIF(previous_period.impressions,0)+1, 2) AS position_prev
+       ROUND(previous_period.position_sum/NULLIF(previous_period.impressions,0)+1, 2) AS position_prev,
+       current_period.days AS days_now,
+       previous_period.days AS days_prev
 FROM current_period, previous_period;
