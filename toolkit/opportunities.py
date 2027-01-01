@@ -5,8 +5,10 @@ A page can be in several reports for the same clicks: one that lost its position
 one. So the estimates of a page are never added up. The largest one orders the list and the others are shown beside it.
 There's no score: the order is extra clicks a month, worked out from the site's own click rates and its own past."""
 import datetime as dt
+import math
 
 from .findings import Findings, as_number
+from .reports import D, calendar_days
 
 MONTH = 365 / 12
 # These two look for things that take months to show, so they read further back than the dates that were asked for.
@@ -14,6 +16,8 @@ HISTORY = {"fading_pages": 17 * 28, "page_switching": 26 * 7}
 BY_QUERY = ("ctr_gap", "near_page_one", "page_queries", "page_switching")
 MAIN = .5                                       # a handover explains a fall when those queries brought at least this share of the clicks it lost
 HARDLY = 5                                      # a page shown for less than this % of the impressions it had at its best has gone from Google
+# A figure for a month needs page data on this many of the days you asked for, and on this share of them. A week has each weekday once.
+ENOUGH_DAYS, ENOUGH_SHARE = 7, .5
 LOCAL = ("index_status",)                       # only in the local copy, and only after its own pull
 NO_QUERIES = ("DISCOVER", "GOOGLE_NEWS")
 WHAT = {"low_ctr": "Fewer clicks than its position should bring", "near_page_one": "Just off page one", "fading": "Losing clicks", "down": "Down from its best", "competing": "Takes turns with another page"}
@@ -27,6 +31,25 @@ def start_for(report, start, end):
 
 def a_month(clicks, days):
     return round(clicks / days * MONTH) if days else None
+
+
+def enough(there, asked):
+    """Whether page data on this many days can stand for a month."""
+    return there >= ENOUGH_DAYS and there >= ENOUGH_SHARE * asked
+
+
+def days_asked(start, end, excluded=()):
+    return calendar_days((D(start), D(end)), sorted({str(day)[:10] for day in excluded or ()}))
+
+
+def withheld(there, asked, what="Monthly opportunities"):
+    return (f"Page data for {there} of {asked} day{'' if asked == 1 else 's'}. {what} withheld. "
+            f"They need page data on at least {ENOUGH_DAYS} days and on half of the days you asked for.")
+
+
+def coverage(there, asked):
+    """Goes with each estimate, for a program that only reads the number."""
+    return {"days_with_data": there, "days": asked}
 
 
 def shown_queries(queries, most=3):
@@ -71,7 +94,8 @@ def fading(rows):
             elif not as_number(row["last_year_clicks_per_day"]):
                 text += "; it had no clicks in the same weeks last year, so nobody can say how much of this is its season"
             yield row["page"], {"what": "fading" if known else "down", "extra_clicks_a_month": round(as_number(row["lost_per_day"]) * MONTH) if known else None, "queries": [], "mostly": row["mostly"],
-                                "biggest_drop": row["biggest_drop"], "last_year_pct": row["last_year_pct"]}, text
+                                "biggest_drop": row["biggest_drop"], "last_year_pct": row["last_year_pct"],
+                                "coverage": {**coverage(row.get("days_now"), 84), "days_with_data_at_its_best": row.get("days_peak")}}, text
 
 
 def competing(rows):
@@ -212,8 +236,17 @@ def opportunities(ctx, top=10):
     for row in rows("page_queries"):
         top_queries.setdefault(row["page"], []).append(row["query"])
 
+    # Each of these three reads the page data of your dates, so they have the same days. Discover has none of them, and fading_pages checks its own 12 weeks.
+    asked, read = days_asked(start, end, ctx.get("exclude")), [report for report in ("ctr_gap", "near_page_one", "page_queries") if report in results]
+    there = max(map(days, read), default=None)
+    thin = there is not None and not enough(there, asked)
+    if thin:
+        findings.add(withheld(there, asked), ", ".join(read), "opportunities_withheld", **coverage(there, asked), days_needed=max(ENOUGH_DAYS, math.ceil(ENOUGH_SHARE * asked)))
     near = [row for row in rows("near_page_one") if (row["query"], row["page"]) not in replaced]
-    found = [*low_ctr(rows("ctr_gap"), days("ctr_gap")), *near_page_one(near, days("near_page_one")), *fading(rows("fading_pages")), *competing(rows("page_switching"))]
+    found = [*low_ctr(rows("ctr_gap"), days("ctr_gap")), *near_page_one(near, days("near_page_one")), *fading(rows("fading_pages")), *competing(rows("page_switching"))] if not thin else []
+    for _page, figures, _text in found:
+        if figures["what"] in ("low_ctr", "near_page_one"):
+            figures["coverage"] = coverage(there, asked)
     came_from = {"low_ctr": "ctr_gap", "near_page_one": "near_page_one", "fading": "fading_pages", "down": "fading_pages", "competing": "page_switching"}
     looked_at = ", ".join(report for report in results if report in came_from.values()) or "none"
     # Taking turns with a page that's gone is over, so there's nothing to compare it with.
@@ -228,9 +261,9 @@ def opportunities(ctx, top=10):
         sources += ["page_switching"] * bool(handed_over) + ["index_status"] * bool(problem)
         instead = took_over(page, lost[page], rows("page_switching")) if page in lost else None
         text, check = describe(page, items, queries, problem, handed_over, instead, search_type)
-        findings.add(text, ", ".join(dict.fromkeys(sources)), "page_to_work_on", page=page, extra_clicks_a_month=items[0][0]["extra_clicks_a_month"],
+        findings.add(text, ", ".join(dict.fromkeys(sources)), "page_to_work_on", page=page, extra_clicks_a_month=items[0][0]["extra_clicks_a_month"], coverage=items[0][0].get("coverage"),
                      found=[figures for figures, _text in items], queries=queries, index_problem=problem["problem"] if problem else None, next_check=check)
-    if not pages:
+    if not pages and not thin:
         findings.add("No page stands out in these reports.", looked_at, "nothing_to_work_on")
     if len(pages) > top:
         left = len(pages) - top
@@ -248,11 +281,12 @@ def opportunities(ctx, top=10):
         if left_out:
             findings.add(f"Left out because {why}: " + "; ".join(page + about_gone(latest, None if name == "redirected" else problems.get(page)) for page, latest in left_out.items()) + "." + after,
                          "index_status" if name == "redirected" else "fading_pages, page_switching" + ", index_status" * bool(problems), name, pages=left_out)
-    findings.limit("extra clicks are what the page would get if the one thing named were put right and searches stayed as they are. They aren't a forecast")
-    findings.limit("a page's estimates can be for the same clicks, so the largest is used and they're never added up. Don't add up the pages either")
+    if not thin:
+        findings.limit("extra clicks are what the page would get if the one thing named were put right and searches stayed as they are. They aren't a forecast")
+        findings.limit("a page's estimates can be for the same clicks, so the largest is used and they're never added up. Don't add up the pages either")
     if search_type in NO_QUERIES:
         findings.limit("this search type has no queries or positions, so only pages that have been losing clicks can be found")
-    elif "ctr_gap" in results or "near_page_one" in results:
+    elif not thin and ("ctr_gap" in results or "near_page_one" in results):
         branded = "without brand queries" if ctx["cfg"].get("query_classes", {}).get("brand_regex") else "with brand queries in them, because the config has no brand_regex"
         findings.limit(f"the click rates are your own at each position, from the queries Google names and {branded}")
     if any(figures["what"] == "fading" for _page, figures, _text in found):

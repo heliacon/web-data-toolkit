@@ -55,6 +55,15 @@ You can check any estimate by hand from the report behind it. For the first page
 | Missing in 28 days | 2,247 |
 | The same for a month, which is 365 ÷ 12 days | 2,441 |
 
+## How many days it needs
+
+An estimate for a month needs page data on at least 7 days and on at least half of the days you asked for. With less, the list isn't made
+and it says `Page data for 1 of 29 days. Monthly opportunities withheld.` A single Sunday can't tell you what a month is worth.
+Index problems are still counted.
+
+A page that's losing clicks is measured over 12 weeks, so that estimate has [its own rule](content-decay.md). In `findings.json` each estimate has its
+`coverage`, which is the days with page data and the days they're out of.
+
 ## Don't add the numbers up
 
 A page that slipped from position 5 to 12 is losing clicks and it's also just off page one, but those are the same clicks. So
@@ -90,6 +99,7 @@ python3 -m toolkit.run ask opportunities \
 | What it says | What to do |
 |---|---|
 | `No page stands out in these reports.` | Nothing was far enough from normal to list. Small sites often get this, so try 3 months in place of 28 days |
+| `Monthly opportunities` | [Too few days](#how-many-days-it-needs) have page data. Pull the missing days, or use dates that have them |
 | `around position` | You have too few queries at positions 7 to 9 to know your own click rate there. Use a longer period |
 | `four-week blocks have data on half of their days` | You need about 6 months of data before it can tell that a page is fading. The rest of the list still works |
 | `wasn't checked` | Run `basic_index_check.py` if you want index problems in the list |

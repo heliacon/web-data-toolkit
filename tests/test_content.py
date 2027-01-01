@@ -378,6 +378,20 @@ class Examples(unittest.TestCase):
         self.assertAlmostEqual(found.figures("move_clicks")["rest_pct"], 100, delta=1)
         self.assertNotIn("delete", " ".join(text for text, _source in found.items))
 
+    def test_hardly_any_page_data_puts_no_page_in_the_group_improve(self):
+        """BUG-1378: a click rate from one day says nothing about a page."""
+        for there, has in ((28, True), (1, False)):
+            ctx = self.ctx("growth", *showcase.LAST_28); go = ctx["run"]
+
+            def thin(report, *words, **opts):
+                result = go(report, *words, **opts)
+                if report in ("ctr_gap", "near_page_one"):
+                    result["windows"][0]["days_with_data"]["searchdata_url_impression"]["now"] = there
+                return result
+            found = audit.content_audit(dict(ctx, run=thin))
+            self.assertEqual("improve" in {row["group"] for row in self.saved["audit_pages"]}, has)
+            self.assertEqual(any("there's page data for 1 of 28 days" in limit for limit in found.limits), not has)
+
     def test_one_http_address_changes_nothing_in_the_audit(self):
         audit.content_audit(self.ctx("growth", *showcase.LAST_28)); before = {row["page"]: row["group"] for row in self.saved["audit_pages"]}
         db = sqlite3.connect(self.folder / "growth.db")

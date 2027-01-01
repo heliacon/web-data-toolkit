@@ -6,7 +6,7 @@ from .events import breaks_in
 from .findings import Findings, as_number
 from .headlines import REAL, SAYS, matched_weekdays, unsafe
 from .measures import series_of, tests_of, uneven
-from .opportunities import opportunities
+from .opportunities import coverage as of_days, days_asked, enough, opportunities
 from .reports import NO_QUERIES, events_between, D
 
 AGAINST = {"previous": "the same number of days before", "yoy": "the same weekdays last year"}
@@ -130,6 +130,15 @@ def monthly_report(ctx, top=3):
         else:
             findings.limit("the clicks are only from the searches that Google names, so Search Console shows more. Run GSC-setup/basic_totals.py and this says how many")
     pages = [row for row in get("movers", "previous") if row["level"] == "page" and as_number(row["clicks_change_per_day"])]
+    moved = results.get(("movers", "previous"))
+    if moved and search_type not in NO_QUERIES:
+        window, excluded = moved["windows"][0], ctx.get("exclude")
+        seen = window["days_with_data"].get("searchdata_url_impression", {})
+        sides = [(seen.get("now", 0), days_asked(start, end, excluded), ""), (seen.get("prev", 0), days_asked(*window["comparison"], excluded), " in the days before")]
+        short = next((side for side in sides if not enough(*side[:2])), None)
+        if short:
+            pages = []
+            findings.add(f"Page data for {short[0]} of {short[1]} days{short[2]}. The pages that gained and lost most are withheld.", "movers", "month_movers_withheld", **of_days(*short[:2]), period="comparison" if short[2] else "current")
     for name, up in (("winners", True), ("losers", False)):
         found = sorted((row for row in pages if (row["clicks_change_per_day"] > 0) == up), key=lambda row: (-abs(row["clicks_change_per_day"]), row["key"]))[:top]
         if found:
@@ -147,6 +156,10 @@ def monthly_report(ctx, top=3):
     for (text, source), entry in zip(work.items, work.data):
         if entry["name"] == "page_to_work_on":
             findings.add(f"To look at next: {text}", source, entry["name"], **entry["figures"])
+        elif entry["name"] == "opportunities_withheld":
+            findings.add(text, source, entry["name"], **entry["figures"])
+        elif entry["name"] == "not_measured" and not work.figures("opportunities_withheld"):
+            findings.limit(f"what to look at next is without one of its reports: {text}")
     if numbers:
         for row in numbers:
             row["not_compared"] = ", ".join(sorted("CTR" if name == "ctr" else name for name in faults.get(row["against"], ())))

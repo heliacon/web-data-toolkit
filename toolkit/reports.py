@@ -232,14 +232,20 @@ def overview(cfg, d, a, b, excluded, st):
 
 
 def derive_overview(raw, cfg, a, b, excluded, ndays):
-    rows, notes = [], []
+    rows, notes, refused = [], [], []
     for table, _ in TABLES:
         notes += day_notes(ndays, a, b, excluded, table)
         table_rows = [row for row in raw if row["source_table"] == table]
         if not table_rows:
             notes.append(f"{table} has no rows for these periods")
             continue
-        rows += change_rows(table_rows, "source_table", ndays.get(table, {}))
+        try:
+            rows += change_rows(table_rows, "source_table", ndays.get(table, {}))
+        except ValueError as error:                              # the other table may have both periods, and its figures don't depend on this one
+            refused.append(error)
+            notes.append(f"CHECK: {table} isn't compared: {error}")
+    if refused and not rows:
+        raise refused[0]
     by_table = {row["source_table"]: row for row in rows}
     site_clicks = by_table.get("searchdata_site_impression", {}).get("clicks_per_day_now")
     url_clicks = by_table.get("searchdata_url_impression", {}).get("clicks_per_day_now")

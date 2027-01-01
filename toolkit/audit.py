@@ -4,7 +4,7 @@ import datetime as dt
 
 from . import lists
 from .findings import Findings, as_number
-from .opportunities import LOCAL, competing, gone_pages, low_ctr, near_page_one, start_for
+from .opportunities import LOCAL, competing, days_asked, enough, gone_pages, low_ctr, near_page_one, start_for
 
 NEW, MOST = 90, .8                              # days a page is new, and the share of the clicks that the pages to protect bring
 GROUPS = {
@@ -96,7 +96,11 @@ def content_audit(ctx, top=3):
     redirects, hardly = gone_pages(list(falling.values()), rows("page_switching"), problems)
     swaps = {page: figures for page, figures, _text in competing(rows("page_switching"))}
     weak = {}
-    for page, _figures, text in [*low_ctr(rows("ctr_gap"), days("ctr_gap")), *near_page_one(rows("near_page_one"), days("near_page_one"))]:
+    asked = days_asked(start, end, ctx.get("exclude"))
+    there = max([days(report) for report in ("ctr_gap", "near_page_one") if report in results], default=asked)
+    if not enough(there, asked):
+        findings.limit(f"no page is in the group improve, because there's page data for {there} of {asked} day{'' if asked == 1 else 's'} and that's too few to judge a click rate by")
+    for page, _figures, text in [*low_ctr(rows("ctr_gap"), days("ctr_gap")), *near_page_one(rows("near_page_one"), days("near_page_one"))] if enough(there, asked) else []:
         weak.setdefault(page, text)
     best = to_protect(pages) if measured else set()
     for row in pages:

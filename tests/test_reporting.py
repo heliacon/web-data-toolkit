@@ -195,6 +195,29 @@ class Monthly(Examples):
         self.assertIn("more than normal day-to-day variation", said); self.assertNotRegex(said, r": about [\d,]+ more clicks a month")
         self.assertNotIn("of the month", self.go("ask", "monthly_report", "--month", "2026-10", "--config", config))
 
+    def without_page_days(self, name, first, last):
+        path, db = self.copy(), self.out / f"{name}.db"; shutil.copy(load_config(path)["sqlite_db"], db)
+        with contextlib.closing(sqlite3.connect(db)) as open_db, open_db:
+            open_db.execute("DELETE FROM searchdata_url_impression WHERE data_date BETWEEN ? AND ?", (first, last))
+        return self.copy(sqlite_db=str(db))
+
+    def test_a_month_with_hardly_any_page_data_keeps_the_site_and_names_no_page(self):
+        """BUG-1378: the site table and the page table have their own days, and one of them can be there without the other."""
+        in_short = lambda config: self.go("ask", "monthly_report", "--month", "2026-11", "--config", config).split("## In short")[1].split("## Findings")[0]
+        whole = in_short(str(self.made / "growth.json"))
+        site = [line for line in whole.splitlines() if "a day" in line and "more clicks" not in line]
+        self.assertEqual(len(site), 4); self.assertEqual(whole.count("more clicks a month"), 3); self.assertNotIn("withheld", whole)
+        for name, first, last, there in (("one", "2026-11-02", "2026-11-29", 1), ("none", "2026-11-01", "2026-11-29", 0), ("fourteen", "2026-11-15", "2026-11-29", 14)):
+            with self.subTest(name):
+                said = in_short(self.without_page_days(name, first, last))
+                self.assertEqual([line for line in said.splitlines() if "a day" in line], site)
+                self.assertIn(f"Page data for {there} of 29 days. Monthly opportunities withheld.", said)
+                self.assertNotIn("more clicks a month", said); self.assertNotIn("no estimate", said)
+        said = self.go("ask", "monthly_report", "--month", "2026-11", "--config", self.without_page_days("before", "2026-10-03", "2026-10-30"))
+        self.assertIn("Page data for 1 of 29 days in the days before. The pages that gained and lost most are withheld.", said)
+        self.assertIn("more clicks a month", said); self.assertNotIn("Pages that gained most", said)
+        self.assertIn("what to look at next is without one of its reports: fading_pages couldn't be worked out", said)
+
     def test_a_day_missing_inside_the_month_is_in_the_summary(self):
         path, db = self.copy(), self.out / "gap.db"; shutil.copy(load_config(path)["sqlite_db"], db)
         with contextlib.closing(sqlite3.connect(db)) as open_db, open_db:

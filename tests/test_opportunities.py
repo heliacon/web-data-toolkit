@@ -276,6 +276,37 @@ class OnePage(unittest.TestCase):
         self.assertEqual(len(summary(found.as_data())), 5)
 
 
+class PageDays(unittest.TestCase):
+    """BUG-1378: one day of page data gave an estimate for a month, 426 clicks higher than the whole month gave."""
+    REPORTS = dict(near_page_one=[near("q", "A", 100.0)], fading_pages=[fading("B", days_now=80, days_peak=84)], page_switching=[swap()])
+
+    def found(self, there, start="2026-11-02", end="2026-11-29", **more):
+        ctx = dict(context(**self.REPORTS), start=start, end=end, **more); go = ctx["run"]
+        ctx["run"] = lambda *words, **opts: {**go(*words, **opts), "windows": [{"days_with_data": {"searchdata_url_impression": {"now": there}}}]}
+        return O.opportunities(ctx)
+
+    def test_too_few_days_give_no_estimate_and_no_order(self):
+        for there, start, end, more, asked in ((1, "2026-11-01", "2026-11-29", {}, 29), (0, "2026-11-01", "2026-11-29", {}, 29), (13, "2026-11-02", "2026-11-29", {}, 28), (6, "2026-11-24", "2026-11-29", {}, 6),
+                                               (6, "2026-11-20", "2026-11-29", {"exclude": ["2026-11-21"]}, 9)):
+            with self.subTest(there=there, asked=asked):
+                found = self.found(there, start, end, **more)
+                self.assertEqual(pages_of(found), {}); self.assertIsNone(found.figures("nothing_to_work_on"))
+                self.assertIn(f"Page data for {there} of {asked} days. Monthly opportunities withheld.", found.markdown().split("## Findings")[0])
+                self.assertEqual({key: found.figures("opportunities_withheld")[key] for key in ("days_with_data", "days")}, {"days_with_data": there, "days": asked})
+
+    def test_enough_days_give_both_with_the_days_beside_them(self):
+        for there, start, asked in ((28, "2026-11-02", 28), (14, "2026-11-02", 28), (7, "2026-11-23", 7)):
+            with self.subTest(there=there, asked=asked):
+                found = self.found(there, start); pages = pages_of(found)
+                self.assertIsNone(found.figures("opportunities_withheld"))
+                self.assertEqual(pages["A"]["extra_clicks_a_month"], round(100 / there * O.MONTH))
+                # the one that comes first has its own days, and the other has both
+                self.assertEqual(pages["A"]["coverage"], {"days_with_data": there, "days": asked})
+                self.assertEqual(pages["B"]["coverage"], {"days_with_data": 80, "days": 84, "days_with_data_at_its_best": 84})
+                for page in pages.values():
+                    self.assertTrue(all(one["coverage"] for one in page["found"] if one["extra_clicks_a_month"] is not None))
+
+
 class NearPageOne(unittest.TestCase):
     curve = [row(f"q{n}", 100, 1000, 8) for n in range(4)]
 

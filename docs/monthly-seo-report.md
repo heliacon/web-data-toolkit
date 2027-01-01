@@ -33,6 +33,10 @@ It prints the folder it saved, which is in `runs/` and ends in `_ask-monthly_rep
 | `FINDINGS.md` | The same in text, to paste into an email or a document |
 | `monthly_numbers/result.csv` | The numbers with the report each one came from. `not_compared` names the ones that a known fault in Google's data makes unsafe to compare. The folder name starts with the time |
 
+The site's own clicks and the page figures come from two tables, and one of them can have days that the other hasn't. If there's page data
+on fewer than 7 days or on less than half of the month, the report keeps the site's trend, names no pages to look at and says so:
+`Page data for 1 of 29 days. Monthly opportunities withheld.` The winners and losers need that many days in both periods.
+
 The report has your pages and searches in it. If it's going to somebody who shouldn't see the searches, use
 [pack with `--redact-queries`](ways-to-run.md).
 

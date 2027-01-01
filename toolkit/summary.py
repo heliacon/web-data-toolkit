@@ -199,6 +199,8 @@ def summary(data):
             line = f"{figures['pages']} old address{' redirects and Google chose' if figures['pages'] == 1 else 'es redirect and Google chose'} another page than the one in your file" + first_of(figures, "old")
         elif name == "move_no_redirect":
             line = f"{figures['pages']} old address{' has' if figures['pages'] == 1 else 'es have'} no redirect that Google saw" + first_of(figures)
+        elif name in ("opportunities_withheld", "month_movers_withheld"):
+            line = entry["text"]
         elif name == "nothing_to_work_on":
             line = "No page stands out in these dates."
         elif name == "pattern" and "pattern" not in told:
