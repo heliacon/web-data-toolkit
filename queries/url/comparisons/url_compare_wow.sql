@@ -1,11 +1,13 @@
 -- Compare one URL pattern in two weeks that you choose: clicks, impressions and position.
 -- days_now and days_prev are the days that have data for the property. If a period has fewer than you asked for, its
 -- totals are too low.
+-- The positions are for the impressions with a known position, and position_known_pct says how many of them that is.
 -- Edit the url pattern and the two date ranges, which each appear twice.
 WITH current_period AS (
   SELECT SUM(clicks) AS clicks,
          SUM(impressions) AS impressions,
-         SUM(sum_position) AS position_sum
+         SUM(sum_position) AS position_sum,
+         SUM(CASE WHEN sum_position IS NOT NULL THEN impressions ELSE 0 END) AS impressions_placed
   FROM searchdata_url_impression
   WHERE site_url = 'sc-domain:example.com'
     AND search_type = 'WEB'
@@ -15,7 +17,8 @@ WITH current_period AS (
 previous_period AS (
   SELECT SUM(clicks) AS clicks,
          SUM(impressions) AS impressions,
-         SUM(sum_position) AS position_sum
+         SUM(sum_position) AS position_sum,
+         SUM(CASE WHEN sum_position IS NOT NULL THEN impressions ELSE 0 END) AS impressions_placed
   FROM searchdata_url_impression
   WHERE site_url = 'sc-domain:example.com'
     AND search_type = 'WEB'
@@ -43,8 +46,10 @@ SELECT current_period.clicks AS clicks_now,
        current_period.impressions AS impressions_now,
        previous_period.impressions AS impressions_prev,
        ROUND(100.0*(current_period.impressions - previous_period.impressions)/NULLIF(previous_period.impressions,0), 1) AS impressions_pct,
-       ROUND(current_period.position_sum/NULLIF(current_period.impressions,0)+1, 2) AS position_now,
-       ROUND(previous_period.position_sum/NULLIF(previous_period.impressions,0)+1, 2) AS position_prev,
+       ROUND(current_period.position_sum/NULLIF(current_period.impressions_placed,0)+1, 2) AS position_now,
+       ROUND(previous_period.position_sum/NULLIF(previous_period.impressions_placed,0)+1, 2) AS position_prev,
+       ROUND(100.0*current_period.impressions_placed/NULLIF(current_period.impressions,0), 1) AS position_known_pct_now,
+       ROUND(100.0*previous_period.impressions_placed/NULLIF(previous_period.impressions,0), 1) AS position_known_pct_prev,
        coverage.days_now AS days_now,
        coverage.days_prev AS days_prev
 FROM current_period, previous_period, coverage;

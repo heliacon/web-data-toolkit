@@ -300,7 +300,7 @@ class Headlines(unittest.TestCase):
 
     def test_a_tile_shows_both_figures_when_they_point_different_ways(self):
         from toolkit import measures, panels
-        series = self.series((100, 1000), (110, 1000)); series["now"]["_totals"] = (1400, 14000, 14000 * 4.5, 14)
+        series = self.series((100, 1000), (110, 1000)); series["now"]["_totals"] = (1400, 14000, 5.5, 14)
         chart = measures.aligned(series, {"now": [f"2026-11-{n:02d}" for n in range(2, 16)], "prev": [f"2026-10-{n}" for n in range(19, 32)] + ["2026-11-01"]}, self.WINDOW)[0]
         for key, lower, matched, plain, other in (("clicks", False, 12.7, "▼ −10 (−9.1%)", "▲ +13 with the same weekdays"), ("ctr", False, .003, "▼ −1.00 (−9.1%)", "▲ +0.30 with the same weekdays"),
                                                   ("position", True, -.3, "▼ worsened by 0.5 places", "▲ improved by 0.3 places with the same weekdays")):
@@ -322,7 +322,7 @@ class Headlines(unittest.TestCase):
 
     def test_position_is_better_when_it_is_lower(self):
         now, prev = self.series(), self.series()
-        now["now"]["_totals"] = (1400, 14000, 14000 * 7, 14)
+        now["now"]["_totals"] = (1400, 14000, 8.0, 14)
         self.assertIn("Average position worsened from 5.0 to 8.0.", headlines.changes(now, {"position": headlines.REAL}, {}, {}, self.WINDOW))
 
     def test_the_data_warnings(self):

@@ -169,6 +169,52 @@ class Coverage(unittest.TestCase):
             self.assertEqual(row["clicks_now"], days[0] - report.startswith("url"), report)                  # a day without the folder is still a day with data
 
 
+class KnownPositions(unittest.TestCase):
+    """BUG-1366: a row without a position was left out of the sum and not of the impressions, so the average came out near 1."""
+    def rows(self, path, half, none=False):
+        """What a file gives when every position is 8. half takes it from half of the rows of each query, page, device and country, and none from all of them."""
+        db = new_db(self); db.row_factory = sqlite3.Row
+        for day in ("2026-08-20", "2026-08-21", "2025-09-10", "2026-09-17", "2026-09-18", "2026-09-24", "2026-09-25"):
+            for query in ("squat", "lunge"):
+                for country, device in (("gbr", "DESKTOP"), ("gbr", "MOBILE"), ("usa", "DESKTOP"), ("usa", "MOBILE")):
+                    db.execute("INSERT INTO searchdata_site_impression VALUES (?,?,?,0,?,'WEB',?,300,2,2100.0)", (day, SITE, query, country, device))
+                    for url in ("a", "b"):
+                        db.execute("INSERT INTO searchdata_url_impression VALUES (?,?,?,?,0,0,?,'WEB',?,300,2,2100.0)", (day, SITE, f"https://example.com/blog/{url}", query, country, device))
+        for table, column in (("site", "sum_top_position"), ("url", "sum_position")):
+            if half or none:
+                db.execute(f"UPDATE searchdata_{table}_impression SET {column} = NULL" + ("" if none else " WHERE (country = 'usa') = (device = 'MOBILE')"))
+        sql = path.read_text()                                      # position 8 is page one, and the two files that list page two need it to be 18
+        return [dict(row) for row in db.execute(sql.replace("avg_position > 10\n", "avg_position > 1\n"))]
+
+    FILES = [path for path in sorted((ROOT / "queries").rglob("*.sql")) if path.parent.name not in LOCAL_ONLY_DIRS and path.name not in BIGQUERY_ONLY and "position" in path.read_text().split("\nWHERE")[0].lower()]
+
+    def test_every_average_is_for_the_impressions_with_a_position(self):
+        checked = 0
+        for path in self.FILES:
+            whole, half, none = self.rows(path, False), self.rows(path, True), self.rows(path, False, none=True)
+            averages = [name for name in (whole or [{}])[0] if name in ("avg_position", "position_now", "position_prev")]
+            if not averages:
+                continue
+            checked += 1
+            with self.subTest(path.name):
+                self.assertEqual([row[name] for row in half for name in averages], [8.0] * len(half) * len(averages))
+                shares = [name for name in whole[0] if name.startswith("position_known_pct")]
+                self.assertEqual(len(shares), len(averages))
+                self.assertEqual([{row[name] for row in rows for name in shares} for rows in (whole, half)], [{100.0}, {50.0}])
+                self.assertEqual({row[name] for row in none for name in averages}, {None} if none else set())
+                # clicks and impressions don't depend on it, and neither does anything when every position is known
+                plain = lambda rows: [{name: value for name, value in row.items() if name not in shares} for row in rows]
+                self.assertEqual(plain(half), plain(whole))
+        self.assertGreaterEqual(checked, 24)
+
+    def test_a_query_without_a_position_is_not_past_20(self):
+        path = ROOT / "queries/site/site_position_buckets.sql"
+        bands = lambda rows: {row["bucket"]: (row["queries"], row["impressions"], row["position_known_pct"]) for row in rows}
+        self.assertEqual(list(bands(self.rows(path, False))), ["2 (more than 3, up to 10)"])
+        self.assertEqual(set(share for _queries, _shown, share in bands(self.rows(path, True)).values()), {50.0})
+        self.assertEqual(list(bands(self.rows(path, False, none=True))), ["5 (position not known)"])
+
+
 class Weekly(unittest.TestCase):
     def test_a_week_across_the_year_end_is_one_week_that_starts_on_monday(self):
         db = new_db(self)

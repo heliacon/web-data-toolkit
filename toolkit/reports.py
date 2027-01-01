@@ -144,8 +144,47 @@ def class_case(cfg, d):
     return "CASE " + " ".join(parts) + " ELSE 'non-brand' END"
 
 
+def positions(column):
+    """SQL for the sum of the positions and for placed, the impressions that have one. The average is one over the other: a row without a position
+    that's counted in the impressions alone would pull the average towards 1."""
+    return f"SUM({column}) AS position_sum, SUM(CASE WHEN {column} IS NOT NULL THEN impressions ELSE 0 END) AS placed"
+
+
+def placed(row):
+    """The impressions with a known position. A row from before this was counted has them for all its impressions or for none."""
+    return (row["placed"] if "placed" in row else 0 if row["position_sum"] is None else row["impressions"]) or 0
+
+
+def average(row):
+    """The average position over the impressions that have one, or None."""
+    return row["position_sum"] / placed(row) + 1 if placed(row) else None
+
+
+def place_note(raw):
+    """What to say when part of the impressions have no position. Discover and Google News never have one, and the reports say that themselves."""
+    shown, known = {}, {}
+    for row in raw:
+        if "placed" in row:
+            name = {"now": "current period", "prev": "comparison"}.get(row.get("period"), "these dates")
+            shown[name], known[name] = shown.get(name, 0) + (row["impressions"] or 0), known.get(name, 0) + placed(row)
+    short = [name for name in shown if known[name] < shown[name]]
+    if not short or not any(known.values()):
+        return []
+    share = lambda name: f"{min(99.9, round(100 * known[name] / shown[name], 1)):g}%"
+    return [f"CHECK: {' and '.join(f'{share(name)} of the impressions in the {name}' if name != 'these dates' else f'{share(name)} of the impressions' for name in short)} have a position in your data, and an average position is only for those"]
+
+
+def with_places(derive):
+    """The same report, with a note when it has positions and some of them aren't known."""
+    def derived(raw, *rest, **more):
+        said = place_note(raw)
+        rows, notes = derive(raw, *rest, **more)
+        return rows, [*notes, *(said if rows and any("position" in name for name in rows[0]) else [])]
+    return derived
+
+
 def change_rows(raw, key, ndays):
-    """raw holds rows with key, period ('now' or 'prev'), clicks, impressions and position_sum. Returns per-day values
+    """raw holds rows with key, period ('now' or 'prev'), clicks, impressions, position_sum and placed. Returns per-day values
     over the days with data, the change, the share of the total change and the click change split into an impressions
     part and a click-rate part. The two parts are rounded so they add up to the rounded change exactly."""
     days_now, days_prev = ndays.get("now", 0), ndays.get("prev", 0)
@@ -153,13 +192,13 @@ def change_rows(raw, key, ndays):
         raise ValueError(f"a period has no days with data (current {days_now}, comparison {days_prev}); check the dates and exclusions")
     totals = {}
     for row in raw:
-        key_totals = totals.setdefault(row[key], {"now": [0, 0, 0.0], "prev": [0, 0, 0.0]})
-        key_totals[row["period"]] = [row["clicks"] or 0, row["impressions"] or 0, row["position_sum"]]
+        key_totals = totals.setdefault(row[key], {"now": [0, 0, None], "prev": [0, 0, None]})
+        key_totals[row["period"]] = [row["clicks"] or 0, row["impressions"] or 0, average(row)]
     total_change = sum(key_totals["now"][0] / days_now - key_totals["prev"][0] / days_prev for key_totals in totals.values())
     out = []
     for key_value, key_totals in totals.items():
-        clicks_now, impressions_now, position_sum_now = key_totals["now"]
-        clicks_prev, impressions_prev, position_sum_prev = key_totals["prev"]
+        clicks_now, impressions_now, position_now = key_totals["now"]
+        clicks_prev, impressions_prev, position_prev = key_totals["prev"]
         clicks_per_day_now, clicks_per_day_prev, impressions_per_day_now, impressions_per_day_prev = (
             clicks_now / days_now, clicks_prev / days_prev, impressions_now / days_now, impressions_prev / days_prev)
         ctr_now = clicks_now / impressions_now if impressions_now else 0.0
@@ -175,8 +214,8 @@ def change_rows(raw, key, ndays):
                     "from_impressions": from_impressions + 0.0, "from_click_rate": round(change - from_impressions, 2) + 0.0,
                     "impressions_per_day_now": round(impressions_per_day_now, 1), "impressions_per_day_prev": round(impressions_per_day_prev, 1),
                     "ctr_now": round(ctr_now, 4), "ctr_prev": round(ctr_prev, 4),
-                    "position_now": round(position_sum_now / impressions_now + 1, 2) if impressions_now and position_sum_now is not None else None,          # Discover has no positions
-                    "position_prev": round(position_sum_prev / impressions_prev + 1, 2) if impressions_prev and position_sum_prev is not None else None})
+                    "position_now": None if position_now is None else round(position_now, 2),          # Discover has no positions
+                    "position_prev": None if position_prev is None else round(position_prev, 2)})
     return sorted(out, key=lambda row: row["clicks_change_per_day"])
 
 
@@ -187,7 +226,7 @@ def overview(cfg, d, a, b, excluded, st):
     """Headline totals per day for both periods from both tables, so the two can be checked against each other."""
     where = _common(cfg, d, a, b, excluded, st)
     parts = [f"SELECT '{table}' AS source_table, {_period_col(d, a)} AS period, SUM(clicks) AS clicks, "
-             f"SUM(impressions) AS impressions, SUM({position_column}) AS position_sum, MAX(CASE WHEN is_anonymized_query = {d.true} THEN 1 ELSE 0 END) AS hidden "
+             f"SUM(impressions) AS impressions, {positions(position_column)}, MAX(CASE WHEN is_anonymized_query = {d.true} THEN 1 ELSE 0 END) AS hidden "
              f"FROM {d.table(table)} WHERE {where} GROUP BY 2" for table, position_column in TABLES]
     return "\n UNION ALL \n".join(parts)
 
@@ -219,14 +258,14 @@ def derive_overview(raw, cfg, a, b, excluded, ndays):
 def contribution(cfg, d, a, b, excluded, st):
     """Change by segment, from the URL table."""
     return (f"SELECT {segment_case(cfg, d)} AS segment, {_period_col(d, a)} AS period, SUM(clicks) AS clicks, "
-            f"SUM(impressions) AS impressions, SUM(sum_position) AS position_sum "
+            f"SUM(impressions) AS impressions, {positions('sum_position')} "
             f"FROM {d.table('searchdata_url_impression')} WHERE {_common(cfg, d, a, b, excluded, st)} GROUP BY 1, 2")
 
 
 def query_classes(cfg, d, a, b, excluded, st):
     """Change by query class, from the site table: brand, non-brand and anonymised."""
     return (f"SELECT {class_case(cfg, d)} AS query_class, {_period_col(d, a)} AS period, SUM(clicks) AS clicks, "
-            f"SUM(impressions) AS impressions, SUM(sum_top_position) AS position_sum "
+            f"SUM(impressions) AS impressions, {positions('sum_top_position')} "
             f"FROM {d.table('searchdata_site_impression')} WHERE {_common(cfg, d, a, b, excluded, st)} GROUP BY 1, 2")
 
 
@@ -262,7 +301,7 @@ def derive_reach(raw, cfg, a, b, excluded, ndays):
 def daily(cfg, d, a, b, excluded, st):
     """Daily totals for the current period from the site table, used to find outlier days."""
     return (f"SELECT {d.day_text()} AS day, SUM(clicks) AS clicks, SUM(impressions) AS impressions, "
-            f"SUM(sum_top_position) AS position_sum FROM {d.table('searchdata_site_impression')} "
+            f"{positions('sum_top_position')} FROM {d.table('searchdata_site_impression')} "
             f"WHERE {_common(cfg, d, a, a, excluded, st)} GROUP BY 1 ORDER BY 1")
 
 
@@ -301,20 +340,21 @@ def derive_outliers(raw, cfg, a, b, excluded, ndays, k=4.0):
 def weekly(cfg, d, a, b, excluded, st):
     """Weekly totals for the current period from the site table, with the days that have data. Weeks start on Monday."""
     return (f"SELECT {d.day_text(d.week())} AS week_start, COUNT(DISTINCT data_date) AS days, SUM(clicks) AS clicks, "
-            f"SUM(impressions) AS impressions, SUM(sum_top_position) AS position_sum "
+            f"SUM(impressions) AS impressions, {positions('sum_top_position')} "
             f"FROM {d.table('searchdata_site_impression')} WHERE {_common(cfg, d, a, a, excluded, st)} GROUP BY 1 ORDER BY 1")
 
 
 def derive_weekly(raw, cfg, a, b, excluded, ndays):
     out = []
     for row in raw:
+        position = average(row)
         week_start = D(str(row["week_start"])[:10])
         events = sorted({event for offset in range(7)
                          for event in events_on(cfg, week_start + dt.timedelta(days=offset)).split("; ") if event})
         out.append({"week_start": week_start.isoformat(), "days": row["days"], "clicks": row["clicks"],
                     "clicks_per_day": round(row["clicks"] / row["days"], 2) if row["days"] else None, "impressions": row["impressions"],
                     "ctr": round(row["clicks"] / row["impressions"], 4) if row["impressions"] else None,
-                    "position": round(row["position_sum"] / row["impressions"] + 1, 2) if row["impressions"] and row["position_sum"] is not None else None,
+                    "position": None if position is None else round(position, 2),
                     "events": "; ".join(events)})
     breaks = [f"known break {known_break['date']}{'..' + known_break['end'] if known_break.get('end') else ''}: {known_break['what']}" for known_break in cfg.get("known_breaks", [])]
     return out, ["compare weeks by clicks_per_day: a week at either end of the range, or with an excluded or missing day, has fewer than 7 days"] + breaks
@@ -400,7 +440,7 @@ def plan_outlier_drivers(cfg, start, end, compare, opts):
 
 def site_totals(cfg, d, a, b, excluded, st):
     return (f"SELECT 'total' AS k, {_period_col(d, a)} AS period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, "
-            f"SUM(sum_top_position) AS position_sum FROM {d.table(SITE)} WHERE {_common(cfg, d, a, b, excluded, st)} GROUP BY 2")
+            f"{positions('sum_top_position')} FROM {d.table(SITE)} WHERE {_common(cfg, d, a, b, excluded, st)} GROUP BY 2")
 
 
 def derive_totals(raw, cfg, a, b, excluded, ndays):
@@ -414,7 +454,7 @@ def derive_totals(raw, cfg, a, b, excluded, ndays):
 def page_segments(cfg, d, a, b, excluded, st):
     """Pages with their segment for both periods, from the URL table. Python rolls them up to segments and page movers."""
     return (f"SELECT url, {segment_case(cfg, d)} AS segment, {_period_col(d, a)} AS period, SUM(clicks) AS clicks, "
-            f"SUM(impressions) AS impressions, SUM(sum_position) AS position_sum "
+            f"SUM(impressions) AS impressions, {positions('sum_position')} "
             f"FROM {d.table(URL)} WHERE {_common(cfg, d, a, b, excluded, st)} GROUP BY 1, 2, 3")
 
 
@@ -423,10 +463,10 @@ def derive_update_window(raw, cfg, a, b, excluded, ndays, top=15):
     by_segment = {}
     for row in raw:
         totals = by_segment.setdefault((row["segment"], row["period"]),
-                                       {"segment": row["segment"], "period": row["period"], "clicks": 0, "impressions": 0, "position_sum": None})
-        for column in ("clicks", "impressions", "position_sum"):
-            if row[column] is not None:                                 # Discover has no positions
-                totals[column] = (totals[column] or 0) + row[column]
+                                       {"segment": row["segment"], "period": row["period"], "clicks": 0, "impressions": 0, "position_sum": None, "placed": 0})
+        for column, value in (("clicks", row["clicks"]), ("impressions", row["impressions"]), ("position_sum", row["position_sum"]), ("placed", placed(row))):
+            if value is not None:                                       # Discover has no positions
+                totals[column] = (totals[column] or 0) + value
     rows = [dict(level="segment", key=row.pop("segment"), **row) for row in change_rows(list(by_segment.values()), "segment", url_days)]
     pages = change_rows([dict(row, key=row["url"]) for row in raw], "key", url_days)
     movers = sorted(pages, key=lambda row: abs(row["clicks_change_per_day"]), reverse=True)[:top]
@@ -464,9 +504,9 @@ def outlier_drivers(cfg, d, a, b, excluded, st):
     """Pages from the URL table and real queries from the site table behind one day, against the other days of the range."""
     where = _common(cfg, d, a, b, excluded, st)
     return (f"SELECT 'page' AS level, url AS key, {_period_col(d, a)} AS period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, "
-            f"SUM(sum_position) AS position_sum FROM {d.table(URL)} WHERE {where} GROUP BY 2, 3\n UNION ALL \n"
+            f"{positions('sum_position')} FROM {d.table(URL)} WHERE {where} GROUP BY 2, 3\n UNION ALL \n"
             f"SELECT 'query' AS level, query AS key, {_period_col(d, a)} AS period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, "
-            f"SUM(sum_top_position) AS position_sum FROM {d.table(SITE)} WHERE {where} AND is_anonymized_query <> {d.true} GROUP BY 2, 3")
+            f"{positions('sum_top_position')} FROM {d.table(SITE)} WHERE {where} AND is_anonymized_query <> {d.true} GROUP BY 2, 3")
 
 
 def derive_outlier_drivers(raw, cfg, a, b, excluded, ndays, top=15):
@@ -488,9 +528,9 @@ def ctr_drivers(cfg, d, a, b, excluded, st):
     """Clicks, impressions and average position per query and period from the site table, then grouped into buckets by
     that position. Anonymised rows have no position per query, so they form a group of their own."""
     per_query = (f"SELECT CASE WHEN is_anonymized_query = {d.true} THEN '(anonymised)' ELSE query END AS q, {_period_col(d, a)} AS period, "
-                 f"SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_top_position) AS position_sum "
+                 f"SUM(clicks) AS clicks, SUM(impressions) AS impressions, {positions('sum_top_position')} "
                  f"FROM {d.table(SITE)} WHERE {_common(cfg, d, a, b, excluded, st)} GROUP BY 1, 2")
-    bucket_case = " ".join(f"WHEN position_sum / NULLIF(impressions, 0) + 1 < {high} THEN '{label}'" for _low, high, label in BUCKETS)
+    bucket_case = " ".join(f"WHEN position_sum / NULLIF(placed, 0) + 1 < {high} THEN '{label}'" for _low, high, label in BUCKETS)
     return (f"SELECT CASE WHEN q = '(anonymised)' THEN 'anonymised' WHEN position_sum IS NULL THEN '{NO_POSITION}' {bucket_case} ELSE '21+' END AS bucket, period, "
             f"SUM(clicks) AS clicks, SUM(impressions) AS impressions FROM ({per_query}) t GROUP BY 1, 2")
 
@@ -516,7 +556,9 @@ def derive_ctr_drivers(raw, cfg, a, b, excluded, ndays):
     ctr_change = clicks_now_total / impressions_now_total - clicks_prev_total / impressions_prev_total
     ctr_text = f"CTR {clicks_prev_total / impressions_prev_total:.4f} -> {clicks_now_total / impressions_now_total:.4f} ({ctr_change:+.4f})"
     if NO_POSITION in buckets:
-        return [], [ctr_text + ". It can't be split by position, because Discover and Google News have no positions"]
+        unknown = [f"{100 * buckets[NO_POSITION][period][1] / total:.3g}% {when}" for period, total, when in (("prev", impressions_prev_total, "before"), ("now", impressions_now_total, "now"))]
+        why = "Discover and Google News have no positions" if cfg.get("_search_type") in NO_QUERIES else f"some searches have no known position in your data. They have {' and '.join(unknown)} of the impressions"
+        return [], [f"{ctr_text}. It can't be split by position, because {why}"]
     bucket_order = [label for _low, _high, label in BUCKETS] + ["anonymised"]
     rows, from_mix, from_rate, from_anonymised = [], 0.0, 0.0, 0.0
     for bucket in sorted(buckets, key=lambda bucket: bucket_order.index(bucket) if bucket in bucket_order else 99):
@@ -670,7 +712,7 @@ def plan_query_groups(cfg, start, end, compare, opts):
 def query_groups_sql(cfg, d, a, b, excluded, st):
     name = cfg.get("_query_grouping")
     return (f"SELECT {query_group_case(cfg, d, name)} AS query_group, {_period_col(d, a)} AS period, SUM(clicks) AS clicks, "
-            f"SUM(impressions) AS impressions, SUM(sum_top_position) AS position_sum "
+            f"SUM(impressions) AS impressions, {positions('sum_top_position')} "
             f"FROM {d.table(SITE)} WHERE {_common(cfg, d, a, b, excluded, st)} GROUP BY 1, 2")
 
 
@@ -746,7 +788,7 @@ def daily_both(cfg, d, a, b, excluded, st):
     """Daily site totals for both periods from the site table. This is the input for the level-0 tests and the change
     point."""
     return (f"SELECT {d.day_text()} AS day, {_period_col(d, a)} AS period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, "
-            f"SUM(sum_top_position) AS position_sum FROM {d.table(SITE)} WHERE {_common(cfg, d, a, b, excluded, st)} GROUP BY 1, 2 ORDER BY 1")
+            f"{positions('sum_top_position')} FROM {d.table(SITE)} WHERE {_common(cfg, d, a, b, excluded, st)} GROUP BY 1, 2 ORDER BY 1")
 
 
 def plan_segment_drill(cfg, start, end, compare, opts):
@@ -763,9 +805,9 @@ def segment_drill(cfg, d, a, b, excluded, st):
     segment the change sits."""
     where = _common(cfg, d, a, b, excluded, st) + f" AND {segment_case(cfg, d)} = {d.string(cfg['_segment'])}"
     return (f"SELECT 'page' AS level, url AS key, {_period_col(d, a)} AS period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, "
-            f"SUM(sum_position) AS position_sum FROM {d.table(URL)} WHERE {where} GROUP BY 2, 3\n UNION ALL \n"
+            f"{positions('sum_position')} FROM {d.table(URL)} WHERE {where} GROUP BY 2, 3\n UNION ALL \n"
             f"SELECT 'query' AS level, query AS key, {_period_col(d, a)} AS period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, "
-            f"SUM(sum_position) AS position_sum FROM {d.table(URL)} WHERE {where} AND is_anonymized_query <> {d.true} AND query <> '' GROUP BY 2, 3")
+            f"{positions('sum_position')} FROM {d.table(URL)} WHERE {where} AND is_anonymized_query <> {d.true} AND query <> '' GROUP BY 2, 3")
 
 
 def derive_segment_drill(raw, cfg, a, b, excluded, ndays, top=20):
@@ -784,9 +826,9 @@ def movers(cfg, d, a, b, excluded, st):
     """Pages and real queries for both periods across the whole site, from the URL table."""
     where = _common(cfg, d, a, b, excluded, st)
     return (f"SELECT 'page' AS level, url AS key, {_period_col(d, a)} AS period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, "
-            f"SUM(sum_position) AS position_sum FROM {d.table(URL)} WHERE {where} GROUP BY 2, 3\n UNION ALL \n"
+            f"{positions('sum_position')} FROM {d.table(URL)} WHERE {where} GROUP BY 2, 3\n UNION ALL \n"
             f"SELECT 'query' AS level, query AS key, {_period_col(d, a)} AS period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, "
-            f"SUM(sum_position) AS position_sum FROM {d.table(URL)} WHERE {where} AND is_anonymized_query <> {d.true} AND query <> '' GROUP BY 2, 3")
+            f"{positions('sum_position')} FROM {d.table(URL)} WHERE {where} AND is_anonymized_query <> {d.true} AND query <> '' GROUP BY 2, 3")
 
 
 def derive_movers(raw, cfg, a, b, excluded, ndays, top=25):
@@ -807,7 +849,7 @@ def by_dimension(col):
     alpha-3 code."""
     def build(cfg, d, a, b, excluded, st):
         return (f"SELECT {col}, {_period_col(d, a)} AS period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, "
-                f"SUM(sum_top_position) AS position_sum FROM {d.table(SITE)} WHERE {_common(cfg, d, a, b, excluded, st)} GROUP BY 1, 2")
+                f"{positions('sum_top_position')} FROM {d.table(SITE)} WHERE {_common(cfg, d, a, b, excluded, st)} GROUP BY 1, 2")
     return build
 
 
@@ -833,11 +875,11 @@ def appearance(cfg, d, a, b, excluded, st):
         raise SystemExit("appearance runs on the BigQuery export only: the local copy does not keep the is_* search-appearance columns")
     where = _common(cfg, d, a, b, excluded, st)
     flags = (f"TO_JSON_STRING((SELECT AS STRUCT t.* EXCEPT ({', '.join(APPEARANCE_KEEP)})))")
-    return (f"SELECT flag AS appearance, period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(position_sum) AS position_sum FROM ("
+    return (f"SELECT flag AS appearance, period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, {positions('position_sum')} FROM ("
             f"SELECT {_period_col(d, a)} AS period, clicks, impressions, sum_position AS position_sum, {flags} AS j "
             f"FROM {d.table(URL)} t WHERE {where}), UNNEST(REGEXP_EXTRACT_ALL(j, r'\"(is_[a-z0-9_]+)\":true')) AS flag GROUP BY 1, 2"
             f"\n UNION ALL \n"
-            f"SELECT '(all)' AS appearance, {_period_col(d, a)} AS period, SUM(clicks), SUM(impressions), SUM(sum_position) "
+            f"SELECT '(all)' AS appearance, {_period_col(d, a)} AS period, SUM(clicks), SUM(impressions), {positions('sum_position')} "
             f"FROM {d.table(URL)} WHERE {where} GROUP BY 1, 2")
 
 
@@ -1148,7 +1190,7 @@ def derive_ai_signal_check(raw, cfg, a, b, excluded, ndays, least=30):
 
 class Report:
     def __init__(self, build, derive, what, plan=plan_single, table=SITE, days=days_sql, local=False, needs=None, grain=None):
-        self.build, self.derive, self.what, self.plan, self.table, self.days, self.local, self.needs, self.grain = build, derive, what, plan, table, days, local, needs, grain
+        self.build, self.derive, self.what, self.plan, self.table, self.days, self.local, self.needs, self.grain = build, with_places(derive), what, plan, table, days, local, needs, grain
 
 
 REPORTS = {

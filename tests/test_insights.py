@@ -45,6 +45,39 @@ class KnownAnswers(unittest.TestCase):
     def report(self, name, start="2026-11-02", end="2026-11-29", compare="previous", cfg=None, **opts):
         return F.run_report(name, cfg or self.cfg, "sqlite", start, end, compare, "WEB", [], opts)
 
+    def test_every_average_position_is_for_the_impressions_that_have_one(self):
+        """BUG-1366: every position is 8 here. When half of the rows lost theirs, every average came out between 1 and 8."""
+        # the ones about a click rate by position only read rows with a position
+        skip = {name for name, spec in reports.REPORTS.items() if spec.local or spec.needs == "file"} | {"ai_clicks"}
+        more = {"outlier_drivers": {"day": "2026-11-20"}, "segment_drill": {"segment": "shop"}, "page_competing": {"page": f"{HOME}/shop/tent-peg/"}, "page_searches": {"page": f"{HOME}/shop/tent-peg/"}}
+        said, seen = {}, set()
+        for state, condition in (("all", None), ("half", "(rowid * 2654435761) % 4294967296 < 2147483648 OR query LIKE '%tent%'")):
+            path = self.folder / f"places-{state}.db"
+            shutil.copy(self.cfg["sqlite_db"], path)
+            with closing(sqlite3.connect(path)) as db, db:
+                for table, column in (("site", "sum_top_position"), ("url", "sum_position")):
+                    db.execute(f"UPDATE searchdata_{table}_impression SET {column} = 7.0 * impressions")
+                    if condition:
+                        db.execute(f"UPDATE searchdata_{table}_impression SET {column} = NULL WHERE {condition}")
+            cfg = dict(self.cfg, sqlite_db=str(path), watchlist=["camping chair", "tent peg"])
+            for name in sorted(reports.REPORTS.keys() - skip):
+                start = {"fading_pages": "2025-08-11", "page_switching": "2026-06-08"}.get(name, "2026-11-02")
+                try:
+                    got = self.report(name, start, cfg=cfg, **more.get(name, {"query": "camping chair"} if reports.REPORTS[name].needs == "query" else {}))
+                except SystemExit as error:
+                    said[name, state] = str(error)
+                    continue
+                said[name, state] = " ".join(got["notes"])
+                for one in got["rows"]:
+                    for column, value in one.items():
+                        if re.fullmatch(r"(same_|wanted_|shown_|other_|page_|best_)?position(_now|_prev|_peak|_first_4_weeks|_last_4_weeks|_4_weeks_before)?", column) and value is not None:
+                            self.assertEqual(value, 8, (name, state, column, one)); seen.add(name)
+        self.assertGreaterEqual(len(seen), 20, seen)
+        for name in ("overview", "movers", "weekly", "topics", "query_cohorts", "where_it_changed", "query_ranking", "daily_both"):
+            self.assertRegex(said[name, "half"], r"CHECK: .*have a position in your data", name); self.assertNotIn("have a position in your data", said[name, "all"], name)
+        self.assertIn("so it's in no band that week", said["ranking_bands", "half"]); self.assertNotIn("in no band", said["ranking_bands", "all"])
+        self.assertIn("because some searches have no known position in your data", said["ctr_drivers", "half"])
+
     def test_only_the_page_with_the_bad_click_rate_is_listed(self):
         rows = self.report("ctr_gap")["rows"]
         self.assertEqual([r["key"] for r in rows if r["level"] == "page"], [f"{HOME}/guides/camp-coffee/"])

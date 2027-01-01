@@ -118,7 +118,7 @@ python3 -m toolkit.run run moved_index \
 |---|---|
 | `this needs data from before and after the move` | Start your dates on the first day after the move and pull the weeks before it |
 | `none of the pages in the file are in the data` | Compare an address in your file with one in Search Console |
-| `has no old or no new address that can be read` | Those rows are left out, and clicks on those pages are counted with the pages that didn't move. Write both addresses in full or as paths |
+| `no old or no new address that can be read` | Those rows are left out, and clicks on those pages are counted with the pages that didn't move. Write both addresses in full or as paths |
 | `goes to two addresses` | Your file has the same old address twice, so keep the row that's right |
 | `are the same apart from http, https or a slash at the end` | Search Console clicks for those are counted as one page here, so there's nothing to compare |
 | `goes round in a circle` | Two rows in your file send a page back to where it started |

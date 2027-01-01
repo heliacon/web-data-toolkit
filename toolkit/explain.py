@@ -12,7 +12,7 @@ from .diagnose import _outlier_days
 from .events import affects, breaks_in
 from .findings import Findings, against_dates, as_number, known_p
 from .measures import KEPT, splits, uneven
-from .reports import periods
+from .reports import periods, placed
 from .summary import signed, sizes
 
 LITTLE = 10                                      # a part under this % of the change doesn't explain it
@@ -97,16 +97,16 @@ def said(evidence, fits):
 
 
 def by_day(rows, device=None):
-    """{period: (days, clicks, impressions, position sums)} of the whole site or of one device. A device with no row on a day has zeros."""
+    """{period: (days, clicks, impressions, position sums, impressions with a position)} of the whole site or of one device. A device with no row on a day has zeros."""
     out = {}
     for period in ("now", "prev"):
         days = sorted({row["day"] for row in rows if row["period"] == period})
-        total = {day: [0, 0, 0.0] for day in days}
+        total = {day: [0, 0, 0.0, 0] for day in days}
         for row in rows:
             if row["period"] == period and device in (None, row["device"]):
-                for index, column in enumerate(("clicks", "impressions", "position_sum")):
-                    total[row["day"]][index] += row[column] or 0
-        out[period] = (days, *([total[day][index] for day in days] for index in range(3)))
+                for index, value in enumerate((row["clicks"], row["impressions"], row["position_sum"], placed(row))):
+                    total[row["day"]][index] += value or 0
+        out[period] = (days, *([total[day][index] for day in days] for index in range(4)))
     return out
 
 
@@ -238,8 +238,8 @@ def explain_metrics(ctx):
         return findings
     figures = {}
     for number, value in (("clicks", lambda one: sum(one[1]) / len(one[0])), ("impressions", lambda one: sum(one[2]) / len(one[0])),
-                          ("ctr", lambda one: 100 * sum(one[1]) / sum(one[2])), ("position", lambda one: sum(one[3]) / sum(one[2]) + 1)):
-        if number != "position" or what == "searches" and any(row["position_sum"] is not None for row in daily["rows"]):          # Discover has none
+                          ("ctr", lambda one: 100 * sum(one[1]) / sum(one[2])), ("position", lambda one: sum(one[3]) / sum(one[4]) + 1)):
+        if number != "position" or what == "searches" and sum(now[4]) and sum(before[4]):          # Discover has none
             figures[number] = (value(before), value(now))
     adjusted = {number: tests[number]["diff"] * (100 if number == "ctr" else 1) for number in figures}
     moves = {number: direction(change, tests[number]["p"], alpha, *((SEEN, SAME_PLACE) if number == "position" else ())) for number, change in adjusted.items()}

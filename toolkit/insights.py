@@ -192,9 +192,10 @@ def by_page_and_query(raw, cfg=None):
     """One row for each page and query. Links to a part of a page are the same page. With cfg its spellings (http, https and a slash at the end) are too."""
     merged, name_of = {}, one_name(raw, cfg) if cfg else page_of
     for row in raw:
-        cell = merged.setdefault((name_of(row["url"]), row["query"]), dict(row, url=name_of(row["url"]), clicks=0, impressions=0, position_sum=0.0))
+        cell = merged.setdefault((name_of(row["url"]), row["query"]), dict(row, url=name_of(row["url"]), clicks=0, impressions=0, position_sum=0.0, placed=0))
         for name in ("clicks", "impressions", "position_sum"):
             cell[name] += row[name] or 0
+        cell["placed"] += R.placed(row)
     return list(merged.values())
 
 
@@ -355,16 +356,16 @@ def derive_fading(raw, cfg, a, b, excluded, ndays, top=50, least_clicks=30, leas
 
 def switching_sql(cfg, d, a, b, excluded, st):
     where = f"{R._common(cfg, d, a, a, excluded, st)} AND {named(d)}{not_brand(cfg, d)}"
-    return (f"SELECT query, url, {d.week()} AS week_start, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_position) AS position_sum FROM {d.table(URL)} "
+    return (f"SELECT query, url, {d.week()} AS week_start, SUM(clicks) AS clicks, SUM(impressions) AS impressions, {R.positions('sum_position')} FROM {d.table(URL)} "
             f"WHERE {where} AND query IN (SELECT query FROM {d.table(URL)} WHERE {where} GROUP BY query HAVING COUNT(DISTINCT url) > 1 AND SUM(impressions) >= 100) GROUP BY 1, 2, 3")
 
 
 def derive_switching(raw, cfg, a, b, excluded, ndays, top=50, least=10, clear=.6):
     queries, name_of = {}, one_name(raw, cfg)
     for row in raw:
-        cell = queries.setdefault(row["query"], {}).setdefault(str(row["week_start"])[:10], {}).setdefault(name_of(row["url"]), [0, 0, 0.0])
-        for index, name in enumerate(("clicks", "impressions", "position_sum")):
-            cell[index] += row[name] or 0
+        cell = queries.setdefault(row["query"], {}).setdefault(str(row["week_start"])[:10], {}).setdefault(name_of(row["url"]), [0, 0, 0.0, 0])
+        for index, value in enumerate((row["clicks"], row["impressions"], row["position_sum"], R.placed(row))):
+            cell[index] += value or 0
     out = []
     last_week = a[1] - dt.timedelta(days=a[1].weekday()) if a else None
     unfinished = str(last_week) if a and a[1].weekday() < 6 else None
@@ -384,14 +385,14 @@ def derive_switching(raw, cfg, a, b, excluded, ndays, top=50, least=10, clear=.6
         if unfinished and led and led_weeks[-1] == unfinished and len(led) > 1 and led[-1][0] != led[-2][0]:
             led.pop()
         for url, cell in led:
-            totals[url] = [x + y for x, y in zip(totals.get(url, [0, 0, 0.0]), cell)]
+            totals[url] = [x + y for x, y in zip(totals.get(url, [0, 0, 0.0, 0]), cell)]
         led = [url for url, _cell in led]
         switches = sum(one != two for one, two in zip(led, led[1:]))
         if len(led) < 4 or not switches:
             continue
         first, second = sorted(totals, key=lambda url: -led.count(url))[:2]
         sums = [sum(cell[index] for week in weeks.values() for cell in week.values()) for index in (0, 1)]
-        spot = lambda url: round(totals[url][2] / totals[url][1] + 1, 1)
+        spot = lambda url: round(totals[url][2] / totals[url][3] + 1, 1) if totals[url][3] else None
         out.append({"query": query, "kind": "swapping" if switches >= len(set(led)) else "replaced", "switches": switches, "weeks": len(led), "shared_weeks": shared, "clicks": sums[0], "impressions": sums[1],
                     "page": first, "page_weeks": led.count(first), "page_clicks": totals[first][0], "page_position": spot(first), "page_ctr": round(totals[first][0] / totals[first][1], 4),
                     "other_page": second, "other_weeks": led.count(second), "other_clicks": totals[second][0], "other_position": spot(second), "other_ctr": round(totals[second][0] / totals[second][1], 4), "latest_page": led[-1]})
@@ -601,7 +602,7 @@ TOPICS, SAMPLE = 30, 50000
 
 
 def topics_sql(cfg, d, a, b, excluded, st):
-    return (f"SELECT query, {R._period_col(d, a)} AS period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_top_position) AS position_sum FROM {d.table(SITE)} "
+    return (f"SELECT query, {R._period_col(d, a)} AS period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, {R.positions('sum_top_position')} FROM {d.table(SITE)} "
             f"WHERE {R._common(cfg, d, a, b, excluded, st)} AND {named(d)} GROUP BY 1, 2")
 
 
@@ -675,10 +676,10 @@ def derive_topics(raw, cfg, a, b, excluded, ndays):
         if query not in topic_of:
             topic_of[query] = names.get(query, "(brand)")
             held.setdefault(topic_of[query], []).append(query)
-        cell = sums.setdefault((topic_of[query], row["period"]), [0, 0, 0.0])
-        for index, name in enumerate(("clicks", "impressions", "position_sum")):
-            cell[index] += row[name] or 0
-    rows = R.change_rows([{"topic": topic, "period": period, "clicks": cell[0], "impressions": cell[1], "position_sum": cell[2]} for (topic, period), cell in sums.items()], "topic", ndays.get(SITE, {}))
+        cell = sums.setdefault((topic_of[query], row["period"]), [0, 0, 0.0, 0])
+        for index, value in enumerate((row["clicks"], row["impressions"], row["position_sum"], R.placed(row))):
+            cell[index] += value or 0
+    rows = R.change_rows([{"topic": topic, "period": period, "clicks": cell[0], "impressions": cell[1], "position_sum": cell[2], "placed": cell[3]} for (topic, period), cell in sums.items()], "topic", ndays.get(SITE, {}))
     for row in rows:
         examples = sorted(held[row["topic"]], key=lambda query: (-weights.get(query, 0), query))[:3]
         row.update(queries=len(held[row["topic"]]), examples=" | ".join(examples))
@@ -712,7 +713,7 @@ def query_types(cfg):
 
 def query_types_sql(cfg, d, a, b, excluded, st):
     case = R.query_group_case(dict(cfg, query_groups={"types": query_types(cfg)}), d, "types")
-    return (f"SELECT {case} AS query_type, {R._period_col(d, a)} AS period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_top_position) AS position_sum "
+    return (f"SELECT {case} AS query_type, {R._period_col(d, a)} AS period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, {R.positions('sum_top_position')} "
             f"FROM {d.table(SITE)} WHERE {R._common(cfg, d, a, b, excluded, st)} GROUP BY 1, 2")
 
 

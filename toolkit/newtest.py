@@ -35,7 +35,7 @@ def pick(cfg, engine, kind, start, group, most, name, search_type, excluded):
         raise ValueError(f"--start is the day the change goes live, and there's data up to {last} already. Pages have to be picked at random before they're changed, so choose a later day")
     ago = lambda days: last - dt.timedelta(days=days)
     windows = {"after": (ago(7 * WEEKS - 1), last), "before": (ago(14 * WEEKS - 1), ago(7 * WEEKS))}
-    found, days, _ai, complete, sql = pages.fetch(cfg, engine, windows, search_type, excluded)
+    found, days, _ai, complete, sql = pages.fetch(cfg, engine, windows, search_type, excluded, said=(placed_only := []))
     found, _merged = pages.one_row_each(found, cfg)
     if not days.get("after"):
         raise ValueError(f"no page data for {windows['after'][0]}..{last}")
@@ -66,7 +66,7 @@ def pick(cfg, engine, kind, start, group, most, name, search_type, excluded):
             for role, chosen in (("changed", change), ("unchanged", control)) for url in chosen]
     ready = first_day + dt.timedelta(days=7 * weeks)
     notes = [f"{len(pairs)} pairs of pages with about the same clicks, and one of each pair is changed, picked at random. The figures are for {windows['after'][0]}..{last}",
-             f"change only the pages in the group changed, all on {start}. Look at {metric} first and not before {ready}, which is {weeks} full weeks", advice, pages.source_note(complete, engine, search_type)]
+             f"change only the pages in the group changed, all on {start}. Look at {metric} first and not before {ready}, which is {weeks} full weeks", advice, pages.source_note(complete, engine, search_type), *placed_only]
     # How much these pages move by themselves, on the same weekdays in both halves like in the test. The pages are picked on every day there is.
     have = pages.page_days(cfg, engine, windows["before"][0], last, search_type, excluded)
     both, gone = pages.matched_days(windows["before"][0], windows["after"][0], 7 * WEEKS, have)

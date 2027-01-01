@@ -25,6 +25,8 @@ be close, so the toolkit warns you when they're more than 1% apart. The 1% is th
 - It's the **topmost** position your link had, averaged over impressions (7042828). A lower number is higher on the page.
 - The export stores a sum of positions that start at zero. So the average is `SUM(sum_top_position) / SUM(impressions) + 1` on the
   site table and `SUM(sum_position) / SUM(impressions) + 1` on the URL table (12917991, 12917174).
+- Discover and Google News rows have no position, and a row in a local copy can be without one too. Only divide by the impressions that have one,
+  or the average comes out too close to 1. The SQL files give `position_known_pct` and the reports a CHECK note when it isn't all of them.
 - For example, 10 impressions at position 1 and 30 at position 5 are stored as sums of 0 and 120. That's 120 / 40 + 1 = 4.0, while the plain average of 1 and 5 is 3.
 - Don't average a column of averages. The same goes for CTR, which is `SUM(clicks) / SUM(impressions)`.
 - Discover and Google News have no position. The API doesn't return one for `discover` or `googleNews` (API reference) and Google

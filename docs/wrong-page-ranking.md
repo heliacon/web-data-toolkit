@@ -53,7 +53,7 @@ python3 -m toolkit.run run wrong_page \
 | What it says | What to do |
 |---|---|
 | `has two pages, so it's not clear which one you want` | Keep one row for each search |
-| `has no search or no page that can be read` | Those rows are left out. Write each page as an address or as a path such as `/tents/` |
+| `no search or no page that can be read` | Those rows are left out. Write each page as an address or as a path such as `/tents/` |
 | `has no searches with a page in it` | Your file needs the columns `query` and `page` |
 
 ## What this can't tell you

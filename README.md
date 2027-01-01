@@ -251,7 +251,7 @@ Site-level reports read `searchdata_site_impression`. Page-level reports read
 | `site_query_movers` | The queries with the largest rise or fall in clicks between two periods. |
 | `site_ctr_opportunities` | The page-one queries with many impressions and a low CTR. |
 | `site_striking_distance` | The queries at an average position of more than 10, up to 20, with many impressions. |
-| `site_position_buckets` | The count of queries in each ranking band. |
+| `site_position_buckets` | The count of queries in each ranking band, with a band of its own for the ones without a known position. |
 | `site_search_type_breakdown` | The totals for each search type. |
 | `site_device_breakdown` | The totals for each device. |
 | `site_country_breakdown` | The totals for each country. |
@@ -288,6 +288,7 @@ Site-level reports read `searchdata_site_impression`. Page-level reports read
 | `comparisons/url_compare_yoy` | Year over year totals for a page or a folder, for equal-length periods. |
 | `comparisons/url_new_lost_pages` | The pages that went from no clicks to clicks (new), or from clicks to no clicks (lost), between two periods. |
 
+Each `avg_position` is for the impressions with a known position, and `position_known_pct` says how many of them that is. In web search data that's normally 100.
 The reports that compare two periods have `days_now` and `days_prev`, the days with data in each one. A period without any gives no ranking, and `note` says which one it is.
 
 ## Things to know about the data

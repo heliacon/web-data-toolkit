@@ -30,7 +30,7 @@ from .dialect import Dialect
 from .fetch import check_date, run_sqlite, runner_for
 from .lists import segment_of, url_key
 from .mcp_server import VERSION
-from .reports import AI, URL, ai_error_days, pct
+from .reports import AI, URL, ai_error_days, pct, place_note, placed, positions
 
 METRICS = ("clicks", "impressions", "ctr", "position", "ai_impression_share")
 SEED, DRAWS, MORE_DRAWS = 23, 1000, 10000        # more when the first draws come close to the limit
@@ -159,7 +159,7 @@ def group_of(test, url, columns):
     return groups[0] if groups else ""
 
 
-def fetch(cfg, engine, windows, search_type, excluded, full=True):
+def fetch(cfg, engine, windows, search_type, excluded, full=True, said=None):
     """({url: {window: [the six FIELDS]}}, {window: days}, {window: how many of those have AI figures}, complete, sql). windows is {name: (start, end)}.
 
     The API gives no row for a query that Google does not name, so page clicks from an API pull are too low. The AI
@@ -178,9 +178,11 @@ def fetch(cfg, engine, windows, search_type, excluded, full=True):
             found.setdefault(row["period"], set()).add(str(row["day"])[:10])
         return found
 
-    sql, days_sql = query(URL, "url, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_position) AS position_sum", Dialect(engine, cfg.get("project"), cfg.get("dataset")))
+    sql, days_sql = query(URL, "url, SUM(clicks) AS clicks, SUM(impressions) AS impressions, " + positions("sum_position"), Dialect(engine, cfg.get("project"), cfg.get("dataset")))
     runner = runner_for(engine)
     rows, dates = runner(sql, cfg)[0], days_in(runner(days_sql, cfg)[0])
+    if said is not None:                                   # a list that gets a note when some impressions have no position
+        said += place_note(rows)
     ai_sql, ai_days_sql = query(AI, "value AS url, SUM(all_clicks) AS clicks, SUM(all_impressions) AS impressions, SUM(ai_impressions) AS ai", Dialect("sqlite"),
                                 " AND dimension = 'page' AND all_impressions IS NOT NULL")
     try:
@@ -196,7 +198,7 @@ def fetch(cfg, engine, windows, search_type, excluded, full=True):
             continue
         values = pages.setdefault(row["url"], blank())[row["period"]]
         if row["position_sum"] is not None:
-            values[2], values[3] = row["position_sum"], row["impressions"]
+            values[2], values[3] = row["position_sum"], placed(row)
         if not complete:
             values[0], values[1] = row["clicks"], row["impressions"]
     for row in ai_rows:
@@ -247,7 +249,7 @@ def page_table(cfg, engine, current, previous, search_type, excluded, by=None):
     """(rows, notes, sql). One row for each page, or for each value of the column by."""
     sources = load_page_data(cfg)
     tests = [test_config(cfg, test.get("name"), sources) for test in cfg.get("tests", [])]
-    pages, days, ai_days, complete, sql = fetch(cfg, engine, {"now": current, "prev": previous}, search_type, excluded)
+    pages, days, ai_days, complete, sql = fetch(cfg, engine, {"now": current, "prev": previous}, search_type, excluded, said=(placed_only := []))
     pages, merged = one_row_each(pages, cfg)
     if not days.get("now"):
         raise ValueError(f"no data for {current[0]}..{current[1]}")
@@ -258,7 +260,7 @@ def page_table(cfg, engine, current, previous, search_type, excluded, by=None):
             notes.append(f"{window[0]}..{window[1]} has data on {days.get(name, 0)} of {expected} days; " + ("compare the per-day columns" if days.get(name) else "its columns are empty and there's nothing to compare with"))
         if ai_days and ai_days.get(name, 0) < days.get(name, 0):
             notes.append(f"{window[0]}..{window[1]} has AI figures on {ai_days.get(name, 0)} of {days.get(name, 0)} days, and the AI share is for those days")
-    notes.append(source_note(complete, engine, search_type))
+    notes += [source_note(complete, engine, search_type), *placed_only]
     keys = {url_key(url, cfg.get("host", "")) for url in pages}
     for url, windows in pages.items():
         columns = joined(url, cfg, sources)
@@ -700,7 +702,7 @@ def page_test(cfg, engine, name, end, search_type, excluded, asked=False):
     if not used:
         raise ValueError(f"test {name}: no day has data in both periods, {windows['before'][0]}..{windows['before'][1]} and {windows['after'][0]}..{windows['after'][1]}")
     left_out = sorted({*map(str, excluded), *(day for pair in gone for day in pair)})
-    pages, days, ai_days, complete, sql = fetch(cfg, engine, windows, search_type, left_out)
+    pages, days, ai_days, complete, sql = fetch(cfg, engine, windows, search_type, left_out, said=(placed_only := []))
     pages, _merged = one_row_each(pages, cfg)
     seen = {key: found for key, found in one_page_each(test, pages, cfg, sources).items() if found[2]["before"][1] or found[2]["after"][1]}
     empty = [group for group in test["groups"] if not any(found[0] == group for found in seen.values())]
@@ -709,7 +711,7 @@ def page_test(cfg, engine, name, end, search_type, excluded, asked=False):
     status = ("separate analysis" if another else "incomplete" if used < ENOUGH * length else "no plan" if not weeks else "ready" if length == 7 * weeks else "longer than planned" if length > 7 * weeks
               else "stopped early" if test["end"] and str(last) == test["end"] else "interim")
     decided = status in ("ready", "no plan")
-    notes.append(source_note(complete, engine, search_type))
+    notes += [source_note(complete, engine, search_type), *placed_only]
     if gone:
         some = "; ".join(f"{one} and {other}" for one, other in gone[:5]) + (f" and {len(gone) - 5} more" if len(gone) > 5 else "")
         notes.append(f"{used} of {length} days are compared. A day without data in one period is left out of both, so that the weekdays stay the same: {some}")

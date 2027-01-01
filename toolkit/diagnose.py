@@ -4,14 +4,14 @@ import datetime as dt
 from . import stats as S
 from .events import break_day, breaks_in
 from .findings import Findings, add_ranked, against_dates, changed, ctr_parts, known_p, moves, pct_change, percent, reach_figures
-from .reports import derive_outliers, events_between
+from .reports import derive_outliers, events_between, placed
 
 
 def _daily(rows, period):
-    """Days, clicks, impressions and position sums of one period, in day order."""
+    """Days, clicks, impressions, position sums and impressions with a position of one period, in day order."""
     period_rows = sorted((row for row in rows if row["period"] == period), key=lambda row: row["day"])
     return ([row["day"] for row in period_rows], [row["clicks"] or 0 for row in period_rows],
-            [row["impressions"] or 0 for row in period_rows], [row["position_sum"] or 0.0 for row in period_rows])
+            [row["impressions"] or 0 for row in period_rows], [row["position_sum"] or 0.0 for row in period_rows], [placed(row) for row in period_rows])
 
 
 def _outlier_days(daily_rows, cfg):
@@ -58,15 +58,15 @@ def diagnose(ctx):
                         f"(search type {ctx['search_type']}; significance level {alpha})")
     daily = ctx["run"]("daily_both", start, end, compare)
     findings.sources.append(daily["folder"])
-    days_now, clicks_now, impressions_now, position_sums_now = _daily(daily["rows"], "now")
-    days_prev, clicks_prev, impressions_prev, position_sums_prev = _daily(daily["rows"], "prev")
+    days_now, clicks_now, impressions_now, position_sums_now, placed_now = _daily(daily["rows"], "now")
+    days_prev, clicks_prev, impressions_prev, position_sums_prev, placed_prev = _daily(daily["rows"], "prev")
     if len(clicks_now) < 7 or len(clicks_prev) < 7:
         findings.add("Level 0: fewer than 7 days with data in a period: no test possible.", "daily_both", "no_test")
         return findings
     if not sum(impressions_now) or not sum(impressions_prev):
         findings.add("Level 0: a period has no impressions: no test possible.", "daily_both", "no_test")
         return findings
-    tests = S.headline_tests((days_now, clicks_now, impressions_now, position_sums_now), (days_prev, clicks_prev, impressions_prev, position_sums_prev))
+    tests = S.headline_tests((days_now, clicks_now, impressions_now, position_sums_now, placed_now), (days_prev, clicks_prev, impressions_prev, position_sums_prev, placed_prev))
     clicks_test, lowest = tests["clicks"], S.smallest_p(days_now, days_prev)
     clicks_interval = S.bootstrap_diff(clicks_now, clicks_prev, days_now, days_prev)
     findings.add(f"Level 0 - did clicks change? {clicks_interval['base']:.1f} -> {clicks_interval['now']:.1f} clicks/day "
@@ -80,8 +80,8 @@ def diagnose(ctx):
         ctr_range += f", after taking out {ctr_test['mix']:+.4f} because the periods hold different weekdays"
     impressions_adjusted, impressions_base, _weights = S._adjusted(impressions_now, impressions_prev, S._strata(days_now), S._strata(days_prev))
     position_text, position = "", {}
-    if any(row["position_sum"] is not None for row in daily["rows"]):                   # Discover has no positions
-        before, now = (sum(sums) / sum(shown) + 1 for sums, shown in ((position_sums_prev, impressions_prev), (position_sums_now, impressions_now)))
+    if sum(placed_prev) and sum(placed_now):                                            # Discover has no positions
+        before, now = (sum(sums) / sum(shown) + 1 for sums, shown in ((position_sums_prev, placed_prev), (position_sums_now, placed_now)))
         position_text = f"; average position {before:.2f} -> {now:.2f} ({S.p_text(position_test['p'])}, tested with weekdays matched; lower is higher on the page)"
         position = {"position": {"prev": before, "now": now, "p": known_p(position_test["p"])}}
     findings.add(f"Level 0 - the other headline measures: impressions {impressions_base:.0f} -> {impressions_adjusted:.0f}/day ({S.describe(impressions_test['p'], alpha, lowest)}); "

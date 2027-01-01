@@ -8,7 +8,7 @@
 | **Search type** | WEB, IMAGE, VIDEO, NEWS, DISCOVER or GOOGLE_NEWS. Each figure uses one, which is WEB unless you change it. |
 | **Site table / URL table** | The site table counts by property and the URL table counts by page. Page impressions added up can come to more than the property total. |
 | **Cross-check** | A comparison of clicks per day in the two tables. If they're more than 1% apart, look at the data before you report anything. |
-| **Average position** | `1 + SUM(sum_position) / SUM(impressions)`. A lower number is higher on the page. |
+| **Average position** | `1 + SUM(sum_position) / SUM(impressions)`, over the impressions with a known position. A lower number is higher on the page. |
 | **Anonymised queries** | Queries that no more than a few dozen people searched for over two to three months. Google hides the text to protect them but the clicks still count in the chart total. BigQuery has them as rows with no text and the API leaves them out. |
 | **Query class** | Brand, non-brand or anonymised. Brand is anything that matches the brand pattern in your config, in upper or lower case. |
 | **Segment** | A group of pages that match a URL pattern in your config. If a page matches several, the first one wins. The defaults go by URL depth, so `/a` is `depth1` and `/a/b` is `depth2`. Swap them for your own page types. |

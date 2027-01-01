@@ -41,7 +41,7 @@ question with its command. Use it to pick the playbook or report. All commands a
 - **Per day.** Periods are compared as averages per day, so unequal lengths and excluded days are fair.
 - **Excluded days.** Remove spike days only when named and justified (`--exclude`). Show the total with and without.
 - **Year over year.** `--compare yoy` uses the same dates 364 days back (same weekdays), not calendar dates.
-- **Position.** `1 + SUM(sum_position)/SUM(impressions)` (URL table) or `sum_top_position` (site table).
+- **Position.** `1 + SUM(sum_position)/SUM(impressions)` (URL table) or `sum_top_position` (site table), over the impressions that have a position.
 - **Anonymised queries.** Kept in totals. A separate class in query breakdowns. Dropped only for distinct counts.
 - **Segments.** Always the config's order. Report each segment's share of the total change, not only its percentage.
 - **Impressions versus click rate.** `contribution` and `query_classes` split each click change into both parts.

@@ -117,6 +117,8 @@ python3 -m toolkit.run run query_ranking \
 | `this needs two whole weeks or more` | The weekly reports leave out the half weeks at both ends, so use a longer range |
 | `no named searches` | There's no data for that device or country in these dates. Try it without `--device` and `--country` |
 | `not all seven days have data in the weeks of` | Fewer days means fewer searches, so don't read a dip in those weeks as a loss |
+| `so it's in no band that week` | Those searches have impressions and no position in your data. Pull those days again |
+| `have a position in your data` | The average is only for the impressions with a position. If that's much less than 100% then pull those days again |
 | `have no positions` | Discover and Google News don't have any, so use web search |
 
 ## What this can't tell you

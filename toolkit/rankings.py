@@ -10,6 +10,7 @@ D = dt.date.fromisoformat
 # name, the last place in it. An average position belongs to the nearest place, so 3.4 is in the top 3 and 3.6 isn't.
 BANDS = (("1", 1), ("2_3", 3), ("4_10", 10), ("11_20", 20), ("21_50", 50), ("51_up", None))
 MOVED = .5                                      # a search has to move this far to enter or leave, or it only sits on the line
+NO_PLACE = "unknown"
 LEAST = 10                                      # impressions in a week or period before its position is worth quoting
 SHOWN, LISTED, RECENT = 25, 100, 4
 AVERAGES = "positions are Search Console's averages for the times you were shown, rounded to the nearest place for the bands, and not a rank that somebody checked"
@@ -48,12 +49,13 @@ def plan_changes(cfg, start, end, compare, opts):
 
 def bands_sql(cfg, d, a, b, excluded, st):
     """The searches in each band by week, for all of them and for the ones that were there every week."""
-    rows, week = f"FROM {d.table(SITE)} WHERE {where(cfg, d, a, a, excluded, st)} AND impressions > 0", d.day_text(d.week())
-    weekly = f"SELECT query, {week} AS week_start, SUM(sum_top_position) * 1.0 / SUM(impressions) + 1 AS place {rows} GROUP BY 1, 2"
+    every, week = f"FROM {d.table(SITE)} WHERE {where(cfg, d, a, a, excluded, st)} AND impressions > 0", d.day_text(d.week())
+    rows = f"{every} AND sum_top_position IS NOT NULL"
+    weekly = f"SELECT query, {week} AS week_start, SUM(sum_top_position) * 1.0 / SUM(CASE WHEN sum_top_position IS NOT NULL THEN impressions END) + 1 AS place {every} GROUP BY 1, 2"
     days = f"SELECT {week} AS week_start, COUNT(DISTINCT data_date) AS days FROM {getattr(d, 'counted', d).table(SITE)} WHERE {R._common(cfg, d, a, a, excluded, st)} GROUP BY 1"
     full = f"{week} IN (SELECT week_start FROM ({days}) counted WHERE days = (SELECT MAX(days) FROM ({days}) longest))"           # a short week misses searches that were there
     always = f"SELECT query FROM (SELECT DISTINCT query, {week} AS week_start {rows} AND {full}) seen GROUP BY query HAVING COUNT(*) = (SELECT COUNT(DISTINCT {week}) {rows} AND {full})"
-    band = "CASE " + " ".join(f"WHEN place < {last + .5} THEN '{name}'" for name, last in BANDS if last) + f" ELSE '{BANDS[-1][0]}' END"
+    band = f"CASE WHEN place IS NULL THEN '{NO_PLACE}' " + " ".join(f"WHEN place < {last + .5} THEN '{name}'" for name, last in BANDS if last) + f" ELSE '{BANDS[-1][0]}' END"
     return (f"SELECT week_start, {band} AS band, COUNT(*) AS searches, SUM(CASE WHEN always.query IS NULL THEN 0 ELSE 1 END) AS same "
             f"FROM ({weekly}) weekly LEFT JOIN ({always}) always ON always.query = weekly.query GROUP BY 1, 2")
 
@@ -80,6 +82,11 @@ def derive_bands(raw, cfg, a, b, excluded, ndays):
     for row in raw:
         found.setdefault(str(row["week_start"])[:10], {})[row["band"]] = (row["searches"], row["same"])
     out, most = [], max(days.values(), default=0)
+    unknown = {week: bands.pop(NO_PLACE)[0] for week, bands in found.items() if NO_PLACE in bands}
+    if unknown:
+        worst = max(unknown, key=lambda week: (unknown[week], week))
+        notes.append(f"CHECK: {sum(unknown.values()):,} time{'' if sum(unknown.values()) == 1 else 's'} a search with impressions has no known position in your data, so it's in no band that week. The most is {unknown[worst]:,} in the week of {worst}")
+        found = {week: bands for week, bands in found.items() if bands}
     empty = [week for week in weeks if week not in found]
     if empty:
         notes.append(f"no named searches{only(cfg)} in the weeks of {', '.join(empty[:5])}" + (f" and {len(empty) - 5} more" if len(empty) > 5 else "") + ", so those weeks aren't in the list")
@@ -99,18 +106,18 @@ def derive_bands(raw, cfg, a, b, excluded, ndays):
                 row[f"{group}_top_{line}_pct"] = round(100 * sum(count[name] for name in inside) / total, 1) if total else None
         out.append(row)
     same = next((row["same"] for row in out if row["same"] is not None), 0)
-    return out, [AVERAGES, f"searches is every search with impressions that week. same is the {same:,} that had impressions in every week with the most days of data, so a change there isn't new searches coming in",
+    return out, [AVERAGES, f"searches is every search with {'a known position' if unknown else 'impressions'} that week. same is the {same:,} that had impressions in every week with the most days of data, so a change there isn't new searches coming in",
                  "a search that disappeared isn't in same, so check that searches isn't falling too", UNKNOWN, *notes, NAMED_NOTE]
 
 
 def changes_sql(cfg, d, a, b, excluded, st):
     now = R._period_col(d, a) + " = 'now'"
-    sums = ", ".join(f"SUM(CASE WHEN {now if period == 'now' else f'NOT ({now})'} THEN {column} ELSE 0 END) AS {name}_{period}"
-                     for column, name in (("clicks", "c"), ("impressions", "i"), ("sum_top_position", "p")) for period in ("prev", "now"))
+    sums = ", ".join(f"SUM(CASE WHEN {now if period == 'now' else f'NOT ({now})'}{' AND sum_top_position IS NOT NULL' if name == 'k' else ''} THEN {column} ELSE 0 END) AS {name}_{period}"
+                     for column, name in (("clicks", "c"), ("impressions", "i"), ("sum_top_position", "p"), ("impressions", "k")) for period in ("prev", "now"))          # k: the impressions with a known position
     return (f"WITH q AS (SELECT query, {sums} FROM {d.table(SITE)} WHERE {where(cfg, d, a, b, excluded, st)} GROUP BY 1) "
-            f"SELECT 'both' AS state, q.*, 1 AS searches FROM q WHERE i_prev >= {LEAST} AND i_now >= {LEAST} "
-            f"UNION ALL SELECT CASE WHEN i_prev = 0 THEN 'only now' WHEN i_now = 0 THEN 'only before' ELSE 'too few' END, '', 0, 0, 0, 0, 0.0, 0.0, COUNT(*) FROM q "
-            f"WHERE (i_prev < {LEAST} OR i_now < {LEAST}) AND i_prev + i_now > 0 GROUP BY 1")
+            f"SELECT 'both' AS state, q.*, 1 AS searches FROM q WHERE k_prev >= {LEAST} AND k_now >= {LEAST} "
+            f"UNION ALL SELECT CASE WHEN i_prev = 0 THEN 'only now' WHEN i_now = 0 THEN 'only before' WHEN i_prev >= {LEAST} AND i_now >= {LEAST} THEN 'no position' ELSE 'too few' END, '', 0, 0, 0, 0, 0.0, 0.0, 0, 0, COUNT(*) FROM q "
+            f"WHERE (k_prev < {LEAST} OR k_now < {LEAST}) AND i_prev + i_now > 0 GROUP BY 1")
 
 
 def crossed(before, now, line):
@@ -123,12 +130,12 @@ def derive_changes(raw, cfg, a, b, excluded, ndays):
     days = ndays.get(SITE, {})
     if not days.get("now") or not days.get("prev"):
         raise ValueError(f"a period has no days with data (current {days.get('now', 0)}, comparison {days.get('prev', 0)}); check the dates and exclusions")
-    out, count_of = [], dict.fromkeys(("both", "only now", "only before", "too few"), 0)
+    out, count_of = [], dict.fromkeys(("both", "only now", "only before", "too few", "no position"), 0)
     for row in raw:
         count_of[row["state"]] += row["searches"]
         if row["state"] != "both":
             continue
-        before, now = (row[f"p_{period}"] / row[f"i_{period}"] + 1 for period in ("prev", "now"))
+        before, now = (row[f"p_{period}"] / row[f"k_{period}"] + 1 for period in ("prev", "now"))
         top = {line: crossed(before, now, line) for line in (3, 10)}
         if any(top.values()):
             out.append({"query": row["query"], "top_3": top[3], "top_10": top[10], "position_prev": round(before, 1), "position_now": round(now, 1),
@@ -140,6 +147,7 @@ def derive_changes(raw, cfg, a, b, excluded, ndays):
     return out[:LISTED], [f"of {count_of['both']:,} searches with {LEAST} impressions or more in both periods, {count(3, 'entered'):,} entered the top 3 and {count(3, 'left'):,} left it, and {count(10, 'entered'):,} entered the top 10 and {count(10, 'left'):,} left it",
                           AVERAGES, f"a search has to move {MOVED} places or more to count, or one that sits on the line would come and go",
                           f"{UNKNOWN}. {count_of['only now']:,} were only there in the current period and {count_of['only before']:,} only in the earlier one. Another {count_of['too few']:,} had under {LEAST} impressions in one of them, so their position can't be compared. None of those are in the list",
+                          *([f"CHECK: {count_of['no position']:,} more had {LEAST} impressions or more in both and no known position for {LEAST} of them, so they can't be compared"] if count_of["no position"] else []),
                           *([f"the {LISTED} with the most impressions are listed"] if len(out) > LISTED else []), NAMED_NOTE, *R.day_notes(ndays, a, b, excluded, SITE)]
 
 
@@ -151,7 +159,7 @@ def watched(cfg):
 def history_sql(cfg, d, a, b, excluded, st):
     rows = f"FROM {d.table(SITE)} WHERE {where(cfg, d, a, a, excluded, st)} AND impressions > 0"
     chosen = ", ".join(d.string(query) for query in watched(cfg)) or f"SELECT query FROM (SELECT query, SUM(impressions) AS shown {rows} GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT {SHOWN}) most"
-    return (f"SELECT query, {d.day_text(d.week())} AS week_start, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_top_position) AS position_sum "
+    return (f"SELECT query, {d.day_text(d.week())} AS week_start, SUM(clicks) AS clicks, SUM(impressions) AS impressions, {R.positions('sum_top_position')} "
             f"{rows} AND query IN ({chosen}) GROUP BY 1, 2")
 
 
@@ -168,7 +176,7 @@ def derive_history(raw, cfg, a, b, excluded, ndays):
 
     def average(held, chosen):
         rows = [held[week] for week in chosen if week in held]
-        shown = sum(row["impressions"] for row in rows)
+        shown = sum(R.placed(row) for row in rows)
         return sum(row["position_sum"] or 0 for row in rows) / shown + 1 if shown >= LEAST else None
 
     out = []

@@ -32,6 +32,7 @@ def and_more(written, most=3):
     return ", ".join(repr(text or "") for text in written[:most]) + (f" and {len(written) - most} more" if len(written) > most else "")
 
 
+LACKS = {"date": ("row has no date and is left out", "rows have no date and are left out"), "source": ("row has no source and is left out", "rows have no source and are left out")}
 EMPTY = ("", "-", "--", "\u2013", "\u2014", "n/a", "#n/a", "na", "nan", "none", "null")
 # The ways a currency is written, and what each one is. Other letters are refused, because 12k isn't 12.
 SAME = {"$": "USD", "US$": "USD", "$US": "USD", "\u20ac": "EUR", "EURO": "EUR", "EUROS": "EUR", "\u00a3": "GBP", "\u00a5": "JPY", "\u20b9": "INR", "\u20a9": "KRW", "\u20ba": "TRY", "\u20bd": "RUB", "R$": "BRL", "A$": "AUD",
@@ -290,7 +291,7 @@ def plan_targets(cfg, start, end, compare, opts):
 
 
 def targets_sql(cfg, d, a, b, excluded, st):
-    return (f"SELECT query, url, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_position) AS position_sum FROM {d.table(URL)} "
+    return (f"SELECT query, url, SUM(clicks) AS clicks, SUM(impressions) AS impressions, {R.positions('sum_position')} FROM {d.table(URL)} "
             f"WHERE {R._common(cfg, d, a, a, excluded, st)} AND {named(d)} AND query IN ({', '.join(d.string(query) for query in sorted(targets(cfg)))}) GROUP BY 1, 2")
 
 
@@ -300,16 +301,16 @@ def derive_targets(raw, cfg, a, b, excluded, ndays):
     if not raw and not R.has_page_data(ndays):
         raise ValueError("there's no search data in these dates")
     for row in raw:
-        cell = found.setdefault(row["query"], {}).setdefault(lists.url_key(row["url"], host), [I.page_of(row["url"]), 0, 0, 0.0])
-        for index, name in enumerate(("clicks", "impressions", "position_sum"), 1):
-            cell[index] += row[name] or 0
+        cell = found.setdefault(row["query"], {}).setdefault(lists.url_key(row["url"], host), [I.page_of(row["url"]), 0, 0, 0.0, 0])
+        for index, value in enumerate((row["clicks"], row["impressions"], row["position_sum"], R.placed(row)), 1):
+            cell[index] += value or 0
     for query, page in wanted.items():
         pages, key = found.get(query, {}), lists.url_key(page, host)
         shown = sum(cell[2] for cell in pages.values())
         mine, first = pages.get(key), max(pages, key=lambda name: (pages[name][2], name)) if shown else None
         tied = sorted(name for name in pages if pages[name][2] == pages[first][2]) if shown else []
         state = "not seen" if not shown else "level with another page" if len(tied) > 1 and key in tied else "the right page" if first == key else "another page, and yours shows too" if mine and mine[2] else "another page"
-        spot = lambda cell: round(cell[3] / cell[2] + 1, 1) if cell and cell[2] else None
+        spot = lambda cell: round(cell[3] / cell[4] + 1, 1) if cell and cell[4] else None
         lead = pages.get(first)
         out.append({"state": state, "query": query, "clicks": sum(cell[1] for cell in pages.values()), "impressions": shown, "wanted_page": page, "wanted_share_pct": pct(mine[2] if mine else 0, shown, 1), "wanted_position": spot(mine),
                     "page_shown": " | ".join(pages[name][0] for name in tied), "shown_share_pct": pct(lead[2], shown, 1) if lead else None, "shown_position": spot(lead), "pages": len(pages)})
@@ -547,7 +548,7 @@ def derive_visits(raw, cfg, a, b, excluded, ndays):
     want = R.calendar_days(a, excluded)
     here = ("CHECK: " if (total or kind == "log") and len(days) < .9 * want else "") + f"{len(days)} of the {(a[1] - a[0]).days + 1} days are in the file" if days else "the file has no column with dates, so export it for the dates you use here"
     more = ["opened for a person means that the assistant read the page while it answered somebody, and the person may never have come. Anyone can write another name in a log, so those lines aren't proof"] if kind == "log" else []
-    return out, [*([] if kind == "log" else not_sessions(kind)), *([] if any(row["what"] == "visits" for row in out) else ["no visits from an AI assistant were found in the file"]), here, *(f"{count:,} lines weren't in the usual log format and are left out" if what == "line" else f"{'CHECK: ' if what == 'source' else ''}{count:,} row{' has' if count == 1 else 's have'} no {what} and {'is' if count == 1 else 'are'} left out" for what, count in bad.items() if count),
+    return out, [*([] if kind == "log" else not_sessions(kind)), *([] if any(row["what"] == "visits" for row in out) else ["no visits from an AI assistant were found in the file"]), here, *(f"{count:,} lines weren't in the usual log format and are left out" if what == "line" else f"{count:,} {LACKS[what][count > 1]}" if what == "date" else f"CHECK: {count:,} {LACKS[what][count > 1]}" for what, count in bad.items() if count),
                  "these are the visits that say where they came from. Some may be missing, because the app or the browser didn't say, and those look like direct visits. Nobody can tell how many", "visits from AI Overviews and AI Mode come from google.com, so they're in the clicks of Search Console and not in here", *more,
                  *([] if days else still_in(a, excluded) + file_dates(path, a)), *missing(ndays, a, excluded),
                  *([] if total else ["the log doesn't say where visitors came from, so there's no share of all visits and only links with a utm_source are found"] if kind == "log" else ["the file only has AI assistants in it, so there's no share of all visits"]),

@@ -1,12 +1,14 @@
 -- Monthly totals for the URL pattern you choose.
 -- Check whether the first and last months are complete.
+-- avg_position is for the impressions with a known position, and position_known_pct says how many of them that is.
 -- Edit the url pattern to match your site.
 -- For BigQuery, change strftime to FORMAT_DATE('%Y-%m', data_date).
 SELECT strftime('%Y-%m', data_date) AS year_month,
        SUM(clicks) AS clicks,
        SUM(impressions) AS impressions,
        ROUND(1.0*SUM(clicks)/NULLIF(SUM(impressions),0), 4) AS ctr,
-       ROUND(SUM(sum_position)/NULLIF(SUM(impressions),0)+1, 2) AS avg_position
+       ROUND(SUM(sum_position)/NULLIF(SUM(CASE WHEN sum_position IS NOT NULL THEN impressions ELSE 0 END),0)+1, 2) AS avg_position,
+       ROUND(100.0*SUM(CASE WHEN sum_position IS NOT NULL THEN impressions ELSE 0 END)/NULLIF(SUM(impressions),0), 1) AS position_known_pct
 FROM searchdata_url_impression
 WHERE site_url = 'sc-domain:example.com'
   AND data_date BETWEEN '2024-01-01' AND '2026-09-30'

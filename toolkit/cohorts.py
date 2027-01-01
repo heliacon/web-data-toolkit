@@ -7,6 +7,7 @@ from .reports import NAMED_NOTE, NO_QUERIES, SITE, URL, Report, named
 
 SAME_PLACE = .5                                 # positions closer than this are the same place
 PHONE, DESKTOP = "MOBILE", "DESKTOP"
+WHEN = {"prev": "in the comparison", "now": "in the current period"}
 STATES = (*KEPT, "new", "lost", "not named")
 
 
@@ -24,17 +25,19 @@ def cohorts_sql(cfg, d, a, b, excluded, st):
     table, position, item, condition = source(st)
     now, where = R._period_col(d, a) + " = 'now'", R._common(cfg, d, a, b, excluded, st)
     side = {"now": now, "prev": f"NOT ({now})"}
-    cell = lambda column, period: f"SUM(CASE WHEN {side[period]} THEN {column} ELSE {'NULL' if column == position else 0} END)"
-    added = ", ".join(f"SUM({name}_{period}) AS {name}_{period}" for name in ("c", "i", "p") for period in ("prev", "now"))
+    # k is the impressions with a known position. Where only some have one, the others count at the average of the ones that do.
+    cell = lambda column, period, name: f"SUM(CASE WHEN {side[period]}{f' AND {position} IS NOT NULL' if name == 'k' else ''} THEN {column} ELSE {'NULL' if name == 'p' else 0} END)"
+    added = ", ".join(f"SUM({name}_{period}) AS {name}_{period}" for name in ("c", "i", "p", "k") for period in ("prev", "now"))
+    amount = lambda name, period: f"{name}_{period}" if name == "c" else f"(CASE WHEN k_{period} = i_{period} THEN p_{period} ELSE p_{period} * 1.0 * i_{period} / NULLIF(k_{period}, 0) END)"
     under = "NULLIF(i_prev * d_now + i_now * d_prev, 0)"
-    own = lambda name: f"SUM(2.0 * ({name}_now * i_prev - {name}_prev * i_now) / {under})"
+    own = lambda name: f"SUM(2.0 * ({amount(name, 'now')} * i_prev - {amount(name, 'prev')} * i_now) / {under})"
     days = "SELECT " + ", ".join(f"COUNT(DISTINCT CASE WHEN {side[period]} THEN data_date END) AS d_{period}" for period in side) + f" FROM {getattr(d, 'counted', d).table(table)} WHERE {where}"
     out = []
     for level, value in (("site", "'all'"), ("device", "COALESCE(device, '')"), ("country", "COALESCE(country, '')")):
         cells = (f"SELECT {value} AS value, CASE WHEN {condition or named(d)} THEN {item} END AS item, COALESCE(device, '') AS on_device, COALESCE(country, '') AS in_country, "
-                 + ", ".join(f"{cell(column, period)} AS {name}_{period}" for column, name in zip(("clicks", "impressions", position), ("c", "i", "p")) for period in ("prev", "now"))
+                 + ", ".join(f"{cell(column, period, name)} AS {name}_{period}" for column, name in zip(("clicks", "impressions", position, "impressions"), ("c", "i", "p", "k")) for period in ("prev", "now"))
                  + f" FROM {d.table(table)} WHERE {where} GROUP BY 1, 2, 3, 4")
-        each = (f"SELECT value, item, MAX(d_prev) AS d_prev, MAX(d_now) AS d_now, {added}, {own('c')} AS own_c_each, {own('p')} AS own_p_each, SUM(2.0 * i_prev * i_now / {under}) AS shared "
+        each = (f"SELECT value, item, MAX(d_prev) AS d_prev, MAX(d_now) AS d_now, {added}, {own('c')} AS own_c_each, {own('p')} AS own_p_each, SUM(CASE WHEN k_prev > 0 AND k_now > 0 THEN 2.0 * i_prev * i_now / {under} ELSE 0 END) AS shared "
                 f"FROM ({cells}) cells CROSS JOIN ({days}) days GROUP BY 1, 2")
         state = (f"CASE WHEN item IS NULL THEN 'not named' WHEN i_prev = 0 THEN 'new' WHEN i_now = 0 THEN 'lost' WHEN own_p_each IS NULL OR shared = 0 THEN 'both' "
                  f"WHEN own_p_each <= -{SAME_PLACE} * shared THEN 'both, higher' WHEN own_p_each >= {SAME_PLACE} * shared THEN 'both, lower' ELSE 'both, same place' END")
@@ -45,7 +48,7 @@ def cohorts_sql(cfg, d, a, b, excluded, st):
 
 
 def _add(cells):
-    return {name: (None if all(cell[name] is None for cell in cells) else sum(cell[name] or 0 for cell in cells)) for name in ("items", "c_prev", "c_now", "i_prev", "i_now", "p_prev", "p_now")}
+    return {name: (None if all(cell[name] is None for cell in cells) else sum(cell[name] or 0 for cell in cells)) for name in ("items", "c_prev", "c_now", "i_prev", "i_now", "p_prev", "p_now", "k_prev", "k_now")}
 
 
 def _change(cell, days):
@@ -73,7 +76,7 @@ def _rate(part, whole):
 
 def _row(level, value, state, cell, days, parts):
     change, from_impressions, from_mix = parts
-    ctr, position = ([_rate(cell[f"{name}_{period}"], cell[f"i_{period}"]) for period in ("prev", "now")] for name in ("c", "p"))
+    ctr, position = ([_rate(cell[f"{name}_{period}"], cell[f"{under}_{period}"]) for period in ("prev", "now")] for name, under in (("c", "i"), ("p", "k")))
     total, by_impressions, by_mix = (round(part, 2) + 0.0 for part in (change, from_impressions, from_mix))
     return {"level": level, "value": value, "state": state, "items": cell["items"],
             "clicks_per_day_prev": round(cell["c_prev"] / days["prev"], 2), "clicks_per_day_now": round(cell["c_now"] / days["now"], 2), "clicks_change_per_day": total,
@@ -96,6 +99,7 @@ def derive_cohorts(raw, cfg, a, b, excluded, ndays):
     whole = _add(site.values()) if site else {}
     if not whole.get("i_prev") or not whole.get("i_now"):
         raise ValueError("a period has no impressions")
+    short = [(period, whole[f"k_{period}"] / whole[f"i_{period}"]) for period in ("prev", "now") if whole[f"k_{period}"] < whole[f"i_{period}"]] if any(whole[f"k_{period}"] for period in ("prev", "now")) else []
     out = []
     for (level, value), states in sorted(groups.items(), key=lambda entry: (("site", "device", "country").index(entry[0][0]), -sum(cell["i_now"] + cell["i_prev"] for cell in entry[1].values()), entry[0][1])):
         ordered = [(state, states[state]) for state in STATES if state in states]
@@ -104,7 +108,7 @@ def derive_cohorts(raw, cfg, a, b, excluded, ndays):
         lines = [_row(level, value, state, one, days, part) for (state, one), part in zip(ordered, parts)] if level != "country" else []
         if level == "site":
             for name, column, scale in (("c", "ctr_points", 100), ("p", "position", 1)):
-                if whole[f"{name}_prev"] is None or whole[f"{name}_now"] is None:
+                if whole[f"{name}_prev"] is None or whole[f"{name}_now"] is None or name == "p" and short:
                     continue
                 found = []
                 for _state, one in ordered:
@@ -119,7 +123,8 @@ def derive_cohorts(raw, cfg, a, b, excluded, ndays):
             total["ctr_points_own"], total["ctr_points_from_mix"] = (round(100 * part, 3) + 0.0 for part in _parts(cell, "c", own, whole, days))
         out += [total, *lines]
     what = "pages" if item == "url" else "searches"
-    return out, [f"new and lost {what} had impressions in one of the two periods only. A rare one can come and go by chance and so can one Google stops naming",
+    return out, [*([f"CHECK: {' and '.join(f'{min(99.9, round(100 * part, 1)):g}% of the impressions {WHEN[period]}' for period, part in short)} have a position in your data, so the average positions are only for those and the change in position isn't split"] if short else []),
+                 f"new and lost {what} had impressions in one of the two periods only. A rare one can come and go by chance and so can one Google stops naming",
                  ("" if what == "pages" else f"both, same place: the average position moved by less than {SAME_PLACE:g} on the same device and in the same country. ")
                  + "from_impressions values each change in impressions at the click rate of both periods together, from_device_country is a shift to devices or countries with another click rate and the rest is from_click_rate",
                  "ctr_points and position: own is what happened within the group on the same device and in the same country, from_device_country is a shift between those and from_mix is its impressions going up or down, which moves an average that it's better or worse than. The groups of the site add up to its whole change",
@@ -129,7 +134,7 @@ def derive_cohorts(raw, cfg, a, b, excluded, ndays):
 def daily_devices(cfg, d, a, b, excluded, st):
     """From the table that query_cohorts reads, so that its parts add up to these totals."""
     table, position, _item, _condition = source(st)
-    return (f"SELECT {d.day_text()} AS day, {R._period_col(d, a)} AS period, COALESCE(device, '') AS device, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM({position}) AS position_sum "
+    return (f"SELECT {d.day_text()} AS day, {R._period_col(d, a)} AS period, COALESCE(device, '') AS device, SUM(clicks) AS clicks, SUM(impressions) AS impressions, {R.positions(position)} "
             f"FROM {d.table(table)} WHERE {R._common(cfg, d, a, b, excluded, st)} GROUP BY 1, 2, 3 ORDER BY 1")
 
 
@@ -138,9 +143,9 @@ def on_both_sql(cfg, d, a, b, excluded, st):
     now = R._period_col(d, a) + " = 'now'"
     cells = [(device, period) for device in (PHONE, DESKTOP) for period in ("prev", "now")]
     column = lambda name, device, period: f"{name}_{device.lower()}_{period}"
-    each = ", ".join(f"SUM(CASE WHEN device = '{device}' AND {now if period == 'now' else f'NOT ({now})'} THEN {source_column} ELSE 0 END) AS {column(name, device, period)}"
-                     for device, period in cells for name, source_column in (("c", "clicks"), ("i", "impressions"), ("p", "sum_position")))
-    return (f"SELECT 'all' AS value, COUNT(*) AS items, " + ", ".join(f"SUM({column(name, *cell)}) AS {column(name, *cell)}" for cell in cells for name in ("c", "i", "p"))
+    each = ", ".join(f"SUM(CASE WHEN device = '{device}' AND {now if period == 'now' else f'NOT ({now})'}{' AND sum_position IS NOT NULL' if name == 'k' else ''} THEN {source_column} ELSE 0 END) AS {column(name, device, period)}"
+                     for device, period in cells for name, source_column in (("c", "clicks"), ("i", "impressions"), ("p", "sum_position"), ("k", "impressions")))
+    return (f"SELECT 'all' AS value, COUNT(*) AS items, " + ", ".join(f"SUM({column(name, *cell)}) AS {column(name, *cell)}" for cell in cells for name in "cipk")
             + f" FROM (SELECT query, url, {each} FROM {d.table(URL)} WHERE {R._common(cfg, d, a, b, excluded, st)} AND {named(d)} GROUP BY 1, 2) t WHERE "
             + " AND ".join(f"{column('i', *cell)} > 0" for cell in cells))
 
@@ -153,10 +158,11 @@ def derive_on_both(raw, cfg, a, b, excluded, ndays):
         raise ValueError("no search and page had impressions on phone and desktop in both periods, so there's nothing to compare")
     out = []
     for device in (PHONE, DESKTOP):
-        cell = {f"{name}_{period}": raw[0][f"{name}_{device.lower()}_{period}"] for name in ("c", "i", "p") for period in ("prev", "now")}
+        cell = {f"{name}_{period}": raw[0][f"{name}_{device.lower()}_{period}"] for name in "cipk" for period in ("prev", "now")}
         row = _row("same searches and pages", device, "all", dict(cell, items=raw[0]["items"]), days, (cell["c_now"] / days["now"] - cell["c_prev"] / days["prev"], 0, 0))
         out.append({name: value for name, value in row.items() if name not in ("state", "from_impressions", "from_device_country", "from_click_rate")})
-    return out, ["only the searches and pages that had impressions on phone and on desktop in both periods; items is how many", NAMED_NOTE, *R.day_notes(ndays, a, b, excluded, URL)]
+    short = [f"{device} {WHEN[period]}" for device in (PHONE, DESKTOP) for period in ("prev", "now") if raw[0][f"k_{device.lower()}_{period}"] < raw[0][f"i_{device.lower()}_{period}"]]
+    return out, [*([f"CHECK: some impressions have no position in your data ({', '.join(short)}), and the average positions are only for the others"] if short else []), "only the searches and pages that had impressions on phone and on desktop in both periods; items is how many", NAMED_NOTE, *R.day_notes(ndays, a, b, excluded, URL)]
 
 
 R.REPORTS.update({

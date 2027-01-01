@@ -48,7 +48,7 @@ def derive_expected(raw, cfg, a, b, excluded, ndays):
 
 def competing_sql(cfg, d, a, b, excluded, st):
     where, mine = R._common(cfg, d, a, a, excluded, st) + f" AND {named(d)}", same_page(d, this_page(cfg))
-    return (f"SELECT url, query, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_position) AS position_sum FROM {d.table(URL)} WHERE {where} "
+    return (f"SELECT url, query, SUM(clicks) AS clicks, SUM(impressions) AS impressions, {R.positions('sum_position')} FROM {d.table(URL)} WHERE {where} "
             f"AND query IN (SELECT query FROM {d.table(URL)} WHERE {where} AND {mine} GROUP BY query HAVING SUM(impressions) >= {LEAST}) GROUP BY 1, 2")
 
 
@@ -64,8 +64,9 @@ def derive_competing(raw, cfg, a, b, excluded, ndays):
     for page, shared in pages.items():
         shown = sum(row["impressions"] for row in shared)
         biggest = max(shared, key=lambda row: (row["impressions"], row["query"]))
-        out.append({"page": page, "shared_searches": len(shared), "clicks": sum(row["clicks"] or 0 for row in shared), "impressions": shown, "position": round(sum(row["position_sum"] or 0 for row in shared) / shown + 1, 1),
-                    "ahead_on": sum(S.position(row) < S.position(own[row["query"]]) for row in shared), "biggest_search": biggest["query"]})
+        spot = R.average({"position_sum": sum(row["position_sum"] or 0 for row in shared), "placed": sum(R.placed(row) for row in shared)})
+        out.append({"page": page, "shared_searches": len(shared), "clicks": sum(row["clicks"] or 0 for row in shared), "impressions": shown, "position": None if spot is None else round(spot, 1),
+                    "ahead_on": sum(None not in (one := (R.average(row), R.average(own[row["query"]]))) and one[0] < one[1] for row in shared), "biggest_search": biggest["query"]})
     out.sort(key=lambda row: (-row["impressions"], row["page"]))
     return out[:LISTED], ["your other pages with impressions for the same searches as this one. ahead_on is how many of those searches the other page has the better average position for",
                           "two pages for one search is normal. It's only a problem if they keep swapping (page_switching) or the wrong one leads", NAMED_NOTE]
@@ -73,13 +74,13 @@ def derive_competing(raw, cfg, a, b, excluded, ndays):
 
 def related_sql(cfg, d, a, b, excluded, st):
     where, query = R._common(cfg, d, a, a, excluded, st) + f" AND {named(d)}", d.string(this_query(cfg))
-    return (f"SELECT query, COUNT(DISTINCT url) AS pages, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_position) AS position_sum FROM {d.table(URL)} WHERE {where} AND query <> {query} "
+    return (f"SELECT query, COUNT(DISTINCT url) AS pages, SUM(clicks) AS clicks, SUM(impressions) AS impressions, {R.positions('sum_position')} FROM {d.table(URL)} WHERE {where} AND query <> {query} "
             f"AND url IN (SELECT url FROM {d.table(URL)} WHERE {where} AND query = {query} GROUP BY url HAVING SUM(impressions) >= {LEAST}) GROUP BY 1 HAVING SUM(impressions) >= {LEAST}")
 
 
 def derive_related(raw, cfg, a, b, excluded, ndays):
     """Other searches that the same pages show for."""
-    out = [{"query": row["query"], "clicks": row["clicks"] or 0, "impressions": row["impressions"], "position": None if row["position_sum"] is None else round(S.position(row), 1), "shared_pages": row["pages"]} for row in raw]
+    out = [{"query": row["query"], "clicks": row["clicks"] or 0, "impressions": row["impressions"], "position": None if R.average(row) is None else round(R.average(row), 1), "shared_pages": row["pages"]} for row in raw]
     out.sort(key=lambda row: (-row["impressions"], row["query"]))
     return out[:LISTED], ["other searches that show the same pages of yours as this one", NAMED_NOTE]
 

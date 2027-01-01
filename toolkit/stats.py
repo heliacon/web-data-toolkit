@@ -216,14 +216,17 @@ def ratio_test(num_a, den_a, num_b, den_b, days_a=None, days_b=None, n=5000, see
 
 def headline_tests(now, before, n=5000):
     """The tests of clicks, impressions, CTR and average position between two periods. The dashboard and the diagnose
-    playbook both use this, so they can't disagree. Each period is (days, clicks, impressions, position sums)."""
-    days_now, clicks_now, impressions_now, positions_now = now
-    days_before, clicks_before, impressions_before, positions_before = before
+    playbook both use this, so they can't disagree. Each period is (days, clicks, impressions, position sums) and then the impressions with a
+    known position, when that isn't all of them."""
+    days_now, clicks_now, impressions_now, positions_now, placed_now = (*now, now[2])[:5]
+    days_before, clicks_before, impressions_before, positions_before, placed_before = (*before, before[2])[:5]
+    if not sum(placed_now) or not sum(placed_before):                    # no positions at all, so there's nothing to read from its test
+        placed_now, placed_before = impressions_now, impressions_before
     out = {"clicks": permutation_test(clicks_now, clicks_before, days_now, days_before, n=n),
            "impressions": permutation_test(impressions_now, impressions_before, days_now, days_before, n=n)}
     if sum(impressions_now) and sum(impressions_before):
         out["ctr"] = ratio_test(clicks_now, impressions_now, clicks_before, impressions_before, days_now, days_before, n=n)
-        out["position"] = ratio_test(positions_now, impressions_now, positions_before, impressions_before, days_now, days_before, n=n)
+        out["position"] = ratio_test(positions_now, placed_now, positions_before, placed_before, days_now, days_before, n=n)
     return out
 
 
