@@ -12,11 +12,10 @@ In Search Console open **Performance**, then **Search results**. Choose **Export
 
 ## What you get
 
-**A shortlist** you can download has the searches that get fewer clicks than their position should bring, the ones with no clicks where yours would normally bring 3 or more and the ones just off page one. The
-comparison is with your own site and not with an average of other people's.
+Find queries with fewer clicks than expected, no clicks, or an average position just outside the top 10. They're compared with your own site and not with an average of other people's.
 
-**Your click rate by position** is worked out from the same file. **No clicks** lists every search without one and flags the ones where that's
-unusual. A ZIP has your pages too, so you can switch between queries and pages. If you fill in your brand, searches for it are left out.
+You get a shortlist to download, your click rate by position and every search without clicks. A ZIP has your pages too, so you can switch between queries and pages.
+If you fill in your brand, searches for it are left out of every list and of both periods.
 
 If you compare two dates in Search Console before you export then you also get what was lost and gained. You can add a second file instead.
 The page names the files it uses. A file that has two periods of its own doesn't use the second one.

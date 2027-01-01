@@ -46,7 +46,7 @@ Puts searches that share a word together. Choose `Queries.csv` or the whole ZIP,
 
 ## Compare two periods
 
-Check whether the change is larger than the usual differences between days. It compares the latest days with the ones before and swaps whole days between the periods
+Check whether the change is larger than the usual differences between days. Periods are whole weeks. It compares the latest days with the ones before and swaps whole days between the periods
 thousands of times, which is [the same test the toolkit uses](../../skills/search-stats/SKILL.md). It needs `Chart.csv`, `Dates.csv` or the whole ZIP.
 
 <div data-tool="significance"></div>

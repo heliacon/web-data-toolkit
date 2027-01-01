@@ -71,6 +71,7 @@ new Function("Measure", fs.readFileSync(tools, "utf8"))(require(measure));
     if (step.files) { const picker = sources[step.from || 0].all((one) => one.set.type === "file")[0]; picker.files = Object.entries(step.files).map(([name, text]) => ({ name, size: text.length, text: async () => text })); await picker.fire("change"); }
     if (step.click) { const found = root.all((one) => one.tag === "button" && one.textContent === step.click); if (!found.length) throw new Error("no button " + step.click); await found[step.nth || 0].fire("click"); }
     if (step.draft) { const text = sources[step.from || 0].all((one) => one.tag === "textarea")[0]; text.value = step.draft; await text.fire("input"); }
+    if (step.open !== undefined) sources[step.from || 0].all((one) => one.tag === "details")[0].open = step.open;
     if (step.half) { boxes[step.half[0]].value = step.half[1]; await boxes[step.half[0]].fire("input"); }
     let saved = null;
     const csv = {};
@@ -78,7 +79,7 @@ new Function("Measure", fs.readFileSync(tools, "utf8"))(require(measure));
     if (step.save) { URL.createObjectURL = () => ""; URL.revokeObjectURL = () => {}; Node_.prototype.click = function () { saved = this.set.download; }; await root.all((one) => one.tag === "button" && one.textContent.startsWith("Download"))[0].fire("click"); }
     if (step.hear) await new Promise((done) => setTimeout(done, 400));
     const seen = (one) => (one.hidden ? "" : one.kids.map((kid) => (kid instanceof Node_ ? seen(kid) : String(kid))).join(" "));
-    out.push({ saved, csv, paths: root.all((one) => one.tag === "path").map((one) => one.set.d), all: seen(root), busy: root.querySelector(".tool-out").set["aria-busy"] === "true", drafts: sources.map((one) => one.all((two) => two.tag === "textarea")[0].value), boxes: boxes.map((one) => one.value), says: sources.map((one) => one.all((two) => two.set.class === "tool-say")[0].textContent), live: document.body.kids[0].textContent, shows: root.querySelector(".tool-out").textContent });
+    out.push({ saved, csv, paths: root.all((one) => one.tag === "path").map((one) => one.set.d), all: seen(root), busy: root.querySelector(".tool-out").set["aria-busy"] === "true", open: sources.map((one) => Boolean(one.all((two) => two.tag === "details")[0].open)), drafts: sources.map((one) => one.all((two) => two.tag === "textarea")[0].value), boxes: boxes.map((one) => one.value), says: sources.map((one) => one.all((two) => two.set.class === "tool-say")[0].textContent), live: document.body.kids[0].textContent, shows: root.querySelector(".tool-out").textContent });
   }
   process.stdout.write(JSON.stringify(out), () => process.exit(0));      // a box that waits before it works would keep Node open, and a long answer needs time to get out
 })();"""
@@ -397,6 +398,63 @@ class Page(unittest.TestCase):
         self.assertIn("+50 to +250 clicks, so 200 to 400 in total", self.use("scenario", {})[0]["shows"])
         self.assertIn("\u2212150 to 0 clicks, so 0 to 150 in total", self.use("scenario", {"type": [2, "0"]}, {"type": [3, "1.5"]})[-1]["shows"])
 
+    def test_a_scenario_with_one_answer_gives_it_once(self):
+        """ENH-473: "+700 to +700 clicks, so 800 to 800 in total", and a half click that was rounded twice."""
+        same = self.use("scenario", {"type": [1, "100"]}, {"type": [2, "8"]}, {"type": [3, "8"]})[-1]["shows"]
+        self.assertIn("800 projected clicks (+700)", same); self.assertNotIn(" to ", same.split("You have")[0])
+        half = self.use("scenario", {"type": [0, "5"]}, {"type": [1, "3"]}, {"type": [2, "10"]}, {"type": [3, "60"]})[-1]["shows"]
+        self.assertIn("\u22122 to 0 clicks, so 1 to 3 in total", half)
+
+    def test_a_file_without_positions_says_what_is_missing(self):
+        text, words = "Top queries,Clicks,Impressions\nboots,10,100\nhats,0,300\n", "This file has no Position column. Include it to calculate CTR by position."
+        for tool in ("analyser", "curve"):
+            without, fine = self.use(tool, {"paste": text}, {"paste": self.ONE})
+            self.assertIn(words, without["shows"]); self.assertNotIn("No search in this file has", without["shows"]); self.assertNotIn(words, fine["shows"]); self.assertIn("click rate by position", fine["shows"])
+        got = self.use("analyser", {"paste": text})[0]["shows"]
+        self.assertRegex(got, r"No clicks.*search\s+impressions\s+hats\s+300"); self.assertNotRegex(got, r"Just off page one|Your shortlist|insufficient")
+
+    def test_pasted_rows_are_folded_away_while_the_example_is_there(self):
+        given = {"WDT_EXAMPLES": {"queries": self.QUERIES}}
+        shown, again, back = self.use("analyser", {"open": True, "paste": self.ONE}, {"example": 1}, {"example": 1}, {"click": "Go back to your own file"}, window=given)[1:]
+        self.assertEqual((shown["open"][0], again["open"][0], back["open"][0]), (False, False, True)); self.assertIn("fernway", back["drafts"][0])
+        self.assertFalse(self.use("analyser", {"open": False, "paste": self.ONE}, {"example": 1}, {"click": "Go back to your own file"}, window=given)[-1]["open"][0])
+        move = self.use("migration", {"open": True, "paste": self.PAGES}, {"example": 1}, {"click": "Go back to your own files"}, window=self.MOVE)
+        self.assertEqual([one["open"][0] for one in move], [True, False, True])
+
+    def test_missing_days_stand_above_the_result(self):
+        rows = [row for row in days(56, lambda n: 5 + n % 3).splitlines(True) if not "2024-02-05" <= row[:10] <= "2024-02-12" or row.startswith("date")]
+        for tool in ("significance", "drop"):
+            some, every = self.use(tool, {"paste": "".join(rows)}, {"paste": days(56, lambda n: 5 + n % 3)})
+            words = "20 of 28 days available \u00b7 previous period 28 of 28."
+            self.assertIn(words, some["shows"]); self.assertLess(some["shows"].index(words), some["shows"].index("normal day-to-day")); self.assertNotIn("days available", every["shows"])
+            self.assertIn("We weight both periods by the weekdays in the later period.", every["shows"]); self.assertNotIn("Mondays", every["shows"])
+
+    def test_a_rate_from_another_position_is_named_in_the_answer(self):
+        rows = "Top queries,Clicks,Impressions,Position\nalpha,50,100,2\nbeta,10,100,5\n"
+        one, two, five = self.use("curve", {"type": [0, "1"], "paste": rows}, {"type": [0, "2"]}, {"type": [0, "5"]})
+        self.assertIn("click rate of 50.0%, taken from position 2", one["shows"]); self.assertNotIn("taken from", two["shows"] + five["shows"])
+
+    def test_a_share_of_nothing_is_a_dash(self):
+        none, some = self.use("brand", {"type": [0, "red"], "paste": "query,clicks,impressions\nred boots,0,100\nhats,0,300\n", "csv": 1}, {"paste": "query,clicks,impressions\nred boots,1,100\nhats,0,300\n"})
+        self.assertRegex(none["shows"], r"brand\s+1\s+0\s+\u2014\s+100\s+25\.0%"); self.assertNotIn("\u2014", "".join(none["csv"].values()) + some["shows"])
+
+    def test_the_downloads_can_be_checked(self):
+        """ENH-473: the file said No clicks at all where the page gave the clicks to expect, and the shares of a move couldn't be worked out from it."""
+        made = self.use("analyser", {"paste": self.BOOTS, "csv": 1})[0]["csv"]["shortlist.csv"]
+        self.assertIn('"red boots","0 clicks \u00b7 about 5 expected at position 5"', made)
+        given = {"WDT_EXAMPLES": {"before": self.PAGES, "after": self.PAGES, "moves": "https://www.example.com/a/,https://www.example.com/b/"}}
+        own, sample = self.use("migration", *self.TOOLS["migration"][1], {"paste": self.PAGES, "csv": 1}, {"example": 1, "csv": 1}, window=given)[-2:]
+        self.assertIn('"1.25","0.178571","1.071429","14.29%","100.00%",""', own["csv"]["each-new-page.csv"]); self.assertIn("Download new pages as CSV", own["shows"])
+        self.assertIn("example-each-new-page.csv", sample["csv"]); self.assertIn("Download example new pages as CSV", sample["shows"])
+
+    def test_more_than_all_the_clicks_is_said_in_words(self):
+        file = lambda clicks: "page,clicks,impressions\n" + "".join(f"https://www.example.com/{name}/,{some},900\n" for name, some in clicks.items())
+        ask = lambda before, after, length: self.use("migration", {"paste": file(before)}, {"paste": file(after), "from": 1}, {"type": [1, length]}, {"type": [2, "https://www.example.com/a/,https://www.example.com/b/"]})[-1]["shows"]
+        self.assertIn("40% moved to the new address. Both addresses together get 1.8\u00d7 the previous daily clicks across both URLs", ask({"a": 100}, {"a": 70, "b": 20}, "14"))
+        self.assertIn("20% moved to the new address and 90% kept at both addresses", ask({"a": 100}, {"a": 70, "b": 20}, "28"))
+        self.assertIn("The new address gets 2.0\u00d7 the previous daily clicks across both URLs. Both addresses together get the same", ask({"a": 100}, {"b": 200}, "28"))
+        self.assertIn("100% moved to the new address and 100% kept", ask({"a": 100}, {"b": 100}, "28"))
+
     def test_every_column_has_a_name(self):
         """ENH-465: the columns with the state of a row had no heading."""
         code = "const heads = root.all((one) => one.tag === 'th').map((one) => one.textContent); if (heads.some((one) => !one.trim())) throw new Error('a heading is empty in ' + heads.join('|'));"
@@ -428,7 +486,7 @@ class Page(unittest.TestCase):
         window = {"WDT_UPDATES": [{"name": "Spring update", "start": "2024-02-01", "end": "2024-02-05"}, {"name": "Too late", "start": "2025-02-01", "end": "2025-02-05"}]}
         shown, marked = self.use("updates", {"paste": days(60, lambda n: 5)}, {"click": "Spring update 2024-02-01"}, window=window)
         self.assertNotIn("Marked:", shown["shows"]); self.assertIn("Marked: Spring update, 2024-02-01 to 2024-02-05.", marked["shows"])
-        self.assertNotIn("Too late", shown["shows"]); self.assertIn("doesn't show that the update caused it", shown["shows"]); self.assertIn("no other update close", shown["shows"])
+        self.assertNotIn("Too late", shown["shows"]); self.assertEqual(shown["shows"].count("Dates show overlap. Check affected pages and queries before attributing the change to an update."), 1); self.assertNotIn("proof", shown["shows"]); self.assertIn("no other update close", shown["shows"])
 
     def test_competing_pages_are_something_to_review(self):
         got = self.use("competing", {"paste": self.TOOLS["competing"][0]})[0]["shows"]
@@ -483,7 +541,7 @@ class Page(unittest.TestCase):
     def test_an_address_is_short_unless_the_host_matters(self):
         moves = "https://www.example.com/a/,https://www.example.com/b/"
         got = self.use("migration", {"paste": self.PAGES}, {"paste": self.PAGES, "from": 1}, {"type": [2, moves]}, {"type": [2, moves + "\nhttps://www.example.com/x/,https://shop.example.com/b/"]})[2:]
-        self.assertRegex(got[0]["shows"], r"to check\s+/b/\s+https://www\.example\.com/b/"); self.assertIn("nothing", got[0]["shows"])
+        self.assertRegex(got[0]["shows"], r"to check\s+/b/\s+https://www\.example\.com/b/"); self.assertRegex(got[0]["shows"], r"14%\s+100%\s+Download new pages")          # nothing to check, and no word about it
         self.assertNotRegex(got[1]["shows"], r"\s/b/\s"); self.assertRegex(got[1]["shows"], r"\d+% moved to the new address and \d+% kept at both addresses\s+The pages you moved had")
 
     def test_the_regex_can_be_copied(self):
@@ -936,6 +994,10 @@ class Sums(unittest.TestCase):
         got = self.out("M.scenario({impressions: 10000, clicks: 150, low: 0.02, high: 0.04})")
         self.assertEqual((round(got["low"], 6), round(got["high"], 6)), (50, 250))
         self.refused("can't be more than impressions", "M.scenario({impressions: 10, clicks: 15, low: 0, high: 1})")
+
+    def test_the_change_is_the_total_minus_the_clicks_now(self):
+        for clicks, change, total in ((3, -2.5, 1), (3, -.5, 3), (3, .5, 4), (150, 50, 200), (0, 0, 0), (3, -3, 0), (0, 3.4999999999999996, 4)):
+            self.assertEqual(self.out("M.estimate(given[0], given[1])", [clicks, change]), {"total": total, "change": total - clicks}, (clicks, change))
 
     def test_the_parts_of_a_drop_add_up(self):
         got = self.out("M.drop(read(given))", days(56, lambda n: 100 if n < 28 else 60 + n % 3))

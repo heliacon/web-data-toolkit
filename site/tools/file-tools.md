@@ -1,4 +1,4 @@
-# Tools for Search Console files
+# Search Console file tools
 
 The files are read in your browser and never sent anywhere. Choose a tool to see which columns you need.
 
@@ -33,7 +33,7 @@ Finds searches that show more than one of your pages. It needs the search and th
 
 ## Content decay
 
-Finds pages that have lost clicks for months. It needs the page and the date on the same row, which the download doesn't have and the [toolkit](../../docs/quick-start.md) can pull. The first row looks like `page,date,clicks,impressions`.
+Finds pages below their peak: the best three four-week blocks in a row of each page against the latest three. It needs six blocks, with the page and the date on the same row, which the download doesn't have and the [toolkit](../../docs/quick-start.md) can pull. The first row looks like `page,date,clicks,impressions`.
 
 <div data-tool="decay"></div>
 
@@ -50,8 +50,8 @@ Compares pages before and after they moved. It needs two `Pages.csv` files, one 
 
 Several old pages can go to one new page. Put each on its own line, with both full addresses.
 
-You get two shares of the clicks a day from before. **Moved to the new address** is what the new page has now. **Kept at both addresses** adds what the old pages still get. The
-[migration report](../../docs/site-migration.md) counts the second one.
+You get two shares of the clicks a day from before. **Moved** is what the new page has now. **Kept** adds what the old pages still get, and it's the one the
+[migration report](../../docs/site-migration.md) counts.
 
 <div data-tool="migration"></div>
 

@@ -244,7 +244,7 @@ of pages that go up and down a lot is rarely taken for an effect. When it comes 
 the same limit of 0.05. So when the p-value is under 0.05 the interval leaves out zero. If you test more than one group against the control
 then the p-values are adjusted with Holm's method. The intervals aren't, so one can leave out zero while `beyond_chance` is false. Go by `beyond_chance` then.
 
-`test new` saves its pairs in the config and the test uses them. The p-value and the interval then come from swapping the two pages of a pair. With 12 pairs or fewer it counts every way to swap them, so there's no chance in the p-value. If you change the groups by hand then change
+`test new` saves its pairs in the config and the test uses them. The p-value and the interval then come from swapping the two pages of a pair. For up to 12 pairs, the toolkit checks every possible swap. Repeating the test gives the same p-value. If you change the groups by hand then change
 `pairs` too, or the pairs aren't used. Without saved pairs the two groups are compared as they are.
 
 The pairs find more when the two pages of a pair rise and fall together. This is 2,000 simulated tests for each size, where the changed pages really got 10% more
