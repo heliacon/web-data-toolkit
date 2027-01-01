@@ -614,14 +614,25 @@ class PageTestRules(Site):
                     P.outcomes(self.cfg)
                 self.assertIn(says, str(said.exception))
 
-    def test_a_column_without_a_heading_is_no_split_amount(self):
+    def test_a_number_without_a_heading_is_always_named(self):
+        """It can be the rest of an amount, and then every figure in the row is wrong."""
         file = self.folder / "orders.csv"; self.cfg["files"] = {"outcomes": str(file)}; page = self.urls[0]
-        for extra in (("1001", "1002"), ("0", "0"), ("7", "123")):
-            file.write_text("date,url,conversions,revenue\n" + "".join(f"2026-06-0{n},{page},{n},{n}0,{one}\n" for n, one in enumerate(extra, 1)))
-            _columns, rows, _told = P.outcomes(self.cfg); self.assertEqual([row[2:] for row in rows], [(1, 10), (2, 20)], extra)
-        file.write_text(f"date,url,conversions,revenue\n2026-06-01,{page},1,12,50\n2026-06-02,{page},1,8,25\n")          # every amount is split, so it isn't a column
-        with self.assertRaisesRegex(P.Unusable, "needs quotes, or the last column needs a heading"):
-            P.outcomes(self.cfg)
+        for heads, rows in (("conversions,revenue", ("1,10,1001", "2,20,1002")), ("conversions,revenue", ("1,12,50", "1,8,25")), ("revenue,conversions", ("1,234.50,4", "2,345.50,3"))):
+            file.write_text(f"date,url,{heads}\n" + "".join(f"2026-06-0{n},{page},{row}\n" for n, row in enumerate(rows, 1)))
+            with self.assertRaisesRegex(P.Unusable, "2 of its 2 rows can't be used.*needs quotes, or the last column needs a heading"):
+                P.outcomes(self.cfg)
+
+    def test_a_note_never_ends_the_orders_while_orders_follow(self):
+        file = self.folder / "orders.csv"; self.cfg["files"] = {"outcomes": str(file)}; page = self.urls[0]
+        start, more = f"date,url,revenue\n2026-06-01,{page},50\n", f"2026-06-02,{page},500\n"
+        for note in ("# Start date of the sale", "# End date moved to Friday", "# Start date: 20260601", "# my note", "#", "# -----"):
+            file.write_text(start + note + "\n" + more); _columns, rows, _told = P.outcomes(self.cfg)
+            self.assertEqual(sum(row[3] for row in rows), 550, note)
+        for odd in ("soon,(other),20 pounds", '"Nov 5, 2026",(other),20 pounds'):
+            file.write_text(start + f"# my note\n{odd}\n" + more)
+            with self.assertRaisesRegex(P.Unusable, "row 4 has a date that can't be read"):
+                P.outcomes(self.cfg)
+        file.write_text(start + "# ----\n# Start date: 20260601\nCountry,Users\nUK,5\n"); self.assertEqual([row[3] for row in P.outcomes(self.cfg)[1]], [50])
 
     def test_the_number_of_a_row_and_the_sum_of_the_file_are_right(self):
         file = self.folder / "orders.csv"; self.cfg["files"] = {"outcomes": str(file)}; page = self.urls[0]

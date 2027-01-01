@@ -232,7 +232,8 @@ GA4.
 | `have more than one row with different values` | Your file has the same page twice with different values. Keep one row for each page |
 | `it needs a full week or more` | The test hasn't run for a week yet or your data stops too early. Wait, or pull the latest days. Don't move the start to before your change, because that counts days when nothing had changed |
 | `more are in a test that hasn't ended` | The message names the test. [Close it](#close-a-test) if it's over |
-| `can't be compared` | Some rows in your orders file have no date or no address that can be read. The message has the first three rows and how much they're worth. Correct them, or take out the ones that belong to no page |
+| `can't be compared` | Some rows in your orders file have no date, address or amount that can be read. The message has the first three rows and how much they're worth. Correct them, or take out the ones that belong to no page |
+| `more cells than there are headings` | Put quotes around an amount with a comma in it, such as `"1,234.50"`. If the file has a column without a heading, give it one |
 | `couldn't be compared, so this test has no result yet` | The metric you chose before the start is in your orders file, and the file can't be used yet. Look at the other CHECK note |
 | `and its rows add up to` | The total in your file isn't the sum of its rows, so part of the export may be missing |
 | `the rows before it are in` | Your orders are in two currencies. Change them to one |

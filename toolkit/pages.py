@@ -540,17 +540,7 @@ def amounts_of(sums, columns):
     return " and ".join(f"{round(value, 2):,g} {name}" for name, column, value in zip(OUTCOMES, columns, sums) if column)
 
 
-SURPLUS = re.compile(r"\d+([.,]\d+)?\s*[^\W\d_]{0,3}[^\w\s]?")
-
-
-def split_amounts(rows, heads, where, when):
-    """The numbers of the rows with a cell too many because an amount in them has a comma, as in 1,234 or 12,50 without quotes.
-    A number past the last heading in every row can also be a column without a name. It's one when the numbers don't fit behind a comma."""
-    over = {row.place: next((cell for cell in row.get(None, ()) if SURPLUS.fullmatch(cell)), None) for row in rows if row.get(when) or row.get(where)}
-    fits = lambda row: re.fullmatch(r"\D*([1-9]\d{0,2},\d{3}([.,]\d+)?|\d+,\d{2})\D*", f"{row.get(heads[-1]) or ''},{over[row.place]}")
-    if over and all(over.values()) and not all(fits(row) for row in rows if row.place in over):
-        return set()
-    return {place for place, cell in over.items() if cell}
+SURPLUS = re.compile(r"\d+([.,]\d+)?\s*[^\W\d_]{0,3}[^\w\s]?")           # a number past the last heading: the rest of 1,234 or 12,50 without quotes, or a column without a name
 
 
 def outcomes(cfg, periods=()):
@@ -565,9 +555,8 @@ def outcomes(cfg, periods=()):
     columns = [next((name for name in names if name in heads), None) for names in (outside.EVENTS, outside.REVENUE)]
     if not any(columns):
         raise ValueError(f"{path} needs a column called conversions or revenue (it has {', '.join(heads)})")
-    rows = outside.first_table(rows)
+    rows = outside.first_table(rows, lambda row: lists.is_address(row.get(where)) or outside.is_day(row.get(when)))
     outside.thousands_or_not(rows, columns, path)
-    split = split_amounts(rows, heads, where, when)
     out, money, comma = [], None, outside.with_commas(rows, columns)              # 1.234 is 1,234 in a file that writes 0,5 for a half
     wrong, lost, nothing, stated, bare, unread, elsewhere, garbled, outlying = [], [0, 0], 0, None, [], 0, [0, 0, 0], 0, 0
     for row in rows:
@@ -584,7 +573,7 @@ def outcomes(cfg, periods=()):
         if outside.total_line(row, where, when):
             stated = stated if day or text else cells                       # with a date it's the total of one day
             continue
-        if not text and place in split:
+        if not text and any(map(SURPLUS.fullmatch, row.get(None, ()))):
             text = "more cells than there are headings, so an amount with a comma in it needs quotes, or the last column needs a heading"
         if not lists.is_address(row.get(where)):
             why = (f"{why} and " if why else "") + (f"an address that can't be read ({row[where]!r})" if row.get(where) else "no address")

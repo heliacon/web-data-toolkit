@@ -550,7 +550,7 @@ class Parts(unittest.TestCase):
             under = ",80\nGrand total,80\n(not set),\n# end of file\n# -----\nNth day,Sessions\n0,5\n"
             write("Landing page,Sessions\n/a,50\n/z,30\n" + under)
             self.assertEqual({key: one[1] for key, one in next(one for one in outside.analytics(cfg) if isinstance(one, dict)).items()}, {"example.com/a": 50, "example.com/z": 30})
-            for heading in ("Landing page,28-day active users", "Nth day,30 days", "Nth week,Sessions", "Nth day,/home,/shop", "Country,GA4 sessions", "Country,Revenue 2026", "Event,Week 1", "Event,Top 10 events", "Country,,Users", "Country,7 day", "Country,Q4"):           # a heading can have a number in it
+            for heading in ("Landing page,28-day active users", "Nth day,30 days", "Nth week,Sessions", "Nth day,/home,/shop", "Country,GA4 sessions", "Country,Revenue 2026", "Event,Week 1", "Event,Top 10 events", "Country,,Users", "Country,7 day", "Country,Q4", "Country,2026,2025"):           # a heading can have a number in it
                 write("Landing page,Sessions\n/a,50\n/z,30\n" + under.replace("Nth day,Sessions\n0,5", heading + "\nUK,4,5"))
                 _path, _count, found, unnamed, *_rest = outside.analytics(cfg)
                 self.assertEqual(({key: one[1] for key, one in found.items()}, unnamed), ({"example.com/a": 50, "example.com/z": 30}, 0), heading)

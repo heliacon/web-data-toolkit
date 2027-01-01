@@ -111,12 +111,15 @@ def is_day(cell):
 def starts_a_table(cells):
     """Whether a row after a note has headings: no amount, no day and no address in front. A row that can't be read isn't a heading, or the rest of the file would go without a word."""
     filled = [cell for cell in cells[1:] if cell]
+    if len(set(filled)) > 1 and all(re.fullmatch(r"20\d\d", cell) for cell in filled) and not lists.is_address(cells[0]):           # Country,2026,2025
+        return True
     return bool(cells[0] and filled) and not lists.is_address(cells[0]) and not any(map(is_day, cells)) and not any(map(is_amount, filled))
 
 
-def first_table(rows):
+def first_table(rows, goes_on=None):
     """The rows of the first table, without the lines of text that start with #. Google Analytics puts those between its tables, and the next table
-    isn't about the same thing. Its lines have the dates of the next table in them, or headings follow. After a note of your own the rows go on."""
+    isn't about the same thing. Its lines have the dates of the next table in them, or headings follow. After a note of your own the rows go on.
+    goes_on says whether a row can only be from the first table. While one of those follows, nothing ends it."""
     cells = [[cell or "" for cell in row.values() if isinstance(cell, str)] for row in rows]
     out, n = [], 0
     while n < len(rows):
@@ -127,9 +130,9 @@ def first_table(rows):
         ruled = dated = False
         while n < len(rows) and (re.match(r"#(\s|-|$)", cells[n][0]) and (ruled or not any(cells[n][1:]))):
             ruled = ruled or bool(re.match(r"#\s*-{3}", cells[n][0]))
-            dated = dated or bool(re.match(r"#\s*(start|end) date\b", cells[n][0], re.I))
+            dated = dated or bool(re.match(r"#\s*(start|end) date:\s*\d{8}\s*$", cells[n][0], re.I))
             n += 1
-        if dated or n < len(rows) and starts_a_table([*cells[n], *rows[n].get(None, ())]):
+        if (dated or n < len(rows) and starts_a_table([*cells[n], *rows[n].get(None, ())])) and not (goes_on and any(map(goes_on, rows[n:]))):
             break
     return out
 
