@@ -171,6 +171,7 @@ class Small(unittest.TestCase):
         self.db.execute("INSERT INTO ai_search_daily SELECT data_date, site_url, search_type, 'total', '', SUM(ai_clicks), SUM(ai_impressions), SUM(all_clicks), SUM(all_impressions) FROM ai_search_daily GROUP BY 1, 2, 3")
         self.db.commit()
         self.cfg["segments"] = {"order": ["guides", "shop"], "other": "other", "patterns": {"guides": "/guides/", "shop": "/shop/"}}
+        fetch.refuse_options("ai_groups", {"grouping": "section"})                 # it has page groups, so it takes another set of them
         rows = {row["group"]: row for row in self.fetch("ai_groups", "2026-11-01", "2026-11-28")["rows"]}
         self.assertEqual(set(rows), {"guides", "shop"})
         for group, row in rows.items():
@@ -549,6 +550,9 @@ class Parts(unittest.TestCase):
             under = ",80\nGrand total,80\n(not set),\n# end of file\n# -----\nNth day,Sessions\n0,5\n"
             write("Landing page,Sessions\n/a,50\n/z,30\n" + under)
             self.assertEqual({key: one[1] for key, one in next(one for one in outside.analytics(cfg) if isinstance(one, dict)).items()}, {"example.com/a": 50, "example.com/z": 30})
+            for heading in ("Landing page,28-day active users", "Nth day,30 days", "Nth week,Sessions"):           # a heading can have a number in it
+                write("Landing page,Sessions\n/a,50\n/z,30\n" + under.replace("Nth day,Sessions", heading))
+                self.assertEqual({key: one[1] for key, one in next(one for one in outside.analytics(cfg) if isinstance(one, dict)).items()}, {"example.com/a": 50, "example.com/z": 30}, heading)
             write("Session source,Sessions\nchatgpt.com,10\ngoogle,20\n" + under.replace(",80\n", "", 1))
             self.assertEqual(outside.derive_visits([{"clicks": 100}], cfg, both, both, [], {})[0][0]["share_of_visits_pct"], 33.33)
             write("Session source,Sessions\nchatgpt.com,5\ngoogle,\nbing,10\n")

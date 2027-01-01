@@ -555,7 +555,7 @@ def outcomes(cfg, periods=()):
     rows = outside.first_table(rows)
     outside.thousands_or_not(rows, columns, path)
     out, money, comma = [], None, outside.with_commas(rows, columns)              # 1.234 is 1,234 in a file that writes 0,5 for a half
-    wrong, lost, nothing, stated, bare, unread, elsewhere = [], [0, 0], 0, None, [], 0, [0, 0, 0]
+    wrong, lost, nothing, stated, bare, unread, elsewhere, garbled, outlying = [], [0, 0], 0, None, [], 0, [0, 0, 0], 0, 0
     for row in rows:
         place, cells, text = row.place, [0, 0], ""
         for index, column in enumerate(columns):
@@ -570,16 +570,18 @@ def outcomes(cfg, periods=()):
         if outside.total_line(row, where, when):
             stated = stated if day or text else cells                       # with a date it's the total of one day
             continue
-        if not text and any(re.fullmatch(r"\d{3}([.,]\d+)?", cell) for cell in row.get(None, ())) and any(cells):
+        if not text and any(re.fullmatch(r"\d+([.,]\d+)?", cell) for cell in row.get(None, ())):
             text = "more cells than there are headings, so an amount with a comma in it needs quotes"
         if not lists.is_address(row.get(where)):
             why = (f"{why} and " if why else "") + (f"an address that can't be read ({row[where]!r})" if row.get(where) else "no address")
         why = " and ".join(filter(None, (why, text)))
-        if why and not any(cells) and not text or text and not row.get(when) and not row.get(where):           # nothing was sold, or it's a line of text under the table
+        if why and not any(cells) and not text or text and not any(cells) and not row.get(when) and not row.get(where):           # nothing was sold, or it's a line of text under the table
             nothing += 1
+            garbled += bool(text)
             continue
         if why and day and periods and not any(first <= day <= last for first, last in periods):           # not in a day that's compared, so it changes nothing
             elsewhere = [elsewhere[0] + 1, *(one + cell for one, cell in zip(elsewhere[1:], cells))]
+            outlying += bool(text)
             continue
         if why:
             wrong.append((place, f"row {place} has {why}"))
@@ -609,9 +611,10 @@ def outcomes(cfg, periods=()):
                        + "; ".join(text for _place, text in wrong[:3]) + (f"; and {len(wrong) - 3} more" if len(wrong) > 3 else "") + ". Write each date as 2026-11-30 and each address as it is on your site, or take out a row that belongs to no page", columns)
     if not out:
         raise ValueError(f"{path} has no rows with an address and a date")
-    told = [f"all {len(out):,} rows of your file with a date and an address are used, with {amounts_of(used, columns)} over all its days and pages" + (f". Another {nothing} {'has' if nothing == 1 else 'have'} no date or no address and no amount" if nothing else "")]
+    told = [f"all {len(out):,} rows of your file with a date and an address are used, with {amounts_of(used, columns)} over all its days and pages" + (f". Another {nothing} {'has' if nothing == 1 else 'have'} no date or no address and no amount{' that can be read' if garbled else ''}" if nothing else "")]
     if elsewhere[0]:
-        told.append(f"{elsewhere[0]} row{' has' if elsewhere[0] == 1 else 's have'} no address that can be read, with {amounts_of(elsewhere[1:], columns)}. {'Its day is' if elsewhere[0] == 1 else 'Their days are'} outside the dates of the test, so nothing in it changes")
+        unreadable = f" and {outlying} amount{'' if outlying == 1 else 's'} that can't be read" if outlying else ""
+        told.append(f"{elsewhere[0]} row{'' if elsewhere[0] == 1 else 's'} can't be used, with {amounts_of(elsewhere[1:], columns)}{unreadable}. {'Its day is' if elsewhere[0] == 1 else 'Their days are'} outside the dates of the test, so nothing in it changes")
     if stated and any(abs(one - other) > max(.01, .001 * abs(one)) for one, other, column in zip(stated, whole, columns) if column):
         told.append(f"CHECK: the line with the total in your file says {amounts_of(stated, columns)} and its rows add up to {amounts_of(whole, columns)}, so see whether the file has every row")
     return columns, out, told

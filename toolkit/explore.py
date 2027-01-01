@@ -46,6 +46,15 @@ def derive_expected(raw, cfg, a, b, excluded, ndays):
                                     *([f"the {LISTED} searches with the most impressions are listed"] if len(out) > LISTED else [])]
 
 
+def derive_expected_if_known(raw, cfg, a, b, excluded, ndays):
+    """The same, unless most of this page's own impressions have no position, whatever the rest of the site has."""
+    mine = [row for row in raw if row["url"].split("#")[0] == this_page(cfg)]
+    every, known = (sum(row[name] or 0 for row in mine) for name in ("all_impressions", "impressions"))
+    if known < R.MOSTLY * every:
+        raise ValueError(f"{'only ' + format(100 * known / every, '.1f') + '%' if known else 'none'} of this page's impressions have a position in your data, and this needs {R.MOSTLY:.0%}")
+    return R.from_positions(derive_expected)(raw, cfg, a, b, excluded, ndays)
+
+
 def competing_sql(cfg, d, a, b, excluded, st):
     where, mine = R._common(cfg, d, a, a, excluded, st) + f" AND {named(d)}", same_page(d, this_page(cfg))
     return (f"SELECT url, query, SUM(clicks) AS clicks, SUM(impressions) AS impressions, {R.positions('sum_position')} FROM {d.table(URL)} WHERE {where} "
@@ -98,7 +107,7 @@ def derive_page_index(raw, cfg, a, b, excluded, ndays):
 
 
 R.REPORTS.update({
-    "page_expected": Report(expected_sql, derive_expected, "one page (--page): each search's click rate against your own usual one for that position", plan=one_period, table=URL, needs="page"),
+    "page_expected": Report(expected_sql, derive_expected_if_known, "one page (--page): each search's click rate against your own usual one for that position", plan=one_period, table=URL, days=R.days_with_places, needs="page"),
     "page_competing": Report(competing_sql, derive_competing, "one page (--page): your other pages that show for the same searches", plan=one_period, table=URL, needs="page"),
     "page_index": Report(index_sql, derive_page_index, "one page (--page): whether it's indexed and what Google saw (local copy; needs basic_index_check.py)", plan=lambda *asked: I.only_current(*asked), table="index_status", days=lambda *asked: I.pages_checked(*asked), local=True, needs="page"),
     "query_related": Report(related_sql, derive_related, "one search (--query): other searches that show the same pages", plan=one_period, table=URL, needs="query"),

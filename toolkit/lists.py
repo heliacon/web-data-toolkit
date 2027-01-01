@@ -96,23 +96,21 @@ def table(path):
     if content.lstrip(b"\xef\xbb\xbf \r\n\t")[:1] == b"<":
         return ["url", "lastmod"], sitemap(content, path)
     text = content.decode("utf-16" if content[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig", "replace")
-    numbered = [(n, line) for n, line in enumerate(text.splitlines(True), 1) if line.strip()]
-    at, lines = [n for n, _line in numbered], [line for _n, line in numbered]
-    while lines and lines[0].startswith("#"):             # Google Analytics puts notes above the table
-        del lines[0], at[0]
-    if not lines:
-        raise ValueError(f"{path} is empty")
-    told = re.fullmatch(r"sep=(.)\s*", lines[0]) if lines else None           # Excel writes this
-    lines, at = (lines[1:], [n - 1 for n in at[1:]]) if told else (lines, at)
+    lines, first = text.splitlines(True), 1
+    while lines and (not lines[0].strip() or lines[0].startswith("#")):             # Google Analytics puts notes above the table
+        del lines[0]
+        first += 1
+    told = re.fullmatch(r"sep=(.)\s*", lines[0]) if lines else None           # Excel writes this, and doesn't count it as a row
+    lines = lines[1:] if told else lines
+    while told and lines and not lines[0].strip():
+        del lines[0]
+        first += 1
     if not lines:
         raise ValueError(f"{path} is empty")
     mark = told[1] if told else max(",;\t", key=lines[0].count)
-    rows, places, read, broken, reader = [], [], 0, 0, csv.reader(lines, delimiter=mark if mark in lines[0] else ",")
-    for row in reader:                                    # a line break inside quotes makes one row of two lines
-        place, broken, read = at[read] - broken, broken + reader.line_num - read - 1, reader.line_num
-        if any(cell.strip() for cell in row):
-            rows.append([cell.strip() for cell in row])
-            places.append(place)
+    # An empty line is a row in a spreadsheet and a line break inside quotes isn't, and the reader sees both the same way.
+    found = [(place, [cell.strip() for cell in row]) for place, row in enumerate(csv.reader(lines, delimiter=mark if mark in lines[0] else ","), first) if any(cell.strip() for cell in row)]
+    places, rows = [place for place, _row in found], [row for _place, row in found]
     if any(is_address(cell) for cell in rows[0]):
         heads = [str(n) for n in range(len(rows[0]))]
     else:

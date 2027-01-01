@@ -92,6 +92,11 @@ def number(text, path, what, whole=False, comma=False, percent=False):
     return -value if hit["open"] or hit["sign"] == "-" or hit["within"] or hit["inner"] else value
 
 
+def like_heading(cell):
+    """Whether this can be the name of a column. One can have a number in it, such as 28-day active users or 30 days, and an amount or an address can't be one."""
+    return bool(cell) and not lists.is_address(cell) and (not re.search(r"\d", cell) or bool(re.search(r"\d+[\s-]days?\b", cell, re.I)) or len(re.findall(r"[^\W\d_]{2,}", cell)) > 2)
+
+
 def first_table(rows):
     """The rows of the first table, without the lines of text that start with #. Google Analytics puts those between its tables, and the next table
     isn't about the same thing. It starts with headings, so after a note of your own the rows go on."""
@@ -106,7 +111,7 @@ def first_table(rows):
             ruled = ruled or bool(re.match(r"#\s*-{3}", cells[n][0]))
             n += 1
         ruled = False
-        if n < len(rows) and len(cells[n]) > 1 and all(cells[n]) and not any(re.search(r"\d", cell) for cell in cells[n][1:]) and not lists.is_address(cells[n][0]):
+        if n < len(rows) and len(cells[n]) > 1 and cells[n][0] and not lists.is_address(cells[n][0]) and all(map(like_heading, cells[n][1:])):
             break
     return out
 

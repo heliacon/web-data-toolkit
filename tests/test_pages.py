@@ -582,7 +582,8 @@ class PageTestRules(Site):
     def test_lines_that_sold_nothing_or_are_outside_the_test_take_nothing_away(self):
         self.pair_up(); self.orders(); file = self.folder / "orders.csv"; rows = file.read_text(); plain = self.row(self.run_it("test", "t"), "conversions")
         for more, says in (("Exported 2026-12-01,,\n", "Another 1 has no date"), ("(other),(other),0\n", "Another 1 has no date"), ("Total,,n.a.\n", "all 280 rows"), ("Totals:,,280\n", "all 280 rows"),
-                           ("2025-01-01,(not set),7\n", "Its day is outside the dates of the test"), ("# a note,,\n", "all 280 rows"), ("2026-06-01,Total,20\n2026-06-02,Total,20\n", "all 280 rows")):
+                           ("2025-01-01,(not set),7\n", "Its day is outside the dates of the test"), ("# a note,,\n", "all 280 rows"), ("2026-06-01,Total,20\n2026-06-02,Total,20\n", "all 280 rows"),
+                           (f"2025-01-01,{self.urls[0]},soon\n", "1 row can't be used, with 0 conversions and 1 amount that can't be read. Its day is outside"), (",,soon\n", "Another 1 has no date or no address and no amount that can be read")):
             with self.subTest(more=more):
                 file.write_text(rows + more); result = self.run_it("test", "t"); said = " ".join(result["notes"])
                 self.assertEqual(self.row(result, "conversions"), plain); self.assertIn(says, said); self.assertNotIn("CHECK: the line with the total", said)
@@ -602,9 +603,19 @@ class PageTestRules(Site):
             file.write_text(rows + more)
             self.assertIn(says, self.withheld(self.run_it("test", "t")))
 
+    def test_sales_next_to_an_amount_that_cannot_be_read_are_never_dropped(self):
+        file = self.folder / "orders.csv"; self.cfg["files"] = {"outcomes": str(file)}; page = self.urls[0]
+        for more, says in ((",,7,soon", "row 3 has no date and no address and an amount that can't be read ('soon' for revenue)"), (f"2026-06-01,{page},2,12,50", "row 3 has more cells than there are headings"),
+                           (f"2026-06-01,{page},1,234,99.50", "row 3 has more cells than there are headings"), (f"2026-06-01,{page},0,0,50", "row 3 has more cells than there are headings")):
+            with self.subTest(more=more):
+                file.write_text(f"date,url,conversions,revenue\n2026-06-01,{page},3,10\n{more}\n")
+                with self.assertRaises(P.Unusable) as said:
+                    P.outcomes(self.cfg)
+                self.assertIn(says, str(said.exception))
+
     def test_the_number_of_a_row_and_the_sum_of_the_file_are_right(self):
         file = self.folder / "orders.csv"; self.cfg["files"] = {"outcomes": str(file)}; page = self.urls[0]
-        for before, place in (("", 3), ("\n\n", 5), ("# report\n\n", 5), ('\n2026-06-01,"a\nb",0\n', 5)):
+        for before, place in (("", 3), ("\n\n", 5), ("# report\n\n", 5), ('\n2026-06-01,"a\nb",0\n', 5), ('2026-06-01,"a\n\nb",0\n', 4)):
             with self.subTest(before=before):
                 file.write_text(f"date,url,conversions\n{before}2026-06-01,{page},3\nsoon,{page},2\n,,5\n" if not before.startswith("#") else f"{before}date,url,conversions\n2026-06-01,{page},3\nsoon,{page},2\n,,5\n")
                 with self.assertRaises(P.Unusable) as said:

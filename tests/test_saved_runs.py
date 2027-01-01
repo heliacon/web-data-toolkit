@@ -387,6 +387,10 @@ class UsedOptions(Saved):
         code, _said, error = self.go("render", str(folder), config=config)
         self.assertEqual(code, 1); self.assertIn("isn't whole", error)
 
+    def test_a_number_that_is_far_too_large_is_said_in_words(self):
+        code, _said, error = self.go("refresh", "--days", "999999999999", config=self.site("mine"))
+        self.assertEqual(code, 1); self.assertNotIn("Traceback", error); self.assertTrue(error.strip())
+
     def test_a_report_refuses_an_option_of_another_report(self):
         config = self.site("a")
         for action in ("run", "sql", "portfolio"):

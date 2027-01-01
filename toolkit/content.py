@@ -102,10 +102,15 @@ def derive_gaps(raw, cfg, a, b, excluded, ndays):
             page[1] += row["position_sum"] or 0
             page[3] += R.placed(row)
             topic["queries"][row["query"]] = topic["queries"].get(row["query"], 0) + (row["impressions"] or 0)
-    out, clear = [], 0
+    out, clear, unsure = [], 0, 0
     for name, topic in topics.items():
         (clicks, shown, places, placed), before = topic["now"], topic["prev"][1]
-        if name == "(no topic)" or shown < LEAST or not placed or places / placed + 1 <= WEAK or shown / days["now"] < (1 + GROWN / 100) * before / days["prev"]:
+        if name == "(no topic)" or shown < LEAST or shown / days["now"] < (1 + GROWN / 100) * before / days["prev"]:
+            continue
+        if placed < R.MOSTLY * shown:                          # a weak position is a claim about most of its impressions
+            unsure += 1
+            continue
+        if places / placed + 1 <= WEAK:
             continue
         most, at, written, sure = max(topic["pages"].items(), key=lambda item: (item[1][0], item[0]))[1]
         page = max(written, key=lambda name: (written[name], name))
@@ -121,7 +126,8 @@ def derive_gaps(raw, cfg, a, b, excluded, ndays):
                           f"a topic is listed when it has {LEAST} impressions or more, {GROWN}% more a day than before, an average position past {WEAK} and no page with {CLEAR:.0%} of its impressions",
                           "Search Console only knows the searches your site already appeared for, so a topic you have nothing about isn't here at all",
                           "more impressions can also come from the season or from a better position. Add --compare yoy to take the season out",
-                          *([f"{clear} growing topic{'s have' if clear > 1 else ' has'} a weak position and a clear page, so there the page needs work and not a new one"] if clear else [])]
+                          *([f"{clear} growing topic{'s have' if clear > 1 else ' has'} a weak position and a clear page, so there the page needs work and not a new one"] if clear else []),
+                          *([f"CHECK: {unsure} growing topic{' is' if unsure == 1 else 's are'} left out, because fewer than half of {'its' if unsure == 1 else 'their'} impressions have a position in your data"] if unsure else [])]
 
 
 # ---------- links between your pages ----------
@@ -299,7 +305,7 @@ def derive_calendar(raw, cfg, a, b, excluded, ndays):
 R.REPORTS.update({
     "page_list": Report(page_list_sql, derive_page_list, "every page in your data or in your own list (--file): clicks, impressions, and when Google first and last showed it", plan=lambda *asked: I.only_current(*asked), table=URL),
     "content_gaps": Report(gaps_sql, derive_gaps, "topics that grow, where you're past page one and no page of yours is the clear one", table=URL),
-    "internal_links": Report(links_sql, R.from_positions(derive_links, 0), "one page (--page): your pages that could link to it, from the searches they share (--file with a crawl leaves out links that exist)", plan=lambda *asked: I.only_current(*asked), table=URL, needs="page"),
+    "internal_links": Report(links_sql, R.from_positions(derive_links, 0), "one page (--page): your pages that could link to it, from the searches they share (--file with a crawl leaves out links that exist)", plan=lambda *asked: I.only_current(*asked), table=URL, days=R.days_with_places, needs="page"),
     "orphan_pages": Report(orphans_sql, derive_orphans, "pages that Google shows and no other page links to (--file with a crawler's list of links)", plan=plan_orphans, table=URL),
     "seasonal_calendar": Report(calendar_sql, derive_calendar, "when each topic starts to rise and peaks, from two full years or more", plan=plan_calendar),
 })

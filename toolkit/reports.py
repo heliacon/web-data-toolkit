@@ -189,7 +189,7 @@ def place_note(raw):
 
 def from_positions(derive, needs=MOSTLY, least=10):
     """A report that only reads the rows with a known position. It says how much that is, and with less than it needs there's no result:
-    what's left can be a few days or a few kinds of search, and the estimates would be for those."""
+    what's left can be a few days or a few kinds of search, and the estimates would be for those. A comparison with less than it needs isn't read."""
     def derived(raw, cfg, a, b, excluded, ndays, **more):
         notes = []
         for period, where in (("now", "in these dates"), ("prev", "in the comparison")):
@@ -201,6 +201,9 @@ def from_positions(derive, needs=MOSTLY, least=10):
                     raise ValueError(f"only {share}, and this needs {needs:.0%}" if known else f"none of the impressions {where} have a position in your data")
                 there, days = ndays.get(PLACED, {}).get(period, 0), ndays.get(URL, {}).get(period, 0)
                 notes.append(f"CHECK: {share}" + (f", on {there} of the {days} days" if there < days else "") + ". The rest and their clicks are left out")
+                if period == "prev" and known < needs * every:
+                    raw = [row for row in raw if row.get("period", "now") != "prev"]
+                    notes[-1] = f"CHECK: {'only ' if known else ''}{share}, and a comparison needs {needs:.0%}. So nothing is compared with it"
         rows, told = derive([row for row in raw if row["impressions"] and row["impressions"] >= least], cfg, a, b, excluded, ndays, **more)
         return rows, [*notes, *told]
     return derived
@@ -570,7 +573,7 @@ def ctr_drivers(cfg, d, a, b, excluded, st):
                  f"FROM {d.table(SITE)} WHERE {_common(cfg, d, a, b, excluded, st)} GROUP BY 1, 2")
     bucket_case = " ".join(f"WHEN position_sum / NULLIF(placed, 0) + 1 < {high} THEN '{label}'" for _low, high, label in BUCKETS)
     return (f"SELECT CASE WHEN q = '(anonymised)' THEN 'anonymised' WHEN position_sum IS NULL THEN '{NO_POSITION}' {bucket_case} ELSE '21+' END AS bucket, period, "
-            f"SUM(clicks) AS clicks, SUM(impressions) AS impressions FROM ({per_query}) t GROUP BY 1, 2")
+            f"SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(placed) AS placed FROM ({per_query}) t GROUP BY 1, 2")
 
 
 def derive_ctr_drivers(raw, cfg, a, b, excluded, ndays):
@@ -597,6 +600,11 @@ def derive_ctr_drivers(raw, cfg, a, b, excluded, ndays):
         unknown = [f"{100 * buckets[NO_POSITION][period][1] / total:.3g}% {when}" for period, total, when in (("prev", impressions_prev_total, "before"), ("now", impressions_now_total, "now"))]
         why = "Discover and Google News have no positions" if cfg.get("_search_type") in NO_QUERIES else f"some searches have no known position in your data. They have {' and '.join(unknown)} of the impressions"
         return [], [f"{ctr_text}. It can't be split by position, because {why}"]
+    for period, when in (("prev", "before"), ("now", "now")):
+        named_rows = [row for row in raw if row["period"] == period and row["bucket"] != "anonymised"]
+        shown, known = (sum(row.get(name, row["impressions"]) or 0 for row in named_rows) for name in ("impressions", "placed"))
+        if known < MOSTLY * shown:                             # the bucket of a search would be from a few of its days
+            return [], [f"{ctr_text}. It can't be split by position, because only {100 * known / shown:.3g}% of the impressions {when} have a position in your data"]
     bucket_order = [label for _low, _high, label in BUCKETS] + ["anonymised"]
     rows, from_mix, from_rate, from_anonymised = [], 0.0, 0.0, 0.0
     for bucket in sorted(buckets, key=lambda bucket: bucket_order.index(bucket) if bucket in bucket_order else 99):

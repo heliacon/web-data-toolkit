@@ -334,7 +334,7 @@ class Examples(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory(); cls.folder = pathlib.Path(cls.tmp.name)
-        for make in (showcase.make_years, showcase.make_moved, showcase.make_growth):
+        for make in (showcase.make_years, showcase.make_moved, showcase.make_growth, showcase.make_mixed):
             make(cls.folder)
 
     @classmethod
@@ -380,13 +380,13 @@ class Examples(unittest.TestCase):
         self.assertAlmostEqual(found.figures("move_clicks")["rest_pct"], 100, delta=1)
         self.assertNotIn("delete", " ".join(text for text, _source in found.items))
 
-    def without_positions(self, where):
+    def without_positions(self, where, since="2026-11-02", example="growth"):
         """A copy of the shop with no position in some of its rows, and its context."""
-        shutil.copy(self.folder / "growth.db", self.folder / "holes.db")
+        shutil.copy(self.folder / f"{example}.db", self.folder / "holes.db")
         with contextlib.closing(sqlite3.connect(self.folder / "holes.db")) as db, db:
             for table, column in (("searchdata_url_impression", "sum_position"), ("searchdata_site_impression", "sum_top_position")):
-                db.execute(f"UPDATE {table} SET {column} = NULL WHERE data_date >= '2026-11-02' AND {where}")
-        cfg = json.loads((self.folder / "growth.json").read_text()); cfg["sqlite_db"] = str(self.folder / "holes.db"); (self.folder / "holes.json").write_text(json.dumps(cfg))
+                db.execute(f"UPDATE {table} SET {column} = NULL WHERE data_date >= '{since}' AND {where}")
+        cfg = json.loads((self.folder / f"{example}.json").read_text()); cfg["sqlite_db"] = str(self.folder / "holes.db"); (self.folder / "holes.json").write_text(json.dumps(cfg))
         return self.ctx("holes", *showcase.LAST_28)
 
     def test_days_without_a_position_do_not_make_an_estimate_smaller(self):
@@ -408,9 +408,42 @@ class Examples(unittest.TestCase):
                 ctx["run"](report, *showcase.LAST_28)
         self.assertTrue(any("The rest and their clicks are left out" in note for note in ctx["run"]("page_queries", *showcase.LAST_28)["notes"]))
 
+    def test_one_page_says_what_its_positions_cover(self):
+        page = next(row["page"] for row in self.ctx("growth", *showcase.LAST_28)["run"]("ctr_gap", *showcase.LAST_28)["rows"] if row["level"] == "query")
+        asked = lambda ctx: ctx["run"]("page_expected", *showcase.LAST_28, page=page)
+        whole = asked(self.ctx("growth", *showcase.LAST_28)); self.assertFalse([note for note in whole["notes"] if "have a position" in note])
+        some = asked(self.without_positions("data_date <= '2026-11-12'"))
+        self.assertTrue([note for note in some["notes"] if "have a position in your data" in note], some["notes"])
+        with self.assertRaisesRegex(SystemExit, "of this page's impressions have a position in your data, and this needs 50%"):
+            asked(self.without_positions(f"query IN (SELECT query FROM searchdata_url_impression WHERE url = '{page}')"))
+        with self.assertRaisesRegex(SystemExit, "have a position in your data, and this needs 50%"):
+            asked(self.without_positions("data_date <= '2026-11-28'"))
+
+    def test_links_name_the_days_that_have_a_position(self):
+        page = next(row["page"] for row in self.ctx("growth", *showcase.LAST_28)["run"]("ctr_gap", *showcase.LAST_28)["rows"] if row["level"] == "query")
+        notes = self.without_positions("data_date BETWEEN '2026-11-02' AND '2026-11-20'")["run"]("internal_links", *showcase.LAST_28, page=page)["notes"]
+        self.assertRegex(" ".join(notes), r"on 9 of the 28 days")
+
+    def test_a_comparison_with_few_positions_is_not_an_old_position(self):
+        rows = lambda ctx: ctx["run"]("traffic_scenarios", *showcase.LAST_28)
+        whole, holes = rows(self.ctx("growth", *showcase.LAST_28)), rows(self.without_positions("data_date < '2026-11-01'", since="2026-10-01"))
+        back = lambda result: [row for row in result["rows"] if "back" in row["scenario"]]
+        self.assertTrue(back(whole)); self.assertEqual(back(holes), [])
+        self.assertIn("a comparison needs 50%. So nothing is compared with it", " ".join(holes["notes"]))
+        self.assertEqual([row for row in whole["rows"] if "position 8" in row["scenario"]], [row for row in holes["rows"] if "position 8" in row["scenario"]])
+
+    def test_a_topic_with_few_positions_is_not_called_weak(self):
+        found = self.without_positions("data_date BETWEEN '2026-11-02' AND '2026-11-27'", example="mixed")["run"]("content_gaps", *showcase.LAST_28)
+        self.assertEqual(found["rows"], []); self.assertRegex(" ".join(found["notes"]), r"CHECK: \d+ growing topics? (is|are) left out, because fewer than half of (its|their) impressions have a position")
+
+    def test_the_click_rate_is_not_split_by_a_few_positions(self):
+        found = self.without_positions("data_date BETWEEN '2026-11-02' AND '2026-11-27'")["run"]("ctr_drivers", *showcase.LAST_28)
+        self.assertEqual(found["rows"], []); self.assertRegex(found["notes"][0], r"It can't be split by position, because only \d[\d.]*% of the impressions now have a position")
+
     def test_growth_counts_the_impressions_without_a_position(self):
         rows = lambda ctx: {row["topic"]: (row["impressions_per_day_now"], row["change_pct"]) for row in ctx["run"]("content_gaps", *showcase.LAST_28)["rows"]}
-        whole, holes = rows(self.ctx("growth", *showcase.LAST_28)), rows(self.without_positions("data_date % 2 = 0 OR data_date LIKE '%1'"))
+        whole, holes = rows(self.ctx("mixed", *showcase.LAST_28)), rows(self.without_positions("data_date LIKE '%1'", example="mixed"))
+        self.assertGreater(len(whole.keys() & holes.keys()), 4)
         for topic in whole.keys() & holes.keys():
             self.assertEqual(whole[topic], holes[topic])
 

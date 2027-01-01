@@ -155,7 +155,7 @@ def derive_scenarios(raw, cfg, a, b, excluded, ndays):
                  "low and high are not limits, and one query often ends up outside them. The rows for all are safer, and the truth is usually nearer to the low figure than to the high one",
                  f"to position 8 starts from places {FROM[0]} to {FROM[-1]}, and back to the old position takes the queries that are {FELL} place or more below the comparison period. Both need {LEAST} impressions or more",
                  "half the CTR gap closed takes the queries that ctr_gap lists, with one page for each. Some searches never get many clicks, so look at the results page first",
-                 *([] if before else ["there's nothing to go back to: the comparison period has no named queries"]),
+                 *([] if before else ["there's nothing to go back to: the comparison period has no named queries to compare with"]),
                  *(f"{left_out[why]} left out, {text}" for why, text in (("unknown", "because you have too few other queries at the position to compare with"),
                    ("switched", "because Google shows another page for the query now, so the old position was another page's"), ("there", "because another page of yours is already at that position or better")) if left_out[why]),
                  *([f"the {LISTED} biggest queries of each are listed, and the row for all has every one"] if any(len(entries) > LISTED for entries in found.values()) else []),

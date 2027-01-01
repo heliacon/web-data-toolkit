@@ -42,7 +42,7 @@ NO_BREAK_NOTE = ("forecast", "weekly", "index_status", "index_changes", "sitemap
 # The options that only some reports read, and the reports that set the dates they compare themselves.
 ONLY_FOR = {"day": ("outlier_drivers",), "segment": ("segment_drill",), "years": ("seasonality",), "query_grouping": ("query_groups",), "days": ("forecast",),
             "file": ("page_list", "internal_links", "orphan_pages", "moved_pages", "moved_weeks", "moved_index", "analytics_compare", "wrong_page", "page_value", "ai_visits")}
-GROUPED = ("contribution", "reach", "update_windows", "page_lifecycle", "segment_drill", "daily_segments", "segment_helper", "page_value", "update_recovery", "new_pages", "moved_pages", "moved_weeks")
+GROUPED = ("contribution", "reach", "update_windows", "page_lifecycle", "segment_drill", "daily_segments", "segment_helper", "page_value", "update_recovery", "new_pages", "moved_pages", "moved_weeks", "ai_groups")
 OWN_COMPARISON = ("outlier_drivers", "update_windows", "update_drivers", "yoy_monthly", "seasonality")
 BOTH_PERIODS = ("daily_segments", "content_gaps")          # these read all the days there are, whatever the comparison
 
