@@ -85,6 +85,9 @@ def warnings(series, rows, cfg, window, wanted=None, excluded=(), search_type="W
                 out.append(f"{words} has nothing for these filters.")
             elif there < expected:
                 out.append(f"{words} has data for {there} of its {expected} days. The averages use the days with data.")
+        shown, placed = (sum(series[period][key]) for key in ("impressions", "placed"))
+        if 0 < placed < shown:
+            out.append(f"{words} has a position for {min(99.9, round(100 * placed / shown, 1)):g}% of its impressions, and the average position is only for those.")
     if len(dates) == 2 and (dates["current"][0] - dates["comparison"][0]).days % 7:
         out.append("The two periods don't start on the same weekday, so weekends can make a difference. A multiple of 7 days avoids that.")
     found, _barred = unsafe(cfg, window)

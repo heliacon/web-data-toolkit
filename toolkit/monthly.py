@@ -6,7 +6,7 @@ from .events import breaks_in
 from .findings import Findings, as_number
 from .headlines import REAL, SAYS, matched_weekdays, unsafe
 from .measures import series_of, tests_of, uneven
-from .opportunities import coverage as of_days, days_asked, enough, opportunities
+from .opportunities import coverage as of_days, days_asked, enough, few, opportunities
 from .reports import NO_QUERIES, events_between, D
 
 AGAINST = {"previous": "the same number of days before", "yoy": "the same weekdays last year"}
@@ -138,7 +138,7 @@ def monthly_report(ctx, top=3):
         short = next((side for side in sides if not enough(*side[:2])), None)
         if short:
             pages = []
-            findings.add(f"Page data for {short[0]} of {short[1]} days{short[2]}. The pages that gained and lost most are withheld.", "movers", "month_movers_withheld", **of_days(*short[:2]), period="comparison" if short[2] else "current")
+            findings.add(f"{few(*short)}. The pages that gained and lost most are withheld.", "movers", "month_movers_withheld", **of_days(*short[:2]), period="comparison" if short[2] else "current")
     for name, up in (("winners", True), ("losers", False)):
         found = sorted((row for row in pages if (row["clicks_change_per_day"] > 0) == up), key=lambda row: (-abs(row["clicks_change_per_day"]), row["key"]))[:top]
         if found:

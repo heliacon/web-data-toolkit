@@ -117,7 +117,8 @@ def verdicts_of(series, days, alpha, tested=None):
             return "beyond normal variation"
         raw = (now - prev) / (100 if key == "ctr" else 1)           # the tile has CTR in percent
         return "the weekdays differ" if raw * matched < 0 else "partly the weekdays" if uneven(raw, matched) else "beyond normal variation"
-    return {key: "too few days to tell" if lowest >= alpha else "no clear change" if test["p"] >= alpha else real(key, test["diff"])
+    placed = stats.enough_placed(*((series[name]["impressions"], series[name]["placed"]) for name in ("now", "prev")))
+    return {key: "few positions" if key == "position" and not placed else "too few days to tell" if lowest >= alpha else "no clear change" if test["p"] >= alpha else real(key, test["diff"])
             for key, test in tests.items()}
 
 

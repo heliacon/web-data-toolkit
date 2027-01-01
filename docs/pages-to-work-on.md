@@ -61,7 +61,10 @@ An estimate for a month needs page data on at least 7 days and on at least half 
 and it says `Page data for 1 of 29 days. Monthly opportunities withheld.` A single Sunday can't tell you what a month is worth.
 Index problems are still counted.
 
-A page that's losing clicks is measured over 12 weeks, so that estimate has [its own rule](content-decay.md). In `findings.json` each estimate has its
+The estimates also need a position for at least half of the impressions. Without one nobody can say what click rate to expect. When part of your
+data has no position then the estimate uses the days that have one, and a CHECK note says how many that is.
+
+A page that's losing clicks is measured over 12 weeks, so that estimate has [its own rule](content-decay.md). It's still listed when you ask for only a few days and all of them have data. In `findings.json` each estimate has its
 `coverage`, which is the days with page data and the days they're out of.
 
 ## Don't add the numbers up

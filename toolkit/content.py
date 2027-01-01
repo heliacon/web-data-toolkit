@@ -78,8 +78,8 @@ def derive_page_list(raw, cfg, a, b, excluded, ndays):
 # ---------- topics without a page ----------
 
 def gaps_sql(cfg, d, a, b, excluded, st):
-    return (f"SELECT url, query, {R._period_col(d, a)} AS period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_position) AS position_sum FROM {d.table(URL)} "
-            f"WHERE {R._common(cfg, d, a, b, excluded, st)} AND {named(d)}{I.not_brand(cfg, d)} AND sum_position IS NOT NULL GROUP BY 1, 2, 3")
+    return (f"SELECT url, query, {R._period_col(d, a)} AS period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, {R.positions('sum_position')} FROM {d.table(URL)} "
+            f"WHERE {R._common(cfg, d, a, b, excluded, st)} AND {named(d)}{I.not_brand(cfg, d)} GROUP BY 1, 2, 3")
 
 
 def derive_gaps(raw, cfg, a, b, excluded, ndays):
@@ -92,28 +92,29 @@ def derive_gaps(raw, cfg, a, b, excluded, ndays):
     if not days.get("now") or not days.get("prev"):
         raise ValueError("this needs data in both periods, because it looks for topics that grow")
     for row in raw:
-        topic = topics.setdefault(names[row["query"]], {"now": [0, 0, 0.0], "prev": [0, 0, 0.0], "pages": {}, "queries": {}})
-        for index, name in enumerate(("clicks", "impressions", "position_sum")):
-            topic[row["period"]][index] += row[name] or 0
+        topic = topics.setdefault(names[row["query"]], {"now": [0, 0, 0.0, 0], "prev": [0, 0, 0.0, 0], "pages": {}, "queries": {}})
+        for index, value in enumerate((row["clicks"], row["impressions"], row["position_sum"], R.placed(row))):
+            topic[row["period"]][index] += value or 0
         if row["period"] == "now":
-            page = topic["pages"].setdefault(lists.url_key(row["url"], cfg.get("host", "")), [0, 0.0, {}])
+            page = topic["pages"].setdefault(lists.url_key(row["url"], cfg.get("host", "")), [0, 0.0, {}, 0])
             page[2][I.page_of(row["url"])] = page[2].get(I.page_of(row["url"]), 0) + (row["impressions"] or 0)
             page[0] += row["impressions"] or 0
             page[1] += row["position_sum"] or 0
+            page[3] += R.placed(row)
             topic["queries"][row["query"]] = topic["queries"].get(row["query"], 0) + (row["impressions"] or 0)
     out, clear = [], 0
     for name, topic in topics.items():
-        (clicks, shown, places), before = topic["now"], topic["prev"][1]
-        if name == "(no topic)" or shown < LEAST or places / shown + 1 <= WEAK or shown / days["now"] < (1 + GROWN / 100) * before / days["prev"]:
+        (clicks, shown, places, placed), before = topic["now"], topic["prev"][1]
+        if name == "(no topic)" or shown < LEAST or not placed or places / placed + 1 <= WEAK or shown / days["now"] < (1 + GROWN / 100) * before / days["prev"]:
             continue
-        most, at, written = max(topic["pages"].items(), key=lambda item: (item[1][0], item[0]))[1]
+        most, at, written, sure = max(topic["pages"].items(), key=lambda item: (item[1][0], item[0]))[1]
         page = max(written, key=lambda name: (written[name], name))
         if most >= CLEAR * shown:
             clear += 1
             continue
         out.append({"topic": name, "queries": len(topic["queries"]), "impressions_per_day_now": round(shown / days["now"], 1), "impressions_per_day_prev": round(before / days["prev"], 1),
-                    "change_pct": R.pct(shown / days["now"] - before / days["prev"], before / days["prev"], 1), "clicks": clicks, "position": round(places / shown + 1, 1), "pages": len(topic["pages"]),
-                    "main_page": page, "main_page_share_pct": R.pct(most, shown, 1), "main_page_position": round(at / most + 1, 1),
+                    "change_pct": R.pct(shown / days["now"] - before / days["prev"], before / days["prev"], 1), "clicks": clicks, "position": round(places / placed + 1, 1), "pages": len(topic["pages"]),
+                    "main_page": page, "main_page_share_pct": R.pct(most, shown, 1), "main_page_position": round(at / sure + 1, 1) if sure else None,
                     "examples": " | ".join(sorted(topic["queries"], key=lambda query: (-topic["queries"][query], query))[:3])})
     out.sort(key=lambda row: (row["impressions_per_day_prev"] - row["impressions_per_day_now"], row["topic"]))
     return out[:LISTED], [I.brand_note(cfg), NAMED_NOTE,
@@ -126,8 +127,8 @@ def derive_gaps(raw, cfg, a, b, excluded, ndays):
 # ---------- links between your pages ----------
 
 def links_sql(cfg, d, a, b, excluded, st):
-    return (f"SELECT url, query, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_position) AS position_sum FROM {d.table(URL)} WHERE {R._common(cfg, d, a, a, excluded, st)} "
-            f"AND {named(d)}{I.not_brand(cfg, d)} AND sum_position IS NOT NULL GROUP BY 1, 2 HAVING SUM(impressions) >= {I.LEAST_QUERY_IMPRESSIONS}")
+    return (f"SELECT url, query, {I.KNOWN} FROM {d.table(URL)} WHERE {R._common(cfg, d, a, a, excluded, st)} "
+            f"AND {named(d)}{I.not_brand(cfg, d)} GROUP BY 1, 2 HAVING SUM(impressions) >= {I.LEAST_QUERY_IMPRESSIONS}")
 
 
 def links_file(cfg):
@@ -298,7 +299,7 @@ def derive_calendar(raw, cfg, a, b, excluded, ndays):
 R.REPORTS.update({
     "page_list": Report(page_list_sql, derive_page_list, "every page in your data or in your own list (--file): clicks, impressions, and when Google first and last showed it", plan=lambda *asked: I.only_current(*asked), table=URL),
     "content_gaps": Report(gaps_sql, derive_gaps, "topics that grow, where you're past page one and no page of yours is the clear one", table=URL),
-    "internal_links": Report(links_sql, derive_links, "one page (--page): your pages that could link to it, from the searches they share (--file with a crawl leaves out links that exist)", plan=lambda *asked: I.only_current(*asked), table=URL, needs="page"),
+    "internal_links": Report(links_sql, R.from_positions(derive_links, 0), "one page (--page): your pages that could link to it, from the searches they share (--file with a crawl leaves out links that exist)", plan=lambda *asked: I.only_current(*asked), table=URL, needs="page"),
     "orphan_pages": Report(orphans_sql, derive_orphans, "pages that Google shows and no other page links to (--file with a crawler's list of links)", plan=plan_orphans, table=URL),
     "seasonal_calendar": Report(calendar_sql, derive_calendar, "when each topic starts to rise and peaks, from two full years or more", plan=plan_calendar),
 })

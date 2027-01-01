@@ -54,11 +54,13 @@ NAMED_NOTE = R.NAMED_NOTE
 # ---------- click rate by position ----------
 
 LAST_POSITION, LEAST_QUERY_IMPRESSIONS = 20, 10
+KNOWN = ("SUM(CASE WHEN sum_position IS NOT NULL THEN clicks ELSE 0 END) AS clicks, SUM(CASE WHEN sum_position IS NOT NULL THEN impressions ELSE 0 END) AS impressions, "
+         "SUM(sum_position) AS position_sum, SUM(impressions) AS all_impressions")
 
 
 def ctr_sql(cfg, d, a, b, excluded, st):
-    return (f"SELECT * FROM (SELECT url, query, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_position) AS position_sum FROM {d.table(URL)} "
-            f"WHERE {R._common(cfg, d, a, a, excluded, st)} AND sum_position IS NOT NULL AND {named(d)}{not_brand(cfg, d)} GROUP BY 1, 2) q WHERE impressions >= {LEAST_QUERY_IMPRESSIONS}")
+    return (f"SELECT * FROM (SELECT url, query, {KNOWN} FROM {d.table(URL)} "
+            f"WHERE {R._common(cfg, d, a, a, excluded, st)} AND {named(d)}{not_brand(cfg, d)} GROUP BY 1, 2) q WHERE all_impressions >= {LEAST_QUERY_IMPRESSIONS}")
 
 
 def place(row):
@@ -121,7 +123,7 @@ def derive_ctr_curve(raw, cfg, a, b, excluded, ndays):
 def derive_ctr_gap(raw, cfg, a, b, excluded, ndays, top=25, least=5, least_gap=.25):
     """What each query would get at the site's own click rate for its position. The curve leaves the query itself out."""
     cells, rows = ctr_cells(by_page_and_query(raw, cfg))
-    days = ndays.get(URL, {}).get("now", 0)
+    days = R.days_read(ndays)
     full, pages, queries, higher = never_rising(cells), {}, [], []
     for row in rows:
         clicks, impressions, position = row["clicks"] or 0, row["impressions"], place(row)
@@ -841,10 +843,10 @@ LOCAL_SCRIPTS = {TOTALS: MAKE_TOTALS, INDEX: MAKE_INDEX, "index_history": MAKE_I
 CURRENT_ONLY = ("ctr_curve", "ctr_gap", "near_page_one", "page_queries", "fading_pages", "page_switching", "new_pages", "forecast", "coverage", "index_status")
 
 R.REPORTS.update({
-    "ctr_curve": Report(ctr_sql, derive_ctr_curve, "your own click rate at each position, without brand queries", plan=only_current, table=URL),
-    "ctr_gap": Report(ctr_sql, derive_ctr_gap, "pages and queries with fewer clicks than your own click rate for their position, and what moving up could bring", plan=only_current, table=URL),
-    "near_page_one": Report(ctr_sql, derive_near_page_one, "queries just off page one and the clicks they would bring around position 8, at your own click rate", plan=only_current, table=URL),
-    "page_queries": Report(ctr_sql, derive_page_queries, "the queries that bring each page the most clicks", plan=only_current, table=URL),
+    "ctr_curve": Report(ctr_sql, R.from_positions(derive_ctr_curve), "your own click rate at each position, without brand queries", plan=only_current, table=URL, days=R.days_with_places),
+    "ctr_gap": Report(ctr_sql, R.from_positions(derive_ctr_gap), "pages and queries with fewer clicks than your own click rate for their position, and what moving up could bring", plan=only_current, table=URL, days=R.days_with_places),
+    "near_page_one": Report(ctr_sql, R.from_positions(derive_near_page_one), "queries just off page one and the clicks they would bring around position 8, at your own click rate", plan=only_current, table=URL, days=R.days_with_places),
+    "page_queries": Report(ctr_sql, R.from_positions(derive_page_queries, 0), "the queries that bring each page the most clicks", plan=only_current, table=URL, days=R.days_with_places),
     "fading_pages": Report(fading_sql, derive_fading, "pages that have been losing clicks for months since their best 12 weeks (give it 15 months or more)", plan=plan_fading, table=URL, days=fading_days),
     "page_switching": Report(switching_sql, derive_switching, "queries where Google keeps changing which of your pages it shows", plan=only_current, table=URL),
     "new_pages": Report(new_pages_sql, derive_new_pages, "how new pages grow, week by week since they were first seen", plan=only_current, table=URL, days=new_pages_days),

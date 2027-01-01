@@ -151,6 +151,7 @@ def portfolio(job):
             cfg = load_config(path)
             engine = engine_of(cfg, a.engine)
             search_type = (a.search_type or cfg.get("default_search_type") or "WEB").upper()
+            check_dates(cfg, "sqlite" if REPORTS[a.target].local else engine, a.start, a.end, search_type)
             res = run_report(a.target, cfg, engine, a.start, a.end, a.compare, search_type, left_out(cfg, a), opts)
             res["notes"] += break_notes(cfg, res)
         except (SystemExit, Exception) as error:
@@ -376,7 +377,7 @@ ALERTS = ("search_type", "exclude", "recent_days", "baseline_weeks", "alert_drop
 USES = {"list": (), "playbooks": (), "render": (), "pack": ("redact_queries",), "sqlfile": ("set",), "check": (), "record": ("start", "end", "search_type", "label"),
         "ask": (*PERIOD, "month", "estimate", "grouping", "query_grouping", "years", "file"), "run": (*PERIOD, *CHOICES), "sql": (*PERIOD, *CHOICES), "portfolio": (*PERIOD, *CHOICES, "configs"),
         "refresh": (*ALERTS, "start", "end", "days"), "alerts": (*ALERTS, "end", "grouping"), "impact": ("start", "end", "search_type", "exclude", "grouping", "impact_days"),
-        "dashboard": (*PERIOD, *FILTERS, "grouping", "serve", "port", "max_age"), "pages": (*PERIOD, "by"), "sites": (*PERIOD, "days", "configs"),
+        "dashboard": (*PERIOD, *FILTERS, "grouping", "serve", "port", "max_age"), "pages": (*PERIOD, "by"), "sites": (*PERIOD, "grouping", "days", "configs"),
         "event": ("date", "what", "kind", "confidence"), "events": ("write",)}
 
 
@@ -403,7 +404,7 @@ def refuse_unused(args, given, defaults, error):
     swaps = instead(read_text(args.target), **wanted) if wanted else []
     raise SystemExit(said + ", because the file has its own dates and filters" + (f". Use {' '.join(swaps)}" if swaps else "")
                      + (". Each YYYY-MM-DD is a date of yours" if any(swap.endswith("YYYY-MM-DD") for swap in swaps) else "")
-                     + (f". {'For the rest, change' if swaps else 'Change'} a copy of the file" if len(unused) > len(wanted) or not swaps and not wanted else ""))
+                     + (f". {'For the rest, change' if swaps else 'Change'} a copy of the file" if len(unused) > len(wanted) or not swaps or "search_type" in wanted and not any("'='" in swap for swap in swaps) else ""))
 
 
 def page_reports(job):
@@ -567,11 +568,13 @@ def refresh(job):
     earlier = [one for one in made if one["end"] < end]
     # The figures of an earlier refresh are only comparable when they come from the same engine and leave out the same of its days.
     left_out_of = lambda days, one: {day for day in days if one["start"] <= day <= one["end"]}
-    comparable = [one for one in earlier if one["engine"] == engine and left_out_of(one["excluded_days"], one) == left_out_of(excluded, one)]
+    # A refresh that stopped early has no overview.
+    whole = lambda one: any(name.endswith("_overview") and os.path.exists(os.path.join(one["folder"], name, "result.csv")) for name in os.listdir(one["folder"]))
+    comparable = [one for one in earlier if whole(one) and one["engine"] == engine and left_out_of(one["excluded_days"], one) == left_out_of(excluded, one)]
     name = f"refresh-{end}-{search_type}-{args.days}d-{property_name(cfg['site_url'])}"
     # A second refresh on the same day gets the time added.
     output_folder = new_folder(args.out, name + (dt.datetime.now().strftime("-%H%M%S") if os.path.exists(os.path.join(args.out, name)) else ""))
-    write_json(os.path.join(output_folder, REFRESH), {**scope, "start": start, "end": end, "made": dt.datetime.now().isoformat(timespec="microseconds"), "engine": engine, "excluded_days": excluded, "page_groups_sha256": groups_now})
+    write_json(os.path.join(output_folder, REFRESH), {**scope, "start": start, "end": end, "made": dt.datetime.now(dt.timezone.utc).isoformat(timespec="microseconds"), "engine": engine, "excluded_days": excluded, "page_groups_sha256": groups_now})
     summary = [f"# Refresh {start}..{end} (search type {search_type}), compared with the previous {args.days} days", "", f"Property: {cfg['site_url']}", ""]
     if unknown and not made:
         summary += [f"- note: {unknown} earlier refresh{' in this folder doesn' if unknown == 1 else 'es in this folder don'}'t say which property {'it is' if unknown == 1 else 'they are'} for, so nothing was compared with {'it' if unknown == 1 else 'them'}"]
@@ -593,15 +596,15 @@ def refresh(job):
              output_folder, "alerts", {"engine": engine})
         alert_breaks = [note for note in alert_notes if note.startswith("CHECK: known break") and note not in told]
         # An alert is only new the first time, also when there's no newer data since the last refresh.
-        last_alerts, alerted_before = last_alerts_of(made, groups_now)
-        alert_lines = [("ONGOING (also alerted in " + last_alerts + ") " if row["segment"] in alerted_before else "NEW ")
+        alerted_before = last_alerts_of(made, groups_now)
+        alert_lines = [(f"ONGOING (also alerted in {alerted_before[row['segment']]}) " if row["segment"] in alerted_before else "NEW ")
                        + f"{row['segment']}: {row['recent_clicks']} clicks in the last {args.recent_days} days against {row['expected_clicks']} expected "
                        f"({row['deviation_pct']}%, p={row['p']}; seasonal adjustment {row['seasonal_adjustment']})"
                        + (f"; events near: {row['events_near']}" if row["events_near"] else "") for row in alert_rows if row["alert"]]
     if comparable:
         summary += ["", f"## Changes since {comparable[-1]['name']} (same property, search type and length)", ""] + _diff_overview(comparable[-1]["folder"], output_folder)
     elif earlier:
-        summary += ["", f"- note: nothing was compared with {earlier[-1]['name']}, because it used another engine or left out other days"]
+        summary += ["", f"- note: nothing was compared with {earlier[-1]['name']}, because it {'used another engine or left out other days' if whole(earlier[-1]) else 'stopped before it was done'}"]
     if args.alert_drop is not None:
         summary += ["", f"## Alerts (threshold: a fall of {abs(args.alert_drop):g}% or more, set by you)", ""] + ([f"- ALERT {line}" for line in alert_lines] or [f"- {unchecked or 'none'}"]) + [f"- {note}" for note in alert_breaks]
     more = []
@@ -818,14 +821,23 @@ def one_report(job):
 
 
 def last_alerts_of(made, groups_now):
-    """(the name of the last refresh that checked the page groups, the ones it alerted on). One that couldn't check them has no rows. When
-    the page groups in the config have changed since, a name can be another set of pages, so only the whole site carries on."""
+    """{segment: the refresh that alerted on it}, from the last refresh that checked it. One that couldn't check has no rows. With other
+    page groups in the config a name can be another set of pages, so for the groups it's the last refresh that had the same ones."""
+    whole, groups = None, None
     for one in reversed(made):
+        same = one.get("page_groups_sha256") == groups_now
+        if whole is not None and not same:
+            continue
         for entry in sorted(os.listdir(one["folder"]), reverse=True):
             path = os.path.join(one["folder"], entry, "result.csv")
             if entry.endswith("_alerts") and os.path.exists(path) and os.path.getsize(path):
-                return one["name"], {row["segment"] for row in read_csv(path) if row["alert"] == "True" and (row["segment"] == "(all)" or one.get("page_groups_sha256") == groups_now)}
-    return None, set()
+                alerted = {row["segment"]: one["name"] for row in read_csv(path) if row["alert"] == "True"}
+                whole = {name: folder for name, folder in alerted.items() if name == "(all)"} if whole is None else whole
+                groups = {name: folder for name, folder in alerted.items() if name != "(all)"} if same else None
+                break
+        if groups is not None:
+            break
+    return {**(whole or {}), **(groups or {})}
 
 
 def _diff_overview(old_root, new_root):
@@ -846,6 +858,15 @@ def _diff_overview(old_root, new_root):
 
 
 def main(argv=None):
+    try:
+        return command(argv)
+    except OverflowError:
+        raise SystemExit("a date or a number of days or years in this command or in the config is too far away to work with")
+    except json.JSONDecodeError as error:
+        raise SystemExit(f"a file that this needs isn't whole, so it can't be read as JSON ({error}). Make the run again")
+
+
+def command(argv):
     parser = argparse.ArgumentParser(prog="toolkit.run", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("action", choices=["list", "playbooks", "ask", "sql", "run", "sqlfile", "check", "record", "refresh", "render", "dashboard", "pack",
                                            "portfolio", "event", "events", "alerts", "impact", "pages", "test", "sites"])
@@ -926,9 +947,9 @@ def main(argv=None):
     if args.action == "dashboard" and args.target:
         if not os.path.isdir(args.target):
             raise SystemExit(f"no folder {args.target}")
-        given = next((option for option in (*FILTERS, "start", "end") if getattr(args, option)), None)
-        if given:
-            raise SystemExit(f"a saved run keeps the dates and filters it was made with: leave out the folder to use --{given}")
+        typed = next((option for option in (*FILTERS, "start", "end", "grouping", "search_type", "exclude", "compare", "serve") if getattr(args, option) != defaults[option]), None)
+        if typed:
+            raise SystemExit(f"a saved run keeps the dates and filters it was made with: leave out the folder to use --{typed.replace('_', '-')}")
         print(dashboard(args.target, config_for(args)))
         return
     job.read_config()

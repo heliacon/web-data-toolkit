@@ -5,6 +5,7 @@ import datetime as dt
 from . import lists
 from .findings import Findings, as_number
 from .opportunities import LOCAL, competing, days_asked, enough, gone_pages, low_ctr, near_page_one, start_for
+from .reports import days_read
 
 NEW, MOST = 90, .8                              # days a page is new, and the share of the clicks that the pages to protect bring
 GROUPS = {
@@ -87,7 +88,7 @@ def content_audit(ctx, top=3):
     findings.limits[:0] = [gap if measured else gap.split(", so clicks")[0] + ". Recommendations based on traffic aren't available, so only the index check, pages without any data and new pages are sorted" for gap in gaps]
     name, respell = one_name(pages, ctx["cfg"].get("host", ""))
     rows = lambda report: respell(results[report]["rows"]) if report in results else []
-    days = lambda report: results[report]["windows"][0]["days_with_data"].get("searchdata_url_impression", {}).get("now", 0) if report in results else 0
+    days = lambda report: days_read(results[report]["windows"][0]["days_with_data"]) if report in results else 0
     problems = index_problems(rows("index_status"), name)
     falling = {}
     for row in rows("fading_pages"):

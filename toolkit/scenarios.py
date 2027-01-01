@@ -20,8 +20,8 @@ def plan(cfg, start, end, compare, opts):
 
 
 def scenarios_sql(cfg, d, a, b, excluded, st):
-    return (f"SELECT * FROM (SELECT url, query, {R._period_col(d, a)} AS period, SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(sum_position) AS position_sum FROM {d.table(URL)} "
-            f"WHERE {R._common(cfg, d, a, b, excluded, st)} AND sum_position IS NOT NULL AND {named(d)}{I.not_brand(cfg, d)} GROUP BY 1, 2, 3) q WHERE impressions >= {I.LEAST_QUERY_IMPRESSIONS}")
+    return (f"SELECT * FROM (SELECT url, query, {R._period_col(d, a)} AS period, {I.KNOWN} FROM {d.table(URL)} "
+            f"WHERE {R._common(cfg, d, a, b, excluded, st)} AND {named(d)}{I.not_brand(cfg, d)} GROUP BY 1, 2, 3) q WHERE all_impressions >= {I.LEAST_QUERY_IMPRESSIONS}")
 
 
 def position(row):
@@ -148,7 +148,7 @@ def derive_scenarios(raw, cfg, a, b, excluded, ndays):
             out.append({**{name: row[name] for name in ("scenario", "level", "query", "page", "queries", "impressions", "position", "position_aimed_at", "clicks")},
                         "clicks_low": round(row["clicks_low"], 1), "clicks_high": round(row["clicks_high"], 1),
                         "extra_low": round(row["clicks_low"] - row["clicks"], 1), "extra_high": round(row["clicks_high"] - row["clicks"], 1)})
-    days = ndays.get(URL, {}).get("now", 0)
+    days = R.days_read(ndays)
     return out, ["these are what-ifs and not forecasts. Impressions are held still at what they are now, although a page that moves up is usually shown more",
                  "don't add the scenarios up, because one query can be in more than one of them",
                  f"clicks are for the whole period ({days} days with data). The rate for a position is your own click rate there now, and low and high come from the lower and upper quarter of how your own queries do against it ({usual[0]:.0%} and {usual[2]:.0%}). The more clicks a query should have had, the more its own click rate counts",
@@ -162,4 +162,4 @@ def derive_scenarios(raw, cfg, a, b, excluded, ndays):
                  I.brand_note(cfg), NAMED_NOTE, *R.day_notes(ndays, a, b, excluded, URL)]
 
 
-R.REPORTS["traffic_scenarios"] = Report(scenarios_sql, derive_scenarios, "what if: the clicks from places 11 to 15 moving to 8, going back to the old position, or closing half the CTR gap, each with a low and a high figure", plan=plan, table=URL)
+R.REPORTS["traffic_scenarios"] = Report(scenarios_sql, R.from_positions(derive_scenarios), "what if: the clicks from places 11 to 15 moving to 8, going back to the old position, or closing half the CTR gap, each with a low and a high figure", plan=plan, table=URL, days=R.days_with_places)

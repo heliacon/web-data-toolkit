@@ -140,6 +140,8 @@ def derive_changes(raw, cfg, a, b, excluded, ndays):
         if any(top.values()):
             out.append({"query": row["query"], "top_3": top[3], "top_10": top[10], "position_prev": round(before, 1), "position_now": round(now, 1),
                         **{f"{word}_per_day_{period}": round(row[f"{name}_{period}"] / days[period], 2) for name, word in (("i", "impressions"), ("c", "clicks")) for period in ("prev", "now")}})
+    if not count_of["both"] and count_of["no position"]:
+        raise ValueError(f"{count_of['no position']:,} named search{'' if count_of['no position'] == 1 else 'es'}{only(cfg)} had {LEAST} impressions or more in both periods, and none has a known position for {LEAST} of them in both")
     if not count_of["both"]:
         raise ValueError(f"no named search{only(cfg)} has {LEAST} impressions or more in both periods")
     out.sort(key=lambda row: (-row["impressions_per_day_prev"] - row["impressions_per_day_now"], row["query"]))

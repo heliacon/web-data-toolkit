@@ -126,6 +126,24 @@ class AlertHistory(Saved):
         said = self.refresh(mine)
         self.assertIn("ALERT ONGOING (also alerted in", said); self.assertIn("(all)", said); self.assertIn("ALERT NEW depth1", said)
 
+    def test_two_configs_with_other_groups_in_one_folder_keep_their_own_history(self):
+        mine = self.site("mine"); other = self.site("other"); cfg = json.loads(pathlib.Path(other).read_text())
+        cfg["segments"] = dict(cfg["segments"], order=[*cfg["segments"]["order"], "never"], patterns=dict(cfg["segments"]["patterns"], never="/never-there/")); self.change(other, segments=cfg["segments"])
+        groups = [{line.split()[2] for line in self.refresh(one).splitlines() if "ALERT NEW" in line} - {"(all)"} for one in (mine, other, mine, other)]
+        self.assertTrue(groups[0]); self.assertTrue(groups[1]); self.assertEqual(groups[2:], [set(), set()])
+
+    def test_the_last_refresh_is_the_last_one_made_wherever_the_clock_stood(self):
+        config = self.site("mine"); self.refresh(config)
+        record = json.loads(next(self.out.glob("refresh-*/refresh.json")).read_text())
+        self.assertEqual(dt.datetime.fromisoformat(record["made"]).utcoffset(), dt.timedelta(0))
+
+    def test_a_refresh_that_stopped_early_does_not_hide_the_one_before(self):
+        config = self.site("mine", last="2026-11-28"); self.refresh(config)
+        whole = next(self.out.glob("refresh-*")); stopped = self.out / whole.name.replace("2026-11-28", "2026-11-29"); stopped.mkdir()
+        record = json.loads((whole / "refresh.json").read_text()); (stopped / "refresh.json").write_text(json.dumps(dict(record, end="2026-11-29")))
+        self.day_later("mine"); self.sql("mine", "".join(f"UPDATE {table} SET data_date = '2026-11-30' WHERE data_date = '2026-11-28';" for table in TABLES))
+        self.assertIn(f"Changes since {whole.name}", self.refresh(config))
+
     def test_a_refresh_that_could_not_check_the_groups_does_not_end_the_history(self):
         mine = self.site("mine"); self.refresh(mine)
         with mock.patch.object(run.monitor, "alerts", side_effect=ValueError("too few days")):
@@ -343,6 +361,32 @@ class UsedOptions(Saved):
                 self.assertIn(f"{words[0]} doesn't use {option}", self.stopped(*words, config=config))
         self.assertEqual(self.go("refresh", "--compare", "previous", config=config)[0], 0)          # what it does anyway
 
+    def test_options_that_change_nothing_are_refused(self):
+        config = self.site("mine"); self.change(config, groupings={"section": json.loads(pathlib.Path(config).read_text())["segments"]})
+        for words, says in ((("run", "overview", *NOVEMBER, "--grouping", "section"), "overview doesn't use --grouping"),
+                            (("sql", "devices", *NOVEMBER, "--grouping", "section"), "devices doesn't use --grouping"),
+                            (("run", "daily_segments", *NOVEMBER, "--compare", "yoy"), "daily_segments doesn't use --compare"),
+                            (("dashboard", str(self.folder), "--grouping", "section"), "leave out the folder to use --grouping"),
+                            (("dashboard", str(self.folder), "--search-type", "image"), "leave out the folder to use --search-type"),
+                            (("sql", "overview", *NOVEMBER, "--search-type", "x'y"), "isn't a search type"),
+                            (("run", "forecast", *NOVEMBER, "--days", "1000000000"), "too far away")):
+            code, _said, error = self.go(*words, config=config)
+            self.assertEqual(code, 1, words); self.assertIn(says, error)
+        for words in (("run", "contribution", *NOVEMBER, "--grouping", "section"), ("sql", "overview", *NOVEMBER, "--grouping", "section", "--group", "other")):
+            self.assertEqual(self.go(*words, config=config)[::2], (0, ""), words)
+        code, _said, error = self.go("sites", "--configs", config, "--end", "2026-11-30", "--grouping", "section")
+        self.assertEqual((code, error), (0, ""))
+
+    def test_a_file_without_one_search_type_says_what_to_do(self):
+        code, _said, error = self.go("sqlfile", str(ROOT / "queries/site/site_search_type_breakdown.sql"), "--search-type", "image", config=self.site("mine"))
+        self.assertEqual(code, 1); self.assertIn("Change a copy of the file", error)
+
+    def test_a_damaged_manifest_is_said_in_words(self):
+        config = self.site("mine"); self.go("run", "overview", *NOVEMBER, config=config)
+        folder = next(self.out.glob("*overview")); (folder / "manifest.json").write_text('{"label": ')
+        code, _said, error = self.go("render", str(folder), config=config)
+        self.assertEqual(code, 1); self.assertIn("isn't whole", error)
+
     def test_a_report_refuses_an_option_of_another_report(self):
         config = self.site("a")
         for action in ("run", "sql", "portfolio"):
@@ -412,6 +456,7 @@ class SavedSql(Saved):
 
     def test_two_configs_for_one_property_have_a_file_each(self):
         config = self.site("mine"); again = str(self.folder / "again.json"); shutil.copy(config, again); self.change(again, default_search_type="IMAGE")
+        self.sql("mine", "".join(f"CREATE TEMP TABLE t AS SELECT * FROM {table} WHERE data_date >= '2026-10-06'; UPDATE t SET search_type = 'IMAGE'; INSERT INTO {table} SELECT * FROM t; DROP TABLE t;" for table in TABLES))
         _said, folder, manifest = self.portfolio(config, again, config, report="daily_both")
         names = [one["sql"] for one in manifest["sites"]]
         self.assertEqual(len(set(names)), 3); self.assertEqual(["'IMAGE'" in (folder / name).read_text() for name in names], [False, True, False])
@@ -421,6 +466,13 @@ class SavedSql(Saved):
         self.assertIn("portfolio overview; 1 of 2 sites measured;", said["label"])
         self.assertRegex(said["notes"][0], r"^CHECK: .*gone\.json: not measured \(no config at"); self.assertRegex(said["unchecked"][0], r"gone\.json")
         self.assertEqual([one["config"] for one in manifest["not_measured"]], [str(self.folder / "gone.json")]); self.assertEqual(len(manifest["sites"]), 1)
+
+    def test_a_site_without_data_is_not_measured(self):
+        good, typo = self.site("good"), self.site("typo"); self.change(typo, site_url="sc-domain:exmaple.com")
+        code, said, error = self.go("portfolio", "overview", "--configs", f"{good},{typo}", *NOVEMBER, "--json")
+        self.assertIn("1 of 2 sites measured", said); self.assertIn("no data for sc-domain:exmaple.com", said)
+        code, said, error = self.go("portfolio", "overview", "--configs", good, "--start", "2030-01-01", "--end", "2030-01-28")
+        self.assertEqual(code, 1); self.assertIn("no site could be measured", error)
 
     def test_the_other_tables_over_sites_and_days_save_their_sql_too(self):
         config = self.site("mine", site_events=[{"date": "2026-11-10", "what": "Launch", "kind": "site"}]); cfg = json.loads(pathlib.Path(config).read_text())

@@ -78,6 +78,11 @@ def sitemap(content, path):
     return rows
 
 
+class Row(dict):
+    """A row of a file with its number in a spreadsheet, for what is said about it."""
+    place = None
+
+
 def table(path):
     """(columns in small letters, rows as dicts). A file without headings has columns 0, 1, 2."""
     full = found_at(path)
@@ -91,29 +96,41 @@ def table(path):
     if content.lstrip(b"\xef\xbb\xbf \r\n\t")[:1] == b"<":
         return ["url", "lastmod"], sitemap(content, path)
     text = content.decode("utf-16" if content[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig", "replace")
-    lines = [line for line in text.splitlines(True) if line.strip()]
+    numbered = [(n, line) for n, line in enumerate(text.splitlines(True), 1) if line.strip()]
+    at, lines = [n for n, _line in numbered], [line for _n, line in numbered]
     while lines and lines[0].startswith("#"):             # Google Analytics puts notes above the table
-        del lines[0]
+        del lines[0], at[0]
     if not lines:
         raise ValueError(f"{path} is empty")
     told = re.fullmatch(r"sep=(.)\s*", lines[0]) if lines else None           # Excel writes this
-    lines = lines[1:] if told else lines
+    lines, at = (lines[1:], [n - 1 for n in at[1:]]) if told else (lines, at)
     if not lines:
         raise ValueError(f"{path} is empty")
     mark = told[1] if told else max(",;\t", key=lines[0].count)
-    rows = [[cell.strip() for cell in row] for row in csv.reader(lines, delimiter=mark if mark in lines[0] else ",") if any(cell.strip() for cell in row)]
+    rows, places, read, broken, reader = [], [], 0, 0, csv.reader(lines, delimiter=mark if mark in lines[0] else ",")
+    for row in reader:                                    # a line break inside quotes makes one row of two lines
+        place, broken, read = at[read] - broken, broken + reader.line_num - read - 1, reader.line_num
+        if any(cell.strip() for cell in row):
+            rows.append([cell.strip() for cell in row])
+            places.append(place)
     if any(is_address(cell) for cell in rows[0]):
         heads = [str(n) for n in range(len(rows[0]))]
     else:
         written = rows[0]
         heads, rows = [re.sub(r"[_\s]+", " ", cell).strip().lower() for cell in written], rows[1:]
+        del places[0]
         for name in dict.fromkeys(filter(None, heads)):             # a spreadsheet leaves columns without a heading behind, and nothing reads those
             at = [n for n, head in enumerate(heads) if head == name]
             if len(at) > 1:
                 places, names = (" and ".join([", ".join(parts[:-1]), parts[-1]]) for parts in ([str(n + 1) for n in at], [repr(written[n]) for n in at]))
                 raise ValueError(f"{path}: columns {places} have the same heading {name!r} (written {names}), so it isn't clear which one to use. Rename or delete the ones you don't need")
     # Cells past the last heading are under None, as in csv.DictReader. Google Analytics writes "Grand total" there.
-    return heads, [{**dict(zip(heads, row)), **({None: row[len(heads):]} if any(row[len(heads):]) else {})} for row in rows]
+    out = [Row(zip(heads, row)) for row in rows]
+    for one, row, place in zip(out, rows, places):
+        one.place = place
+        if any(row[len(heads):]):
+            one[None] = row[len(heads):]
+    return heads, out
 
 
 def words_above(path):

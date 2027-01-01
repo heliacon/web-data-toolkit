@@ -540,10 +540,10 @@ def amounts_of(sums, columns):
     return " and ".join(f"{round(value, 2):,g} {name}" for name, column, value in zip(OUTCOMES, columns, sums) if column)
 
 
-def outcomes(cfg):
+def outcomes(cfg, periods=()):
     """(the columns for conversions and revenue, [(day, url_key, conversions, revenue)], what to say about the file) from the file in the config, or None without one.
     A row that's left out looks like a day without a sale. So each one is checked before anything is added up, and a row with an amount and no day or address that can be read
-    stops here. The rows that are used and the ones that aren't add up to the file."""
+    stops here, unless its day is in none of the periods that are compared. The rows that are used and the ones that aren't add up to the file."""
     path = (cfg.get("files") or {}).get("outcomes")
     if not path:
         return None
@@ -555,27 +555,38 @@ def outcomes(cfg):
     rows = outside.first_table(rows)
     outside.thousands_or_not(rows, columns, path)
     out, money, comma = [], None, outside.with_commas(rows, columns)              # 1.234 is 1,234 in a file that writes 0,5 for a half
-    wrong, lost, nothing, stated, bare = [], [0, 0], 0, None, 0
-    for place, row in enumerate(rows, 2):
-        cells = [(outside.number(row.get(column), f"{path}, row {place}", column, comma=comma) or 0) if column else 0 for column in columns]           # an empty cell on a day is no sale
-        if outside.total_line(row, where, when):
-            stated = cells
-            continue
-        day = None
+    wrong, lost, nothing, stated, bare, unread, elsewhere = [], [0, 0], 0, None, [], 0, [0, 0, 0]
+    for row in rows:
+        place, cells, text = row.place, [0, 0], ""
+        for index, column in enumerate(columns):
+            try:
+                cells[index] = (outside.number(row.get(column), path, column, comma=comma) or 0) if column else 0           # an empty cell on a day is no sale
+            except ValueError:
+                text = f"an amount that can't be read ({row[column]!r} for {column})"
         try:
-            day = outside.day_in(row[when], path) if row.get(when) else None
-            why = "" if day else "no date"
+            day, why = outside.day_in(row[when], path) if row.get(when) else None, "" if row.get(when) else "no date"
         except ValueError:
-            why = f"a date that can't be read ({row[when]!r})"
-        if not lists.is_address(row.get(where)) and (any(cells) or why):
-            why = (f"{why} and " if why else "") + (f"an address that can't be read ({row[where]!r})" if row.get(where) else "no address")
-        if why and (any(cells) or row.get(when) and not day):
-            wrong.append(f"row {place} has {why}")
-            bare += not row.get(when) and not row.get(where)
-            lost = [one + cell for one, cell in zip(lost, cells)]
+            day, why = None, f"a date that can't be read ({row[when]!r})"
+        if outside.total_line(row, where, when):
+            stated = stated if day or text else cells                       # with a date it's the total of one day
             continue
-        if not day or not lists.is_address(row.get(where)):
+        if not text and any(re.fullmatch(r"\d{3}([.,]\d+)?", cell) for cell in row.get(None, ())) and any(cells):
+            text = "more cells than there are headings, so an amount with a comma in it needs quotes"
+        if not lists.is_address(row.get(where)):
+            why = (f"{why} and " if why else "") + (f"an address that can't be read ({row[where]!r})" if row.get(where) else "no address")
+        why = " and ".join(filter(None, (why, text)))
+        if why and not any(cells) and not text or text and not row.get(when) and not row.get(where):           # nothing was sold, or it's a line of text under the table
             nothing += 1
+            continue
+        if why and day and periods and not any(first <= day <= last for first, last in periods):           # not in a day that's compared, so it changes nothing
+            elsewhere = [elsewhere[0] + 1, *(one + cell for one, cell in zip(elsewhere[1:], cells))]
+            continue
+        if why:
+            wrong.append((place, f"row {place} has {why}"))
+            unread += bool(text)
+            if not row.get(when) and not row.get(where):
+                bare.append((place, cells))
+            lost = [one + cell for one, cell in zip(lost, cells)]
             continue
         if columns[0] and outside.currency(row.get(columns[0])):
             raise ValueError(f"{path}, row {place}: {columns[0]} is {row[columns[0]]!r}, and that's money and not a count. See whether the columns have shifted")
@@ -587,17 +598,22 @@ def outcomes(cfg):
         money = money or unit
         out.append((day, url_key(row[where], cfg.get("host", "")), *cells))
     used = [sum(record[index] for record in out) for index in (2, 3)]
-    if len(wrong) == bare == 1 and all(abs(one - other) < .01 for one, other in zip(used, lost)):           # the line with the total, without its name
-        wrong, lost, stated = [], [0, 0], lost
-    whole = [one + other for one, other in zip(used, lost)]
+    for place, cells in bare:
+        rest = [one - cell for one, cell in zip(lost, cells)]
+        if all(abs(one + two + three - cell) < .01 for one, two, three, cell in zip(used, rest, elsewhere[1:], cells)):           # the line with the total, without its name
+            wrong, lost, stated = [one for one in wrong if one[0] != place], rest, cells
+            break
+    whole = [sum(parts) for parts in zip(used, lost, elsewhere[1:])]
     if wrong:
-        raise Unusable(f"{path}: {len(wrong)} of its {len(out) + len(wrong) + nothing} rows can't be used. They have {amounts_of(lost, columns)}, and the whole file has {amounts_of(whole, columns)}: "
-                       + "; ".join(wrong[:3]) + (f"; and {len(wrong) - 3} more" if len(wrong) > 3 else "") + ". Write each date as 2026-11-30 and each address as it is on your site, or take out a row that belongs to no page", columns)
+        raise Unusable(f"{path}: {len(wrong)} of its {len(out) + len(wrong) + nothing + elsewhere[0]} rows can't be used. They have {amounts_of(lost, columns)}" + (f" and {unread} amount{'' if unread == 1 else 's'} that can't be read" if unread else f", and the whole file has {amounts_of(whole, columns)}") + ": "
+                       + "; ".join(text for _place, text in wrong[:3]) + (f"; and {len(wrong) - 3} more" if len(wrong) > 3 else "") + ". Write each date as 2026-11-30 and each address as it is on your site, or take out a row that belongs to no page", columns)
     if not out:
         raise ValueError(f"{path} has no rows with an address and a date")
     told = [f"all {len(out):,} rows of your file with a date and an address are used, with {amounts_of(used, columns)} over all its days and pages" + (f". Another {nothing} {'has' if nothing == 1 else 'have'} no date or no address and no amount" if nothing else "")]
-    if stated and any(abs(one - other) > max(.01, .001 * abs(one)) for one, other, column in zip(stated, used, columns) if column):
-        told.append(f"CHECK: the line with the total in your file says {amounts_of(stated, columns)} and its rows add up to {amounts_of(used, columns)}, so see whether the file has every row")
+    if elsewhere[0]:
+        told.append(f"{elsewhere[0]} row{' has' if elsewhere[0] == 1 else 's have'} no address that can be read, with {amounts_of(elsewhere[1:], columns)}. {'Its day is' if elsewhere[0] == 1 else 'Their days are'} outside the dates of the test, so nothing in it changes")
+    if stated and any(abs(one - other) > max(.01, .001 * abs(one)) for one, other, column in zip(stated, whole, columns) if column):
+        told.append(f"CHECK: the line with the total in your file says {amounts_of(stated, columns)} and its rows add up to {amounts_of(whole, columns)}, so see whether the file has every row")
     return columns, out, told
 
 
@@ -743,7 +759,7 @@ def page_test(cfg, engine, name, end, search_type, excluded, asked=False):
     # What was sold, for every page in the test and not only the ones that search shows.
     metrics, bought, early_bought, listed, unsold, withheld = METRICS, {}, {}, {}, None, ()
     try:
-        sold = outcomes(cfg)
+        sold = outcomes(cfg, [*windows.values(), *early.values()])
     except Unusable as error:
         sold, unsold, withheld = None, str(error), error.columns
         notes.append(f"CHECK: {' and '.join(name for name, column in zip(OUTCOMES, withheld) if column)} can't be compared. {error}. The figures from search don't use the file")

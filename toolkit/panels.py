@@ -12,6 +12,7 @@ VERDICTS = {
     "partly the weekdays": "The days with data in the two periods aren't the same weekdays, and that changes the size of this figure. Full weeks with no missing days avoid it.",
     "too few days to tell": "There are too few days in the two periods for a test.",
     "not compared": "Google's own data has a known fault in these dates, so a change could come from that. See About the data.",
+    "few positions": "Fewer than half of the impressions in one of the periods have a position in your data, so a change could come from which ones those are. See About the data.",
     "no test": "This change can't be tested on these dates."}
 
 
@@ -93,8 +94,9 @@ def tile(key, label, value_format, change_format, lower_better, series, verdict,
         small = next((f"{size:+.{decimals}f}" for decimals in range(5) if float(f"{size:.{decimals}f}")), change_format.format(size))
         return f"{up} {minus(change_format.format(size) if re.search('[1-9]', change_format.format(size)) else small)}{percent}"
     other = matched * 100 if key == "ctr" and matched is not None else matched
-    turned = verdict != "not compared" and change is not None and other is not None and abs(change) >= 1e-9 and change * other < 0
-    if verdict == "not compared":
+    unlike = verdict in ("not compared", "few positions")
+    turned = not unlike and change is not None and other is not None and abs(change) >= 1e-9 and change * other < 0
+    if unlike:
         tone, text = "flat", "not compared"
     elif change is None or abs(change) < 1e-9:
         tone, text = "flat", "no comparison" if change is None else "no change"
@@ -109,7 +111,7 @@ def tile(key, label, value_format, change_format, lower_better, series, verdict,
     elif turned:
         why = f"The two periods don't have the same weekdays, so the plain averages and the change with the same weekdays compared point different ways. {same_weekdays(key, matched)}. {why}"
     against = (f"against {value_format.format(prev)}<details class=why><summary>{'Why the figures differ' if turned else esc(verdict)}</summary><p>{esc(why)}</p></details>"
-               if prev is not None and verdict != "not compared" else f"<details class=why><summary>why not</summary><p>{esc(VERDICTS[verdict])}</p></details>" if verdict == "not compared" else "no comparison data")
+               if prev is not None and not unlike else f"<details class=why><summary>why not</summary><p>{esc(VERDICTS[verdict])}</p></details>" if unlike else "no comparison data")
     kind = {"clicks": "average for a day", "impressions": "average for a day", "ctr": "clicks out of impressions", "position": "1 is the top"}[key]
     return (f"<div class='panel tile{' on' if selected else ''}' data-metric={key}>"
             f"<button class=pick type=button aria-pressed={'true' if selected else 'false'}><span class=name>{esc(label)}</span><span class=kind>{kind}</span>"

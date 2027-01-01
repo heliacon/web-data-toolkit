@@ -4,7 +4,8 @@
 -- Anonymised queries aren't in here, so this adds up to less than your total.
 -- days_now and days_prev are the days that have data. If a period has none, you get one row with a note and no list,
 -- because nothing can be compared. If it has fewer than you asked for, its totals are too low.
--- The positions are for the impressions with a known position, and position_known_pct says how many of them that is.
+-- The positions are for the impressions with a known position. position_known_pct_now and position_known_pct_prev say how
+-- many of them that is.
 -- Edit the two date ranges, which each appear twice.
 -- Implementation: two LEFT JOINs and a UNION ALL make a full outer join, so you also get the ones that only appear
 -- in one period. The second part only keeps the rows missing from the current period, so nothing gets counted

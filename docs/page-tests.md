@@ -191,6 +191,7 @@ the test says 15.5%, with a range of 4.8% to 27.4%.
 - All the amounts have to be in one currency. It stops at the first row in another one, because the amounts are added up.
 - Every row with an amount needs a date and an address that can be read. Write the year first. `2026-6-08` is fine, and `8/6/2026` isn't because it can be two dates. If one row
   can't be used then conversions and revenue get no verdict, because a row that's left out would look like a day without a sale. Clicks, CTR and position stay as they were.
+  A row with nothing sold in it, or on a day outside the periods of the test, changes nothing and is only counted in a note.
 - The result says how many rows were used and what they add up to, so you can compare it with your shop. If your file has a line with the total, it's checked against the rows.
 - If refunds take a total to zero or below then there's no percentage for it. You still get the other metrics.
 - When every group is a list of URLs, a page counts for its orders even if Google didn't show it in these dates. With a pattern or a column it can't be put in a group, so

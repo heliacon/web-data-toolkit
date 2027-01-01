@@ -8,6 +8,7 @@ import re
 import statistics
 
 from .config import is_day
+from .stats import MOSTLY  # noqa: F401  (the reports that estimate from positions use it)
 
 D = dt.date.fromisoformat
 
@@ -72,6 +73,18 @@ def days_sql(cfg, d, a, b, excluded, st):
 
 
 SITE, URL = "searchdata_site_impression", "searchdata_url_impression"
+PLACED = "days with a position"
+
+
+def days_with_places(cfg, d, a, b, excluded, st):
+    """The same, and the days that have a position. An estimate from click rates by position only reads those."""
+    return (days_sql(cfg, d, a, b, excluded, st) + f"\n UNION ALL \nSELECT '{PLACED}' AS source_table, {_period_col(d, a)} AS period, COUNT(DISTINCT data_date) AS days "
+            f"FROM {d.table(URL)} WHERE {_common(cfg, d, a, b, excluded, st)} AND sum_position IS NOT NULL GROUP BY 2")
+
+
+def days_read(ndays, period="now"):
+    """The days behind the clicks of a report: the ones with a position when it only reads those."""
+    return (ndays.get(PLACED) or ndays.get(URL) or {}).get(period, 0)
 
 
 def day_notes(ndays, a, b, excluded, table):
@@ -172,6 +185,25 @@ def place_note(raw):
         return []
     share = lambda name: f"{min(99.9, round(100 * known[name] / shown[name], 1)):g}%"
     return [f"CHECK: {' and '.join(f'{share(name)} of the impressions in the {name}' if name != 'these dates' else f'{share(name)} of the impressions' for name in short)} have a position in your data, and an average position is only for those"]
+
+
+def from_positions(derive, needs=MOSTLY, least=10):
+    """A report that only reads the rows with a known position. It says how much that is, and with less than it needs there's no result:
+    what's left can be a few days or a few kinds of search, and the estimates would be for those."""
+    def derived(raw, cfg, a, b, excluded, ndays, **more):
+        notes = []
+        for period, where in (("now", "in these dates"), ("prev", "in the comparison")):
+            rows = [row for row in raw if row.get("period", "now") == period]
+            every, known = (sum(row[name] or 0 for row in rows) for name in ("all_impressions", "impressions"))
+            if known < every:
+                share = f"{min(99.9, round(100 * known / every, 1)):g}% of the impressions {where} {'have' if known else 'has'} a position in your data"
+                if period == "now" and known < needs * every:
+                    raise ValueError(f"only {share}, and this needs {needs:.0%}" if known else f"none of the impressions {where} have a position in your data")
+                there, days = ndays.get(PLACED, {}).get(period, 0), ndays.get(URL, {}).get(period, 0)
+                notes.append(f"CHECK: {share}" + (f", on {there} of the {days} days" if there < days else "") + ". The rest and their clicks are left out")
+        rows, told = derive([row for row in raw if row["impressions"] and row["impressions"] >= least], cfg, a, b, excluded, ndays, **more)
+        return rows, [*notes, *told]
+    return derived
 
 
 def with_places(derive):

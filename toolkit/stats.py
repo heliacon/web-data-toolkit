@@ -214,6 +214,15 @@ def ratio_test(num_a, den_a, num_b, den_b, days_a=None, days_b=None, n=5000, see
             "level": level, "dropped": n - len(differences)}
 
 
+MOSTLY = .5                                     # the share of the impressions that needs a known position before an average, or an estimate from it, is compared
+
+
+def enough_placed(*periods):
+    """Whether an average position stands for a period: half of its impressions or more have one. Each period is (impressions, impressions with a position).
+    When they're missing for one kind of search, the average moves without any page moving."""
+    return all(sum(placed) >= MOSTLY * sum(shown) for shown, placed in periods)
+
+
 def headline_tests(now, before, n=5000):
     """The tests of clicks, impressions, CTR and average position between two periods. The dashboard and the diagnose
     playbook both use this, so they can't disagree. Each period is (days, clicks, impressions, position sums) and then the impressions with a

@@ -19,7 +19,7 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
-from toolkit import demo, pages as P, run as R, fetch as F  # noqa: E402
+from toolkit import demo, outside, pages as P, run as R, fetch as F  # noqa: E402
 
 SITE, HOST = "sc-domain:example.com", "www.example.com"
 
@@ -578,6 +578,45 @@ class PageTestRules(Site):
             self.assertIn("60 of its 280", json.loads((ROOT / result["saved"] / "test.json").read_text())["conversions_not_compared"])
         quiet = changed(address=lambda url: "", amount="0")                                       # nothing was sold in those rows, so nothing is lost
         self.assertEqual(self.row(quiet, "conversions")["status"], "ready"); self.assertIn("Another 60 have no date or no address and no amount", " ".join(quiet["notes"]))
+
+    def test_lines_that_sold_nothing_or_are_outside_the_test_take_nothing_away(self):
+        self.pair_up(); self.orders(); file = self.folder / "orders.csv"; rows = file.read_text(); plain = self.row(self.run_it("test", "t"), "conversions")
+        for more, says in (("Exported 2026-12-01,,\n", "Another 1 has no date"), ("(other),(other),0\n", "Another 1 has no date"), ("Total,,n.a.\n", "all 280 rows"), ("Totals:,,280\n", "all 280 rows"),
+                           ("2025-01-01,(not set),7\n", "Its day is outside the dates of the test"), ("# a note,,\n", "all 280 rows"), ("2026-06-01,Total,20\n2026-06-02,Total,20\n", "all 280 rows")):
+            with self.subTest(more=more):
+                file.write_text(rows + more); result = self.run_it("test", "t"); said = " ".join(result["notes"])
+                self.assertEqual(self.row(result, "conversions"), plain); self.assertIn(says, said); self.assertNotIn("CHECK: the line with the total", said)
+
+    def test_a_row_that_starts_with_a_hash_does_not_end_the_file(self):
+        """Half of the orders were left out after a note, and the file said that all its rows were used."""
+        self.pair_up(); self.orders(); file = self.folder / "orders.csv"; lines = file.read_text().splitlines()
+        plain = self.row(self.run_it("test", "t"), "conversions")
+        file.write_text("\n".join(lines[:100] + ["# note,,"] + lines[100:]) + "\n")
+        self.assertEqual(self.row(self.run_it("test", "t"), "conversions"), plain)
+        file.write_text("number,date,url,conversions\n" + "".join(f"# {n},{line}\n" for n, line in enumerate(lines[1:], 1001)))
+        self.assertEqual(self.row(self.run_it("test", "t"), "conversions"), plain)
+
+    def test_an_amount_that_cannot_be_read_only_stops_the_sales(self):
+        self.pair_up(weeks=1); self.orders(); file = self.folder / "orders.csv"; rows = file.read_text()
+        for more, says in ((f"2026-06-09,{self.urls[0]},soon\n", "row 282 has an amount that can't be read ('soon' for conversions)"), (f"\n\n2026-06-09,{self.urls[0]},1,234\n", "row 284 has more cells than there are headings, so an amount with a comma")):
+            file.write_text(rows + more)
+            self.assertIn(says, self.withheld(self.run_it("test", "t")))
+
+    def test_the_number_of_a_row_and_the_sum_of_the_file_are_right(self):
+        file = self.folder / "orders.csv"; self.cfg["files"] = {"outcomes": str(file)}; page = self.urls[0]
+        for before, place in (("", 3), ("\n\n", 5), ("# report\n\n", 5), ('\n2026-06-01,"a\nb",0\n', 5)):
+            with self.subTest(before=before):
+                file.write_text(f"date,url,conversions\n{before}2026-06-01,{page},3\nsoon,{page},2\n,,5\n" if not before.startswith("#") else f"{before}date,url,conversions\n2026-06-01,{page},3\nsoon,{page},2\n,,5\n")
+                with self.assertRaises(P.Unusable) as said:
+                    P.outcomes(self.cfg)
+                self.assertIn(f"row {place} has a date", str(said.exception)); self.assertIn("They have 2 conversions, and the whole file has 5 conversions", str(said.exception))
+
+    def test_dates_that_can_only_be_one_day_are_read(self):
+        for text in ("2026-06-08Z", "2026-06-08+02:00", "20260608123000", "2026060812", "Mon 2026-06-08", "2026-06-08, 10:00", "2026-06-08T10:00:00+02:00"):
+            self.assertEqual(str(outside.day_in(text, "f")), "2026-06-08", text)
+        for text in ("2026-06-08 to 2026-06-09", "8/6/2026", "week 2026-06-08", "20260608 20260609", "202606081"):
+            with self.assertRaises(ValueError, msg=text):
+                outside.day_in(text, "f")
 
     def test_a_day_without_a_sale_is_still_a_day(self):
         self.pair_up(weeks=1); self.orders(lambda day, n: "1")

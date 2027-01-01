@@ -13,7 +13,7 @@ from .config import ROOT, check_patterns, did_you_mean
 from .dialect import Dialect
 from .events import affects, breaks_in
 from .playbooks import PLAYBOOKS
-from .reports import NO_QUERIES, AI, REPORTS, SITE, URL, days_sql, page_days
+from .reports import NO_QUERIES, AI, REPORTS, SITE, URL, days_sql, days_with_places, page_days
 
 
 TEXT_COLUMNS = {"key", "query", "url", "page", "segment", "query_class", "site_url", "period", "source_table", "level",
@@ -42,7 +42,9 @@ NO_BREAK_NOTE = ("forecast", "weekly", "index_status", "index_changes", "sitemap
 # The options that only some reports read, and the reports that set the dates they compare themselves.
 ONLY_FOR = {"day": ("outlier_drivers",), "segment": ("segment_drill",), "years": ("seasonality",), "query_grouping": ("query_groups",), "days": ("forecast",),
             "file": ("page_list", "internal_links", "orphan_pages", "moved_pages", "moved_weeks", "moved_index", "analytics_compare", "wrong_page", "page_value", "ai_visits")}
+GROUPED = ("contribution", "reach", "update_windows", "page_lifecycle", "segment_drill", "daily_segments", "segment_helper", "page_value", "update_recovery", "new_pages", "moved_pages", "moved_weeks")
 OWN_COMPARISON = ("outlier_drivers", "update_windows", "update_drivers", "yoy_monthly", "seasonality")
+BOTH_PERIODS = ("daily_segments", "content_gaps")          # these read all the days there are, whatever the comparison
 
 
 def refuse_options(report, asked):
@@ -50,8 +52,10 @@ def refuse_options(report, asked):
     for name, reports in ONLY_FOR.items():
         if name in asked and report not in reports:
             raise SystemExit(f"{report} doesn't use --{name.replace('_', '-')}: it's for {' and '.join([', '.join(reports[:-1]), reports[-1]] if reports[1:] else reports)}")
-    if asked.get("compare") == "yoy" and (report in ONE_PERIOD or report in OWN_COMPARISON):
-        raise SystemExit(f"{report} doesn't use --compare: it {'has its own dates to compare with' if report in OWN_COMPARISON else 'is about one period'}")
+    if asked.get("grouping") and not asked.get("group") and report not in GROUPED:
+        raise SystemExit(f"{report} doesn't use --grouping: it has no page groups, unless you choose one with --group")
+    if asked.get("compare") == "yoy" and (report in ONE_PERIOD or report in OWN_COMPARISON or report in BOTH_PERIODS):
+        raise SystemExit(f"{report} doesn't use --compare: it {'has its own dates to compare with' if report in OWN_COMPARISON else 'gives the same rows either way' if report in BOTH_PERIODS else 'is about one period'}")
 
 
 def break_notes(cfg, result):
@@ -140,6 +144,8 @@ def windows(report, cfg, engine, start, end, compare, search_type, exclude, opts
     known_report(report)
     if search_type.upper() == "ALL":
         raise SystemExit(ONE_SEARCH_TYPE)
+    if not re.fullmatch(r"[A-Z_]+", search_type.upper()):
+        raise SystemExit(f"{search_type!r} isn't a search type: use WEB, IMAGE, VIDEO, NEWS, DISCOVER or GOOGLE_NEWS")
     check_date(start, "--start")
     check_date(end, "--end")
     for day in exclude:
@@ -299,7 +305,7 @@ def runner_for(engine):
 
 def page_gaps(report, sql, ndays, current, comparison, exclude):
     """What to say first about days without page data. A report with days of its own that aren't the page table's says it itself."""
-    if URL not in sql or REPORTS[report].days is not days_sql and "now" not in ndays.get(URL, {}):
+    if URL not in sql or REPORTS[report].days not in (days_sql, days_with_places) and "now" not in ndays.get(URL, {}):
         return []
     return page_days(ndays, current, None if report in ONE_PERIOD or comparison == current else comparison, exclude)
 

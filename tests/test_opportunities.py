@@ -290,8 +290,10 @@ class PageDays(unittest.TestCase):
                                                (6, "2026-11-20", "2026-11-29", {"exclude": ["2026-11-21"]}, 9)):
             with self.subTest(there=there, asked=asked):
                 found = self.found(there, start, end, **more)
-                self.assertEqual(pages_of(found), {}); self.assertIsNone(found.figures("nothing_to_work_on"))
-                self.assertIn(f"Page data for {there} of {asked} days. Monthly opportunities withheld.", found.markdown().split("## Findings")[0])
+                whole = there == asked                  # short dates without a gap: a page that fades is measured over months of its own
+                self.assertEqual("B" in pages_of(found), whole); self.assertEqual(bool(pages_of(found)), whole)
+                self.assertFalse([one for page in pages_of(found).values() for one in page["found"] if one["what"] in ("near_page_one", "low_ctr")]); self.assertIsNone(found.figures("nothing_to_work_on"))
+                self.assertIn(f"Your dates are only {asked} days. Monthly" if whole else f"Page data for {there} of {asked} days. Monthly opportunities withheld.", found.markdown().split("## Findings")[0])
                 self.assertEqual({key: found.figures("opportunities_withheld")[key] for key in ("days_with_data", "days")}, {"days_with_data": there, "days": asked})
 
     def test_enough_days_give_both_with_the_days_beside_them(self):

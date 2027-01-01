@@ -3,7 +3,8 @@
 -- Compare the same number of complete days in each period.
 -- days_now and days_prev are the days that have data for the property. If a period has fewer than you asked for, its
 -- totals are too low.
--- The positions are for the impressions with a known position, and position_known_pct says how many of them that is.
+-- The positions are for the impressions with a known position. position_known_pct_now and position_known_pct_prev say how
+-- many of them that is.
 -- Edit the url pattern and the two date ranges, which each appear twice.
 WITH current_period AS (
   SELECT SUM(clicks) AS clicks,

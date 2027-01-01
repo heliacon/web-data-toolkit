@@ -1,6 +1,7 @@
 -- Clicks, impressions and position for two weeks that you choose.
 -- days_now and days_prev are the days that have data. If a period has fewer than you asked for, its totals are too low.
--- The positions are for the impressions with a known position, and position_known_pct says how many of them that is.
+-- The positions are for the impressions with a known position. position_known_pct_now and position_known_pct_prev say how
+-- many of them that is.
 -- Edit the two date ranges.
 WITH current_period AS (
   SELECT SUM(clicks) AS clicks,

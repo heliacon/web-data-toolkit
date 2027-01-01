@@ -4,7 +4,7 @@ import datetime as dt
 from . import stats as S
 from .events import break_day, breaks_in
 from .findings import Findings, add_ranked, against_dates, changed, ctr_parts, known_p, moves, pct_change, percent, reach_figures
-from .reports import derive_outliers, events_between, placed
+from .reports import derive_outliers, events_between, place_note, placed
 
 
 def _daily(rows, period):
@@ -80,7 +80,11 @@ def diagnose(ctx):
         ctr_range += f", after taking out {ctr_test['mix']:+.4f} because the periods hold different weekdays"
     impressions_adjusted, impressions_base, _weights = S._adjusted(impressions_now, impressions_prev, S._strata(days_now), S._strata(days_prev))
     position_text, position = "", {}
-    if sum(placed_prev) and sum(placed_now):                                            # Discover has no positions
+    for note in place_note(daily["rows"]):
+        findings.limit(note[len("CHECK: "):])
+    if sum(placed_prev) and sum(placed_now) and not S.enough_placed((impressions_now, placed_now), (impressions_prev, placed_prev)):
+        position_text = "; the average position isn't compared, because fewer than half of the impressions in a period have one"
+    elif sum(placed_prev) and sum(placed_now):                                            # Discover has no positions
         before, now = (sum(sums) / sum(shown) + 1 for sums, shown in ((position_sums_prev, placed_prev), (position_sums_now, placed_now)))
         position_text = f"; average position {before:.2f} -> {now:.2f} ({S.p_text(position_test['p'])}, tested with weekdays matched; lower is higher on the page)"
         position = {"position": {"prev": before, "now": now, "p": known_p(position_test["p"])}}

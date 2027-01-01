@@ -1,8 +1,10 @@
 """Content audit, gaps, links, migrations, index history and seasons. Each test has an answer that's known from how its data was made."""
+import contextlib
 import datetime as dt
 import gzip
 import json
 import pathlib
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -13,7 +15,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(1, str(ROOT / "site"))
 
-from toolkit import insights, audit, demo, fetch, lists, migration  # noqa: E402
+from toolkit import insights, audit, demo, diagnose, fetch, headlines, lists, measures, migration, opportunities, panels  # noqa: E402
 from toolkit.config import load_config  # noqa: E402
 import showcase  # noqa: E402
 
@@ -378,6 +380,58 @@ class Examples(unittest.TestCase):
         self.assertAlmostEqual(found.figures("move_clicks")["rest_pct"], 100, delta=1)
         self.assertNotIn("delete", " ".join(text for text, _source in found.items))
 
+    def without_positions(self, where):
+        """A copy of the shop with no position in some of its rows, and its context."""
+        shutil.copy(self.folder / "growth.db", self.folder / "holes.db")
+        with contextlib.closing(sqlite3.connect(self.folder / "holes.db")) as db, db:
+            for table, column in (("searchdata_url_impression", "sum_position"), ("searchdata_site_impression", "sum_top_position")):
+                db.execute(f"UPDATE {table} SET {column} = NULL WHERE data_date >= '2026-11-02' AND {where}")
+        cfg = json.loads((self.folder / "growth.json").read_text()); cfg["sqlite_db"] = str(self.folder / "holes.db"); (self.folder / "holes.json").write_text(json.dumps(cfg))
+        return self.ctx("holes", *showcase.LAST_28)
+
+    def test_days_without_a_position_do_not_make_an_estimate_smaller(self):
+        """BUG-1366: with 27 of 28 days without a position, a page went from 2,441 extra clicks a month to 100 and nothing said so."""
+        def first(ctx):
+            found = opportunities.opportunities(ctx)
+            return found, {page["page"]: page["extra_clicks_a_month"] for page in (entry["figures"] for entry in found.data if entry["name"] == "page_to_work_on")}
+        whole, before = first(self.ctx("growth", *showcase.LAST_28)); page = next(iter(before))
+        half, after = first(self.without_positions("data_date <= '2026-11-12'"))
+        self.assertEqual(next(iter(after)), page); self.assertLess(abs(after[page] / before[page] - 1), .2, (before[page], after[page]))
+        self.assertTrue(any("of the impressions in these dates have a position in your data, on 17 of the 28 days" in limit for limit in half.limits), half.limits)
+        self.assertFalse(any("have a position" in limit for limit in whole.limits))
+        ctx = self.without_positions("data_date <= '2026-11-28'")
+        said = opportunities.opportunities(ctx).markdown()
+        self.assertNotIn("Page data for", said); self.assertIn("best-tents-2025", said)                     # a page that fades doesn't need positions
+        self.assertRegex(said, r"ctr_gap couldn't be worked out: only \d.*% of the impressions in these dates have a position in your data, and this needs 50%")
+        for report in ("ctr_curve", "near_page_one", "traffic_scenarios"):
+            with self.assertRaisesRegex(SystemExit, "have a position in your data, and this needs 50%"):
+                ctx["run"](report, *showcase.LAST_28)
+        self.assertTrue(any("The rest and their clicks are left out" in note for note in ctx["run"]("page_queries", *showcase.LAST_28)["notes"]))
+
+    def test_growth_counts_the_impressions_without_a_position(self):
+        rows = lambda ctx: {row["topic"]: (row["impressions_per_day_now"], row["change_pct"]) for row in ctx["run"]("content_gaps", *showcase.LAST_28)["rows"]}
+        whole, holes = rows(self.ctx("growth", *showcase.LAST_28)), rows(self.without_positions("data_date % 2 = 0 OR data_date LIKE '%1'"))
+        for topic in whole.keys() & holes.keys():
+            self.assertEqual(whole[topic], holes[topic])
+
+    def test_an_average_from_a_few_positions_gets_no_verdict(self):
+        """BUG-1366: the position got worse from 7.9 to 8.5 beyond normal variation, and with all positions it had improved."""
+        ctx = self.without_positions("(query LIKE 'how%' OR query = 'fernway')"); ctx["compare"] = "previous"
+        found = diagnose.diagnose(ctx)
+        said = found.markdown()
+        self.assertIn("the average position isn't compared, because fewer than half of the impressions in a period have one", said); self.assertNotRegex(said, r"average position \d")
+        self.assertRegex(said, r"% of the impressions in the current period have a position in your data")
+        rows = ctx["run"]("daily_both", *showcase.LAST_28)
+        by_period = {period: [row for row in rows["rows"] if row["period"] == period] for period in ("now", "prev")}
+        series = measures.series_of(by_period); days = {period: [row["day"] for row in by_period[period]] for period in by_period}
+        verdicts = measures.verdicts_of(series, days, .05)
+        self.assertEqual(verdicts["position"], "few positions"); self.assertNotEqual(verdicts["clicks"], "few positions")
+        self.assertNotIn("position", " ".join(headlines.changes(series, verdicts, {}, ctx["cfg"], {})).lower())
+        self.assertRegex(" ".join(headlines.warnings(series, {}, ctx["cfg"], {"current": list(showcase.LAST_28)})), r"This period has a position for \d\d(\.\d)?% of its impressions")
+        chart, _calendar = measures.aligned(series, days, rows["windows"][0])
+        tile = panels.tile("position", "Average position", "{:.1f}", "{:+.1f}", True, series, verdicts["position"], False, chart, None)
+        self.assertIn("not compared", tile); self.assertIn("Fewer than half of the impressions", tile); self.assertNotIn("worsened", tile)
+
     def test_hardly_any_page_data_puts_no_page_in_the_group_improve(self):
         """BUG-1378: a click rate from one day says nothing about a page."""
         for there, has in ((28, True), (1, False)):
@@ -386,7 +440,7 @@ class Examples(unittest.TestCase):
             def thin(report, *words, **opts):
                 result = go(report, *words, **opts)
                 if report in ("ctr_gap", "near_page_one"):
-                    result["windows"][0]["days_with_data"]["searchdata_url_impression"]["now"] = there
+                    result["windows"][0]["days_with_data"] = {"searchdata_url_impression": {"now": there}}
                 return result
             found = audit.content_audit(dict(ctx, run=thin))
             self.assertEqual("improve" in {row["group"] for row in self.saved["audit_pages"]}, has)

@@ -19,7 +19,7 @@ NOT_THERE = "not in your file"
 FEW, WORTH = 20, 10                             # clicks before a page's ratio says anything, and conversions before a rate does
 
 
-TOTAL = re.compile(r"\s*(grand )?totals?\s*", re.I)
+TOTAL = re.compile(r"\s*(grand )?totals?\s*:?\s*", re.I)
 
 
 def total_line(row, *columns):
@@ -93,9 +93,22 @@ def number(text, path, what, whole=False, comma=False, percent=False):
 
 
 def first_table(rows):
-    """The rows up to a line that starts with #. Google Analytics puts one between its tables, and the next table isn't about the same thing."""
-    end = next((n for n, row in enumerate(rows) if re.match(r"#(\s|-|$)", next(iter(row.values()), ""))), len(rows))
-    return rows[:end]
+    """The rows of the first table, without the lines of text that start with #. Google Analytics puts those between its tables, and the next table
+    isn't about the same thing. It starts with headings, so after a note of your own the rows go on."""
+    cells = [[cell or "" for cell in row.values() if isinstance(cell, str)] for row in rows]
+    out, ruled, n = [], False, 0
+    while n < len(rows):
+        if not re.match(r"#(\s|-|$)", cells[n][0]) or any(cells[n][1:]):               # "# 1002" can also be the number of an order
+            out.append(rows[n])
+            n += 1
+            continue
+        while n < len(rows) and (re.match(r"#(\s|-|$)", cells[n][0]) and (ruled or not any(cells[n][1:]))):
+            ruled = ruled or bool(re.match(r"#\s*-{3}", cells[n][0]))
+            n += 1
+        ruled = False
+        if n < len(rows) and len(cells[n]) > 1 and all(cells[n]) and not any(re.search(r"\d", cell) for cell in cells[n][1:]) and not lists.is_address(cells[n][0]):
+            break
+    return out
 
 
 def visits_of(row, count, path, name):
@@ -212,8 +225,9 @@ def analytics(cfg):
             unknown += visits
         else:
             blank.append(visits)
-    if blank != [sum(one[1] for one in out.values()) + unknown]:          # one that has the sum of the others is the line with the total
-        unknown += sum(blank)
+    named = sum(one[1] for one in out.values()) + unknown
+    total = next((visits for visits in reversed(blank) if visits == named + sum(blank) - visits), 0)           # one that has the sum of all the others is the line with the total
+    unknown += sum(blank) - total
     if not out:
         raise ValueError(f"{path} has no landing pages in it")
     if any("?" in key for key in out):
@@ -438,7 +452,7 @@ def assistant(source):
 
 
 # The year comes first, so 2026-6-08 can only be 8 June. A day before the year, as in 8/6/2026, can be two dates. So can a second date in the cell.
-DAY = re.compile(r"(\d{4})(?:([-/.])(\d{1,2})\2(\d{1,2})|(\d\d)(\d\d)(?:\d\d)?)(?:[T ](?!.*\b(?:\d{4}[-/.]\d|(?<!\.)\d{8}\b)).*)?")
+DAY = re.compile(r"(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s+)?(\d{4})(?:([-/.])(\d{1,2})\2(\d{1,2})|(\d\d)(\d\d)(?:\d\d){0,3})(?:Z|[+-]\d\d:?\d\d|[T ,](?!.*\b(?:\d{4}[-/.]\d|(?<!\.)\d{8}\b)).*)?")
 
 
 def day_in(text, path):

@@ -502,6 +502,15 @@ class Parts(unittest.TestCase):
                     got(cell, "40", "40")
                 self.assertIn(cell, str(error.exception)); self.assertIn("/a", str(error.exception))
 
+    def test_a_total_without_a_name_is_not_a_visit_without_a_page(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder) / "f.csv"
+            for rows, unknown in ((("/a,100", "/b,50", ",7", ",157"), 7), (("/a,100", "/b,50", ",150"), 0), (("/a,100", "/b,50", ",7"), 7), (("/a,100", "(not set),5", ",105"), 5)):
+                path.write_text("Landing page,Sessions\n" + "\n".join(rows) + "\n")
+                self.assertEqual(outside.analytics({"host": "www.example.com", "_file": str(path)})[3], unknown, rows)
+            path.write_text("Landing page,Sessions\n/a,100\n# my note\n/b,50\n# ----------\n# Free form, 1\n# ----------\nDate,Sessions\n2026-06-01,999\n")
+            self.assertEqual({page: visits for page, visits in outside.analytics({"host": "www.example.com", "_file": str(path)})[2].values()}, {"/a": 100, "/b": 50})
+
     def test_what_a_file_does_not_say_stays_unknown(self):
         with tempfile.TemporaryDirectory() as folder:
             path = pathlib.Path(folder) / "f.csv"

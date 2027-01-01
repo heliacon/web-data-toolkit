@@ -239,8 +239,10 @@ def explain_metrics(ctx):
     figures = {}
     for number, value in (("clicks", lambda one: sum(one[1]) / len(one[0])), ("impressions", lambda one: sum(one[2]) / len(one[0])),
                           ("ctr", lambda one: 100 * sum(one[1]) / sum(one[2])), ("position", lambda one: sum(one[3]) / sum(one[4]) + 1)):
-        if number != "position" or what == "searches" and sum(now[4]) and sum(before[4]):          # Discover has none
+        if number != "position" or what == "searches" and sum(now[4]) and sum(before[4]) and S.enough_placed((now[2], now[4]), (before[2], before[4])):          # Discover has none
             figures[number] = (value(before), value(now))
+    if what == "searches" and "position" not in figures:
+        findings.limit("the average position isn't used, because fewer than half of the impressions in a period have one")
     adjusted = {number: tests[number]["diff"] * (100 if number == "ctr" else 1) for number in figures}
     moves = {number: direction(change, tests[number]["p"], alpha, *((SEEN, SAME_PLACE) if number == "position" else ())) for number, change in adjusted.items()}
     changes = {number: pair[1] - pair[0] for number, pair in figures.items()}

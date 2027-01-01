@@ -8,7 +8,7 @@ import datetime as dt
 import math
 
 from .findings import Findings, as_number
-from .reports import D, calendar_days
+from .reports import D, URL, calendar_days, days_read
 
 MONTH = 365 / 12
 # These two look for things that take months to show, so they read further back than the dates that were asked for.
@@ -42,8 +42,13 @@ def days_asked(start, end, excluded=()):
     return calendar_days((D(start), D(end)), sorted({str(day)[:10] for day in excluded or ()}))
 
 
+def few(there, asked, where=""):
+    """What there is, and for short dates without a gap that it's the dates that are short."""
+    return f"Your dates are only {asked} day{'' if asked == 1 else 's'}{where}" if there >= asked else f"Page data for {there} of {asked} day{'' if asked == 1 else 's'}{where}"
+
+
 def withheld(there, asked, what="Monthly opportunities"):
-    return (f"Page data for {there} of {asked} day{'' if asked == 1 else 's'}. {what} withheld. "
+    return (f"{few(there, asked)}. {what} withheld. "
             f"They need page data on at least {ENOUGH_DAYS} days and on half of the days you asked for.")
 
 
@@ -225,7 +230,7 @@ def opportunities(ctx, top=10):
     gaps = next(([note] for result in results.values() for note in result["notes"] if note.startswith("CHECK: page data is missing")), [])
     findings.limits[:0] = [note[len("CHECK: "):] for note in gaps]              # before anything that rests on it
     rows = lambda report: results[report]["rows"] if report in results else []
-    days = lambda report: results[report]["windows"][0]["days_with_data"].get("searchdata_url_impression", {}).get("now", 0) if report in results else 0
+    days = lambda report: days_read(results[report]["windows"][0]["days_with_data"]) if report in results else 0
 
     problems = {row["key"]: row for row in rows("index_status") if row["level"] == "page"}
     replaced = replacements(rows("page_switching"))
@@ -238,12 +243,15 @@ def opportunities(ctx, top=10):
 
     # Each of these three reads the page data of your dates, so they have the same days. Discover has none of them, and fading_pages checks its own 12 weeks.
     asked, read = days_asked(start, end, ctx.get("exclude")), [report for report in ("ctr_gap", "near_page_one", "page_queries") if report in results]
-    there = max(map(days, read), default=None)
-    thin = there is not None and not enough(there, asked)
+    with_pages = max((results[report]["windows"][0]["days_with_data"].get(URL, {}).get("now", 0) for report in read), default=asked)
+    there = max((days(report) for report in read if report != "page_queries"), default=with_pages)          # the estimates only read the days with a position
+    gone_days, thin = not enough(with_pages, asked), not enough(there, asked)
     if thin:
-        findings.add(withheld(there, asked), ", ".join(read), "opportunities_withheld", **coverage(there, asked), days_needed=max(ENOUGH_DAYS, math.ceil(ENOUGH_SHARE * asked)))
+        findings.add(withheld(there, asked) if gone_days else withheld(there, asked).replace("Page data", "Positions", 1).replace("need page data", "need positions", 1), ", ".join(read), "opportunities_withheld", **coverage(there, asked), days_needed=max(ENOUGH_DAYS, math.ceil(ENOUGH_SHARE * asked)))
     near = [row for row in rows("near_page_one") if (row["query"], row["page"]) not in replaced]
-    found = [*low_ctr(rows("ctr_gap"), days("ctr_gap")), *near_page_one(near, days("near_page_one")), *fading(rows("fading_pages")), *competing(rows("page_switching"))] if not thin else []
+    found = [*low_ctr(rows("ctr_gap"), days("ctr_gap")), *near_page_one(near, days("near_page_one"))] if not thin else []
+    # These two read months of their own, so short dates don't matter to them. Days that are missing do.
+    found += [*fading(rows("fading_pages")), *competing(rows("page_switching"))] if not gone_days or with_pages >= asked else []
     for _page, figures, _text in found:
         if figures["what"] in ("low_ctr", "near_page_one"):
             figures["coverage"] = coverage(there, asked)
@@ -281,7 +289,7 @@ def opportunities(ctx, top=10):
         if left_out:
             findings.add(f"Left out because {why}: " + "; ".join(page + about_gone(latest, None if name == "redirected" else problems.get(page)) for page, latest in left_out.items()) + "." + after,
                          "index_status" if name == "redirected" else "fading_pages, page_switching" + ", index_status" * bool(problems), name, pages=left_out)
-    if not thin:
+    if not thin or pages:
         findings.limit("extra clicks are what the page would get if the one thing named were put right and searches stayed as they are. They aren't a forecast")
         findings.limit("a page's estimates can be for the same clicks, so the largest is used and they're never added up. Don't add up the pages either")
     if search_type in NO_QUERIES:
